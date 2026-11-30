@@ -163,6 +163,25 @@
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/outgoingMessagesButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/outgoing_queue_title"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="@string/outgoing_queue_title"
+                android:textSize="12sp"
+                app:icon="@drawable/icon_send"
+                app:iconPadding="4dp"
+                app:iconSize="18dp"
+                app:iconTint="?attr/colorPrimary" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/toolbarRetryButton"
                 style="@style/Widget.Material3.Button.IconButton"
                 android:layout_width="44dp"

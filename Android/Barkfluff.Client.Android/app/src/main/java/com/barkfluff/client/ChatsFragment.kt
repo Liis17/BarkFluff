@@ -276,6 +276,9 @@ class ChatsFragment : Fragment() {
         binding.toolbarRetryButton.setOnClickListener {
             viewModel.retry()
         }
+        binding.outgoingMessagesButton.setOnClickListener {
+            startActivity(Intent(requireContext(), OutgoingMessagesActivity::class.java))
+        }
     }
 
     private fun renderProxyState(state: BftProxyViewState) {

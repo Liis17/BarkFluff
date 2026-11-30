@@ -284,6 +284,9 @@ interface ChatCacheDao {
     @Query("SELECT * FROM cached_chats WHERE scopeId = :scopeId ORDER BY lastActivityAt DESC")
     suspend fun chats(scopeId: String): List<CachedChatEntity>
 
+    @Query("SELECT * FROM cached_chats WHERE scopeId = :scopeId AND chatId = :chatId")
+    suspend fun chat(scopeId: String, chatId: String): CachedChatEntity?
+
     @Query("SELECT * FROM cached_chats WHERE scopeId = :scopeId AND chatId IN (:chatIds)")
     suspend fun chatsByIds(scopeId: String, chatIds: List<String>): List<CachedChatEntity>
 
@@ -505,6 +508,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             displays = displays,
             totalCount = meta.totalCount
         )
+    }
+
+    suspend fun readCachedChatSummary(scope: CacheScope, chatId: String): ChatSummary? = withContext(Dispatchers.IO) {
+        database().cacheDao().chat(scope.id, chatId)?.toChatData()
     }
 
     suspend fun saveChatPage(
@@ -839,6 +846,23 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         }
     }
 
+    suspend fun updateOutgoingIfActive(scope: CacheScope, record: OutgoingMessageRecord): Boolean =
+        withContext(Dispatchers.IO) {
+            val db = database()
+            db.withTransaction {
+                val dao = db.outgoingDao()
+                val existing = dao.message(scope.id, record.operationId) ?: return@withTransaction false
+                if (existing.state in setOf(
+                        OutgoingMessageState.STAGING.name,
+                        OutgoingMessageState.SENT.name,
+                        OutgoingMessageState.CANCEL_REQUESTED.name,
+                    )) return@withTransaction false
+                dao.upsertMessage(record.toEntity(scope.id))
+                dao.upsertAttachments(record.attachments.map { it.toEntity(scope.id, record.operationId) })
+                true
+            }
+        }
+
     suspend fun enqueueChatReadRange(scope: CacheScope, chatId: String, upToMessageId: Long) = withContext(Dispatchers.IO) {
         require(chatId.isNotBlank() && upToMessageId > 0)
         require(CacheScope.from(GlobalParam(appContext)) == scope) { "Notification belongs to a different account" }
@@ -882,6 +906,39 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             val dao = database().outgoingDao()
             dao.message(scope.id, operationId)?.toRecord(dao.attachments(scope.id, operationId))
         }
+
+    fun observeVisibleOutgoing(scope: CacheScope, visibleStates: List<String>): Flow<List<OutgoingMessageListRecord>> = flow {
+        emitAll(database().outgoingDao().observeVisibleMessages(scope.id, visibleStates))
+    }
+
+    suspend fun retryFailedOutgoing(scope: CacheScope, operationId: String): Boolean = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction false
+            db.outgoingDao().requeueFailedMessage(
+                scopeId = scope.id,
+                operationId = operationId,
+                failedState = OutgoingMessageState.FAILED.name,
+                queuedState = OutgoingMessageState.QUEUED.name,
+            ) == 1
+        }
+    }
+
+    suspend fun deleteCancelableOutgoing(
+        scope: CacheScope,
+        operationId: String,
+        expectedState: String?,
+        cancelableStates: List<String>,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction false
+            val dao = db.outgoingDao()
+            val deleted = dao.deleteCancelableMessage(scope.id, operationId, expectedState, cancelableStates)
+            if (deleted == 1) dao.deleteAttachments(scope.id, operationId)
+            deleted == 1
+        }
+    }
 
     fun observeOutgoing(scope: CacheScope, chatId: String) = flow {
         val dao = database().outgoingDao()

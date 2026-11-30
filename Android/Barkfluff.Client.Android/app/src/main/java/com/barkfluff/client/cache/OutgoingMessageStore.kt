@@ -139,6 +139,21 @@ data class OutgoingMessageRecord(
     val notificationReadMessageId: Long? = null
 )
 
+/** Compact row for the scope-wide outgoing screen; it intentionally excludes local file paths. */
+data class OutgoingMessageListRecord(
+    val operationId: String,
+    val chatId: String,
+    val chatTitle: String,
+    val text: String,
+    val createdAtMillis: Long,
+    val state: String,
+    val progress: Int,
+    val failureCategory: String?,
+    val attachmentCount: Int,
+    val firstAttachmentKind: String?,
+    val existingFileIds: String,
+)
+
 @Dao
 interface OutgoingMessageDao {
     @Query("SELECT COUNT(*) FROM outgoing_messages WHERE scopeId = :scopeId AND state NOT IN ('SENT','CANCEL_REQUESTED')")
@@ -164,6 +179,59 @@ interface OutgoingMessageDao {
 
     @Query("SELECT * FROM outgoing_messages WHERE scopeId = :scopeId AND chatId = :chatId ORDER BY createdAtMillis, operationId")
     fun observeMessages(scopeId: String, chatId: String): Flow<List<OutgoingMessageEntity>>
+
+    @Query("""
+        SELECT message.operationId AS operationId,
+               message.chatId AS chatId,
+               message.chatTitle AS chatTitle,
+               message.text AS text,
+               message.createdAtMillis AS createdAtMillis,
+               message.state AS state,
+               message.progress AS progress,
+               message.lastFailureCategory AS failureCategory,
+               (SELECT COUNT(*) FROM outgoing_attachments AS attachment
+                WHERE attachment.scopeId = message.scopeId
+                  AND attachment.operationId = message.operationId) AS attachmentCount,
+               (SELECT attachment.kind FROM outgoing_attachments AS attachment
+                WHERE attachment.scopeId = message.scopeId
+                  AND attachment.operationId = message.operationId
+                ORDER BY attachment.attachmentIndex LIMIT 1) AS firstAttachmentKind,
+               message.existingFileIds AS existingFileIds
+        FROM outgoing_messages AS message
+        WHERE message.scopeId = :scopeId AND message.state IN (:visibleStates)
+        ORDER BY message.createdAtMillis DESC, message.operationId DESC
+    """)
+    fun observeVisibleMessages(
+        scopeId: String,
+        visibleStates: List<String>,
+    ): Flow<List<OutgoingMessageListRecord>>
+
+    @Query("""
+        UPDATE outgoing_messages
+        SET state = :queuedState, progress = 0, nextAttemptAtMillis = 0,
+            lastFailureCategory = NULL, lastFailureDetail = NULL,
+            leaseOwner = NULL, leaseExpiresAtMillis = 0
+        WHERE scopeId = :scopeId AND operationId = :operationId AND state = :failedState
+    """)
+    suspend fun requeueFailedMessage(
+        scopeId: String,
+        operationId: String,
+        failedState: String,
+        queuedState: String,
+    ): Int
+
+    @Query("""
+        DELETE FROM outgoing_messages
+        WHERE scopeId = :scopeId AND operationId = :operationId
+          AND (:expectedState IS NULL OR state = :expectedState)
+          AND state IN (:cancelableStates)
+    """)
+    suspend fun deleteCancelableMessage(
+        scopeId: String,
+        operationId: String,
+        expectedState: String?,
+        cancelableStates: List<String>,
+    ): Int
 
     @Query("""
         SELECT * FROM outgoing_messages AS candidate

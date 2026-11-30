@@ -21,6 +21,8 @@ import java.util.UUID
 import java.security.MessageDigest
 import io.grpc.Metadata
 import io.grpc.Status
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -407,6 +409,51 @@ class OutgoingMessageQueueTest {
             assertEquals(42L, metadataRecord.notificationReadMessageId)
             assertTrue(cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).isEmpty())
         }
+    }
+
+    @Test
+    fun localCancelCannotDeleteOperationWhileAcceptedSendIsBeingPersisted() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("accepted while cancel is waiting")
+        val sendStarted = CompletableDeferred<Unit>()
+        val allowSendToReturn = CompletableDeferred<Unit>()
+        var sentOperationId: String? = null
+        var sendCount = 0
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, operation ->
+                sentOperationId = operation
+                sendCount++
+                sendStarted.complete(Unit)
+                allowSendToReturn.await()
+                Result.success(message(9012, System.currentTimeMillis()))
+            },
+        )
+
+        val processing = async { queue.processReady() }
+        sendStarted.await()
+        assertEquals(OutgoingMessageState.SENDING, cache.outgoing(scope(), operationId)?.state)
+
+        val cancellation = async {
+            queue.cancel(
+                operationId,
+                expectedScopeId = scope().id,
+                expectedState = OutgoingMessageState.QUEUED,
+            )
+        }
+        allowSendToReturn.complete(Unit)
+        try {
+            processing.await()
+            cancellation.await()
+        } finally {
+            allowSendToReturn.complete(Unit)
+        }
+
+        val persisted = cache.outgoing(scope(), operationId)
+        assertEquals(operationId, sentOperationId)
+        assertEquals(1, sendCount)
+        assertEquals(OutgoingMessageState.SENT, persisted?.state)
+        assertEquals(9012L, persisted?.serverMessageId)
     }
 
     private suspend fun enqueueReply() = application.outgoingMessageQueue.enqueue(

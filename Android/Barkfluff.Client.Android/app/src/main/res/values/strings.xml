@@ -1563,4 +1563,34 @@
     <string name="bft_proxy_node_check_failed">Не удалось проверить сервер через прокси. Прокси выключен; проверьте соединение и повторите попытку.</string>
     <string name="bft_proxy_retry">Повторить подключение</string>
     <string name="bft_proxy_no_direct_beacon">Не найден прямой адрес Beacon. Прокси выключен; выберите сервер для прямого подключения.</string>
+    <!-- Scope-wide outgoing messages screen -->
+    <string name="outgoing_queue_title">Исходящие</string>
+    <string name="outgoing_queue_empty_title">Нет исходящих сообщений</string>
+    <string name="outgoing_queue_empty_message">Здесь появятся сообщения, которые ожидают отправки или требуют внимания.</string>
+    <string name="outgoing_queue_waiting">Ожидает отправки</string>
+    <string name="outgoing_queue_preparing">Подготавливается</string>
+    <string name="outgoing_queue_uploading">Загружается</string>
+    <string name="outgoing_queue_sending">Отправляется</string>
+    <string name="outgoing_queue_failed">Не отправлено</string>
+    <string name="outgoing_queue_reason_network">Нет соединения или сервер временно недоступен. Повторите позже.</string>
+    <string name="outgoing_queue_reason_server">Сервер временно не смог принять сообщение. Повторите позже.</string>
+    <string name="outgoing_queue_reason_auth">Войдите в аккаунт, затем повторите отправку.</string>
+    <string name="outgoing_queue_reason_access">Нет доступа к этому чату.</string>
+    <string name="outgoing_queue_reason_validation">Сервер отклонил сообщение. Проверьте его содержимое.</string>
+    <string name="outgoing_queue_reason_source">Не удалось найти вложение на устройстве.</string>
+    <string name="outgoing_queue_reason_unknown">Не удалось отправить сообщение. Попробуйте повторить.</string>
+    <string name="outgoing_queue_retry">Повторить</string>
+    <string name="outgoing_queue_remove">Убрать</string>
+    <string name="outgoing_queue_remove_title">Убрать из исходящих?</string>
+    <string name="outgoing_queue_remove_message">Это действие действует только на этом устройстве. Если нода уже приняла сообщение, оно останется в чате.</string>
+    <string name="outgoing_queue_open_chat">Открыть чат %1$s</string>
+    <string name="outgoing_queue_message_fallback">Сообщение</string>
+    <string name="outgoing_queue_progress">%1$d%%</string>
+    <string name="outgoing_queue_attachment_count">Вложений: %1$d</string>
+    <string name="outgoing_queue_attachment_photo">Фото</string>
+    <string name="outgoing_queue_attachment_video">Видео</string>
+    <string name="outgoing_queue_attachment_file">Файл</string>
+    <string name="outgoing_queue_attachment_sticker">Стикер</string>
+    <string name="outgoing_queue_attachment_voice">Голосовое сообщение</string>
+    <string name="outgoing_queue_attachment_generic">Вложение</string>
 </resources>

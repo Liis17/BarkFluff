@@ -25,6 +25,7 @@ import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.cache.OutgoingAttachmentRecord
 import com.barkfluff.client.cache.OutgoingFailureCategory
+import com.barkfluff.client.cache.OutgoingMessageListRecord
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.data.GlobalParam
@@ -48,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,6 +84,21 @@ data class OutgoingMessageSnapshot(
     val attachments: List<OutgoingAttachmentUi>,
     val failureCategory: OutgoingFailureCategory?,
     val serverMessageId: Long
+)
+
+/** Compact, path-free model for the scope-wide outgoing screen. */
+data class OutgoingMessageListItem(
+    val operationId: OperationId,
+    val chatId: String,
+    val chatTitle: String,
+    val text: String,
+    val createdAtMillis: Long,
+    val state: OutgoingMessageState,
+    val progress: Int,
+    val failureCategory: OutgoingFailureCategory?,
+    val attachmentCount: Int,
+    val firstAttachmentKind: OutgoingAttachmentKind?,
+    val hasExistingFiles: Boolean,
 )
 
 /**
@@ -122,6 +139,25 @@ class OutgoingMessageQueue(
     private val appContext = context.applicationContext
     private val workManager by lazy { WorkManager.getInstance(appContext) }
     private val inMemoryUploadProgress = ConcurrentHashMap<OperationId, LiveAttachmentProgress>()
+    private val operationActionLocks = mutableMapOf<OperationId, OperationActionLock>()
+
+    private class OperationActionLock(val mutex: Mutex = Mutex(), var users: Int = 0)
+
+    private suspend fun <T> withOperationActionLock(operationId: OperationId, action: suspend () -> T): T {
+        val lock = synchronized(operationActionLocks) {
+            operationActionLocks.getOrPut(operationId) { OperationActionLock() }.also { it.users++ }
+        }
+        try {
+            return lock.mutex.withLock { action() }
+        } finally {
+            synchronized(operationActionLocks) {
+                lock.users--
+                if (lock.users == 0 && operationActionLocks[operationId] === lock) {
+                    operationActionLocks.remove(operationId)
+                }
+            }
+        }
+    }
 
     suspend fun enqueue(request: SendJob): List<OperationId> {
         require(request.chatId.isNotBlank()) { "Chat id is required" }
@@ -181,6 +217,13 @@ class OutgoingMessageQueue(
         return cache.observeOutgoing(scope, chatId).map { records -> records.map(::snapshotOf) }
     }
 
+    fun observeAll(expectedScopeId: String): Flow<List<OutgoingMessageListItem>> {
+        val scope = currentScopeOrNull()?.takeIf { it.id == expectedScopeId } ?: return flowOf(emptyList())
+        return cache.observeVisibleOutgoing(scope, outgoingListStates.map(OutgoingMessageState::name)).map { rows ->
+            if (currentScopeOrNull() != scope) emptyList() else rows.mapNotNull(::listItemOf)
+        }
+    }
+
     /**
      * Returns true when a durable outbox row already owns this composer generation. This closes
      * the crash window between QUEUED and clearing the preview journal.
@@ -199,20 +242,16 @@ class OutgoingMessageQueue(
         return cache.hasOutgoingDraftHandoff(scope, chatId, generation, text, replyToMessageId)
     }
 
-    suspend fun retry(operationId: OperationId) {
-        val scope = requireScope()
+    suspend fun retry(operationId: OperationId, expectedScopeId: String? = null) {
+        val scope = currentScopeOrNull() ?: return
         val record = cache.outgoing(scope, operationId) ?: return
-        if (record.state != OutgoingMessageState.FAILED) return
+        if (currentScopeOrNull() != scope) return
+        if (!canApplyOutgoingMessageAction(
+                OutgoingMessageAction.RETRY, record.state, expectedScopeId, scope.id
+            )) return
+        if (!cache.retryFailedOutgoing(scope, operationId)) return
+        if (currentScopeOrNull() != scope) return
         inMemoryUploadProgress.remove(operationId)
-        cache.saveOutgoing(scope, record.copy(
-            state = OutgoingMessageState.QUEUED,
-            progress = 0,
-            nextAttemptAtMillis = 0,
-            failureCategory = null,
-            failureDetail = null,
-            leaseOwner = null,
-            leaseExpiresAtMillis = 0
-        ))
         record.notificationReadMessageId?.let {
             NotificationHelper.updateNotificationReplyStatus(appContext, scope.id, record.chatId,
                 record.operationId, record.text, "queued")
@@ -221,13 +260,28 @@ class OutgoingMessageQueue(
     }
 
     /** Cancellation is local only: a server message already committed can still reappear in history. */
-    suspend fun cancel(operationId: OperationId) {
-        val scope = currentScopeOrNull() ?: return
-        val record = cache.outgoing(scope, operationId) ?: return
-        inMemoryUploadProgress.remove(operationId)
+    suspend fun cancel(
+        operationId: OperationId,
+        expectedScopeId: String? = null,
+        expectedState: OutgoingMessageState? = null,
+    ) = withOperationActionLock(operationId) {
+        val scope = currentScopeOrNull() ?: return@withOperationActionLock
+        val record = cache.outgoing(scope, operationId) ?: return@withOperationActionLock
+        if (currentScopeOrNull() != scope) return@withOperationActionLock
+        if (expectedState != null && record.state != expectedState) return@withOperationActionLock
+        if (!canApplyOutgoingMessageAction(
+                OutgoingMessageAction.REMOVE, record.state, expectedScopeId, scope.id
+            )) return@withOperationActionLock
+
+        val removed = cache.deleteCancelableOutgoing(
+            scope,
+            operationId,
+            expectedState?.name,
+            outgoingCancelableStates.map(OutgoingMessageState::name),
+        )
+        if (!removed) return@withOperationActionLock
         cancellationRequests[operationId] = System.currentTimeMillis()
-        cache.saveOutgoing(scope, record.copy(state = OutgoingMessageState.CANCEL_REQUESTED))
-        cache.deleteOutgoing(scope, operationId)
+        inMemoryUploadProgress.remove(operationId)
         operationDirectory(scope, operationId).deleteRecursively()
     }
 
@@ -595,7 +649,7 @@ class OutgoingMessageQueue(
         try {
             ensureNotCancelled(record.operationId)
             record = leased(OutgoingMessageState.PREPARING)
-            cache.saveOutgoing(scope, record)
+            if (!cache.updateOutgoingIfActive(scope, record)) return
             onForeground(snapshotOf(record))
 
             when (tokenCoordinator.validity()) {
@@ -617,11 +671,11 @@ class OutgoingMessageQueue(
                 if (prepared != attachment) {
                     attachment = prepared
                     record = record.withAttachment(index, attachment)
-                    cache.saveOutgoing(scope, record)
+                    if (!cache.updateOutgoingIfActive(scope, record)) return
                 }
 
                 record = leased(OutgoingMessageState.UPLOADING).withAttachment(index, attachment)
-                cache.saveOutgoing(scope, record)
+                if (!cache.updateOutgoingIfActive(scope, record)) return
                 onForeground(snapshotOf(record))
                 val file = File(attachment.preparedPath ?: attachment.sourcePath)
                 if (!file.isFile) {
@@ -662,7 +716,10 @@ class OutgoingMessageQueue(
                             // storm of SQL writes or keeping media bytes in memory.
                             runBlocking {
                                 cache.outgoing(scope, record.operationId)?.let { active ->
-                                    cache.saveOutgoing(scope, active.copy(progress = uploadingProgress(active, rounded)))
+                                    cache.updateOutgoingIfActive(
+                                        scope,
+                                        active.copy(progress = uploadingProgress(active, rounded)),
+                                    )
                                 }
                             }
                         }
@@ -684,42 +741,45 @@ class OutgoingMessageQueue(
                 )
                 record = (cache.outgoing(scope, record.operationId) ?: return).withAttachment(index, attachment)
                     .copy(progress = completedProgress(record.withAttachment(index, attachment)))
-                cache.saveOutgoing(scope, record)
+                if (!cache.updateOutgoingIfActive(scope, record)) return
                 inMemoryUploadProgress.remove(record.operationId)
             }
 
-            record = cache.outgoing(scope, record.operationId) ?: return
-            ensureNotCancelled(record.operationId)
-            record = leased(OutgoingMessageState.SENDING).copy(progress = 100)
-            cache.saveOutgoing(scope, record)
-            inMemoryUploadProgress.remove(record.operationId)
-            onForeground(snapshotOf(record))
-            val fileIds = record.existingFileIds + record.attachments.sortedBy { it.attachmentIndex }
-                .mapNotNull { it.finalFileId?.takeIf(String::isNotBlank) }
-            val sent = sendMessageCall(
-                record.chatId,
-                record.text,
-                fileIds,
-                record.replyToMessageId,
-                record.operationId,
-            ).getOrElse { throw it }
-            ensureNotCancelled(record.operationId)
-            cache.saveMessages(scope, record.chatId, listOf(sent))
-            record = record.copy(
-                state = OutgoingMessageState.SENT,
-                serverMessageId = sent.id,
-                serverMessagePayload = sent.toByteArray(),
-                leaseOwner = null,
-                leaseExpiresAtMillis = 0,
-                failureCategory = null,
-                failureDetail = null
-            )
-            cache.saveOutgoing(scope, record)
-            record.notificationReadMessageId?.let {
-                NotificationHelper.updateNotificationReplyStatus(appContext, scope.id, record.chatId,
-                    record.operationId, record.text, "sent")
+            val sent = withOperationActionLock(record.operationId) {
+                record = cache.outgoing(scope, record.operationId) ?: return@withOperationActionLock null
+                ensureNotCancelled(record.operationId)
+                record = leased(OutgoingMessageState.SENDING).copy(progress = 100)
+                if (!cache.updateOutgoingIfActive(scope, record)) return@withOperationActionLock null
+                inMemoryUploadProgress.remove(record.operationId)
+                onForeground(snapshotOf(record))
+                val fileIds = record.existingFileIds + record.attachments.sortedBy { it.attachmentIndex }
+                    .mapNotNull { it.finalFileId?.takeIf(String::isNotBlank) }
+                val sent = sendMessageCall(
+                    record.chatId,
+                    record.text,
+                    fileIds,
+                    record.replyToMessageId,
+                    record.operationId,
+                ).getOrElse { throw it }
+                cache.saveMessages(scope, record.chatId, listOf(sent))
+                record = record.copy(
+                    state = OutgoingMessageState.SENT,
+                    serverMessageId = sent.id,
+                    serverMessagePayload = sent.toByteArray(),
+                    leaseOwner = null,
+                    leaseExpiresAtMillis = 0,
+                    failureCategory = null,
+                    failureDetail = null
+                )
+                cache.saveOutgoing(scope, record)
+                record.notificationReadMessageId?.let {
+                    NotificationHelper.updateNotificationReplyStatus(appContext, scope.id, record.chatId,
+                        record.operationId, record.text, "sent")
+                }
+                operationDirectory(scope, record.operationId).deleteRecursively()
+                sent
             }
-            operationDirectory(scope, record.operationId).deleteRecursively()
+            if (sent == null) return
         } catch (e: CancellationException) {
             inMemoryUploadProgress.remove(initial.operationId)
             if (cancellationRequests.containsKey(initial.operationId)) return
@@ -730,7 +790,7 @@ class OutgoingMessageQueue(
             val permanent = classifyPermanent(e)
             if (permanent != null) {
                 Log.w("OutgoingMessageQueue", "Outgoing send failed permanently: $permanent, ${safeDetail(e)}")
-                cache.saveOutgoing(scope, latest.copy(
+                cache.updateOutgoingIfActive(scope, latest.copy(
                     state = OutgoingMessageState.FAILED,
                     failureCategory = permanent,
                     failureDetail = if (e.grpcErrorCode().equals(AccountRestrictionErrorCodes.USER_UNAVAILABLE, ignoreCase = true)) {
@@ -748,7 +808,7 @@ class OutgoingMessageQueue(
             } else {
                 val attempt = latest.attemptCount + 1
                 val retryAfter = (e as? RetryOutgoingException)?.minimumDelayMillis ?: 0L
-                cache.saveOutgoing(scope, latest.copy(
+                cache.updateOutgoingIfActive(scope, latest.copy(
                     state = OutgoingMessageState.QUEUED,
                     attemptCount = attempt,
                     nextAttemptAtMillis = System.currentTimeMillis() + maxOf(
@@ -1037,6 +1097,28 @@ class OutgoingMessageQueue(
         failureCategory = record.failureCategory,
         serverMessageId = record.serverMessageId
     )
+
+    private fun listItemOf(record: OutgoingMessageListRecord): OutgoingMessageListItem? {
+        val state = runCatching { OutgoingMessageState.valueOf(record.state) }.getOrNull()
+            ?.takeIf { it in outgoingListStates } ?: return null
+        return OutgoingMessageListItem(
+            operationId = record.operationId,
+            chatId = record.chatId,
+            chatTitle = record.chatTitle,
+            text = record.text,
+            createdAtMillis = record.createdAtMillis,
+            state = state,
+            progress = record.progress.coerceIn(0, 100),
+            failureCategory = record.failureCategory?.let { name ->
+                runCatching { OutgoingFailureCategory.valueOf(name) }.getOrNull()
+            },
+            attachmentCount = record.attachmentCount,
+            firstAttachmentKind = record.firstAttachmentKind?.let { name ->
+                runCatching { OutgoingAttachmentKind.valueOf(name) }.getOrNull()
+            },
+            hasExistingFiles = record.existingFileIds.split('\u001f').any(String::isNotBlank),
+        )
+    }
 
     private fun completedProgress(record: OutgoingMessageRecord): Int = when {
         record.attachments.isEmpty() -> 100
