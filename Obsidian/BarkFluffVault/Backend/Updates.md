@@ -17,6 +17,8 @@ Updates преобразует RabbitMQ domain events в gRPC-потоки дл�
 
 Каждый инстанс Updates создаёт отдельные RabbitMQ очереди с `InstanceId.Current`, `AutoDelete=true`, `Durable=false`. Каждый активный инстанс получает копию события и рассылает её своим локальным stream managers. Сообщения не сохраняются, пока инстанс выключен. `Consumers/` связывает broker events с handlers; `Host/UpdatesApiService.cs` регистрирует и снимает подписки.
 
+Все user- и device-scope подписки хранят `StreamSubscription<TEvent>` из `Features/Shared/`: один writer сериализует события, начальный пустой `NewMessages` event и heartbeat. Каждая попытка записи, включая ожидание writer, ограничена 30 секундами. Отмена RPC, таймаут или ошибка закрывают только эту подписку; RPC дожидается завершения текущей записи и отменённых ожидающих записей перед выходом. `StreamBroadcast` рассылает события параллельно между разными подписками, обрабатывая сбой каждой отдельно.
+
 Push notifications используют отдельный от stream delivery pipeline в `Features/PushNotifications/`; прочтение сообщения может отменить отложенный push.
 
 Основные файлы: `Program.cs`, `Host/UpdatesApiService.cs`, `DependencyInjection.cs`, `Consumers/`, `Features/Subscribe*/`, `Features/PushNotifications/`.

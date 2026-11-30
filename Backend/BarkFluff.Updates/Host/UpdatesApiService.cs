@@ -1,14 +1,15 @@
 namespace BarkFluff.Updates.Host;
 
 using BarkFluff.GrpcServer.Metrics;
-
-using Features.SubscribeNewMessages;
+using BarkFluff.Updates.Features.Shared;
+using BarkFluff.Updates.Features.SubscribeNewMessages;
 
 using Grpc.Core;
 
 using GrpcServer.XAuth;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 
 using Proto.Updates;
 
@@ -42,6 +43,8 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
     private readonly Features.SubscribeSecretChatResolutions.StreamSubscriptionsManager _secretChatResolutionsSubscriptionsManager;
     private readonly Features.SubscribeSecretMessages.StreamSubscriptionsManager _secretMessagesSubscriptionsManager;
     private readonly MetricsCollector _metrics;
+    private readonly ILogger<UpdatesApiService> _logger;
+    private readonly TimeProvider _timeProvider;
 
     public UpdatesApiService(
         UserContext userContext,
@@ -63,7 +66,9 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         Features.SubscribeSecretChatInvites.StreamSubscriptionsManager secretChatInvitesSubscriptionsManager,
         Features.SubscribeSecretChatResolutions.StreamSubscriptionsManager secretChatResolutionsSubscriptionsManager,
         Features.SubscribeSecretMessages.StreamSubscriptionsManager secretMessagesSubscriptionsManager,
-        MetricsCollector metrics)
+        MetricsCollector metrics,
+        ILogger<UpdatesApiService> logger,
+        TimeProvider? timeProvider = null)
     {
         _userContext = userContext;
         _newMessagesSubscriptionsManager = newMessagesSubscriptionsManager;
@@ -85,6 +90,8 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         _secretChatResolutionsSubscriptionsManager = secretChatResolutionsSubscriptionsManager;
         _secretMessagesSubscriptionsManager = secretMessagesSubscriptionsManager;
         _metrics = metrics;
+        _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     private long TotalActive =>
@@ -110,486 +117,283 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
     private Guid RequireDeviceId()
     {
         if (string.IsNullOrEmpty(_userContext.DeviceId) || !Guid.TryParse(_userContext.DeviceId, out var deviceId))
-        {
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Device ID is required for this stream"));
-        }
+
         return deviceId;
     }
 
-    public override async Task SubscribeNewMessages(
+    public override Task SubscribeNewMessages(
         SubscribeNewMessagesRequest request,
         IServerStreamWriter<NewMessageEvent> responseStream,
         ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
+        => RunUserSubscriptionAsync(
+            _newMessagesSubscriptionsManager,
+            _userContext.UserId,
+            responseStream,
+            context,
+            "new_messages_subscriptions_opened",
+            "new_messages_subscriptions_closed",
+            "new_messages_subscriptions_active",
+            hasLegacyCounters: true,
+            RunNewMessagesAsync);
 
-        var subscriptionId = _newMessagesSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        var subscription = _newMessagesSubscriptionsManager.GetSubscription(userId, subscriptionId);
-        _metrics.Increment("new_messages_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("new_messages_subscriptions_active", _newMessagesSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
+    public override Task SubscribeMessagesRead(
+        SubscribeMessagesReadRequest request,
+        IServerStreamWriter<MessageReadEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _newReadBySubscriptionsManager, _userContext.UserId, responseStream, context,
+            "read_by_subscriptions_opened", "read_by_subscriptions_closed", "read_by_subscriptions_active",
+            hasLegacyCounters: true);
 
-        try
-        {
-            // Отправляем пустой event сразу после регистрации: клиент и прокси
-            // видят, что server-stream действительно открыт. Затем heartbeat
-            // не даёт Cloudflare/nginx считать idle-stream неактивным.
-            await subscription.WriteAsync(new NewMessageEvent(), context.CancellationToken);
+    public override Task SubscribeMessagesEdited(
+        SubscribeMessagesEditedRequest request,
+        IServerStreamWriter<MessageEditedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _editedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "messages_edited_subscriptions_opened", "messages_edited_subscriptions_closed", "messages_edited_subscriptions_active",
+            hasLegacyCounters: true);
 
-            using var heartbeat = new PeriodicTimer(NewMessagesHeartbeatInterval);
-            while (await heartbeat.WaitForNextTickAsync(context.CancellationToken))
-                await subscription.WriteAsync(new NewMessageEvent(), context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _newMessagesSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("new_messages_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("new_messages_subscriptions_active", _newMessagesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
+    public override Task SubscribeMessagesDeleted(
+        SubscribeMessagesDeletedRequest request,
+        IServerStreamWriter<MessageDeletedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _deletedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "messages_deleted_subscriptions_opened", "messages_deleted_subscriptions_closed", "messages_deleted_subscriptions_active",
+            hasLegacyCounters: true);
 
-    public override async Task SubscribeMessagesRead(SubscribeMessagesReadRequest request, IServerStreamWriter<MessageReadEvent> responseStream,
+    public override Task SubscribeMessagesPinned(
+        SubscribeMessagesPinnedRequest request,
+        IServerStreamWriter<MessagePinnedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _pinnedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "messages_pinned_subscriptions_opened", "messages_pinned_subscriptions_closed", "messages_pinned_subscriptions_active",
+            hasLegacyCounters: true);
+
+    public override Task SubscribeMessagesUnpinned(
+        SubscribeMessagesUnpinnedRequest request,
+        IServerStreamWriter<MessageUnpinnedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _unpinnedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "messages_unpinned_subscriptions_opened", "messages_unpinned_subscriptions_closed", "messages_unpinned_subscriptions_active",
+            hasLegacyCounters: true);
+
+    public override Task SubscribeAllMessagesUnpinned(
+        SubscribeAllMessagesUnpinnedRequest request,
+        IServerStreamWriter<AllMessagesUnpinnedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _allUnpinnedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "all_messages_unpinned_subscriptions_opened", "all_messages_unpinned_subscriptions_closed", "all_messages_unpinned_subscriptions_active",
+            hasLegacyCounters: true);
+
+    public override Task SubscribeChatHidden(
+        SubscribeChatHiddenRequest request,
+        IServerStreamWriter<ChatHiddenEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _chatHiddenSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "chats_hidden_subscriptions_opened", "chats_hidden_subscriptions_closed", "chats_hidden_subscriptions_active",
+            hasLegacyCounters: true);
+
+    public override Task SubscribeChatFoldersChanged(
+        SubscribeChatFoldersChangedRequest request,
+        IServerStreamWriter<ChatFoldersChangedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _chatFoldersChangedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "chat_folders_changed_subscriptions_opened", "chat_folders_changed_subscriptions_closed", "chat_folders_changed_subscriptions_active");
+
+    public override Task SubscribePrivateMessages(
+        SubscribePrivateMessagesRequest request,
+        IServerStreamWriter<NewEncryptedMessageEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateMessagesSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_messages_subscriptions_opened", "private_messages_subscriptions_closed", "private_messages_subscriptions_active");
+
+    public override Task SubscribePrivateMessageEdits(
+        SubscribePrivateMessageEditsRequest request,
+        IServerStreamWriter<EncryptedMessageEditedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateMessageEditsSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_message_edits_subscriptions_opened", "private_message_edits_subscriptions_closed", "private_message_edits_subscriptions_active");
+
+    public override Task SubscribePrivateMessageDeletes(
+        SubscribePrivateMessageDeletesRequest request,
+        IServerStreamWriter<EncryptedMessageDeletedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateMessageDeletesSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_message_deletes_subscriptions_opened", "private_message_deletes_subscriptions_closed", "private_message_deletes_subscriptions_active");
+
+    public override Task SubscribePrivateMessagesRead(
+        SubscribePrivateMessagesReadRequest request,
+        IServerStreamWriter<PrivateMessagesReadEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateMessagesReadSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_messages_read_subscriptions_opened", "private_messages_read_subscriptions_closed", "private_messages_read_subscriptions_active");
+
+    public override Task SubscribePrivateChatInvites(
+        SubscribePrivateChatInvitesRequest request,
+        IServerStreamWriter<PrivateChatInviteEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateChatInvitesSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_chat_invites_subscriptions_opened", "private_chat_invites_subscriptions_closed", "private_chat_invites_subscriptions_active");
+
+    public override Task SubscribePrivateChatInviteResolutions(
+        SubscribePrivateChatInviteResolutionsRequest request,
+        IServerStreamWriter<PrivateChatInviteResolutionEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _privateChatInviteResolutionsSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "private_chat_invite_resolutions_subscriptions_opened", "private_chat_invite_resolutions_subscriptions_closed", "private_chat_invite_resolutions_subscriptions_active");
+
+    public override Task SubscribeSecretChatInvites(
+        SubscribeSecretChatInvitesRequest request,
+        IServerStreamWriter<SecretChatInviteEvent> responseStream,
         ServerCallContext context)
     {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _newReadBySubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("read_by_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("read_by_subscriptions_active", _newReadBySubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _newReadBySubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("read_by_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("read_by_subscriptions_active", _newReadBySubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeMessagesEdited(SubscribeMessagesEditedRequest request,
-        IServerStreamWriter<MessageEditedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _editedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("messages_edited_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("messages_edited_subscriptions_active", _editedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _editedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("messages_edited_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("messages_edited_subscriptions_active", _editedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeMessagesDeleted(SubscribeMessagesDeletedRequest request,
-        IServerStreamWriter<MessageDeletedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _deletedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("messages_deleted_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("messages_deleted_subscriptions_active", _deletedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _deletedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("messages_deleted_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("messages_deleted_subscriptions_active", _deletedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeMessagesPinned(SubscribeMessagesPinnedRequest request,
-        IServerStreamWriter<MessagePinnedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _pinnedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("messages_pinned_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("messages_pinned_subscriptions_active", _pinnedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _pinnedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("messages_pinned_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("messages_pinned_subscriptions_active", _pinnedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeMessagesUnpinned(SubscribeMessagesUnpinnedRequest request,
-        IServerStreamWriter<MessageUnpinnedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _unpinnedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("messages_unpinned_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("messages_unpinned_subscriptions_active", _unpinnedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _unpinnedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("messages_unpinned_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("messages_unpinned_subscriptions_active", _unpinnedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeAllMessagesUnpinned(SubscribeAllMessagesUnpinnedRequest request,
-        IServerStreamWriter<AllMessagesUnpinnedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _allUnpinnedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("all_messages_unpinned_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("all_messages_unpinned_subscriptions_active", _allUnpinnedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _allUnpinnedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("all_messages_unpinned_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("all_messages_unpinned_subscriptions_active", _allUnpinnedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeChatHidden(SubscribeChatHiddenRequest request,
-        IServerStreamWriter<ChatHiddenEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _chatHiddenSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("chats_hidden_subscriptions_opened");
-        _metrics.Increment("active_subscriptions"); // обратная совместимость
-        _metrics.Set("chats_hidden_subscriptions_active", _chatHiddenSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _chatHiddenSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("chats_hidden_subscriptions_closed");
-            _metrics.Increment("active_subscriptions_removed"); // обратная совместимость
-            _metrics.Set("chats_hidden_subscriptions_active", _chatHiddenSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribeChatFoldersChanged(SubscribeChatFoldersChangedRequest request,
-        IServerStreamWriter<ChatFoldersChangedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-
-        var subscriptionId = _chatFoldersChangedSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("chat_folders_changed_subscriptions_opened");
-        _metrics.Set("chat_folders_changed_subscriptions_active", _chatFoldersChangedSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _chatFoldersChangedSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("chat_folders_changed_subscriptions_closed");
-            _metrics.Set("chat_folders_changed_subscriptions_active", _chatFoldersChangedSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    // -- Приватные чаты (user-scope) ----------------------------------------
-
-    public override async Task SubscribePrivateMessages(SubscribePrivateMessagesRequest request,
-        IServerStreamWriter<NewEncryptedMessageEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateMessagesSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_messages_subscriptions_opened");
-        _metrics.Set("private_messages_subscriptions_active", _privateMessagesSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateMessagesSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_messages_subscriptions_closed");
-            _metrics.Set("private_messages_subscriptions_active", _privateMessagesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribePrivateMessageEdits(SubscribePrivateMessageEditsRequest request,
-        IServerStreamWriter<EncryptedMessageEditedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateMessageEditsSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_message_edits_subscriptions_opened");
-        _metrics.Set("private_message_edits_subscriptions_active", _privateMessageEditsSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateMessageEditsSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_message_edits_subscriptions_closed");
-            _metrics.Set("private_message_edits_subscriptions_active", _privateMessageEditsSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribePrivateMessageDeletes(SubscribePrivateMessageDeletesRequest request,
-        IServerStreamWriter<EncryptedMessageDeletedEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateMessageDeletesSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_message_deletes_subscriptions_opened");
-        _metrics.Set("private_message_deletes_subscriptions_active", _privateMessageDeletesSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateMessageDeletesSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_message_deletes_subscriptions_closed");
-            _metrics.Set("private_message_deletes_subscriptions_active", _privateMessageDeletesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribePrivateMessagesRead(SubscribePrivateMessagesReadRequest request,
-        IServerStreamWriter<PrivateMessagesReadEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateMessagesReadSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_messages_read_subscriptions_opened");
-        _metrics.Set("private_messages_read_subscriptions_active", _privateMessagesReadSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateMessagesReadSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_messages_read_subscriptions_closed");
-            _metrics.Set("private_messages_read_subscriptions_active", _privateMessagesReadSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribePrivateChatInvites(SubscribePrivateChatInvitesRequest request,
-        IServerStreamWriter<PrivateChatInviteEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateChatInvitesSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_chat_invites_subscriptions_opened");
-        _metrics.Set("private_chat_invites_subscriptions_active", _privateChatInvitesSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateChatInvitesSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_chat_invites_subscriptions_closed");
-            _metrics.Set("private_chat_invites_subscriptions_active", _privateChatInvitesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    public override async Task SubscribePrivateChatInviteResolutions(SubscribePrivateChatInviteResolutionsRequest request,
-        IServerStreamWriter<PrivateChatInviteResolutionEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
-        var subscriptionId = _privateChatInviteResolutionsSubscriptionsManager.RegisterSubscription(userId, responseStream);
-        _metrics.Increment("private_chat_invite_resolutions_subscriptions_opened");
-        _metrics.Set("private_chat_invite_resolutions_subscriptions_active", _privateChatInviteResolutionsSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
-
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _privateChatInviteResolutionsSubscriptionsManager.RemoveSubscription(userId, subscriptionId);
-            _metrics.Increment("private_chat_invite_resolutions_subscriptions_closed");
-            _metrics.Set("private_chat_invite_resolutions_subscriptions_active", _privateChatInviteResolutionsSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
-    }
-
-    // -- Секретные чаты (device-scope) --------------------------------------
-
-    public override async Task SubscribeSecretChatInvites(SubscribeSecretChatInvitesRequest request,
-        IServerStreamWriter<SecretChatInviteEvent> responseStream, ServerCallContext context)
-    {
-        long userId = _userContext.UserId;
+        var userId = _userContext.UserId;
         var deviceId = RequireDeviceId();
+        return RunDeviceSubscriptionAsync(
+            _secretChatInvitesSubscriptionsManager, userId, deviceId, responseStream, context,
+            "secret_chat_invites_subscriptions_opened", "secret_chat_invites_subscriptions_closed", "secret_chat_invites_subscriptions_active");
+    }
 
-        var subscriptionId = _secretChatInvitesSubscriptionsManager.RegisterSubscription(userId, deviceId, responseStream);
-        _metrics.Increment("secret_chat_invites_subscriptions_opened");
-        _metrics.Set("secret_chat_invites_subscriptions_active", _secretChatInvitesSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
+    public override Task SubscribeSecretChatResolutions(
+        SubscribeSecretChatResolutionsRequest request,
+        IServerStreamWriter<SecretChatInviteResolutionEvent> responseStream,
+        ServerCallContext context)
+    {
+        var userId = _userContext.UserId;
+        var deviceId = RequireDeviceId();
+        return RunDeviceSubscriptionAsync(
+            _secretChatResolutionsSubscriptionsManager, userId, deviceId, responseStream, context,
+            "secret_chat_resolutions_subscriptions_opened", "secret_chat_resolutions_subscriptions_closed", "secret_chat_resolutions_subscriptions_active");
+    }
+
+    public override Task SubscribeSecretMessages(
+        SubscribeSecretMessagesRequest request,
+        IServerStreamWriter<NewSecretMessageEvent> responseStream,
+        ServerCallContext context)
+    {
+        var userId = _userContext.UserId;
+        var deviceId = RequireDeviceId();
+        return RunDeviceSubscriptionAsync(
+            _secretMessagesSubscriptionsManager, userId, deviceId, responseStream, context,
+            "secret_messages_subscriptions_opened", "secret_messages_subscriptions_closed", "secret_messages_subscriptions_active");
+    }
+
+    private async Task RunUserSubscriptionAsync<TEvent>(
+        UserStreamSubscriptionsBase<TEvent> subscriptionsManager,
+        long userId,
+        IServerStreamWriter<TEvent> responseStream,
+        ServerCallContext context,
+        string openedMetric,
+        string closedMetric,
+        string activeMetric,
+        bool hasLegacyCounters = false,
+        Func<StreamSubscription<TEvent>, ServerCallContext, Task>? run = null)
+        where TEvent : class
+    {
+        var subscriptionId = subscriptionsManager.RegisterSubscription(userId, responseStream);
+        var subscription = subscriptionsManager.GetSubscription(userId, subscriptionId);
+        RecordSubscriptionOpened(openedMetric, activeMetric, subscriptionsManager.ActiveCount, hasLegacyCounters);
 
         try
         {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            if (run is null)
+                await subscription.WaitForCloseAsync(context.CancellationToken);
+            else
+                await run(subscription, context);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested || subscription.IsClosed)
+        {
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Updates stream {StreamMetric} for user {UserId} ended with an error",
+                openedMetric, userId);
+        }
         finally
         {
-            _secretChatInvitesSubscriptionsManager.RemoveSubscription(userId, deviceId, subscriptionId);
-            _metrics.Increment("secret_chat_invites_subscriptions_closed");
-            _metrics.Set("secret_chat_invites_subscriptions_active", _secretChatInvitesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
+            subscriptionsManager.RemoveSubscription(userId, subscriptionId);
+            await subscription.WaitForWriteCompletionAsync();
+            RecordSubscriptionClosed(closedMetric, activeMetric, subscriptionsManager.ActiveCount, hasLegacyCounters);
         }
     }
 
-    public override async Task SubscribeSecretChatResolutions(SubscribeSecretChatResolutionsRequest request,
-        IServerStreamWriter<SecretChatInviteResolutionEvent> responseStream, ServerCallContext context)
+    private async Task RunDeviceSubscriptionAsync<TEvent>(
+        DeviceStreamSubscriptionsBase<TEvent> subscriptionsManager,
+        long userId,
+        Guid deviceId,
+        IServerStreamWriter<TEvent> responseStream,
+        ServerCallContext context,
+        string openedMetric,
+        string closedMetric,
+        string activeMetric)
+        where TEvent : class
     {
-        long userId = _userContext.UserId;
-        var deviceId = RequireDeviceId();
-
-        var subscriptionId = _secretChatResolutionsSubscriptionsManager.RegisterSubscription(userId, deviceId, responseStream);
-        _metrics.Increment("secret_chat_resolutions_subscriptions_opened");
-        _metrics.Set("secret_chat_resolutions_subscriptions_active", _secretChatResolutionsSubscriptionsManager.ActiveCount);
-        _metrics.Set("subscriptions_active_total", TotalActive);
+        var subscriptionId = subscriptionsManager.RegisterSubscription(userId, deviceId, responseStream);
+        var subscription = subscriptionsManager.GetSubscription(userId, deviceId, subscriptionId);
+        RecordSubscriptionOpened(openedMetric, activeMetric, subscriptionsManager.ActiveCount);
 
         try
         {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            await subscription.WaitForCloseAsync(context.CancellationToken);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested || subscription.IsClosed)
+        {
+        }
         finally
         {
-            _secretChatResolutionsSubscriptionsManager.RemoveSubscription(userId, deviceId, subscriptionId);
-            _metrics.Increment("secret_chat_resolutions_subscriptions_closed");
-            _metrics.Set("secret_chat_resolutions_subscriptions_active", _secretChatResolutionsSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
+            subscriptionsManager.RemoveSubscription(userId, deviceId, subscriptionId);
+            await subscription.WaitForWriteCompletionAsync();
+            RecordSubscriptionClosed(closedMetric, activeMetric, subscriptionsManager.ActiveCount);
         }
     }
 
-    public override async Task SubscribeSecretMessages(SubscribeSecretMessagesRequest request,
-        IServerStreamWriter<NewSecretMessageEvent> responseStream, ServerCallContext context)
+    private void RecordSubscriptionOpened(string openedMetric, string activeMetric, long activeCount, bool hasLegacyCounters = false)
     {
-        long userId = _userContext.UserId;
-        var deviceId = RequireDeviceId();
-
-        var subscriptionId = _secretMessagesSubscriptionsManager.RegisterSubscription(userId, deviceId, responseStream);
-        _metrics.Increment("secret_messages_subscriptions_opened");
-        _metrics.Set("secret_messages_subscriptions_active", _secretMessagesSubscriptionsManager.ActiveCount);
+        _metrics.Increment(openedMetric);
+        if (hasLegacyCounters)
+            _metrics.Increment("active_subscriptions");
+        _metrics.Set(activeMetric, activeCount);
         _metrics.Set("subscriptions_active_total", TotalActive);
+    }
 
-        try
-        {
-            await Task.Delay(Timeout.Infinite, context.CancellationToken);
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _secretMessagesSubscriptionsManager.RemoveSubscription(userId, deviceId, subscriptionId);
-            _metrics.Increment("secret_messages_subscriptions_closed");
-            _metrics.Set("secret_messages_subscriptions_active", _secretMessagesSubscriptionsManager.ActiveCount);
-            _metrics.Set("subscriptions_active_total", TotalActive);
-        }
+    private void RecordSubscriptionClosed(string closedMetric, string activeMetric, long activeCount, bool hasLegacyCounters = false)
+    {
+        _metrics.Increment(closedMetric);
+        if (hasLegacyCounters)
+            _metrics.Increment("active_subscriptions_removed");
+        _metrics.Set(activeMetric, activeCount);
+        _metrics.Set("subscriptions_active_total", TotalActive);
+    }
+
+    private async Task RunNewMessagesAsync(
+        StreamSubscription<NewMessageEvent> subscription,
+        ServerCallContext context)
+    {
+        using var subscriptionCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            context.CancellationToken,
+            subscription.ClosedToken);
+        var cancellationToken = subscriptionCancellation.Token;
+
+        // The empty first event confirms that the server stream was opened.
+        // Heartbeats prevent idle proxies from closing the stream.
+        await subscription.WriteAsync(new NewMessageEvent(), cancellationToken);
+
+        using var heartbeat = new PeriodicTimer(NewMessagesHeartbeatInterval, _timeProvider);
+        while (await heartbeat.WaitForNextTickAsync(cancellationToken))
+            await subscription.WriteAsync(new NewMessageEvent(), cancellationToken);
     }
 }
