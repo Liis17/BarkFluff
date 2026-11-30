@@ -29,6 +29,7 @@ import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.ComposerAttachmentStore
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.domain.gateway.AuthGateway
+import com.barkfluff.client.grpc.TokenValidity
 import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.gateway.PresenceGateway
 import com.barkfluff.client.domain.gateway.RealtimeGateway
@@ -57,7 +58,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 
 /**
@@ -324,9 +325,21 @@ class ChatViewModel @Inject constructor(
     private val composerReducer = ChatComposer()
     private val rowProjector = MessageRowProjector()
     private val regularChatSession = RegularChatSession(messageGateway, chatCacheRepository)
+    private val networkAvailability = (appContext as BarkFluffApplication).networkAvailability
+    private val hasNetwork: Boolean get() = networkAvailability.value != NetworkAvailability.NONE
     private val confirmedTimeline = ConfirmedMessageTimeline()
     private val messageNavigator = MessageNavigator { id, before, after ->
-        messageGateway.loadMessages(chatId, fromMessageId = id, offsetBefore = before, offsetAfter = after)
+        val scope = cacheScope
+        if (!hasNetwork && scope != null) {
+            val message = chatCacheRepository.cachedMessage(scope, chatId, id)
+            Result.success(if (message == null) emptyList() else
+                chatCacheRepository.messagesBefore(scope, chatId, id, before) + message +
+                    chatCacheRepository.messagesAfter(scope, chatId, id, after))
+        } else if (hasNetwork) {
+            messageGateway.loadMessages(chatId, fromMessageId = id, offsetBefore = before, offsetAfter = after)
+        } else {
+            Result.success(emptyList())
+        }
     }
     private val presenceSession by lazy { ChatPresenceSession(realtimeGateway, viewModelScope) }
 
@@ -399,6 +412,7 @@ class ChatViewModel @Inject constructor(
     private var isLoadingMessages = false
     private var loadMessagesJob: Job? = null
     private var catchUpJob: Job? = null
+    private var initialLoadJob: Job? = null
     private var timelineLoadVersion = 0L
     private var isAnchoredTimeline = false
     private var firstUnreadMessageId = 0L
@@ -470,6 +484,18 @@ class ChatViewModel @Inject constructor(
         subscribeToOutgoingMessages()
         loadChatInfoAndMessages()
         loadPinnedMessages()
+        viewModelScope.launch {
+            var previous = networkAvailability.value
+            networkAvailability.collect { availability ->
+                val restored = availability.isRestoredFrom(previous)
+                previous = availability
+                if (availability == NetworkAvailability.NONE) catchUpJob?.cancel()
+                if (restored) {
+                    if (lastVisibleMessageId > 0L) onStartCatchUp() else loadChatInfoAndMessages()
+                    loadPinnedMessages()
+                }
+            }
+        }
         restoreDraft()
         restoreComposerAttachments()
     }
@@ -687,33 +713,40 @@ class ChatViewModel @Inject constructor(
     // Загрузка сообщений и пагинация
     // ═══════════════════════════════════════════════════════════════
 
-    private fun loadCachedMessages() {
-        if (messageNavigator.pending != null) return
+    private suspend fun loadCachedMessages(version: Long) {
         val scope = cacheScope ?: return
-        val version = timelineLoadVersion
-        viewModelScope.launch {
-            val messages = runCatching {
-                regularChatSession.cached(scope, chatId, PAGE_SIZE)
-            }.getOrNull().orEmpty()
-            if (messages.isEmpty() || version != timelineLoadVersion) return@launch
-
-            displayMessages(messages)
-            reconcileSelection(messages.map { it.id }.toSet())
-            val sortedMessages = messages.sortedWith(messageChronologicalOrder)
-            firstVisibleMessageId = sortedMessages.first().id
-            lastVisibleMessageId = sortedMessages.last().id
-            hasMoreMessagesUp = messages.size >= PAGE_SIZE
-            hasMoreMessagesDown = false
-            setLoading(false)
+        val messages = try {
+            regularChatSession.cached(scope, chatId, PAGE_SIZE)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not load cached chat history", error)
+            return
         }
+        if (messages.isEmpty() || version != timelineLoadVersion) return
+
+        displayMessages(messages)
+        reconcileSelection(messages.map { it.id }.toSet())
+        val sortedMessages = messages.sortedWith(messageChronologicalOrder)
+        firstVisibleMessageId = sortedMessages.first().id
+        lastVisibleMessageId = sortedMessages.last().id
+        hasMoreMessagesUp = messages.size >= PAGE_SIZE
+        hasMoreMessagesDown = false
+        setLoading(false)
     }
 
     private fun loadChatInfoAndMessages() {
+        initialLoadJob?.cancel()
         val version = timelineLoadVersion
-        loadCachedMessages()
         setLoading(true)
 
-        viewModelScope.launch {
+        initialLoadJob = viewModelScope.launch {
+            if (messageNavigator.pending == null) loadCachedMessages(version)
+            if (version != timelineLoadVersion) return@launch
+            if (!hasNetwork) {
+                if (messageNavigator.pending != null) loadMessages() else setLoading(false)
+                return@launch
+            }
             try {
                 val chatInfoResult = messageGateway.chatInfo(chatId)
                 if (chatInfoResult.isSuccess) {
@@ -749,6 +782,8 @@ class ChatViewModel @Inject constructor(
                     }
                     configurePresence(trackedPresenceUsers)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading chat info", e)
             }
@@ -765,6 +800,10 @@ class ChatViewModel @Inject constructor(
         setLoading(true)
         loadMessagesJob = viewModelScope.launch {
             try {
+                if (!hasNetwork && target == null) {
+                    if (lastVisibleMessageId == 0L) loadCachedMessages(version)
+                    return@launch
+                }
                 val targetPage = target?.let { messageNavigator.window(it) ?: return@launch }
                 val result = if (target != null) {
                     targetPage!!.map { it.messages }
@@ -794,14 +833,14 @@ class ChatViewModel @Inject constructor(
                         isAnchoredTimeline = messageNavigator.hasUnloadedTailSince(tailVersion)
                         hasMoreMessagesUp = messages.size >= if (firstUnreadMessageId > 0L) 15 else PAGE_SIZE
                         hasMoreMessagesDown = firstUnreadMessageId > 0L || isAnchoredTimeline
-                        markVisibleMessagesAsRead(messages)
+                        if (hasNetwork) markVisibleMessagesAsRead(messages)
                     }
                 } else if (target != null) {
                     failMessageNavigation(target, result.exceptionOrNull())
                 } else if (!isRetry) {
                     delay(300)
                     if (version == timelineLoadVersion) loadMessages(isRetry = true)
-                } else {
+                } else if (lastVisibleMessageId == 0L) {
                     emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
                 }
             } catch (cancelled: CancellationException) {
@@ -812,7 +851,7 @@ class ChatViewModel @Inject constructor(
                 else if (!isRetry) {
                     delay(300)
                     if (version == timelineLoadVersion) loadMessages(isRetry = true)
-                } else emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+                } else if (lastVisibleMessageId == 0L) emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
             } finally {
                 if (version == timelineLoadVersion) setLoading(false)
             }
@@ -862,7 +901,11 @@ class ChatViewModel @Inject constructor(
 
         loadMessagesJob = viewModelScope.launch {
             try {
-                val page = regularChatSession.before(cacheScope, chatId, firstVisibleMessageId, PAGE_SIZE, preferCache = !isAnchoredTimeline)
+                val cacheOnly = !hasNetwork
+                val page = regularChatSession.before(
+                    cacheScope, chatId, firstVisibleMessageId, PAGE_SIZE,
+                    preferCache = !isAnchoredTimeline, cacheOnly = cacheOnly,
+                )
                 if (version != timelineLoadVersion) return@launch
                 if (page.isSuccess) {
                     val messages = page.getOrThrow().messages
@@ -870,8 +913,8 @@ class ChatViewModel @Inject constructor(
                         prependMessages(messages)
                         val sortedMessages = messages.sortedWith(messageChronologicalOrder)
                         firstVisibleMessageId = sortedMessages.first().id
-                        hasMoreMessagesUp = page.getOrThrow().hasMoreBefore
-                    } else {
+                        if (!cacheOnly) hasMoreMessagesUp = page.getOrThrow().hasMoreBefore
+                    } else if (!cacheOnly) {
                         hasMoreMessagesUp = false
                     }
                 }
@@ -893,7 +936,11 @@ class ChatViewModel @Inject constructor(
 
         loadMessagesJob = viewModelScope.launch {
             try {
-                val page = regularChatSession.after(cacheScope, chatId, lastVisibleMessageId, PAGE_SIZE, preferCache = !isAnchoredTimeline)
+                val cacheOnly = !hasNetwork
+                val page = regularChatSession.after(
+                    cacheScope, chatId, lastVisibleMessageId, PAGE_SIZE,
+                    preferCache = !isAnchoredTimeline, cacheOnly = cacheOnly,
+                )
                 if (version != timelineLoadVersion) return@launch
                 if (page.isSuccess) {
                     val messages = page.getOrThrow().messages
@@ -901,9 +948,11 @@ class ChatViewModel @Inject constructor(
                         appendMessages(messages)
                         val sortedMessages = messages.sortedWith(messageChronologicalOrder)
                         lastVisibleMessageId = sortedMessages.last().id
-                        hasMoreMessagesDown = page.getOrThrow().hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
-                        markVisibleMessagesAsRead(messages)
-                    } else {
+                        if (!cacheOnly) {
+                            hasMoreMessagesDown = page.getOrThrow().hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
+                            markVisibleMessagesAsRead(messages)
+                        }
+                    } else if (!cacheOnly) {
                         hasMoreMessagesDown = messageNavigator.hasUnloadedTailSince(tailVersion)
                     }
                 }
@@ -968,16 +1017,23 @@ class ChatViewModel @Inject constructor(
      * Ждёт переподключения RealtimeService (каналы пересоздаются в ProcessLifecycleOwner.onStart).
      */
     fun onStartCatchUp() {
-        if ((lastVisibleMessageId <= 0L && !isLoadingMessages) || catchUpJob?.isActive == true) return
+        if (!hasNetwork || lastVisibleMessageId <= 0L || catchUpJob?.isActive == true ||
+            initialLoadJob?.isActive == true
+        ) return
         catchUpJob = viewModelScope.launch {
-            val tokenValid = authGateway.ensureValid()
-            if (!tokenValid) {
-                Log.w(TAG, "onStartCatchUp: Token refresh failed")
-                emitEffect(ChatEffect.FinishActivity)
-                return@launch
+            when (authGateway.tokenValidity()) {
+                TokenValidity.VALID -> Unit
+                TokenValidity.UNAVAILABLE -> return@launch
+                TokenValidity.REJECTED,
+                TokenValidity.ACCOUNT_BLOCKED,
+                TokenValidity.ACCOUNT_PENDING_DELETION -> {
+                    if (hasNetwork) emitEffect(ChatEffect.FinishActivity)
+                    return@launch
+                }
             }
 
             waitForConnection()
+            if (!hasNetwork) return@launch
             while (isLoadingMessages) {
                 val loadingJob = loadMessagesJob
                 if (loadingJob != null) loadingJob.join() else _uiState.first { !it.isLoading }
@@ -1004,6 +1060,10 @@ class ChatViewModel @Inject constructor(
                 } else {
                     Log.w(TAG, "onStartCatchUp: loading missed messages failed: ${result.exceptionOrNull()?.message}")
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not catch up chat history", error)
             } finally {
                 if (version == timelineLoadVersion) setLoading(false)
             }
@@ -1064,11 +1124,10 @@ class ChatViewModel @Inject constructor(
 
     private suspend fun waitForConnection() {
         if (realtimeService.connectionState.value == RealtimeService.ConnectionState.CONNECTED) return
-        try {
-            withTimeout(5000) {
-                realtimeService.connectionState.first { it == RealtimeService.ConnectionState.CONNECTED }
-            }
-        } catch (e: Exception) {
+        val connected = withTimeoutOrNull(5000) {
+            realtimeService.connectionState.first { it == RealtimeService.ConnectionState.CONNECTED }
+        }
+        if (connected == null) {
             Log.w(TAG, "waitForConnection timed out, proceeding anyway")
         }
     }
@@ -1955,6 +2014,7 @@ class ChatViewModel @Inject constructor(
     // ═══════════════════════════════════════════════════════════════
 
     private fun loadPinnedMessages() {
+        if (!hasNetwork) return
         viewModelScope.launch {
             val result = messageGateway.pinnedMessages(chatId)
             if (result.isSuccess) {

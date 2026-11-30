@@ -330,6 +330,16 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/offlineBanner"
+        style="@style/Widget.BarkFluff.OfflineBanner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:elevation="6dp"
+        app:layout_constraintTop_toBottomOf="@id/chatHeaderBar"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- ═══════════════════════════════════════════
          МИНИ-ПЛЕЕР АУДИО (Telegram-style): заполняет AudioMiniPlayerHost,
          показывается под шапкой, пока играет голосовое или аудио
@@ -345,7 +355,7 @@
         app:cardCornerRadius="16dp"
         app:cardElevation="6dp"
         app:strokeWidth="0dp"
-        app:layout_constraintTop_toBottomOf="@id/chatHeaderBar"
+        app:layout_constraintTop_toBottomOf="@id/offlineBanner"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
@@ -935,7 +945,7 @@
         android:elevation="6dp"
         android:textAppearance="?attr/textAppearanceBodyMedium"
         android:visibility="gone"
-        app:layout_constraintTop_toBottomOf="@id/chatHeaderBar"
+        app:layout_constraintTop_toBottomOf="@id/offlineBanner"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         tools:visibility="gone" />

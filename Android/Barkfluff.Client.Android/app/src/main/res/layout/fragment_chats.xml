@@ -14,6 +14,12 @@
         android:orientation="vertical"
         app:layout_constraintTop_toTopOf="parent">
 
+        <TextView
+            android:id="@+id/offlineBanner"
+            style="@style/Widget.BarkFluff.OfflineBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
         <!-- Сворачиваемая часть: заголовок и аватар уезжают при прокрутке вниз -->
         <LinearLayout
             android:id="@+id/headerCollapsible"

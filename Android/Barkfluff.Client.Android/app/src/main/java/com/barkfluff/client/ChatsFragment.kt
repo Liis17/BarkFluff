@@ -135,6 +135,7 @@ class ChatsFragment : Fragment() {
         miniPlayerHost.setSlotActive(requireActivity(), binding.chatsMiniPlayerSlot, !isHidden)
         showSkeleton()
 
+        loadUserAvatar()
         observeViewModel()
         viewModel.initialize()
     }
@@ -143,16 +144,20 @@ class ChatsFragment : Fragment() {
      * Рендер состояния ChatsViewModel: список чатов, папки, сабтитул шапки, скелетон/empty-state.
      */
     private fun observeViewModel() {
+        val app = requireActivity().application as BarkFluffApplication
+        viewLifecycleOwner.lifecycleScope.launch {
+            app.networkAvailability.collect { updateOfflineBanner() }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             var previousState: ChatsUiState? = null
             var previousItems: List<ChatAdapter.ChatDisplayItem> = emptyList()
             viewModel.uiState.collect { state ->
                 val prev = previousState
 
-                // Скелетон, пока нет ни кэша, ни серверного списка
-                if (!state.contentAvailable) {
+                val loading = !state.contentAvailable && state.syncStatus != ChatsSyncStatus.OFFLINE
+                if (loading) {
                     showSkeleton()
-                } else if (state.displayItems != previousItems || prev?.contentAvailable != true) {
+                } else if (state.displayItems != previousItems || binding.chatRecyclerView.adapter !== chatAdapter) {
                     if (binding.chatRecyclerView.adapter !== chatAdapter) {
                         binding.chatRecyclerView.adapter = chatAdapter
                     }
@@ -201,6 +206,7 @@ class ChatsFragment : Fragment() {
 
                 binding.toolbarRetryButton.visibility =
                     if (state.syncStatus == ChatsSyncStatus.OFFLINE) View.VISIBLE else View.GONE
+                updateOfflineBanner()
 
                 previousState = state
             }
@@ -220,6 +226,13 @@ class ChatsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun updateOfflineBanner() {
+        val app = requireActivity().application as BarkFluffApplication
+        val offline = app.networkAvailability.value != NetworkAvailability.INTERNET ||
+            viewModel.uiState.value.syncStatus == ChatsSyncStatus.OFFLINE
+        binding.offlineBanner.visibility = if (offline) View.VISIBLE else View.GONE
     }
 
     private fun setupFolderTabs() {
@@ -312,7 +325,6 @@ class ChatsFragment : Fragment() {
         val updateSubtitle = when {
             state.isRealtimeReconnecting -> getString(R.string.connecting)
             state.syncStatus == ChatsSyncStatus.UPDATING -> getString(R.string.chats_sync_updating)
-            state.syncStatus == ChatsSyncStatus.OFFLINE -> getString(R.string.chats_sync_offline)
             else -> {
                 val unread = state.unreadCount
                 if (unread == 0) getString(R.string.chats_unread_none)

@@ -22,9 +22,7 @@ class ExpiredFileUrlRefresherTest {
         fileIdForUrl = { url -> cache.entries.firstOrNull { it.value == url }?.key },
         currentUrl = { cache[it] },
         fetchUrl = fetch,
-        onRefreshed = { fileId, expired, fresh ->
-            if (fresh != null) cache[fileId] = fresh else if (cache[fileId] == expired) cache.remove(fileId)
-        },
+        onRefreshed = { fileId, fresh -> cache[fileId] = fresh },
     )
 
     @Test
@@ -56,9 +54,9 @@ class ExpiredFileUrlRefresherTest {
     }
 
     @Test
-    fun `failed request drops the expired link from the cache`() = runTest {
+    fun `failed refresh preserves the link to cached image bytes`() = runTest {
         assertNull(refresher { fetches++; throw IllegalStateException("Files unavailable") }.refresh(EXPIRED))
-        assertNull(cache["file-1"])
+        assertEquals(EXPIRED, cache["file-1"])
         assertEquals(1, fetches)
     }
 

@@ -82,10 +82,13 @@ class RegularChatSession(
         beforeMessageId: Long,
         pageSize: Int = 30,
         preferCache: Boolean = true,
+        cacheOnly: Boolean = false,
     ): Result<Page> {
         if (beforeMessageId <= 0L) return Result.success(Page(emptyList(), false, false, true))
-        val cached = if (preferCache) scope?.let { cache?.messagesBefore(it, chatId, beforeMessageId, pageSize) }.orEmpty() else emptyList()
-        if (cached.isNotEmpty()) {
+        val cached = if (preferCache || cacheOnly) {
+            scope?.let { cache?.messagesBefore(it, chatId, beforeMessageId, pageSize) }.orEmpty()
+        } else emptyList()
+        if (cacheOnly || cached.isNotEmpty()) {
             return Result.success(Page(cached, cached.size >= pageSize, hasMoreAfter = true, fromCache = true))
         }
         return messages.loadMessages(chatId, beforeMessageId, offsetBefore = pageSize, offsetAfter = 0).map { loaded ->
@@ -100,10 +103,13 @@ class RegularChatSession(
         afterMessageId: Long,
         pageSize: Int = 30,
         preferCache: Boolean = true,
+        cacheOnly: Boolean = false,
     ): Result<Page> {
         if (afterMessageId <= 0L) return Result.success(Page(emptyList(), false, false, true))
-        val cached = if (preferCache) scope?.let { readAfterCache(it, chatId, afterMessageId, pageSize) }.orEmpty() else emptyList()
-        if (cached.isNotEmpty()) {
+        val cached = if (preferCache || cacheOnly) {
+            scope?.let { readAfterCache(it, chatId, afterMessageId, pageSize) }.orEmpty()
+        } else emptyList()
+        if (cacheOnly || cached.isNotEmpty()) {
             return Result.success(Page(cached, hasMoreBefore = true, hasMoreAfter = cached.size >= pageSize, fromCache = true))
         }
         return messages.loadMessages(chatId, afterMessageId, offsetBefore = 0, offsetAfter = pageSize).map { loaded ->

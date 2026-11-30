@@ -478,6 +478,7 @@ class ChatsViewModel @Inject constructor(
     val events: SharedFlow<ChatsEvent> = _events.asSharedFlow()
 
     private val globalParam = GlobalParam(appContext)
+    private val networkAvailability = (appContext as BarkFluffApplication).networkAvailability
 
     private var initialized = false
     private var cacheScope: CacheScope? = null
@@ -499,6 +500,7 @@ class ChatsViewModel @Inject constructor(
     )
     private var localDraftStates: Map<String, Boolean> = emptyMap()
     private var loadChatsJob: Job? = null
+    private var tokenCheckJob: Job? = null
     private var chatCacheHydrationJob: Job? = null
     private var refreshDisplayJob: Job? = null
     private var connectionCheckJob: Job? = null
@@ -525,10 +527,26 @@ class ChatsViewModel @Inject constructor(
                 applyFolderFilter()
             }
         }
-        viewModelScope.launch { chatDraftRepository.loadLocal() }
+        viewModelScope.launch {
+            try {
+                chatDraftRepository.loadLocal()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not load cached drafts", error)
+            }
+        }
 
         hydrateChatsFromCache()
         checkTokenAndLoadChats()
+        viewModelScope.launch {
+            var previous = networkAvailability.value
+            networkAvailability.collect { availability ->
+                if (availability == NetworkAvailability.NONE) showOffline()
+                else if (availability.isRestoredFrom(previous)) checkTokenAndLoadChats()
+                previous = availability
+            }
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -571,7 +589,9 @@ class ChatsViewModel @Inject constructor(
     }
 
     private fun checkTokenAndLoadChats() {
-        viewModelScope.launch {
+        tokenCheckJob?.cancel()
+        tokenCheckJob = viewModelScope.launch {
+            chatCacheHydrationJob?.join()
             _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.UPDATING)
             if (globalParam.refreshToken == null) {
                 _events.tryEmit(ChatsEvent.NavigateToLogin)
@@ -600,6 +620,10 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun loadChats() {
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return
+        }
         loadChatsJob?.cancel()
         val requestStartState = _uiState.value
         val requestBaseChats = pendingEventsBaseChats ?: requestStartState.allChats
@@ -690,11 +714,16 @@ class ChatsViewModel @Inject constructor(
                     applyFolderFilter()
                 } else {
                     Log.e(TAG, "Ошибка загрузки чатов", chatsResult.exceptionOrNull())
-                    _events.tryEmit(
-                        ChatsEvent.ChatLoadError(chatsResult.exceptionOrNull()?.message.orEmpty())
-                    )
-                    _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
+                    if (!_uiState.value.contentAvailable && networkAvailability.value != NetworkAvailability.NONE) {
+                        _events.tryEmit(ChatsEvent.ChatLoadError(chatsResult.exceptionOrNull()?.message.orEmpty()))
+                    }
+                    showOffline()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not refresh chats", error)
+                showOffline()
             } finally {
                 if (activeChatListJournal === journal) activeChatListJournal = null
             }
@@ -702,6 +731,7 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun loadNextPage() {
+        if (networkAvailability.value == NetworkAvailability.NONE) return
         val state = _uiState.value
         if (state.isLoadingNextPage || state.allChats.size >= state.totalChatsCount) return
         _uiState.value = state.copy(isLoadingNextPage = true)
@@ -760,6 +790,7 @@ class ChatsViewModel @Inject constructor(
             unreadCount = totalUnread(state.allChats),
         )
 
+        if (networkAvailability.value == NetworkAvailability.NONE) return
         if (refreshDisplayJob?.isActive == true) {
             pendingDisplayRefresh = true
             return
@@ -1033,7 +1064,15 @@ class ChatsViewModel @Inject constructor(
      * а стримы бесконечно получают 401. Недоступность Identity — только статус offline.
      */
     private suspend fun applyTokenValidity(): Boolean {
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return false
+        }
         val validity = authGateway.tokenValidity()
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return false
+        }
         return when (validity) {
             TokenValidity.VALID -> true
             TokenValidity.REJECTED,
@@ -1044,10 +1083,14 @@ class ChatsViewModel @Inject constructor(
                 false
             }
             TokenValidity.UNAVAILABLE -> {
-                _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
+                showOffline()
                 false
             }
         }
+    }
+
+    private fun showOffline() {
+        _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
     }
 
     /**

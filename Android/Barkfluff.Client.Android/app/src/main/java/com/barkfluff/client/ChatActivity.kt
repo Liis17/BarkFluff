@@ -877,11 +877,22 @@ class ChatActivity : AppCompatActivity() {
         // Лента edge-to-edge уходит под шапку и статус-бар: верхний отступ ленты
         // и область блюр-копии обоев следуют за текущей высотой шапки
         // (инсеты статус-бара, сжатие шапки в компакт-режиме при прокрутке).
-        binding.chatHeaderBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        fun updateTimelinePadding() {
             val headerBottom = binding.chatHeaderBar.bottom
-            binding.messagesRecyclerView.updatePadding(top = recyclerBasePaddingTop + headerBottom)
+            val bannerHeight = if (binding.offlineBanner.visibility == View.VISIBLE) binding.offlineBanner.height else 0
+            binding.messagesRecyclerView.updatePadding(top = recyclerBasePaddingTop + headerBottom + bannerHeight)
             binding.chatHeaderBlurImage.clipBounds =
                 android.graphics.Rect(0, 0, binding.chatHeaderBlurImage.width, headerBottom)
+        }
+        val updateOnLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTimelinePadding() }
+        binding.chatHeaderBar.addOnLayoutChangeListener(updateOnLayout)
+        binding.offlineBanner.addOnLayoutChangeListener(updateOnLayout)
+        lifecycleScope.launch {
+            (application as BarkFluffApplication).networkAvailability.collect { availability ->
+                binding.offlineBanner.visibility =
+                    if (availability == NetworkAvailability.INTERNET) View.GONE else View.VISIBLE
+                updateTimelinePadding()
+            }
         }
     }
 
@@ -3606,6 +3617,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun refreshChatBackgroundSettings() {
+        if ((application as BarkFluffApplication).networkAvailability.value == NetworkAvailability.NONE) return
         lifecycleScope.launch {
             userSettingsGateway.syncedChatBackgrounds().onSuccess { settings ->
                 globalParam.applyChatBackgroundSettings(
