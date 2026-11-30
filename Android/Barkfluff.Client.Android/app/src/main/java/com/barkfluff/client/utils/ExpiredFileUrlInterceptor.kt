@@ -23,7 +23,15 @@ internal class ExpiredFileUrlInterceptor(
         if (result !is ErrorResult || !result.throwable.isHttpNotFound()) return result
         val expiredUrl = chain.request.data as? String ?: return result
         val freshUrl = refresher.refresh(expiredUrl) ?: return result
-        return chain.proceed(chain.request.newBuilder().data(freshUrl).build())
+        val request = chain.request.newBuilder().data(freshUrl).apply {
+            chain.request.diskCacheKey?.takeIf { it.endsWith(":$expiredUrl") }?.let {
+                diskCacheKey(it.removeSuffix(expiredUrl) + freshUrl)
+            }
+            chain.request.memoryCacheKey?.key?.takeIf { it.endsWith(":$expiredUrl") }?.let {
+                memoryCacheKey(it.removeSuffix(expiredUrl) + freshUrl)
+            }
+        }.build()
+        return chain.proceed(request)
     }
 }
 
@@ -33,7 +41,7 @@ internal class ExpiredFileUrlRefresher(
     private val fileIdForUrl: (url: String) -> String?,
     private val currentUrl: (fileId: String) -> String?,
     private val fetchUrl: suspend (fileId: String) -> String?,
-    private val onRefreshed: suspend (fileId: String, expiredUrl: String, freshUrl: String?) -> Unit,
+    private val onRefreshed: suspend (fileId: String, freshUrl: String) -> Unit,
 ) {
     private val locks = ConcurrentHashMap<String, Mutex>()
 
@@ -54,7 +62,7 @@ internal class ExpiredFileUrlRefresher(
             } catch (_: Exception) {
                 null
             }
-            onRefreshed(fileId, expiredUrl, freshUrl)
+            if (freshUrl != null) onRefreshed(fileId, freshUrl)
             freshUrl
         }
     }

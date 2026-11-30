@@ -142,7 +142,13 @@ object ImageLoadHelper {
 
         // 3. Fetch URL via callback (gRPC или preview_url)
         MainScope().launch {
-            val url = withContext(Dispatchers.IO) { getUrlCallback() }
+            val url = try {
+                withContext(Dispatchers.IO) { getUrlCallback() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (url.isNullOrBlank()) {
                 withContext(Dispatchers.Main) { if (imageView.tag == fileId) onError?.invoke() }
                 return@launch

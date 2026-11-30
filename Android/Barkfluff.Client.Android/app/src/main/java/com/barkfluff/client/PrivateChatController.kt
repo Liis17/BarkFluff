@@ -47,6 +47,8 @@ class PrivateChatController(
 ) {
 
     private val cacheScope: CacheScope? = CacheScope.from(globalParam)
+    private val networkAvailability = (activity.application as BarkFluffApplication).networkAvailability
+    private var historyUnlocked = false
 
     companion object {
         private const val TAG = "PrivateChatController"
@@ -59,6 +61,14 @@ class PrivateChatController(
         binding.e2eInviteDeclineButton.setOnClickListener { declineInvite() }
         resolveModeAndStart(inviteState, inviterUserId)
         observeRealtime()
+        activity.lifecycleScope.launch {
+            var previous = networkAvailability.value
+            networkAvailability.collect { availability ->
+                val restored = availability.isRestoredFrom(previous)
+                previous = availability
+                if (restored && historyUnlocked) loadHistory()
+            }
+        }
     }
 
     /**
@@ -71,7 +81,12 @@ class PrivateChatController(
             return
         }
         activity.lifecycleScope.launch {
-            val chat = chatDirectoryGateway.chat(chatId).getOrNull()
+            val chat = if (networkAvailability.value == NetworkAvailability.NONE) {
+                cacheScope?.let { scope ->
+                    runCatching { chatCacheRepository.readChatList(scope) }.getOrNull()
+                        ?.chats?.firstOrNull { it.id == chatId && it.chatType == Shared.ChatType.CHAT_TYPE_PRIVATE }
+                }
+            } else chatDirectoryGateway.chat(chatId).getOrNull()
             if (chat == null) {
                 Toast.makeText(activity, R.string.chat_not_found, Toast.LENGTH_LONG).show()
                 activity.finish()
@@ -214,8 +229,7 @@ class PrivateChatController(
 
     private fun ensureUnlockedThenLoad() {
         if (repo.hasKey(chatId)) {
-            loadCachedHistory()
-            loadHistory()
+            loadHistory(includeCache = true)
             return
         }
         promptPassphraseAndUnlock()
@@ -266,8 +280,7 @@ class PrivateChatController(
                         rememberKey = remember.isChecked,
                     )
                     if (ok) {
-                        loadCachedHistory()
-                        loadHistory()
+                        loadHistory(includeCache = true)
                     } else {
                         Toast.makeText(activity, R.string.invalid_passphrase, Toast.LENGTH_LONG).show()
                         activity.finish()
@@ -278,23 +291,24 @@ class PrivateChatController(
             .showImeAware()
     }
 
-    private fun loadCachedHistory() {
+    private suspend fun loadCachedHistory() {
         val scope = cacheScope ?: return
-        activity.lifecycleScope.launch {
-            val messages = runCatching {
-                chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
-            }.getOrNull().orEmpty()
+        val messages = runCatching {
+            chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
                 .mapNotNull { repo.decryptIncoming(chatId, it) }
-            if (messages.isEmpty()) return@launch
+        }.getOrNull().orEmpty()
+        if (messages.isEmpty()) return
 
-            adapter.submitList(messages.map { it.toItem() }) {
-                binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
-            }
+        adapter.submitList(messages.map { it.toItem() }) {
+            binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
         }
     }
 
-    private fun loadHistory() {
+    private fun loadHistory(includeCache: Boolean = false) {
         activity.lifecycleScope.launch {
+            if (includeCache) loadCachedHistory()
+            historyUnlocked = true
+            if (networkAvailability.value == NetworkAvailability.NONE) return@launch
             val result = repo.listMessages(chatId, fromMessageId = 0, offsetBefore = 50, offsetAfter = 0)
             result.onSuccess { messages ->
                 cacheScope?.let { scope ->
@@ -308,6 +322,7 @@ class PrivateChatController(
                 messages.maxOfOrNull { it.raw.id }?.let { repo.markMessagesRead(chatId, it) }
             }.onFailure {
                 Log.w(TAG, "Failed to load private history", it)
+                if (adapter.currentList.isNotEmpty() || networkAvailability.value == NetworkAvailability.NONE) return@onFailure
                 Toast.makeText(
                     activity,
                     activity.getString(R.string.private_chat_history_load_failed, it.message.orEmpty()),

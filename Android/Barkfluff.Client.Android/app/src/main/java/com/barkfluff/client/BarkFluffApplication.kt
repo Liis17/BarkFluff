@@ -54,11 +54,14 @@ import androidx.work.WorkManager
 import dagger.hilt.android.HiltAndroidApp
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -110,6 +113,9 @@ class BarkFluffApplication : Application() {
     private var secretChatEventsJob: Job? = null
     private lateinit var connectivityManager: ConnectivityManager
     private var defaultNetwork: Network? = null
+    private val _networkAvailability = MutableStateFlow(NetworkAvailability.NONE)
+    val networkAvailability = _networkAvailability.asStateFlow()
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (defaultNetwork != network) {
@@ -119,12 +125,21 @@ class BarkFluffApplication : Application() {
             autoDownloadNetworkState.available(network)
             realtimeService.onDefaultNetworkChanged(network)
             applicationScope.launch(Dispatchers.IO) {
-                chatDraftRepository.flushAll()
-                outgoingMessageQueue.retryAfterNetworkReturn()
+                try {
+                    chatDraftRepository.flushAll()
+                    outgoingMessageQueue.retryAfterNetworkReturn()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w("BarkFluffApplication", "Could not resume pending work after network change", error)
+                }
             }
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (defaultNetwork == network) {
+                _networkAvailability.value = NetworkAvailability.from(capabilities)
+            }
             autoDownloadNetworkState.capabilities(
                 network,
                 wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
@@ -136,6 +151,7 @@ class BarkFluffApplication : Application() {
             autoDownloadNetworkState.lost(network)
             if (defaultNetwork == network) {
                 defaultNetwork = null
+                _networkAvailability.value = NetworkAvailability.NONE
                 if (bftProxyManager.isEnabled) bftProxyManager.onNetworkChanged()
             }
         }
@@ -199,6 +215,9 @@ class BarkFluffApplication : Application() {
         NotificationHelper.createChannels(this)
         CallTelecomManager.registerPhoneAccount(this)
         connectivityManager = getSystemService(ConnectivityManager::class.java)
+        _networkAvailability.value = connectivityManager.activeNetwork?.let {
+            NetworkAvailability.from(connectivityManager.getNetworkCapabilities(it))
+        } ?: NetworkAvailability.NONE
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
 
         // E2E-инфраструктура (приватные + секретные чаты) приходит из Hilt (AppModule).

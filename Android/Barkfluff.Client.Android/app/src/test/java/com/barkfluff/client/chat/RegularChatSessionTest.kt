@@ -114,6 +114,26 @@ class RegularChatSessionTest {
         assertEquals(emptyList<Long>(), gateway.cursors)
     }
 
+    @Test
+    fun offlineNavigationReadsCachedPagesAndStopsAtCacheBoundary() = runTest {
+        val gateway = RecordingMessageGateway { _, _ -> error("Offline history must not request messages") }
+        val scope = CacheScope("test")
+        val session = RegularChatSession(
+            messages = gateway,
+            cache = null,
+            readAfterCache = { _, _, cursor, _ -> if (cursor == 10L) listOf(message(11)) else emptyList() },
+        )
+
+        val page = session.after(scope, "chat", 10, preferCache = false, cacheOnly = true).getOrThrow()
+        val end = session.after(scope, "chat", 11, preferCache = false, cacheOnly = true).getOrThrow()
+        val start = session.before(scope, "chat", 10, preferCache = false, cacheOnly = true).getOrThrow()
+
+        assertEquals(listOf(11L), page.messages.map { it.id })
+        assertTrue(end.messages.isEmpty())
+        assertTrue(start.messages.isEmpty())
+        assertEquals(emptyList<Long>(), gateway.cursors)
+    }
+
     private fun message(id: Long, seconds: Long = id, nanos: Int = 0): Shared.Message =
         Shared.Message.newBuilder()
             .setId(id)

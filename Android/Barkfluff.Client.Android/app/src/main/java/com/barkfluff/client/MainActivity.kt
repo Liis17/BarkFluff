@@ -251,7 +251,8 @@ class MainActivity : AppCompatActivity() {
             pendingNotificationRoute = null
             return
         }
-        if (clientRegistry.messagesClient == null || clientRegistry.usersClient == null) {
+        val hasNetwork = (application as BarkFluffApplication).networkAvailability.value != NetworkAvailability.NONE
+        if (hasNetwork && (clientRegistry.messagesClient == null || clientRegistry.usersClient == null)) {
             val globalParam = GlobalParam(this)
             val isExpired = System.currentTimeMillis() + 5 * 60 * 1000L >= globalParam.accessTokenExpiration
             if (globalParam.accessToken == null || isExpired) {
@@ -276,9 +277,16 @@ class MainActivity : AppCompatActivity() {
         }
         if (route.isNotification) {
             val scope = CacheScope(route.scopeId ?: return)
-            val cached = chatCacheRepository.readChatList(scope)?.chats?.firstOrNull { it.id == route.chatId }
+            val cached = try {
+                chatCacheRepository.readChatList(scope)?.chats?.firstOrNull { it.id == route.chatId }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MainActivity", "Could not read cached notification chat", error)
+                null
+            }
             val freshResult = try {
-                chatDirectoryGateway.chat(route.chatId)
+                if (hasNetwork) chatDirectoryGateway.chat(route.chatId) else null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -289,8 +297,8 @@ class MainActivity : AppCompatActivity() {
                 showNotificationRouteError()
                 return
             }
-            val freshChat = freshResult.getOrNull()
-            val permanentFailure = freshResult.exceptionOrNull()?.isPermanentNotificationChatFailure() == true
+            val freshChat = freshResult?.getOrNull()
+            val permanentFailure = freshResult?.exceptionOrNull()?.isPermanentNotificationChatFailure() == true
             val cachedRegular = cached?.takeIf {
                 it.chatType == barkfluff.shared.Shared.ChatType.CHAT_TYPE_REGULAR
             }

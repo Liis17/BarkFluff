@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.BarkFluff.OfflineBanner" parent="">
+        <item name="android:accessibilityLiveRegion">polite</item>
+        <item name="android:background">?attr/colorSecondaryContainer</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">6dp</item>
+        <item name="android:text">@string/chats_sync_offline</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelMedium</item>
+        <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>
