@@ -209,17 +209,37 @@ public sealed class TelegramCallbackFlowTests : IDisposable
     {
         var sessionId = _tokenService.CreateToken("192.0.2.3", "UA", "Alice session", "alice", OwnerId);
 
-        await HandleCallbackAsync(OwnerId, $"session:view:{sessionId}");
+        await HandleCallbackAsync(OwnerId, "menu:home");
+        await FollowCallbackAsync("menu:sessions");
+        await FollowCallbackAsync("session:list:0");
+        await FollowCallbackAsync($"session:view:{sessionId}");
 
-        var view = Assert.Single(_apiHandler.Requests, item => item.Method == "editMessageText");
+        var view = _apiHandler.Requests.Last(item => item.Method == "editMessageText");
         Assert.Contains("Alice session", view.Body);
-        Assert.Contains($"session:confirm:{sessionId}", view.Body);
 
-        await HandleCallbackAsync(OwnerId, $"session:revoke:{sessionId}");
+        await FollowCallbackAsync($"session:confirm:{sessionId}");
+        Assert.NotNull(_tokenService.GetToken(sessionId));
 
+        await FollowCallbackAsync($"session:revoke:{sessionId}");
         Assert.Null(_tokenService.GetToken(sessionId));
-        Assert.Contains("session:list:0", _apiHandler.Requests.Last(item => item.Method == "editMessageText").Body);
-        Assert.Equal("Сессия завершена.", GetCallbackAnswer(1));
+        Assert.Equal("Сессия завершена.", GetCallbackAnswer(5));
+
+        await FollowCallbackAsync("session:list:0");
+        var sessions = _apiHandler.Requests.Last(item => item.Method == "editMessageText");
+        using var sessionsBody = JsonDocument.Parse(sessions.Body);
+        Assert.Contains("Активных сессий нет.", sessionsBody.RootElement.GetProperty("text").GetString());
+
+        async Task FollowCallbackAsync(string expectedData)
+        {
+            var edit = _apiHandler.Requests.Last(item => item.Method == "editMessageText");
+            using var body = JsonDocument.Parse(edit.Body);
+            var callbackData = body.RootElement.GetProperty("reply_markup").GetProperty("inline_keyboard")
+                .EnumerateArray()
+                .SelectMany(row => row.EnumerateArray())
+                .Select(button => button.GetProperty("callback_data").GetString());
+            var emittedData = Assert.Single(callbackData, data => data == expectedData);
+            await HandleCallbackAsync(OwnerId, emittedData!);
+        }
     }
 
     private PendingStepUp CreateStepUpRequest(long targetTelegramUserId, DateTime? createdAt = null)

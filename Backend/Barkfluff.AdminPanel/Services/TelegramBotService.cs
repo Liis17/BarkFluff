@@ -621,7 +621,7 @@ public class UpdateHandler : IUpdateHandler
             return;
         }
 
-        await _sessionCallbackHandler.HandleAsync(botClient, callbackQuery, userId, data, cancellationToken);
+        await _sessionCallbackHandler.HandleAsync(botClient, callbackQuery, userId, data, parts, cancellationToken);
     }
 
     private async Task HandleAdminInvitationStartAsync(

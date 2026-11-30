@@ -27,9 +27,9 @@ internal sealed class SessionCallbackHandler
         CallbackQuery callbackQuery,
         long userId,
         string data,
+        string[] parts,
         CancellationToken cancellationToken)
     {
-        var parts = data.Split(':');
         if (parts.Length == 3 && parts[0] == "session")
         {
             await HandleSessionCallbackAsync(botClient, callbackQuery, userId, parts[1], parts[2], cancellationToken);
