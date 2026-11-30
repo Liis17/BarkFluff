@@ -428,14 +428,13 @@ public interface IStepUpSender
 // Update Handler class
 public class UpdateHandler : IUpdateHandler
 {
-    private readonly ITelegramBotClient _botClient;
     private readonly PendingAuthService _pendingAuthService;
     private readonly TokenService _tokenService;
     private readonly AdminService _adminService;
     private readonly AdminInvitationService _adminInvitationService;
-    private readonly StepUpService _stepUpService;
+    private readonly StepUpCallbackHandler _stepUpCallbackHandler;
+    private readonly SessionCallbackHandler _sessionCallbackHandler;
     private readonly AuditService _auditService;
-    private readonly IOptions<AuthSettings> _authSettings;
     private readonly ILogger _logger;
 
     public UpdateHandler(
@@ -449,14 +448,13 @@ public class UpdateHandler : IUpdateHandler
         IOptions<AuthSettings> authSettings,
         ILogger logger)
     {
-        _botClient = botClient;
         _pendingAuthService = pendingAuthService;
         _tokenService = tokenService;
         _adminService = adminService;
         _adminInvitationService = adminInvitationService;
-        _stepUpService = stepUpService;
+        _stepUpCallbackHandler = new StepUpCallbackHandler(stepUpService, auditService, adminService, logger);
+        _sessionCallbackHandler = new SessionCallbackHandler(tokenService, authSettings);
         _auditService = auditService;
-        _authSettings = authSettings;
         _logger = logger;
     }
 
@@ -619,24 +617,11 @@ public class UpdateHandler : IUpdateHandler
 
         if (parts.Length >= 3 && parts[0] == "stepup")
         {
-            await HandleStepUpCallbackAsync(botClient, callbackQuery, userId, parts[1], parts[2], cancellationToken);
+            await _stepUpCallbackHandler.HandleAsync(botClient, callbackQuery, userId, parts[1], parts[2], cancellationToken);
             return;
         }
 
-        if (parts.Length == 3 && parts[0] == "session")
-        {
-            await HandleSessionCallbackAsync(botClient, callbackQuery, userId, parts[1], parts[2], cancellationToken);
-        }
-        else if (data == "menu:sessions")
-        {
-            await SendSessionsAsync(botClient, callbackQuery.Message!.Chat.Id, userId, 0, cancellationToken, callbackQuery.Message.MessageId);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
-        }
-        else if (data == "menu:home")
-        {
-            await SendMainMenuAsync(botClient, callbackQuery.Message!.Chat.Id, cancellationToken, callbackQuery.Message.MessageId);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
-        }
+        await _sessionCallbackHandler.HandleAsync(botClient, callbackQuery, userId, data, cancellationToken);
     }
 
     private async Task HandleAdminInvitationStartAsync(
@@ -833,12 +818,12 @@ public class UpdateHandler : IUpdateHandler
         switch (command)
         {
             case "/start":
-                await SendMainMenuAsync(botClient, message.Chat.Id, cancellationToken);
+                await _sessionCallbackHandler.SendMainMenuAsync(botClient, message.Chat.Id, cancellationToken);
                 break;
 
             case "/tokens":
             case "/sessions":
-                await SendSessionsAsync(botClient, message.Chat.Id, userId, 0, cancellationToken);
+                await _sessionCallbackHandler.SendSessionsAsync(botClient, message.Chat.Id, userId, 0, cancellationToken);
                 break;
 
             case "/kill":
@@ -951,241 +936,6 @@ public class UpdateHandler : IUpdateHandler
                 break;
         }
     }
-
-    private async Task HandleStepUpCallbackAsync(
-        ITelegramBotClient botClient,
-        CallbackQuery callbackQuery,
-        long userId,
-        string confirmationId,
-        string action,
-        CancellationToken cancellationToken)
-    {
-        var request = _stepUpService.GetRequest(confirmationId);
-        if (request == null || request.Status != StepUpStatus.Pending)
-        {
-            await botClient.AnswerCallbackQuery(
-                callbackQuery.Id,
-                "Подтверждение устарело или уже обработано.",
-                cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (request.TargetTelegramUserId != userId)
-        {
-            await botClient.AnswerCallbackQuery(
-                callbackQuery.Id,
-                "Это подтверждение адресовано другому администратору.",
-                showAlert: true,
-                cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (action is not ("approve" or "reject"))
-        {
-            await botClient.AnswerCallbackQuery(
-                callbackQuery.Id,
-                "Неизвестное действие.",
-                showAlert: true,
-                cancellationToken: cancellationToken);
-            return;
-        }
-
-        var approved = action == "approve";
-        var resolved = _stepUpService.Resolve(confirmationId, approved ? StepUpStatus.Approved : StepUpStatus.Rejected, userId);
-        if (!resolved)
-        {
-            await botClient.AnswerCallbackQuery(
-                callbackQuery.Id,
-                "Подтверждение устарело или уже обработано.",
-                cancellationToken: cancellationToken);
-            return;
-        }
-
-        _auditService.Log(new AuditLogEntry
-        {
-            AdminUsername = _adminService.GetRecord(userId)?.Username ?? "Unknown",
-            TelegramUserId = userId,
-            Action = request.ActionKey,
-            Details = StepUpActions.AuditDetails(request.ActionKey, request.Params),
-            IpAddress = request.IpAddress,
-            ConfirmationId = confirmationId,
-            Outcome = approved ? "approved" : "rejected"
-        });
-
-        var title = WebUtility.HtmlEncode(StepUpActions.Title(request.ActionKey));
-        var time = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
-        var resultMsg = approved
-            ? $"✅ <b>Действие подтверждено</b>\n\n⚡ {title}\n🕐 {time} UTC"
-            : $"❌ <b>Действие отклонено</b>\n\n⚡ {title}\n🕐 {time} UTC";
-
-        try
-        {
-            await botClient.EditMessageText(
-                callbackQuery.Message!.Chat.Id,
-                callbackQuery.Message.MessageId,
-                resultMsg,
-                parseMode: ParseMode.Html,
-                cancellationToken: cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not edit step-up message for admin {AdminId}", userId);
-        }
-
-        await botClient.AnswerCallbackQuery(
-            callbackQuery.Id,
-            approved ? "Подтверждено!" : "Отклонено.",
-            cancellationToken: cancellationToken);
-    }
-
-    private async Task HandleSessionCallbackAsync(
-        ITelegramBotClient botClient,
-        CallbackQuery callbackQuery,
-        long userId,
-        string action,
-        string value,
-        CancellationToken cancellationToken)
-    {
-        var chatId = callbackQuery.Message!.Chat.Id;
-
-        if (action == "list" && int.TryParse(value, out var page))
-        {
-            await SendSessionsAsync(botClient, chatId, userId, Math.Max(page, 0), cancellationToken, callbackQuery.Message.MessageId);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (!Guid.TryParse(value, out var tokenId))
-        {
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, "Некорректная сессия.", showAlert: true, cancellationToken: cancellationToken);
-            return;
-        }
-
-        var token = _tokenService.GetToken(tokenId);
-        if (token?.ApprovedByTelegramUserId != userId)
-        {
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, "Сессия не найдена или вам не принадлежит.", showAlert: true, cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (action == "view")
-        {
-            await ShowSessionAsync(botClient, chatId, token, cancellationToken, callbackQuery.Message.MessageId);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (action == "confirm")
-        {
-            var text = $"⚠️ <b>Завершить сессию?</b>\n\n" +
-                       $"🖥 {WebUtility.HtmlEncode(token.Name)}\n" +
-                       $"🌐 {WebUtility.HtmlEncode(token.IpAddress ?? "IP неизвестен")}\n\n" +
-                       "Браузер с этой сессией сразу потеряет доступ к панели.";
-            var keyboard = new InlineKeyboardMarkup(new[]
-            {
-                new[]
-                {
-                    InlineKeyboardButton.WithCallbackData("🛑 Да, завершить", $"session:revoke:{token.Id}"),
-                    InlineKeyboardButton.WithCallbackData("Назад", $"session:view:{token.Id}")
-                }
-            });
-            await botClient.EditMessageText(chatId, callbackQuery.Message.MessageId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, cancellationToken: cancellationToken);
-            return;
-        }
-
-        if (action == "revoke")
-        {
-            _tokenService.DeleteTokenByAdmin(tokenId, userId);
-            var text = $"✅ <b>Сессия завершена</b>\n\n" +
-                       $"🖥 {WebUtility.HtmlEncode(token.Name)}\n" +
-                       "Доступ из этого браузера отозван.";
-            var keyboard = new InlineKeyboardMarkup(
-                InlineKeyboardButton.WithCallbackData("← К списку сессий", "session:list:0"));
-            await botClient.EditMessageText(chatId, callbackQuery.Message.MessageId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-            await botClient.AnswerCallbackQuery(callbackQuery.Id, "Сессия завершена.", cancellationToken: cancellationToken);
-        }
-    }
-
-    private async Task SendMainMenuAsync(ITelegramBotClient botClient, ChatId chatId, CancellationToken cancellationToken, int? messageId = null)
-    {
-        const string text = "🛡 <b>BarkFluff Admin Panel</b>\n\n" +
-                            "Через бота можно подтверждать вход и управлять своими активными сессиями.";
-        var keyboard = new InlineKeyboardMarkup(
-            InlineKeyboardButton.WithCallbackData("🖥 Мои сессии", "menu:sessions"));
-
-        if (messageId.HasValue)
-        {
-            await botClient.EditMessageText(chatId, messageId.Value, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-        }
-        else
-        {
-            await botClient.SendMessage(chatId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-        }
-    }
-
-    private async Task SendSessionsAsync(ITelegramBotClient botClient, ChatId chatId, long userId, int page, CancellationToken cancellationToken, int? messageId = null)
-    {
-        const int pageSize = 8;
-        var tokens = _tokenService.GetActiveTokensByAdmin(userId);
-        var pageCount = Math.Max(1, (int)Math.Ceiling(tokens.Count / (double)pageSize));
-        page = Math.Min(page, pageCount - 1);
-        var pageTokens = tokens.Skip(page * pageSize).Take(pageSize).ToList();
-
-        var rows = pageTokens
-            .Select(token => new[]
-            {
-                InlineKeyboardButton.WithCallbackData(
-                    $"🖥 {Truncate(token.Name, 28)} · {FormatDate(token.LastActivity)}",
-                    $"session:view:{token.Id}")
-            })
-            .ToList();
-
-        var navigation = new List<InlineKeyboardButton>();
-        if (page > 0)
-            navigation.Add(InlineKeyboardButton.WithCallbackData("←", $"session:list:{page - 1}"));
-        navigation.Add(InlineKeyboardButton.WithCallbackData("🔄 Обновить", $"session:list:{page}"));
-        if (page < pageCount - 1)
-            navigation.Add(InlineKeyboardButton.WithCallbackData("→", $"session:list:{page + 1}"));
-        rows.Add(navigation.ToArray());
-        rows.Add(new[] { InlineKeyboardButton.WithCallbackData("🏠 Меню", "menu:home") });
-
-        var text = tokens.Count == 0
-            ? "🖥 <b>Мои сессии</b>\n\nАктивных сессий нет."
-            : $"🖥 <b>Мои сессии</b>\n\nАктивно: {tokens.Count}. Выберите сессию, чтобы посмотреть детали или завершить её.\nСтраница {page + 1} из {pageCount}.";
-        var keyboard = new InlineKeyboardMarkup(rows);
-
-        if (messageId.HasValue)
-        {
-            await botClient.EditMessageText(chatId, messageId.Value, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-        }
-        else
-        {
-            await botClient.SendMessage(chatId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-        }
-    }
-
-    private async Task ShowSessionAsync(ITelegramBotClient botClient, ChatId chatId, AuthToken token, CancellationToken cancellationToken, int messageId)
-    {
-        var expiresAt = token.LastActivity.AddDays(_authSettings.Value.TokenExpirationDays);
-        var text = $"🖥 <b>Сессия</b>\n\n" +
-                   $"<b>Название:</b> {WebUtility.HtmlEncode(token.Name)}\n" +
-                   $"<b>IP:</b> {WebUtility.HtmlEncode(token.IpAddress ?? "Неизвестен")}\n" +
-                   $"<b>Создана:</b> {FormatDate(token.CreatedAt)} UTC\n" +
-                   $"<b>Активность:</b> {FormatDate(token.LastActivity)} UTC\n" +
-                   $"<b>Истечёт:</b> {FormatDate(expiresAt)} UTC";
-        var keyboard = new InlineKeyboardMarkup(new[]
-        {
-            new[] { InlineKeyboardButton.WithCallbackData("🛑 Завершить сессию", $"session:confirm:{token.Id}") },
-            new[] { InlineKeyboardButton.WithCallbackData("← К списку", "session:list:0") }
-        });
-        await botClient.EditMessageText(chatId, messageId, text, parseMode: ParseMode.Html, replyMarkup: keyboard, cancellationToken: cancellationToken);
-    }
-
-    private static string FormatDate(DateTime value) => value.ToString("dd.MM.yyyy HH:mm");
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..(maxLength - 1)] + "…";
 
     public Task HandlePollingErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken)
     {
