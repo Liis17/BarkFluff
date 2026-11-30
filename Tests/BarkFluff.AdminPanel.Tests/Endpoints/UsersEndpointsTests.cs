@@ -208,8 +208,7 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(_lastSearchRequest);
         Assert.Equal(new[] { expectedStatus }, _lastSearchRequest!.StatusFilters);
-        Assert.Equal(5, _lastSearchRequest.Offset);
-        Assert.Equal(20, _lastSearchRequest.Size);
+        Assert.Equal("alice", _lastSearchRequest.Query);
         Assert.Equal(5, _lastSearchRequest.Offset);
         Assert.Equal(20, _lastSearchRequest.Size);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -461,8 +460,7 @@ public sealed class UsersEndpointsTests : IDisposable
                 throw new RpcException(new Status(StatusCode.Unavailable, "Devices unavailable")));
         _filesClient
             .Setup(client => client.GetUserStorageInfoServerAsync(It.IsAny<GetUserStorageInfoServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
-            .Returns((GetUserStorageInfoServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
-                throw new RpcException(new Status(StatusCode.Unavailable, "Storage unavailable")));
+            .Returns(UnaryCall(new GetUserStorageInfoResponse { TotalUsedStorage = 128 }));
         _identityClient
             .Setup(client => client.ListOtpVerificationServerAsync(It.IsAny<ListOtpVerificationServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns((ListOtpVerificationServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
@@ -480,13 +478,14 @@ public sealed class UsersEndpointsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        foreach (var property in new[] { "contacts", "devices", "storage", "twoFactor", "sessions" })
+        foreach (var property in new[] { "contacts", "devices", "twoFactor", "sessions" })
             Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty(property).ValueKind);
+        Assert.Equal(128, body.RootElement.GetProperty("storage").GetProperty("totalUsedStorage").GetInt64());
         Assert.Equal("", body.RootElement.GetProperty("profile").GetProperty("profilePosterUrl").GetString());
         var availability = body.RootElement.GetProperty("availability");
         Assert.False(availability.GetProperty("contacts").GetBoolean());
         Assert.False(availability.GetProperty("devices").GetBoolean());
-        Assert.False(availability.GetProperty("storage").GetBoolean());
+        Assert.True(availability.GetProperty("storage").GetBoolean());
         Assert.False(availability.GetProperty("twoFactor").GetBoolean());
         Assert.False(availability.GetProperty("sessions").GetBoolean());
         Assert.False(availability.GetProperty("poster").GetBoolean());
