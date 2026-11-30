@@ -1049,6 +1049,11 @@
     <string name="attachment_file">Файл</string>
     <string name="attachment_generic">Вложение</string>
     <string name="messages_empty">Нет сообщений</string>
+    <string name="chat_offline_no_network">Нет сети</string>
+    <string name="chat_offline_saved_messages">Нет сети · сохранённые сообщения</string>
+    <string name="chat_offline_no_saved_messages">Нет сети и сохранённых сообщений для этого чата</string>
+    <string name="chat_local_network_status">Интернета нет · локальная нода может быть доступна</string>
+    <string name="chat_local_no_saved_messages">В кеше нет сообщений. Локальная нода может быть доступна.</string>
     <string name="chat_folder_empty_short">Пусто</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>

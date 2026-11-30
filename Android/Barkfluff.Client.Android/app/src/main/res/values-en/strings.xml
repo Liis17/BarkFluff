@@ -1030,6 +1030,11 @@
     <string name="attachment_file">File</string>
     <string name="attachment_generic">Attachment</string>
     <string name="messages_empty">No messages</string>
+    <string name="chat_offline_no_network">No network</string>
+    <string name="chat_offline_saved_messages">No network · saved messages</string>
+    <string name="chat_offline_no_saved_messages">No network and no saved messages for this chat</string>
+    <string name="chat_local_network_status">Internet unavailable · the local node may still be reachable</string>
+    <string name="chat_local_no_saved_messages">No messages are saved on this device. The local node may still be reachable.</string>
     <string name="chat_folder_empty_short">Empty</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>

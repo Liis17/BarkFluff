@@ -47,13 +47,16 @@ import java.io.File
 import barkfluff.files.FilesApiOuterClass.UploadFileType
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -102,6 +105,8 @@ data class TimelineState(
     val firstVisibleMessageId: Long = 0L,
     val lastVisibleMessageId: Long = 0L,
     val target: MessageTarget? = null,
+    val hasConfirmedEmptyHistory: Boolean = false,
+    val scrollAnchorRevision: Long = 0L,
 )
 
 /** Text, reply/edit mode and accepted preview attachments survive Activity recreation. */
@@ -407,11 +412,14 @@ class ChatViewModel @Inject constructor(
     // Пагинация
     private var firstVisibleMessageId = 0L
     private var lastVisibleMessageId = 0L
+    private val recoveryCursor = ChatRecoveryCursor()
     private var hasMoreMessagesUp = true
     private var hasMoreMessagesDown = true
     private var isLoadingMessages = false
     private var loadMessagesJob: Job? = null
     private var catchUpJob: Job? = null
+    private var catchUpRequested = false
+    private var preserveScrollDuringCatchUp = false
     private var initialLoadJob: Job? = null
     private var timelineLoadVersion = 0L
     private var isAnchoredTimeline = false
@@ -489,11 +497,19 @@ class ChatViewModel @Inject constructor(
             networkAvailability.collect { availability ->
                 val restored = availability.isRestoredFrom(previous)
                 previous = availability
-                if (availability == NetworkAvailability.NONE) catchUpJob?.cancel()
+                if (availability == NetworkAvailability.NONE) {
+                    catchUpRequested = false
+                    catchUpJob?.cancel()
+                }
                 if (restored) {
-                    if (lastVisibleMessageId > 0L) onStartCatchUp() else loadChatInfoAndMessages()
+                    onStartCatchUp()
                     loadPinnedMessages()
                 }
+            }
+        }
+        viewModelScope.launch {
+            realtimeService.messagesConnectionEpoch.drop(1).collect {
+                onStartCatchUp()
             }
         }
         restoreDraft()
@@ -730,6 +746,7 @@ class ChatViewModel @Inject constructor(
         val sortedMessages = messages.sortedWith(messageChronologicalOrder)
         firstVisibleMessageId = sortedMessages.first().id
         lastVisibleMessageId = sortedMessages.last().id
+        recoveryCursor.recordHistory(sortedMessages)
         hasMoreMessagesUp = messages.size >= PAGE_SIZE
         hasMoreMessagesDown = false
         setLoading(false)
@@ -797,6 +814,11 @@ class ChatViewModel @Inject constructor(
         val version = ++timelineLoadVersion
         val target = messageNavigator.pending
         val tailVersion = messageNavigator.liveTailVersion
+        if (hasNetwork && target == null) {
+            _uiState.value = _uiState.value.copy(
+                timeline = _uiState.value.timeline.copy(hasConfirmedEmptyHistory = false)
+            )
+        }
         setLoading(true)
         loadMessagesJob = viewModelScope.launch {
             try {
@@ -815,6 +837,11 @@ class ChatViewModel @Inject constructor(
                 if (version != timelineLoadVersion) return@launch
                 if (result.isSuccess) {
                     val messages = result.getOrThrow()
+                    if (target == null) {
+                        _uiState.value = _uiState.value.copy(
+                            timeline = _uiState.value.timeline.copy(hasConfirmedEmptyHistory = messages.isEmpty())
+                        )
+                    }
                     cacheScope?.let { scope ->
                         runCatching { chatCacheRepository.saveMessages(scope, chatId, messages) }
                             .onFailure { Log.w(TAG, "Не удалось сохранить сообщения в кеш", it) }
@@ -825,6 +852,7 @@ class ChatViewModel @Inject constructor(
                     val sorted = messages.sortedWith(messageChronologicalOrder)
                     firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
                     lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
+                    recoveryCursor.recordHistory(sorted)
                     if (target != null) {
                         isAnchoredTimeline = true
                         hasMoreMessagesUp = targetPage!!.getOrThrow().hasMoreBefore
@@ -930,24 +958,25 @@ class ChatViewModel @Inject constructor(
         if (isLoadingMessages || !hasMoreMessagesDown || messageNavigator.pending != null) return
         val version = timelineLoadVersion
         val tailVersion = messageNavigator.liveTailVersion
+        val historyCursor = recoveryCursor.messageId
+        val fillingRecoveryGap = !isAnchoredTimeline && historyCursor > 0L && historyCursor != lastVisibleMessageId
+        val afterMessageId = if (fillingRecoveryGap) historyCursor else lastVisibleMessageId
 
         setLoading(true)
-        Log.d(TAG, "Loading messages down from $lastVisibleMessageId")
+        Log.d(TAG, "Loading messages down from $afterMessageId")
 
         loadMessagesJob = viewModelScope.launch {
             try {
                 val cacheOnly = !hasNetwork
                 val page = regularChatSession.after(
-                    cacheScope, chatId, lastVisibleMessageId, PAGE_SIZE,
-                    preferCache = !isAnchoredTimeline, cacheOnly = cacheOnly,
+                    cacheScope, chatId, afterMessageId, PAGE_SIZE,
+                    preferCache = !isAnchoredTimeline && !fillingRecoveryGap, cacheOnly = cacheOnly,
                 )
                 if (version != timelineLoadVersion) return@launch
                 if (page.isSuccess) {
                     val messages = page.getOrThrow().messages
                     if (messages.isNotEmpty()) {
                         appendMessages(messages)
-                        val sortedMessages = messages.sortedWith(messageChronologicalOrder)
-                        lastVisibleMessageId = sortedMessages.last().id
                         if (!cacheOnly) {
                             hasMoreMessagesDown = page.getOrThrow().hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
                             markVisibleMessagesAsRead(messages)
@@ -1012,62 +1041,108 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * При возврате из фона — догружаем пропущенное и синхронизируем edit/delete.
-     * Ждёт переподключения RealtimeService (каналы пересоздаются в ProcessLifecycleOwner.onStart).
-     */
+    /** Queues a history probe for foreground, network restoration, or an Updates reconnect. */
     fun onStartCatchUp() {
-        if (!hasNetwork || lastVisibleMessageId <= 0L || catchUpJob?.isActive == true ||
-            initialLoadJob?.isActive == true
-        ) return
-        catchUpJob = viewModelScope.launch {
-            when (authGateway.tokenValidity()) {
-                TokenValidity.VALID -> Unit
-                TokenValidity.UNAVAILABLE -> return@launch
-                TokenValidity.REJECTED,
-                TokenValidity.ACCOUNT_BLOCKED,
-                TokenValidity.ACCOUNT_PENDING_DELETION -> {
-                    if (hasNetwork) emitEffect(ChatEffect.FinishActivity)
-                    return@launch
-                }
-            }
+        if (!hasNetwork) return
+        if (confirmedHistoryRows(_uiState.value.items).isNotEmpty()) preserveScrollDuringCatchUp = true
+        val requestedCursor = recoveryCursor.messageId
+        catchUpRequested = true
+        if (catchUpJob?.isActive == true) return
 
-            waitForConnection()
-            if (!hasNetwork) return@launch
-            while (isLoadingMessages) {
-                val loadingJob = loadMessagesJob
-                if (loadingJob != null) loadingJob.join() else _uiState.first { !it.isLoading }
-            }
-            if (lastVisibleMessageId <= 0L) return@launch
-
-            val version = timelineLoadVersion
-            val tailVersion = messageNavigator.liveTailVersion
-            val afterMessageId = lastVisibleMessageId
-            Log.d(TAG, "onStartCatchUp: loading missed messages from lastVisibleMessageId=$afterMessageId")
-            setLoading(true)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val result = regularChatSession.catchUpAfter(cacheScope, chatId, afterMessageId, PAGE_SIZE)
-                if (version != timelineLoadVersion) return@launch
-                if (result.isSuccess) {
-                    val page = result.getOrThrow()
-                    val messages = page.messages
-                    if (messages.isNotEmpty()) {
-                        appendMessages(messages)
-                        markVisibleMessagesAsRead(messages)
+                var firstPass = true
+                while (catchUpRequested) {
+                    catchUpRequested = false
+                    val cursorBeforeWait = if (firstPass && requestedCursor > 0L) requestedCursor else recoveryCursor.messageId
+                    firstPass = false
+                    val initialLoadWasActive = initialLoadJob?.isActive == true
+                    if (initialLoadWasActive) initialLoadJob?.join()
+                    waitForTimelineLoad()
+                    if (!hasNetwork) continue
+
+                    when (authGateway.tokenValidity()) {
+                        TokenValidity.VALID -> Unit
+                        TokenValidity.UNAVAILABLE -> continue
+                        TokenValidity.REJECTED,
+                        TokenValidity.ACCOUNT_BLOCKED,
+                        TokenValidity.ACCOUNT_PENDING_DELETION -> {
+                            catchUpRequested = false
+                            if (hasNetwork) emitEffect(ChatEffect.FinishActivity)
+                            return@launch
+                        }
                     }
-                    hasMoreMessagesDown = page.hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
-                    syncRecentMessages()
-                } else {
-                    Log.w(TAG, "onStartCatchUp: loading missed messages failed: ${result.exceptionOrNull()?.message}")
+
+                    if (cursorBeforeWait <= 0L && recoveryCursor.messageId <= 0L &&
+                        !_uiState.value.timeline.hasConfirmedEmptyHistory) {
+                        if (messageNavigator.pending == null) {
+                            loadChatInfoAndMessages()
+                            initialLoadJob?.join()
+                            waitForTimelineLoad()
+                        }
+                        if (recoveryCursor.messageId <= 0L && !_uiState.value.timeline.hasConfirmedEmptyHistory) continue
+                    }
+
+                    waitForConnection()
+                    if (!hasNetwork) continue
+                    waitForTimelineLoad()
+
+                    val version = timelineLoadVersion
+                    val tailVersion = messageNavigator.liveTailVersion
+                    val afterMessageId = cursorBeforeWait.takeIf { it > 0L } ?: recoveryCursor.messageId
+                    val historyRows = confirmedHistoryRows(_uiState.value.items)
+                    val anchorIndex = historyRows.indexOfFirst { it.messageId == afterMessageId }
+                    // An older search window must page from its own end instead of joining the live tail.
+                    if (messageNavigator.pending != null || isAnchoredTimeline) {
+                        hasMoreMessagesDown = true
+                        continue
+                    }
+                    val fallbackCursor = historyRows.getOrNull(anchorIndex - 1)?.messageId ?: 0L
+                    Log.d(TAG, "onStartCatchUp: loading missed messages from recovery cursor=$afterMessageId")
+                    setLoading(true)
+                    try {
+                        val result = regularChatSession.catchUpAfter(
+                            scope = cacheScope,
+                            chatId = chatId,
+                            afterMessageId = afterMessageId,
+                            pageSize = PAGE_SIZE,
+                            fallbackAfterMessageId = fallbackCursor,
+                        )
+                        if (version != timelineLoadVersion) continue
+                        if (result.isSuccess) {
+                            val page = result.getOrThrow()
+                            val messages = page.messages
+                            if (messages.isNotEmpty()) {
+                                appendMessages(messages, preserveScrollAnchor = true)
+                                markVisibleMessagesAsRead(messages)
+                            }
+                            hasMoreMessagesDown = page.hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
+                            syncRecentMessages()
+                        } else {
+                            Log.w(TAG, "onStartCatchUp: loading missed messages failed: ${result.exceptionOrNull()?.message}")
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Could not catch up chat history", error)
+                    } finally {
+                        if (version == timelineLoadVersion) setLoading(false)
+                    }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not catch up chat history", error)
             } finally {
-                if (version == timelineLoadVersion) setLoading(false)
+                if (catchUpJob === currentCoroutineContext()[Job]) {
+                    preserveScrollDuringCatchUp = false
+                    catchUpJob = null
+                    if (catchUpRequested) onStartCatchUp()
+                }
             }
         }
+        catchUpJob = job
+        job.start()
+    }
+
+    private suspend fun waitForTimelineLoad() {
+        _uiState.first { !it.isLoading }
     }
 
     /**
@@ -1077,11 +1152,10 @@ class ChatViewModel @Inject constructor(
      */
     private suspend fun syncRecentMessages() {
         val version = timelineLoadVersion
-        val visibleMessages = _uiState.value.items.filter { it.type == MessageType.MESSAGE }
+        val visibleMessages = confirmedHistoryRows(_uiState.value.items)
         if (visibleMessages.isEmpty()) return
 
-        val earliestId = visibleMessages.minOf { it.messageId }
-        val latestId = visibleMessages.maxOf { it.messageId }
+        val earliestId = visibleMessages.first().messageId
 
         val result = messageGateway.loadMessages(
             chatId = chatId,
@@ -1099,11 +1173,12 @@ class ChatViewModel @Inject constructor(
         val serverById = serverMessages.associateBy { it.id }
         val serverIds = serverById.keys
 
-        val checkedUpperBound = if (serverMessages.size < 50) Long.MAX_VALUE else serverMessages.maxOfOrNull { it.id } ?: earliestId
-
-        val deletedIds = visibleMessages
-            .filter { it.messageId in earliestId..checkedUpperBound && it.messageId !in serverIds }
-            .map { it.messageId }
+        val checkedThrough = serverMessages.takeIf { it.size >= 50 }?.maxWithOrNull(messageChronologicalOrder)
+        val deletedIds = visibleMessages.mapNotNull { row ->
+            if (row.messageId in serverIds) return@mapNotNull null
+            val known = confirmedTimeline.message(row.messageId) ?: return@mapNotNull null
+            known.id.takeIf { checkedThrough == null || messageChronologicalOrder.compare(known, checkedThrough) <= 0 }
+        }
         for (id in deletedIds) {
             Log.d(TAG, "syncRecentMessages: removing locally known but server-missing messageId=$id")
             removeMessageById(id)
@@ -1841,6 +1916,7 @@ class ChatViewModel @Inject constructor(
         val sortedMessages = messages.sortedWith(messageChronologicalOrder)
             .filter { it.id !in existingIds }
 
+        recoveryCursor.recordHistory(messages)
         if (sortedMessages.isEmpty()) {
             hasMoreMessagesUp = false
             return
@@ -1855,7 +1931,7 @@ class ChatViewModel @Inject constructor(
         firstVisibleMessageId = confirmedTimeline.messages().firstOrNull()?.id ?: firstVisibleMessageId
     }
 
-    private fun appendMessages(messages: List<Shared.Message>) {
+    private fun appendMessages(messages: List<Shared.Message>, preserveScrollAnchor: Boolean = false) {
         val currentList = _uiState.value.items.toMutableList()
 
         val existingIds = currentList
@@ -1875,7 +1951,7 @@ class ChatViewModel @Inject constructor(
             insertConfirmedMessage(currentList, msg)
         }
 
-        submitItems(currentList)
+        submitItems(currentList, preserveScrollAnchor)
         lastVisibleMessageId = latestConfirmedMessageId(currentList) ?: lastVisibleMessageId
     }
 
@@ -2094,6 +2170,7 @@ class ChatViewModel @Inject constructor(
                 val sorted = messages.sortedWith(messageChronologicalOrder)
                 firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
                 lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
+                recoveryCursor.recordHistory(sorted)
                 hasMoreMessagesUp = messages.size >= PAGE_SIZE
                 hasMoreMessagesDown = messageNavigator.hasUnloadedTailSince(tailVersion)
                 isAnchoredTimeline = hasMoreMessagesDown
@@ -2159,7 +2236,7 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    private fun submitItems(items: List<MessageItem>) {
+    private fun submitItems(items: List<MessageItem>, preserveScrollAnchor: Boolean = false) {
         val state = _uiState.value
         val presentedItems = rowProjector.withSelection(
             rows = items,
@@ -2172,6 +2249,17 @@ class ChatViewModel @Inject constructor(
                 rows = presentedItems.toList(),
                 firstVisibleMessageId = messageItems.firstOrNull()?.messageId ?: 0L,
                 lastVisibleMessageId = messageItems.lastOrNull()?.messageId ?: 0L,
+                scrollAnchorRevision = if ((preserveScrollAnchor || preserveScrollDuringCatchUp) &&
+                    state.items != presentedItems) {
+                    state.timeline.scrollAnchorRevision + 1
+                } else {
+                    state.timeline.scrollAnchorRevision
+                },
+                hasConfirmedEmptyHistory = if (messageItems.any { it.messageId > 0L }) {
+                    false
+                } else {
+                    state.timeline.hasConfirmedEmptyHistory
+                },
             )
         )
     }

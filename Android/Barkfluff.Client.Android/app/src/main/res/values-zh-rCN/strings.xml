@@ -1022,6 +1022,11 @@
     <string name="attachment_file">文件</string>
     <string name="attachment_generic">附件</string>
     <string name="messages_empty">暂无消息</string>
+    <string name="chat_offline_no_network">无网络连接</string>
+    <string name="chat_offline_saved_messages">无网络 · 已保存的消息</string>
+    <string name="chat_offline_no_saved_messages">无网络连接，且此聊天没有已保存的消息</string>
+    <string name="chat_local_network_status">无法连接互联网 · 仍可能访问本地节点</string>
+    <string name="chat_local_no_saved_messages">此设备没有保存此聊天的消息。仍可能访问本地节点。</string>
     <string name="chat_folder_empty_short">空</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
