@@ -148,16 +148,15 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         var filesInfoMap = preparedContent.FilesInfoMap;
         var forwardedMessageCount = preparedContent.ForwardedMessageCount;
 
-        chatContext = await _chatResolver.LoadMembersAsync(chatContext, senderId, cancellationToken);
-        var members = chatContext.Members!;
-        var isFederated = chatContext.IsFederated;
-        var federatedId = chatContext.FederatedId;
-        var senderUuid = chatContext.SenderUuid;
-        var remoteParticipants = chatContext.RemoteParticipants;
-        var isFirstMessageInFedChat = chatContext.IsFirstMessageInFedChat;
-        var fedInitiatorUuid = chatContext.FedInitiatorUuid;
-        var fedInviteeUuid = chatContext.FedInviteeUuid;
-        var senderFid = chatContext.SenderFid;
+        var (resolvedChat, members) = await _chatResolver.LoadMembersAsync(chatContext, senderId, cancellationToken);
+        var isFederated = resolvedChat.IsFederated;
+        var federatedId = resolvedChat.FederatedId;
+        var senderUuid = resolvedChat.SenderUuid;
+        var remoteParticipants = resolvedChat.RemoteParticipants;
+        var isFirstMessageInFedChat = resolvedChat.IsFirstMessageInFedChat;
+        var fedInitiatorUuid = resolvedChat.FedInitiatorUuid;
+        var fedInviteeUuid = resolvedChat.FedInviteeUuid;
+        var senderFid = resolvedChat.SenderFid;
 
         var message = new Message
         {

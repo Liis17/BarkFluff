@@ -5,6 +5,7 @@ using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
+using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
@@ -13,6 +14,9 @@ using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Messages;
 
 using Grpc.Core;
+
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 using OutgoingMsg = BarkFluff.Messages.Features.SendMessage.OutgoingMessage;
 using Message = BarkFluff.Messages.Domain.Message;
@@ -39,19 +43,20 @@ public class SendMessageCommandHandlerTests
         SetupUsersClient(2);
     }
 
-    private SendMessageCommandHandler CreateHandler(long userId)
+    private SendMessageCommandHandler CreateHandler(long userId, TestHelper? testHelper = null)
     {
+        var helper = testHelper ?? _h;
         return new SendMessageCommandHandler(
-            _h.ChatsStorage,
+            helper.ChatsStorage,
             _usersClient.Object,
-            _h.CreateUserContext(userId),
+            helper.CreateUserContext(userId),
             _filesClient.Object,
             _chatCache,
-            _h.MessagesStorage,
-            _queueSender,
+            helper.MessagesStorage,
+            new MessageQueueSender(helper.PublishEndpointMock.Object),
             TestHelper.CreateConfiguration(),
-            _h.Metrics,
-            _h.CreateReplyPreviewResolver(),
+            helper.Metrics,
+            helper.CreateReplyPreviewResolver(),
             new UserAccountStatusCache(),
             TestHelper.CreateLogger<SendMessageCommandHandler>());
     }
@@ -466,6 +471,40 @@ public class SendMessageCommandHandlerTests
         _h.DbContext.ChatMembers.Should().HaveCount(2);
         _h.DbContext.Messages.Should().BeEmpty();
         _h.DbContext.MessageOutbox.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_OutboxWriteFailureKeepsNewChatAndRollsBackMessage()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        var helper = new TestHelper(options);
+        await using var context = helper.DbContext;
+        await context.Database.EnsureCreatedAsync();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER reject_outbox_insert BEFORE INSERT ON "MessageOutbox"
+            BEGIN
+                SELECT RAISE(ABORT, 'Outbox insert rejected');
+            END;
+            """);
+
+        var send = () => CreateHandler(1, helper).Handle(new SendMessageCommand
+        {
+            UserId = 2,
+            Message = new OutgoingMsg { Text = "not committed" }
+        }, CancellationToken.None);
+
+        var failure = await send.Should().ThrowAsync<DbUpdateException>();
+        failure.Which.InnerException.Should().BeOfType<SqliteException>()
+            .Which.Message.Should().Contain("Outbox insert rejected");
+
+        await using var verification = new MessagesContext(options);
+        var chat = await verification.Chats.Include(chat => chat.Members).SingleAsync();
+        chat.Members!.Select(member => member.UserId).Should().BeEquivalentTo(new long?[] { 1, 2 });
+        (await verification.Messages.ToListAsync()).Should().BeEmpty();
+        (await verification.MessageOutbox.ToListAsync()).Should().BeEmpty();
+        helper.PublishEndpointMock.VerifyNoOtherCalls();
     }
 
     [Fact]

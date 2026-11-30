@@ -243,7 +243,7 @@ internal sealed class SendMessageChatResolver(
             senderFid);
     }
 
-    public async Task<ResolvedSendMessageChat> LoadMembersAsync(
+    public async Task<(ResolvedSendMessageChat Chat, List<ChatMember> Members)> LoadMembersAsync(
         ResolvedSendMessageChat chat,
         long senderId,
         CancellationToken cancellationToken)
@@ -275,18 +275,17 @@ internal sealed class SendMessageChatResolver(
                     cancellationToken: cancellationToken);
                 var senderFid = $"@{selfResp.User.Username}:{remoteMembers[0].ServerName}";
 
-                return chat with
+                return (chat with
                 {
-                    Members = members,
                     IsFederated = true,
                     SenderUuid = senderUuid,
                     RemoteParticipants = remoteMembers,
                     SenderFid = senderFid
-                };
+                }, members);
             }
         }
 
-        return chat with { Members = members };
+        return (chat, members);
     }
 }
 
@@ -299,5 +298,4 @@ internal sealed record ResolvedSendMessageChat(
     bool IsFirstMessageInFedChat,
     Guid? FedInitiatorUuid,
     Guid? FedInviteeUuid,
-    string? SenderFid,
-    List<BarkFluff.Messages.Domain.ChatMember>? Members = null);
+    string? SenderFid);
