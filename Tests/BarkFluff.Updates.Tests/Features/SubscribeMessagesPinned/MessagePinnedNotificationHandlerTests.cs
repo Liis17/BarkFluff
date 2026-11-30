@@ -17,6 +17,15 @@ public class MessagePinnedNotificationHandlerTests
         var subscriptions = new StreamSubscriptionsManager();
         var stream = new ControlledStream();
         subscriptions.RegisterSubscription(1, stream);
+        var independentWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var independentStream = new Mock<IServerStreamWriter<MessagePinnedEvent>>();
+        independentStream.Setup(writer => writer.WriteAsync(It.IsAny<MessagePinnedEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                independentWrite.TrySetResult();
+                return Task.CompletedTask;
+            });
+        subscriptions.RegisterSubscription(2, independentStream.Object);
         var handler = new MessagePinnedNotificationHandler(
             subscriptions,
             NullLogger<MessagePinnedNotificationHandler>.Instance,
@@ -25,24 +34,40 @@ public class MessagePinnedNotificationHandlerTests
         var first = handler.Handle(Notification(1), CancellationToken.None);
         await stream.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
 
-        var second = handler.Handle(Notification(2), CancellationToken.None);
-        var overlapped = false;
+        var second = handler.Handle(Notification(2) with { Members = [1, 2] }, CancellationToken.None);
         try
         {
-            await stream.ConcurrentWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
-            overlapped = true;
+            // The second notification reaches the other stream after attempting delivery to the busy stream.
+            await independentWrite.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            second.IsCompleted.Should().BeFalse();
+            stream.MaximumConcurrentWrites.Should().Be(1);
         }
-        catch (TimeoutException)
+        finally
         {
-            // A serialized writer cannot enter the controlled writer until the first write is released.
+            stream.ReleaseFirstWrite();
+            await Task.WhenAll(first, second);
         }
 
-        stream.ReleaseFirstWrite();
-        await Task.WhenAll(first, second);
-
-        overlapped.Should().BeFalse();
         stream.MaximumConcurrentWrites.Should().Be(1);
-        stream.Writes.Select(message => message.MessageId).Should().BeEquivalentTo([1L, 2L]);
+        stream.Writes.Select(message => message.MessageId).Should().Equal(1L, 2L);
+    }
+
+    [Fact]
+    public async Task Handle_UnexpectedWriterCancellationCountsAsBroadcastError()
+    {
+        var subscriptions = new StreamSubscriptionsManager();
+        var failedStream = new Mock<IServerStreamWriter<MessagePinnedEvent>>();
+        failedStream.Setup(writer => writer.WriteAsync(It.IsAny<MessagePinnedEvent>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("Writer canceled without a cancellation request"));
+        var id = subscriptions.RegisterSubscription(1, failedStream.Object);
+        var metrics = new MetricsCollector();
+        var handler = new MessagePinnedNotificationHandler(
+            subscriptions, NullLogger<MessagePinnedNotificationHandler>.Instance, metrics);
+
+        await handler.Handle(Notification(1), CancellationToken.None);
+
+        subscriptions.GetSubscription(1, id).IsClosed.Should().BeTrue();
+        metrics.SnapshotAndReset().Should().Contain("messages_pinned_broadcast_errors", 1);
     }
 
     private static MessagePinnedNotification Notification(long messageId)
@@ -57,9 +82,6 @@ public class MessagePinnedNotificationHandlerTests
         private int _writeCount;
 
         public TaskCompletionSource FirstWriteStarted { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource ConcurrentWriteStarted { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public List<MessagePinnedEvent> Writes { get; } = [];
@@ -77,10 +99,6 @@ public class MessagePinnedNotificationHandlerTests
             {
                 FirstWriteStarted.TrySetResult();
                 await _releaseFirstWrite.Task;
-            }
-            else if (activeWrites > 1)
-            {
-                ConcurrentWriteStarted.TrySetResult();
             }
 
             lock (Writes)

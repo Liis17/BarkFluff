@@ -322,6 +322,7 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         {
             _logger.LogWarning(exception, "Updates stream {StreamMetric} for user {UserId} ended with an error",
                 openedMetric, userId);
+            throw;
         }
         finally
         {

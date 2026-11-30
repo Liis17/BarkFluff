@@ -14,9 +14,19 @@ public class StreamSubscriptionTests
 
         var writeTask = timedOutSubscription.WriteAsync(new TestEvent(), CancellationToken.None);
         await blockedWriter.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
-        await blockedWriter.WriteCanceled.Task.WaitAsync(TimeSpan.FromSeconds(1));
-        writeTask.IsCompleted.Should().BeFalse();
-        blockedWriter.FinishCancellation();
+        try
+        {
+            await blockedWriter.WriteCanceled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            timedOutSubscription.IsClosed.Should().BeTrue();
+            timedOutSubscription.WaitForWriteCompletionAsync().IsCompleted.Should().BeFalse();
+            Func<Task> subsequentWrite = () => timedOutSubscription.WriteAsync(new TestEvent(), CancellationToken.None);
+            await subsequentWrite.Should().ThrowAsync<OperationCanceledException>();
+            writeTask.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            blockedWriter.FinishCancellation();
+        }
 
         Func<Task> write = () => writeTask;
         await write.Should().ThrowAsync<TimeoutException>();
@@ -55,6 +65,45 @@ public class StreamSubscriptionTests
         await writesDrained;
         writer.WriteCount.Should().Be(1);
         subscription.IsClosed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Close_PreventsQueuedWriteWhileCancellationCallbacksAreStillRunning()
+    {
+        var releaseFirstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writer = new Mock<IServerStreamWriter<TestEvent>>(MockBehavior.Strict);
+        writer.SetupSequence(stream => stream.WriteAsync(It.IsAny<TestEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(releaseFirstWrite.Task)
+            .Returns(Task.CompletedTask);
+        var subscription = new StreamSubscription<TestEvent>(writer.Object);
+        var first = subscription.WriteAsync(new TestEvent(), CancellationToken.None);
+        var queued = subscription.WriteAsync(new TestEvent(), CancellationToken.None);
+
+        using var pauseCancellation = subscription.ClosedToken.Register(() =>
+        {
+            closeStarted.TrySetResult();
+            releaseCancellation.Task.GetAwaiter().GetResult();
+        });
+
+        var close = Task.Run(subscription.Close);
+        try
+        {
+            await closeStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            releaseFirstWrite.TrySetResult();
+            await first.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Func<Task> queuedWrite = () => queued.WaitAsync(TimeSpan.FromSeconds(5));
+            await queuedWrite.Should().ThrowAsync<OperationCanceledException>();
+            writer.Verify(stream => stream.WriteAsync(It.IsAny<TestEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+        finally
+        {
+            releaseFirstWrite.TrySetResult();
+            releaseCancellation.TrySetResult();
+            await close;
+        }
     }
 
     [Fact]

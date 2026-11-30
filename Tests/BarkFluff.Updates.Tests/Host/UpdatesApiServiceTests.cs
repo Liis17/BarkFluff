@@ -81,6 +81,23 @@ public class UpdatesApiServiceTests
     }
 
     [Fact]
+    public async Task SubscribeNewMessages_InitialWriteFailureReachesTheCaller()
+    {
+        var subscriptions = new StreamSubscriptionsManager();
+        var service = CreateService(subscriptions, new MetricsCollector(), new ManualTimeProvider());
+        var stream = new Mock<IServerStreamWriter<NewMessageEvent>>();
+        stream.Setup(writer => writer.WriteAsync(It.IsAny<NewMessageEvent>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Initial write failed"));
+        var callContext = new TestServerCallContext(CancellationToken.None);
+
+        Func<Task> subscribe = () => service.SubscribeNewMessages(
+            new SubscribeNewMessagesRequest(), stream.Object, callContext);
+
+        await subscribe.Should().ThrowAsync<InvalidOperationException>().WithMessage("Initial write failed");
+        subscriptions.ActiveCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task RpcCancellation_WaitsForPendingNotificationWriteToFinish()
     {
         var pinnedSubscriptions = new global::BarkFluff.Updates.Features.SubscribeMessagesPinned.StreamSubscriptionsManager();

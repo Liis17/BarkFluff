@@ -67,37 +67,43 @@ public sealed class StreamSubscription<TEvent>
         if (!TryBeginWrite())
             throw new OperationCanceledException(ClosedToken);
 
-        using var timeout = new CancellationTokenSource(_writeTimeout);
-        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            ClosedToken,
-            timeout.Token);
-
         bool lockAcquired = false;
         try
         {
-            await _writeLock.WaitAsync(linkedCancellation.Token);
-            lockAcquired = true;
+            using var timeout = new CancellationTokenSource();
+            // Expiration closes the whole subscription immediately, including pending writes.
+            using var closeOnTimeout = timeout.Token.Register(Close);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, ClosedToken);
 
-            // gRPC .NET 2.84.0's ASP.NET Core writer honors this token and aborts
-            // a write on cancellation. Await the underlying write before releasing
-            // the semaphore so another write cannot overlap it.
-            await Stream.WriteAsync(message, linkedCancellation.Token);
-        }
-        catch (OperationCanceledException ex) when (
-            timeout.IsCancellationRequested
-            && !cancellationToken.IsCancellationRequested
-            && !_closedCancellation.IsCancellationRequested)
-        {
-            Close();
-            throw new TimeoutException($"Writing to the gRPC stream exceeded {_writeTimeout}.", ex);
-        }
-        catch
-        {
-            if (!cancellationToken.IsCancellationRequested && !_closedCancellation.IsCancellationRequested)
+            try
+            {
+                timeout.CancelAfter(_writeTimeout);
+                await _writeLock.WaitAsync(linkedCancellation.Token);
+                lockAcquired = true;
+
+                lock (_writeStateSync)
+                {
+                    // Close marks the subscription before it runs cancellation callbacks.
+                    if (_isClosed != 0)
+                        throw new OperationCanceledException(ClosedToken);
+                }
+
+                // Await the cancellation-aware underlying write before releasing the semaphore.
+                await Stream.WriteAsync(message, linkedCancellation.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+            }
+            catch (Exception ex) when (timeout.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Writing to the gRPC stream exceeded {_writeTimeout}.", ex);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && !IsClosed)
+            {
                 Close();
-
-            throw;
+                if (ex is OperationCanceledException)
+                    throw new InvalidOperationException("The gRPC writer canceled without a cancellation request.", ex);
+                throw;
+            }
         }
         finally
         {
