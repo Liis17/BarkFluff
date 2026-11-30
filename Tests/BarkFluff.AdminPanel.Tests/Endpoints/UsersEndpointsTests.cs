@@ -70,6 +70,7 @@ public sealed class UsersEndpointsTests : IDisposable
         builder.Services.AddSingleton<TokenService>();
         builder.Services.AddSingleton<AdminService>();
         builder.Services.AddScoped<UserSessionRevocationService>();
+        builder.Services.AddScoped<UserSearchService>();
         builder.Services.AddScoped<UserDetailsService>();
         builder.Services.AddScoped<UserBadgeBatchService>();
         builder.Services.AddScoped<UserProfileMediaService>();

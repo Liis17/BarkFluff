@@ -48,35 +48,16 @@ public static class UsersEndpoints
             string? status,
             int? offset,
             int? size,
-            UsersServerApi.UsersServerApiClient usersClient) =>
+            UserSearchService userSearchService) =>
         {
             var statusFilter = status?.Trim().ToLowerInvariant();
             if (statusFilter is not (null or "" or "all" or "blocked" or "pending_deletion" or "deleted"))
                 return Results.BadRequest(new { error = "status must be all, blocked, pending_deletion, or deleted" });
 
-            var request = new SearchUsersServerRequest
+            var response = await userSearchService.SearchAsync(query, statusFilter, offset, size);
+            var users = response.Users.Select(entry =>
             {
-                Query = query ?? string.Empty,
-                Offset = offset ?? 0,
-                Size = size ?? 50
-            };
-            // «Все» — только Active и Blocked; «В удалении» и «Удалённые» видны только своими фильтрами.
-            request.StatusFilters.AddRange(statusFilter switch
-            {
-                "blocked" => new[] { AccountStatus.Blocked },
-                "pending_deletion" => new[] { AccountStatus.PendingDeletion },
-                "deleted" => new[] { AccountStatus.Deleted },
-                _ => new[] { AccountStatus.Active, AccountStatus.Blocked }
-            });
-
-            var response = await usersClient.SearchUsersServerAsync(request);
-            var restrictions = response.Results
-                .Where(result => result.User is not null)
-                .ToDictionary(result => result.User.Id, result => result.Restriction);
-
-            var users = response.Users.Select(u =>
-            {
-                restrictions.TryGetValue(u.Id, out var restriction);
+                var (u, restriction) = entry;
                 return new
                 {
                     id = u.Id,

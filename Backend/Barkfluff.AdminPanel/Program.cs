@@ -76,6 +76,7 @@ public class Program
         builder.Services.AddSingleton<StepUpService>();
         builder.Services.AddSingleton<AuditService>();
         builder.Services.AddScoped<UserSessionRevocationService>();
+        builder.Services.AddScoped<UserSearchService>();
         builder.Services.AddScoped<UserDetailsService>();
         builder.Services.AddScoped<UserBadgeBatchService>();
         builder.Services.AddScoped<UserProfileMediaService>();
