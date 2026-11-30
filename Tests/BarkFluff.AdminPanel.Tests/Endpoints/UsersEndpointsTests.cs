@@ -70,6 +70,9 @@ public sealed class UsersEndpointsTests : IDisposable
         builder.Services.AddSingleton<TokenService>();
         builder.Services.AddSingleton<AdminService>();
         builder.Services.AddScoped<UserSessionRevocationService>();
+        builder.Services.AddScoped<UserDetailsService>();
+        builder.Services.AddScoped<UserBadgeBatchService>();
+        builder.Services.AddScoped<UserProfileMediaService>();
         builder.Services.AddSingleton<StepUpService>();
         builder.Services.AddSingleton<AuditService>();
         builder.Services.Configure<TelegramSettings>(settings =>
@@ -239,6 +242,53 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.Null(_lastSearchRequest);
     }
 
+    [Theory]
+    [InlineData("bot")]
+    [InlineData("lookup-error")]
+    public async Task UserRouteGroupFilterReturns404ForBotsAndLookupErrors(string mode)
+    {
+        if (mode == "bot")
+        {
+            _usersClient
+                .Setup(client => client.GetByIdAsync(It.IsAny<GetByIdRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+                .Returns((GetByIdRequest request, Metadata _, DateTime? __, CancellationToken ___) => UnaryCall(new GetByIdResponse
+                {
+                    User = new User { Id = request.UserId, IsBot = true }
+                }));
+        }
+        else
+        {
+            _usersClient
+                .Setup(client => client.GetByIdAsync(It.IsAny<GetByIdRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+                .Returns((GetByIdRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                    throw new RpcException(new Status(StatusCode.Unavailable, "Users unavailable")));
+        }
+
+        var response = await _client.GetAsync($"/api/users/{UserId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        _usersClient.Verify(client => client.SearchUsersServerAsync(
+            It.IsAny<SearchUsersServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Search_RequiresUsersReadPermission()
+    {
+        Assert.True(_adminService.AddAcceptedAdmin(SupportId, "contentuser", "test"));
+        Assert.True(_adminService.UpdateRoles(SupportId, [AdminRole.ContentAdmin], "test"));
+        var contentToken = _tokenService.CreateToken(null, null, "content", "contentuser", SupportId);
+        using var client = _app.GetTestClient();
+        client.DefaultRequestHeaders.Add("Cookie", $"auth_token={contentToken}");
+
+        var response = await client.GetAsync("/api/users?query=alice");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("forbidden", body.RootElement.GetProperty("error").GetString());
+        Assert.Equal(AdminPermissions.UsersRead, body.RootElement.GetProperty("permission").GetString());
+        Assert.Null(_lastSearchRequest);
+    }
+
     [Fact]
     public async Task GetUserDetails_UsesRawEmailForRestrictedAccount()
     {
@@ -247,6 +297,327 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("restricted@example.com", body.RootElement.GetProperty("contacts").GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task GetUserDetails_ReturnsTheExistingJsonShapeAndAvailableCollections()
+    {
+        var timestamp = Timestamp.FromDateTime(DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Utc));
+        _usersClient
+            .Setup(client => client.SearchUsersServerAsync(It.IsAny<SearchUsersServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((SearchUsersServerRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+            {
+                var response = CreateSearchResponse(request.StatusFilters.FirstOrDefault(AccountStatus.Blocked));
+                response.Results[0].User.Badges.Add(new UserBadge
+                {
+                    Badge = new Badge
+                    {
+                        Id = 6,
+                        Name = "trusted",
+                        Description = "Verified user",
+                        ImageUrl = "https://files.example/full",
+                        MiniImageUrl = "https://files.example/mini"
+                    },
+                    Priority = 7,
+                    AssignedDate = timestamp,
+                    IsPrimary = true
+                });
+                return UnaryCall(response);
+            });
+        _usersClient
+            .Setup(client => client.GetUserDevicesAsync(It.IsAny<GetUserDevicesRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetUserDevicesRequest request, Metadata _, DateTime? __, CancellationToken ___) => UnaryCall(new GetUserDevicesResponse
+            {
+                Devices = { new Device
+                {
+                    DeviceId = "phone-1",
+                    OriginalName = "Phone",
+                    CustomName = "Personal",
+                    OperationSystem = "Android",
+                    AppName = "BarkFluff",
+                    Location = "Yerevan",
+                    AuthorizedAt = timestamp
+                } }
+            }));
+        _usersClient
+            .Setup(client => client.GetProfilePosterServerAsync(It.IsAny<GetProfilePosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetProfilePosterServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new GetProfilePosterServerResponse { PosterUrl = "https://files.example/poster" }));
+        _filesClient
+            .Setup(client => client.GetUserStorageInfoServerAsync(It.IsAny<GetUserStorageInfoServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetUserStorageInfoServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new GetUserStorageInfoResponse
+                {
+                    TotalUsedStorage = 123,
+                    StorageLimit = 456,
+                    StorageByTypes = { new GetUserStorageInfoResponse.Types.StorageByType { FileType = UploadFileType.UserAvatar, UsedStorage = 123 } }
+                }));
+        _identityClient
+            .Setup(client => client.ListOtpVerificationServerAsync(It.IsAny<ListOtpVerificationServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((ListOtpVerificationServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new ListOtpVerificationResponse { AuthenticatorEnabled = true }));
+        _identityClient
+            .Setup(client => client.GetActiveSessionsServerAsync(It.IsAny<GetActiveSessionsServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetActiveSessionsServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new GetActiveSessionsResponse
+                {
+                    Sessions = { new GetActiveSessionsResponse.Types.Session
+                    {
+                        Id = 9,
+                        DeviceId = "phone-1",
+                        OriginalName = "Phone",
+                        CustomName = "Personal",
+                        AppName = "BarkFluff",
+                        OperationSystem = "Android",
+                        Location = "Yerevan",
+                        CreatedAt = timestamp,
+                        ExpirationAt = timestamp
+                    } }
+                }));
+
+        var response = await _client.GetAsync($"/api/users/{UserId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(
+            ["profile", "contacts", "devices", "storage", "twoFactor", "sessions", "availability"],
+            body.RootElement.EnumerateObject().Select(property => property.Name));
+
+        var profile = body.RootElement.GetProperty("profile");
+        Assert.Equal(
+            ["id", "firstName", "lastName", "username", "profilePicture", "profilePicturePreview", "profilePosterUrl", "bio", "registrationDate", "storageLimitGb", "accountStatus", "restrictionReason", "restrictedAt", "deletionScheduledAt", "badges"],
+            profile.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("Alice", profile.GetProperty("firstName").GetString());
+        Assert.Equal("https://files.example/poster", profile.GetProperty("profilePosterUrl").GetString());
+        Assert.Equal("Blocked", profile.GetProperty("accountStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, profile.GetProperty("registrationDate").ValueKind);
+        var assignedBadge = profile.GetProperty("badges")[0];
+        Assert.Equal(["badge", "priority", "assignedDate", "isPrimary"], assignedBadge.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(["id", "name", "description", "imageUrl", "miniImageUrl"], assignedBadge.GetProperty("badge").EnumerateObject().Select(property => property.Name));
+        Assert.Equal("https://files.example/mini", assignedBadge.GetProperty("badge").GetProperty("miniImageUrl").GetString());
+        Assert.True(assignedBadge.GetProperty("isPrimary").GetBoolean());
+        Assert.Equal("restricted@example.com", body.RootElement.GetProperty("contacts").GetProperty("email").GetString());
+        var device = body.RootElement.GetProperty("devices")[0];
+        Assert.Equal(["deviceId", "originalName", "customName", "operationSystem", "appName", "location", "authorizedAt"], device.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("phone-1", device.GetProperty("deviceId").GetString());
+        var storage = body.RootElement.GetProperty("storage");
+        Assert.Equal(["totalUsedStorage", "storageLimit", "storageByTypes"], storage.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(123, storage.GetProperty("totalUsedStorage").GetInt64());
+        var storageType = storage.GetProperty("storageByTypes")[0];
+        Assert.Equal(["fileType", "fileTypeName", "usedStorage"], storageType.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(UploadFileType.UserAvatar.ToString(), storageType.GetProperty("fileTypeName").GetString());
+        var twoFactor = body.RootElement.GetProperty("twoFactor");
+        Assert.Equal(["authenticatorEnabled", "emailEnabled"], twoFactor.EnumerateObject().Select(property => property.Name));
+        Assert.True(twoFactor.GetProperty("authenticatorEnabled").GetBoolean());
+        var session = body.RootElement.GetProperty("sessions")[0];
+        Assert.Equal(["id", "deviceId", "originalName", "customName", "appName", "operationSystem", "location", "createdAt", "expirationAt"], session.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(9, session.GetProperty("id").GetInt64());
+        var availabilityValues = body.RootElement.GetProperty("availability").EnumerateObject().ToArray();
+        Assert.Equal(["contacts", "devices", "storage", "twoFactor", "sessions", "poster"], availabilityValues.Select(property => property.Name));
+        foreach (var availability in availabilityValues)
+            Assert.True(availability.Value.GetBoolean(), availability.Name);
+    }
+
+    [Fact]
+    public async Task GetUserDetails_WhenRequiredSearchFailsReturns503()
+    {
+        _usersClient
+            .Setup(client => client.SearchUsersServerAsync(It.IsAny<SearchUsersServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((SearchUsersServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Users unavailable")));
+
+        var response = await _client.GetAsync($"/api/users/{UserId}");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserDetails_WhenSearchSucceedsWithoutUserReturns404()
+    {
+        _usersClient
+            .Setup(client => client.SearchUsersServerAsync(It.IsAny<SearchUsersServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((SearchUsersServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) => UnaryCall(new SearchUsersServerResponse()));
+
+        var response = await _client.GetAsync($"/api/users/{UserId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserDetails_WhenAuxiliaryServicesFailKeepsNullValuesAndAvailabilityFlags()
+    {
+        _usersClient
+            .Setup(client => client.GetUserContactsAsync(It.IsAny<GetUserContactsRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetUserContactsRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Contacts unavailable")));
+        _usersClient
+            .Setup(client => client.GetAccountRestrictionAsync(It.IsAny<GetAccountRestrictionRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetAccountRestrictionRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Restriction unavailable")));
+        _usersClient
+            .Setup(client => client.GetUserDevicesAsync(It.IsAny<GetUserDevicesRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetUserDevicesRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Devices unavailable")));
+        _filesClient
+            .Setup(client => client.GetUserStorageInfoServerAsync(It.IsAny<GetUserStorageInfoServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetUserStorageInfoServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Storage unavailable")));
+        _identityClient
+            .Setup(client => client.ListOtpVerificationServerAsync(It.IsAny<ListOtpVerificationServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((ListOtpVerificationServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "OTP unavailable")));
+        _identityClient
+            .Setup(client => client.GetActiveSessionsServerAsync(It.IsAny<GetActiveSessionsServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetActiveSessionsServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Sessions unavailable")));
+        _usersClient
+            .Setup(client => client.GetProfilePosterServerAsync(It.IsAny<GetProfilePosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns((GetProfilePosterServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                throw new RpcException(new Status(StatusCode.Unavailable, "Poster unavailable")));
+
+        var response = await _client.GetAsync($"/api/users/{UserId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        foreach (var property in new[] { "contacts", "devices", "storage", "twoFactor", "sessions" })
+            Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty(property).ValueKind);
+        Assert.Equal("", body.RootElement.GetProperty("profile").GetProperty("profilePosterUrl").GetString());
+        var availability = body.RootElement.GetProperty("availability");
+        Assert.False(availability.GetProperty("contacts").GetBoolean());
+        Assert.False(availability.GetProperty("devices").GetBoolean());
+        Assert.False(availability.GetProperty("storage").GetBoolean());
+        Assert.False(availability.GetProperty("twoFactor").GetBoolean());
+        Assert.False(availability.GetProperty("sessions").GetBoolean());
+        Assert.False(availability.GetProperty("poster").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AvatarUpload_UpdatesUsersAfterFilesReturns()
+    {
+        var calls = new List<string>();
+        _filesClient
+            .Setup(client => client.UploadAvatarServerAsync(It.IsAny<UploadAvatarServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Callback((UploadAvatarServerRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+            {
+                calls.Add("files");
+                Assert.Equal(UserId, request.UserId);
+                Assert.Equal("avatar.png", request.Filename);
+                Assert.Equal(new byte[] { 1, 2, 3 }, request.ImageData.ToByteArray());
+            })
+            .Returns((UploadAvatarServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new UploadAvatarServerResponse { FileUrl = "https://files.example/avatar", PreviewUrl = "https://files.example/preview", FileId = "avatar-1" }));
+        _usersClient
+            .Setup(client => client.SetProfilePictureServerAsync(It.IsAny<SetProfilePictureServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Callback((SetProfilePictureServerRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+            {
+                calls.Add("users");
+                Assert.Equal(UserId, request.UserId);
+                Assert.Equal("https://files.example/avatar", request.ProfilePictureUrl);
+                Assert.Equal("https://files.example/preview", request.ProfilePicturePreviewUrl);
+            })
+            .Returns((SetProfilePictureServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) => UnaryCall(new SetProfilePictureServerResponse()));
+        using var content = new MultipartFormDataContent();
+        content.Add(new ByteArrayContent([1, 2, 3]), "avatar", "avatar.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/avatar") { Content = content };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["files", "users"], calls);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("https://files.example/avatar", body.RootElement.GetProperty("fileUrl").GetString());
+        Assert.Equal("https://files.example/preview", body.RootElement.GetProperty("previewUrl").GetString());
+        Assert.Equal("avatar-1", body.RootElement.GetProperty("fileId").GetString());
+    }
+
+    [Fact]
+    public async Task PosterUpload_UpdatesUsersAfterFilesReturns()
+    {
+        var calls = new List<string>();
+        _filesClient
+            .Setup(client => client.UploadPosterServerAsync(It.IsAny<UploadPosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Callback((UploadPosterServerRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+            {
+                calls.Add("files");
+                Assert.Equal(UserId, request.UserId);
+                Assert.Equal("poster.png", request.Filename);
+                Assert.Equal(new byte[] { 4, 5, 6 }, request.ImageData.ToByteArray());
+            })
+            .Returns((UploadPosterServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
+                UnaryCall(new UploadPosterServerResponse { FileUrl = "https://files.example/poster", FileId = "poster-1" }));
+        _usersClient
+            .Setup(client => client.SetProfilePosterServerAsync(It.IsAny<SetProfilePosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Callback((SetProfilePosterServerRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+            {
+                calls.Add("users");
+                Assert.Equal(UserId, request.UserId);
+                Assert.Equal("poster-1", request.PosterFileId);
+            })
+            .Returns((SetProfilePosterServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) => UnaryCall(new SetProfilePosterServerResponse()));
+        using var content = new MultipartFormDataContent();
+        content.Add(new ByteArrayContent([4, 5, 6]), "poster", "poster.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/poster") { Content = content };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["files", "users"], calls);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("https://files.example/poster", body.RootElement.GetProperty("posterUrl").GetString());
+        Assert.Equal("poster-1", body.RootElement.GetProperty("fileId").GetString());
+    }
+
+    [Theory]
+    [InlineData("avatar")]
+    [InlineData("poster")]
+    public async Task ProfileMediaUpload_RejectsNonMultipartRequests(string mediaType)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/{mediaType}")
+        {
+            Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+        };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Expected multipart/form-data", body.RootElement.GetString());
+        _filesClient.Verify(client => client.UploadAvatarServerAsync(
+            It.IsAny<UploadAvatarServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _filesClient.Verify(client => client.UploadPosterServerAsync(
+            It.IsAny<UploadPosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AvatarUpload_RejectsMissingFile()
+    {
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent("unused"), "other");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/avatar") { Content = content };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("No avatar file provided", body.RootElement.GetString());
+        _filesClient.Verify(client => client.UploadAvatarServerAsync(
+            It.IsAny<UploadAvatarServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PosterUpload_RejectsFilesOverFifteenMegabytes()
+    {
+        using var content = new MultipartFormDataContent();
+        content.Add(new ByteArrayContent(new byte[15 * 1024 * 1024 + 1]), "poster", "poster.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/poster") { Content = content };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("File too large (max 15 MB)", body.RootElement.GetString());
+        _filesClient.Verify(client => client.UploadPosterServerAsync(
+            It.IsAny<UploadPosterServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private void ConfigureClients()
@@ -300,7 +671,8 @@ public sealed class UsersEndpointsTests : IDisposable
         _usersClient
             .Setup(client => client.RemoveUserBadgeAsync(It.IsAny<RemoveUserBadgeRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Callback((RemoveUserBadgeRequest request, Metadata _, DateTime? __, CancellationToken ___) => calls.Add($"remove:{request.BadgeId}"))
-            .Returns(UnaryCall(new RemoveUserBadgeResponse { Success = true }));
+            .Returns((RemoveUserBadgeRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
+                UnaryCall(new RemoveUserBadgeResponse { Success = request.BadgeId != 8 }));
         _usersClient
             .Setup(client => client.AssignUserBadgeAsync(It.IsAny<AssignUserBadgeRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns((AssignUserBadgeRequest request, Metadata _, DateTime? __, CancellationToken ___) =>
@@ -314,21 +686,31 @@ public sealed class UsersEndpointsTests : IDisposable
                 });
             });
         // Step-up is bound to the normalized set, independent of selection order and duplicates.
-        var confirmationId = ApproveStepUp(StepUpActions.UserBadgesUpdate, $"userId={UserId};add=3,7;remove=9");
+        var confirmationId = ApproveStepUp(StepUpActions.UserBadgesUpdate, $"userId={UserId};add=3,7;remove=8,9");
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/users/{UserId}/badges/batch")
         {
-            Content = JsonContent.Create(new { add = new[] { 7, 3, 3 }, remove = new[] { 9 } })
+            Content = JsonContent.Create(new { add = new[] { 7, 3, 3 }, remove = new[] { 9, 8 } })
         };
         request.Headers.Add(RequireStepUpFilter.HeaderName, confirmationId);
 
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["remove:9", "add:3", "add:7"], calls);
+        Assert.Equal(["remove:8", "remove:9", "add:3", "add:7"], calls);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(3, body.RootElement.GetProperty("added").EnumerateArray().Single().GetProperty("badge").GetProperty("id").GetInt32());
+        var addedBadge = body.RootElement.GetProperty("added").EnumerateArray().Single();
+        Assert.Equal(["badge", "priority", "assignedDate", "isPrimary"], addedBadge.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(3, addedBadge.GetProperty("badge").GetProperty("id").GetInt32());
+        Assert.Equal("", addedBadge.GetProperty("badge").GetProperty("miniImageUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, addedBadge.GetProperty("assignedDate").ValueKind);
+        Assert.False(addedBadge.GetProperty("isPrimary").GetBoolean());
         Assert.Equal(9, body.RootElement.GetProperty("removed").EnumerateArray().Single().GetInt32());
-        var failure = body.RootElement.GetProperty("failed").EnumerateArray().Single();
+        var failures = body.RootElement.GetProperty("failed").EnumerateArray().ToArray();
+        Assert.Equal(2, failures.Length);
+        Assert.Equal("remove", failures[0].GetProperty("operation").GetString());
+        Assert.Equal(8, failures[0].GetProperty("badgeId").GetInt32());
+        Assert.Equal("Бейдж не снят", failures[0].GetProperty("message").GetString());
+        var failure = failures[1];
         Assert.Equal(7, failure.GetProperty("badgeId").GetInt32());
         Assert.Equal("add", failure.GetProperty("operation").GetString());
         Assert.Equal("Бейдж уже назначен", failure.GetProperty("message").GetString());

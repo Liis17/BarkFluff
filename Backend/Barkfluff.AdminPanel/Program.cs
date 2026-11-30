@@ -76,6 +76,9 @@ public class Program
         builder.Services.AddSingleton<StepUpService>();
         builder.Services.AddSingleton<AuditService>();
         builder.Services.AddScoped<UserSessionRevocationService>();
+        builder.Services.AddScoped<UserDetailsService>();
+        builder.Services.AddScoped<UserBadgeBatchService>();
+        builder.Services.AddScoped<UserProfileMediaService>();
         builder.Services.AddScoped<NotificationTestService>();
 
         // Register HttpClient for SeqService
