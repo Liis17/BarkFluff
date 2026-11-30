@@ -54,11 +54,7 @@ builder.Services.AddMassTransit(x =>
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-        {
-            h.Username(builder.Configuration["RabbitMQ:Username"]);
-            h.Password(builder.Configuration["RabbitMQ:Password"]);
-        });
+        cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
         // Все стрим-эндпоинты — fan-out: уникальная очередь на инстанс, чтобы каждый инстанс получал
         // копию события и доставлял её своим локальным подписчикам gRPC-стримов (см. updates.md).
@@ -211,7 +207,7 @@ app.MapGrpcService<UpdatesApiService>();
 
 // Стартовые gauges для метрик
 var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+startupMetrics.SetServiceStartedUnix();
 startupMetrics.Set("new_messages_subscriptions_active", 0);
 startupMetrics.Set("read_by_subscriptions_active", 0);
 startupMetrics.Set("messages_edited_subscriptions_active", 0);
