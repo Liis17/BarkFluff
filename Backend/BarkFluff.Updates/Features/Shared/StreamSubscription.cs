@@ -91,19 +91,24 @@ public sealed class StreamSubscription<TEvent>
 
                 // Await the cancellation-aware underlying write before releasing the semaphore.
                 await Stream.WriteAsync(message, linkedCancellation.Token);
-                timeout.Token.ThrowIfCancellationRequested();
             }
-            catch (Exception ex) when (timeout.IsCancellationRequested)
+            catch (Exception ex)
             {
-                throw new TimeoutException($"Writing to the gRPC stream exceeded {_writeTimeout}.", ex);
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && !IsClosed)
-            {
-                Close();
-                if (ex is OperationCanceledException)
-                    throw new InvalidOperationException("The gRPC writer canceled without a cancellation request.", ex);
+                if (!closeOnTimeout.Unregister())
+                    throw ExpireWrite(ex);
+
+                if (!cancellationToken.IsCancellationRequested && !IsClosed)
+                {
+                    Close();
+                    if (ex is OperationCanceledException)
+                        throw new InvalidOperationException("The gRPC writer canceled without a cancellation request.", ex);
+                }
                 throw;
             }
+
+            // Unregister races with the timer taking the callback. Only the winner decides the outcome.
+            if (!closeOnTimeout.Unregister())
+                throw ExpireWrite();
         }
         finally
         {
@@ -111,6 +116,12 @@ public sealed class StreamSubscription<TEvent>
                 _writeLock.Release();
             EndWrite();
         }
+    }
+
+    private TimeoutException ExpireWrite(Exception? cause = null)
+    {
+        Close();
+        return new TimeoutException($"Writing to the gRPC stream exceeded {_writeTimeout}.", cause);
     }
 
     private bool TryBeginWrite()

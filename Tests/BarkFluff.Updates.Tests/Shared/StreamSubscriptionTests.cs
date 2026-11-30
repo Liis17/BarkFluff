@@ -6,10 +6,13 @@ namespace BarkFluff.Updates.Tests.Shared;
 
 public class StreamSubscriptionTests
 {
-    [Fact]
-    public async Task WriteAsync_TimeoutCancelsUnderlyingWriteAndClosesOnlyThisSubscription()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteAsync_TimeoutCancelsUnderlyingWriteAndClosesOnlyThisSubscription(bool completeOnCancellation)
     {
-        var blockedWriter = new ControlledStream(waitUntilCanceled: true, waitForCancellationRelease: true);
+        var blockedWriter = new ControlledStream(
+            waitUntilCanceled: true, waitForCancellationRelease: true, completeOnCancellation: completeOnCancellation);
         var timedOutSubscription = new StreamSubscription<TestEvent>(blockedWriter, TimeSpan.FromMilliseconds(50));
 
         var writeTask = timedOutSubscription.WriteAsync(new TestEvent(), CancellationToken.None);
@@ -126,7 +129,8 @@ public class StreamSubscriptionTests
 
     private sealed class ControlledStream(
         bool waitUntilCanceled,
-        bool waitForCancellationRelease = false) : IServerStreamWriter<TestEvent>
+        bool waitForCancellationRelease = false,
+        bool completeOnCancellation = false) : IServerStreamWriter<TestEvent>
     {
         private readonly TaskCompletionSource _finishCancellation =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -161,7 +165,8 @@ public class StreamSubscriptionTests
                 WriteCanceled.TrySetResult();
                 if (waitForCancellationRelease)
                     await _finishCancellation.Task;
-                throw;
+                if (!completeOnCancellation)
+                    throw;
             }
         }
 
