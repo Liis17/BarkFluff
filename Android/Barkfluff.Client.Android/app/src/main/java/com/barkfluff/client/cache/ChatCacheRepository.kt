@@ -1,6 +1,7 @@
 package com.barkfluff.client.cache
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Base64
 import android.util.Log
 import androidx.room.Dao
@@ -27,9 +28,12 @@ import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.notifications.isPushPreview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -595,6 +599,16 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     /** ID текущего scope кеша (нода + пользователь) или null без авторизованной сессии. */
     fun currentScopeId(): String? = CacheScope.from(GlobalParam(appContext))?.id
 
+    fun observeCurrentScope(): Flow<CacheScope?> = callbackFlow {
+        val preferences = GlobalParam(appContext).sharedPreferences
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            trySend(CacheScope.from(GlobalParam(appContext)))
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        trySend(CacheScope.from(GlobalParam(appContext)))
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
     fun observeUserBadges(userId: Long): Flow<List<CachedUserBadgeEntity>> = flow {
         val scope = CacheScope.from(GlobalParam(appContext)) ?: run {
             emit(emptyList())
@@ -862,6 +876,65 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 true
             }
         }
+
+    suspend fun markOutgoingSending(scope: CacheScope, record: OutgoingMessageRecord): Boolean =
+        withContext(Dispatchers.IO) {
+            val db = database()
+            db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction false
+                val dao = db.outgoingDao()
+                val existing = dao.message(scope.id, record.operationId) ?: return@withTransaction false
+                if (existing.state !in setOf(
+                        OutgoingMessageState.QUEUED.name,
+                        OutgoingMessageState.PREPARING.name,
+                        OutgoingMessageState.UPLOADING.name,
+                    )) return@withTransaction false
+                dao.upsertMessage(record.toEntity(scope.id))
+                dao.upsertAttachments(record.attachments.map { it.toEntity(scope.id, record.operationId) })
+                true
+            }
+        }
+
+    suspend fun completeOutgoingSend(
+        scope: CacheScope,
+        operationId: String,
+        leaseOwner: String,
+        leaseExpiresAtMillis: Long,
+        sent: Shared.Message,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction false
+            val outgoingDao = db.outgoingDao()
+            val current = outgoingDao.message(scope.id, operationId) ?: return@withTransaction false
+            if (current.state != OutgoingMessageState.SENDING.name ||
+                current.leaseOwner != leaseOwner || current.leaseExpiresAtMillis != leaseExpiresAtMillis
+            ) {
+                return@withTransaction false
+            }
+            val completed = outgoingDao.markSentIfLeaseCurrent(
+                scopeId = scope.id,
+                operationId = operationId,
+                sendingState = OutgoingMessageState.SENDING.name,
+                sentState = OutgoingMessageState.SENT.name,
+                leaseOwner = leaseOwner,
+                leaseExpiresAtMillis = leaseExpiresAtMillis,
+                serverMessageId = sent.id,
+                serverMessagePayload = sent.toByteArray(),
+            )
+            if (completed != 1) return@withTransaction false
+            db.cacheDao().upsertMessages(listOf(
+                CachedMessageEntity(
+                    scopeId = scope.id,
+                    chatId = current.chatId,
+                    messageId = sent.id,
+                    sentAtMillis = sent.sentAt.seconds * 1000,
+                    payload = sent.toByteArray(),
+                ),
+            ))
+            true
+        }
+    }
 
     suspend fun enqueueChatReadRange(scope: CacheScope, chatId: String, upToMessageId: Long) = withContext(Dispatchers.IO) {
         require(chatId.isNotBlank() && upToMessageId > 0)

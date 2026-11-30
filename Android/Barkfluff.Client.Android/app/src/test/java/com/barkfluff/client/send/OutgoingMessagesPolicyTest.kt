@@ -38,9 +38,15 @@ class OutgoingMessagesPolicyTest {
             expectedScopeId = "node-a|account-1",
             currentScopeId = "node-a|account-1",
         ))
-        assertFalse(canApplyOutgoingMessageAction(
+        assertTrue(canApplyOutgoingMessageAction(
             OutgoingMessageAction.REMOVE,
             OutgoingMessageState.SENDING,
+            expectedScopeId = "node-a|account-1",
+            currentScopeId = "node-a|account-1",
+        ))
+        assertFalse(canApplyOutgoingMessageAction(
+            OutgoingMessageAction.REMOVE,
+            OutgoingMessageState.SENT,
             expectedScopeId = "node-a|account-1",
             currentScopeId = "node-a|account-1",
         ))

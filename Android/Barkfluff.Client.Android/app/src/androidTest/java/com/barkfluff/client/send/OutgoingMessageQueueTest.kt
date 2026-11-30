@@ -24,6 +24,7 @@ import io.grpc.Status
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -412,7 +413,7 @@ class OutgoingMessageQueueTest {
     }
 
     @Test
-    fun localCancelCannotDeleteOperationWhileAcceptedSendIsBeingPersisted() = runBlocking {
+    fun localCancelReturnsDuringSendingAndLateAckCannotRestoreTheDeletedOperation() = runBlocking {
         val cache = application.chatCacheRepository
         val operationId = saveQueuedText("accepted while cancel is waiting")
         val sendStarted = CompletableDeferred<Unit>()
@@ -431,20 +432,21 @@ class OutgoingMessageQueueTest {
         )
 
         val processing = async { queue.processReady() }
-        sendStarted.await()
-        assertEquals(OutgoingMessageState.SENDING, cache.outgoing(scope(), operationId)?.state)
-
-        val cancellation = async {
-            queue.cancel(
-                operationId,
-                expectedScopeId = scope().id,
-                expectedState = OutgoingMessageState.QUEUED,
-            )
-        }
-        allowSendToReturn.complete(Unit)
         try {
+            sendStarted.await()
+            assertEquals(OutgoingMessageState.SENDING, cache.outgoing(scope(), operationId)?.state)
+
+            withTimeout(5_000) {
+                queue.cancel(
+                    operationId,
+                    expectedScopeId = scope().id,
+                    expectedState = OutgoingMessageState.SENDING,
+                )
+            }
+            assertEquals(null, cache.outgoing(scope(), operationId))
+
+            allowSendToReturn.complete(Unit)
             processing.await()
-            cancellation.await()
         } finally {
             allowSendToReturn.complete(Unit)
         }
@@ -452,8 +454,194 @@ class OutgoingMessageQueueTest {
         val persisted = cache.outgoing(scope(), operationId)
         assertEquals(operationId, sentOperationId)
         assertEquals(1, sendCount)
-        assertEquals(OutgoingMessageState.SENT, persisted?.state)
-        assertEquals(9012L, persisted?.serverMessageId)
+        assertEquals(null, persisted)
+        assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).none { it.id == 9012L })
+    }
+
+    @Test
+    fun staleSendingCancelCannotDeleteSentOperationOrHistory() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("accepted before stale cancel")
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, _ -> Result.success(message(9017, System.currentTimeMillis())) },
+        )
+
+        queue.processReady()
+        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
+
+        queue.cancel(
+            operationId,
+            expectedScopeId = scope().id,
+            expectedState = OutgoingMessageState.SENDING,
+        )
+
+        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
+        assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).any { it.id == 9017L })
+    }
+
+    @Test
+    fun settingsClearDuringHeldAckDoesNotRestoreSendOrHistoryAndKeepsReadRange() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("late acknowledgement", notificationReadMessageId = 42L)
+        val sendStarted = CompletableDeferred<Unit>()
+        val allowSendToReturn = CompletableDeferred<Unit>()
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, operation ->
+                assertEquals(operationId, operation)
+                sendStarted.complete(Unit)
+                allowSendToReturn.await()
+                Result.success(message(9013, System.currentTimeMillis()))
+            },
+        )
+
+        val processing = async { queue.processReady() }
+        try {
+            sendStarted.await()
+            assertEquals(OutgoingMessageState.SENDING, cache.outgoing(scope(), operationId)?.state)
+
+            queue.cancelPendingOutgoing()
+            assertEquals(null, cache.outgoing(scope(), operationId))
+            assertEquals(42L, cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).single().upToMessageId)
+
+            allowSendToReturn.complete(Unit)
+            processing.await()
+
+            assertEquals(null, cache.outgoing(scope(), operationId))
+            assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).none { it.id == 9013L })
+            assertEquals(42L, cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).single().upToMessageId)
+        } finally {
+            allowSendToReturn.complete(Unit)
+        }
+    }
+
+    @Test
+    fun settingsClearAfterSendCommitKeepsSentHistoryAndReadRange() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("already accepted", notificationReadMessageId = 44L)
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, _ -> Result.success(message(9016, System.currentTimeMillis())) },
+        )
+
+        queue.processReady()
+        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
+        assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).any { it.id == 9016L })
+
+        queue.cancelPendingOutgoing()
+
+        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
+        assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).any { it.id == 9016L })
+        assertEquals(44L, cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).single().upToMessageId)
+    }
+
+    @Test
+    fun acknowledgementCannotCompleteAReplacedSendingLease() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("stale lease acknowledgement")
+        val sendStarted = CompletableDeferred<Unit>()
+        val allowSendToReturn = CompletableDeferred<Unit>()
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, _ ->
+                sendStarted.complete(Unit)
+                allowSendToReturn.await()
+                Result.success(message(9014, System.currentTimeMillis()))
+            },
+        )
+
+        val processing = async { queue.processReady() }
+        try {
+            sendStarted.await()
+            val sending = cache.outgoing(scope(), operationId)!!
+            val replacementLeaseExpiresAt = sending.leaseExpiresAtMillis + 60_000L
+            cache.saveOutgoing(scope(), sending.copy(
+                leaseOwner = "replacement-lease",
+                leaseExpiresAtMillis = replacementLeaseExpiresAt,
+            ))
+
+            allowSendToReturn.complete(Unit)
+            processing.await()
+
+            val current = cache.outgoing(scope(), operationId)
+            assertEquals(OutgoingMessageState.SENDING, current?.state)
+            assertEquals("replacement-lease", current?.leaseOwner)
+            assertEquals(replacementLeaseExpiresAt, current?.leaseExpiresAtMillis)
+            assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).none { it.id == 9014L })
+        } finally {
+            allowSendToReturn.complete(Unit)
+        }
+    }
+
+    @Test
+    fun lateAcknowledgementAfterAccountSwitchDoesNotWriteToTheOldScope() = runBlocking {
+        val cache = application.chatCacheRepository
+        val originalScope = scope()
+        val originalUserId = globalParam.userId
+        val operationId = saveQueuedText("scope changed during send")
+        val sendStarted = CompletableDeferred<Unit>()
+        val allowSendToReturn = CompletableDeferred<Unit>()
+        val queue = queueWith(
+            TokenValidity.VALID,
+            sendMessageCall = { _, _, _, _, _ ->
+                sendStarted.complete(Unit)
+                allowSendToReturn.await()
+                Result.success(message(9015, System.currentTimeMillis()))
+            },
+        )
+
+        val processing = async { queue.processReady() }
+        try {
+            sendStarted.await()
+            assertEquals(OutgoingMessageState.SENDING, cache.outgoing(originalScope, operationId)?.state)
+            globalParam.userId = originalUserId + 1
+
+            allowSendToReturn.complete(Unit)
+            processing.await()
+
+            assertEquals(OutgoingMessageState.SENDING, cache.outgoing(originalScope, operationId)?.state)
+            assertTrue(cache.messagesAfter(originalScope, "chat", 0L, 20).none { it.id == 9015L })
+            assertEquals(null, cache.outgoing(scope(), operationId))
+        } finally {
+            allowSendToReturn.complete(Unit)
+            runCatching { processing.await() }
+            globalParam.userId = originalUserId
+            cache.clearOutgoing(originalScope)
+        }
+    }
+
+    @Test
+    fun replyNotificationIsRemovedOnlyAfterCancelAndStaleRetryCannotRestoreIt() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operationId = saveQueuedText("push reply", notificationReadMessageId = 43L)
+        val statusUpdates = mutableListOf<String>()
+        val removedReplies = mutableListOf<String>()
+        val queue = queueWith(
+            TokenValidity.VALID,
+            notificationReplyStatusCall = { _, _, _, _, status -> statusUpdates += status },
+            removeNotificationReplyCall = { _, _, removedId -> removedReplies += removedId },
+        )
+        cache.outgoing(scope(), operationId)!!.let { record ->
+            cache.saveOutgoing(scope(), record.copy(
+                state = OutgoingMessageState.FAILED,
+                failureCategory = OutgoingFailureCategory.NETWORK,
+            ))
+        }
+
+        queue.retry(operationId, expectedScopeId = scope().id)
+        assertEquals(listOf("queued"), statusUpdates)
+        queue.cancel(
+            operationId,
+            expectedScopeId = scope().id,
+            expectedState = OutgoingMessageState.QUEUED,
+        )
+        queue.retry(operationId, expectedScopeId = scope().id)
+
+        assertEquals(listOf(operationId), removedReplies)
+        assertEquals(listOf("queued"), statusUpdates)
+        assertEquals(null, cache.outgoing(scope(), operationId))
+        assertEquals(43L, cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).single().upToMessageId)
     }
 
     private suspend fun enqueueReply() = application.outgoingMessageQueue.enqueue(
@@ -549,6 +737,8 @@ class OutgoingMessageQueueTest {
             { _, _, _, _, _ -> Result.failure(IOException("send callback not configured")) },
         markChatReadRangeCall: suspend (String, Long) -> Result<Boolean> =
             { _, _ -> Result.failure(IOException("read callback not configured")) },
+        notificationReplyStatusCall: ((String, String, String, String, String) -> Unit)? = null,
+        removeNotificationReplyCall: ((String, String, String) -> Unit)? = null,
     ): OutgoingMessageQueue {
         val context = application.applicationContext
         val coordinator = object : TokenCoordinator {
@@ -558,6 +748,8 @@ class OutgoingMessageQueueTest {
             context, application.chatCacheRepository, ChatRepository(context, GrpcApiTransport(context)), coordinator,
             sendMessageCall = sendMessageCall,
             markChatReadRangeCall = markChatReadRangeCall,
+            notificationReplyStatusCall = notificationReplyStatusCall,
+            removeNotificationReplyCall = removeNotificationReplyCall,
         )
     }
 

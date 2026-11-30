@@ -65,6 +65,13 @@ class OutgoingMessagesActivity : AppCompatActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                chatCacheRepository.observeCurrentScope().collect { currentScope ->
+                    if (currentScope != scope) ensureCurrentScope(scope)
+                }
+            }
+        }
     }
 
     override fun onResume() {

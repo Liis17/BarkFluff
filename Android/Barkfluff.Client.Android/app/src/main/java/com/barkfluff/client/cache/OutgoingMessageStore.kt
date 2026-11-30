@@ -234,6 +234,26 @@ interface OutgoingMessageDao {
     ): Int
 
     @Query("""
+        UPDATE outgoing_messages
+        SET state = :sentState, serverMessageId = :serverMessageId,
+            serverMessagePayload = :serverMessagePayload, leaseOwner = NULL,
+            leaseExpiresAtMillis = 0, lastFailureCategory = NULL, lastFailureDetail = NULL
+        WHERE scopeId = :scopeId AND operationId = :operationId
+          AND state = :sendingState AND leaseOwner = :leaseOwner
+          AND leaseExpiresAtMillis = :leaseExpiresAtMillis
+    """)
+    suspend fun markSentIfLeaseCurrent(
+        scopeId: String,
+        operationId: String,
+        sendingState: String,
+        sentState: String,
+        leaseOwner: String,
+        leaseExpiresAtMillis: Long,
+        serverMessageId: Long,
+        serverMessagePayload: ByteArray,
+    ): Int
+
+    @Query("""
         SELECT * FROM outgoing_messages AS candidate
         WHERE candidate.scopeId = :scopeId
           AND candidate.state = :queuedState

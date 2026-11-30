@@ -19,6 +19,7 @@ internal val outgoingCancelableStates = setOf(
     OutgoingMessageState.QUEUED,
     OutgoingMessageState.PREPARING,
     OutgoingMessageState.UPLOADING,
+    OutgoingMessageState.SENDING,
     OutgoingMessageState.FAILED,
 )
 
