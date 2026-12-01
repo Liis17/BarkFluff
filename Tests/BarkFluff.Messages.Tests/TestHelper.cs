@@ -29,11 +29,14 @@ public class TestHelper
     public MetricsCollector Metrics { get; }
 
     public TestHelper()
-    {
-        var options = new DbContextOptionsBuilder<MessagesContext>()
+        : this(new DbContextOptionsBuilder<MessagesContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
+            .Options)
+    {
+    }
 
+    public TestHelper(DbContextOptions<MessagesContext> options)
+    {
         DbContext = new MessagesContext(options);
         ChatsStorage = new ChatsStorage(DbContext);
         MessagesStorage = new MessagesStorage(DbContext, ChatsStorage);
