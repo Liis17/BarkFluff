@@ -92,8 +92,8 @@ class FederatedFirstMessageCacheTest {
     }
 
     @Test
-    fun migrationFromVersion8PreservesChatsAndCreatesScopedFirstMessageStorage() {
-        val name = "federated-first-message-migration-v8"
+    fun migrationFromVersion8Through9PreservesReadStateAndDraftsAndAddsFederatedStorage() {
+        val name = "federated-first-message-migration-v9"
         migrationHelper.createDatabase(name, 8).apply {
             execSQL(
                 "INSERT INTO cached_chats(scopeId, chatId, title, picture, pictureFileId, picturePreviewFileId, " +
@@ -103,14 +103,97 @@ class FederatedFirstMessageCacheTest {
                     "VALUES ('scope', 'chat', 'Remote peer', '', '', '', 0, NULL, NULL, NULL, NULL, '', '', " +
                     "0, 0, 0, 0, 0, 0, 0)"
             )
+            execSQL(
+                "INSERT INTO cached_chat_drafts(scopeId, chatId, text, replyToMessageId, revision, generation, syncState) " +
+                    "VALUES ('scope', 'chat', 'saved draft', 0, 'r1', 2, 0)"
+            )
+            execSQL(
+                "INSERT INTO pending_message_reads(scopeId, messageId, chatId, attemptCount, nextAttemptAtMillis) " +
+                    "VALUES ('scope', 84, 'chat', 3, 789)"
+            )
             close()
         }
 
         migrationHelper.runMigrationsAndValidate(
             name,
-            9,
+            10,
             true,
             ChatCacheRepository.MIGRATION_8_9,
+            ChatCacheRepository.MIGRATION_9_10,
+        ).apply {
+            query("SELECT title, lastMessageSenderUuid, remotePeerUuid, remotePeerServerName, isFederated, federatedStatusNumber " +
+                "FROM cached_chats WHERE scopeId = 'scope' AND chatId = 'chat'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Remote peer", cursor.getString(0))
+                assertEquals("", cursor.getString(1))
+                assertEquals("", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals(0, cursor.getInt(4))
+                assertEquals(0, cursor.getInt(5))
+            }
+            query("SELECT text FROM cached_chat_drafts WHERE scopeId = 'scope' AND chatId = 'chat'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("saved draft", cursor.getString(0))
+            }
+            query(
+                "SELECT messageId, attemptCount, nextAttemptAtMillis, localUnreadAdjustment, " +
+                    "localReadFlagAdded, serverAcknowledgedAtMillis FROM pending_message_reads " +
+                    "WHERE scopeId = 'scope' AND messageId = 84"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(84L, cursor.getLong(0))
+                assertEquals(3, cursor.getInt(1))
+                assertEquals(789L, cursor.getLong(2))
+                assertEquals(0, cursor.getInt(3))
+                assertEquals(0, cursor.getInt(4))
+                assertEquals(0L, cursor.getLong(5))
+            }
+            query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'federated_first_messages'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+            }
+            execSQL(
+                "INSERT INTO federated_first_messages(scopeId, targetUuid, text, clientOperationId, attempted, " +
+                    "accepted, rejected, chatId, revision) VALUES ('scope', '$UUID', 'first message', " +
+                    "'operation', 0, 0, 0, '', 1)"
+            )
+            query("SELECT text, clientOperationId FROM federated_first_messages WHERE scopeId = 'scope'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("first message", cursor.getString(0))
+                assertEquals("operation", cursor.getString(1))
+            }
+            close()
+        }
+    }
+
+    @Test
+    fun migrationFromVersion9PreservesReadStateAndDraftsWhileAddingFederatedStorage() {
+        val name = "federated-first-message-migration-direct-v9"
+        migrationHelper.createDatabase(name, 9).apply {
+            execSQL(
+                "INSERT INTO cached_chats(scopeId, chatId, title, picture, pictureFileId, picturePreviewFileId, " +
+                    "isGroupChat, lastMessageId, lastMessageSenderId, lastMessageText, lastMessageSentAt, " +
+                    "lastMessageReadBy, memberIds, countUnread, firstUnreadMessageId, chatTypeNumber, " +
+                    "lastActivityAt, privateInviteStateNumber, privateInviterUserId, hasDraft) " +
+                    "VALUES ('scope', 'chat', 'Remote peer', '', '', '', 0, NULL, NULL, NULL, NULL, '', '', " +
+                    "0, 0, 0, 0, 0, 0, 0)"
+            )
+            execSQL(
+                "INSERT INTO cached_chat_drafts(scopeId, chatId, text, replyToMessageId, revision, generation, syncState) " +
+                    "VALUES ('scope', 'chat', 'saved draft', 0, 'r1', 2, 0)"
+            )
+            execSQL(
+                "INSERT INTO pending_message_reads(scopeId, messageId, chatId, attemptCount, nextAttemptAtMillis, " +
+                    "localUnreadAdjustment, localReadFlagAdded, serverAcknowledgedAtMillis) " +
+                    "VALUES ('scope', 84, 'chat', 3, 789, 2, 1, 1234)"
+            )
+            close()
+        }
+
+        migrationHelper.runMigrationsAndValidate(
+            name,
+            10,
+            true,
+            ChatCacheRepository.MIGRATION_9_10,
         ).apply {
             query("SELECT title, remotePeerUuid, remotePeerServerName, isFederated, federatedStatusNumber " +
                 "FROM cached_chats WHERE scopeId = 'scope' AND chatId = 'chat'").use { cursor ->
@@ -120,6 +203,23 @@ class FederatedFirstMessageCacheTest {
                 assertEquals("", cursor.getString(2))
                 assertEquals(0, cursor.getInt(3))
                 assertEquals(0, cursor.getInt(4))
+            }
+            query("SELECT text FROM cached_chat_drafts WHERE scopeId = 'scope' AND chatId = 'chat'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("saved draft", cursor.getString(0))
+            }
+            query(
+                "SELECT messageId, attemptCount, nextAttemptAtMillis, localUnreadAdjustment, " +
+                    "localReadFlagAdded, serverAcknowledgedAtMillis FROM pending_message_reads " +
+                    "WHERE scopeId = 'scope' AND messageId = 84"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(84L, cursor.getLong(0))
+                assertEquals(3, cursor.getInt(1))
+                assertEquals(789L, cursor.getLong(2))
+                assertEquals(2, cursor.getInt(3))
+                assertEquals(1, cursor.getInt(4))
+                assertEquals(1234L, cursor.getLong(5))
             }
             query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'federated_first_messages'").use { cursor ->
                 assertTrue(cursor.moveToFirst())

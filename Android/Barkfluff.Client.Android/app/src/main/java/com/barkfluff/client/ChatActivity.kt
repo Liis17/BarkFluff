@@ -43,6 +43,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -888,6 +889,9 @@ class ChatActivity : AppCompatActivity() {
                             if (lastIdx >= 0) binding.messagesRecyclerView.scrollToPosition(lastIdx)
                         }
                         updateScrollToBottomButton()
+                        binding.messagesRecyclerView.doOnLayout {
+                            if (version == submittedItemsVersion) markVisibleMessagesAsRead()
+                        }
                     }
                     previousItems = state.items
                 } else {
@@ -1793,11 +1797,7 @@ class ChatActivity : AppCompatActivity() {
 
                     // Шапка сжимается при уходе в историю сообщений
                     updateHeaderCompact(dy)
-
-                    // Safety-net: долистали до самого низа и подгружать больше нечего —
-                    // помечаем прочитанными все загруженные чужие сообщения (страхует от
-                    // случаев, когда прогрессивная пометка при пагинации что-то не зацепила).
-                    viewModel.dispatch(ChatIntent.ReachedBottom)
+                    markVisibleMessagesAsRead()
                 }
             })
         }
@@ -1806,6 +1806,23 @@ class ChatActivity : AppCompatActivity() {
         binding.scrollToBottomButton.setOnClickListener {
             scrollToLatestMessages()
         }
+    }
+
+    /** Queues reads for confirmed message rows that occupy the visible RecyclerView positions. */
+    private fun markVisibleMessagesAsRead() {
+        val recycler = binding.messagesRecyclerView
+        if (committedItemsVersion != submittedItemsVersion || recycler.hasPendingAdapterUpdates()) return
+        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
+        val messageIds = visibleMessageIdsWithinViewport(
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+            layoutManager.findFirstVisibleItemPosition(),
+            layoutManager.findLastVisibleItemPosition(),
+        ) { position ->
+            messageAdapter.currentList.getOrNull(position)
+                ?.takeIf { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
+                ?.messageId
+        }
+        viewModel.markVisibleMessagesAsRead(messageIds)
     }
 
     /** Executes system-facing attachment actions outside the stateless message adapter. */

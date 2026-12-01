@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "7e70b3f45adb03b630878313dc8f3556",
+    "identityHash": "0a7f908d4fee50eb04259f28b549a06e",
     "entities": [
       {
         "tableName": "chat_cache_meta",
@@ -36,7 +36,7 @@
       },
       {
         "tableName": "cached_chats",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `title` TEXT NOT NULL, `picture` TEXT NOT NULL, `pictureFileId` TEXT NOT NULL, `picturePreviewFileId` TEXT NOT NULL, `isGroupChat` INTEGER NOT NULL, `lastMessageId` INTEGER, `lastMessageSenderId` INTEGER, `lastMessageText` TEXT, `lastMessageSentAt` INTEGER, `lastMessageReadBy` TEXT NOT NULL, `memberIds` TEXT NOT NULL, `countUnread` INTEGER NOT NULL, `firstUnreadMessageId` INTEGER NOT NULL, `chatTypeNumber` INTEGER NOT NULL, `lastActivityAt` INTEGER NOT NULL, `privateInviteStateNumber` INTEGER NOT NULL, `privateInviterUserId` INTEGER NOT NULL, `hasDraft` INTEGER NOT NULL DEFAULT 0, `lastMessageSenderUuid` TEXT NOT NULL DEFAULT '', `remotePeerUuid` TEXT NOT NULL DEFAULT '', `remotePeerServerName` TEXT NOT NULL DEFAULT '', `isFederated` INTEGER NOT NULL DEFAULT 0, `federatedStatusNumber` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`scopeId`, `chatId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `title` TEXT NOT NULL, `picture` TEXT NOT NULL, `pictureFileId` TEXT NOT NULL, `picturePreviewFileId` TEXT NOT NULL, `isGroupChat` INTEGER NOT NULL, `lastMessageId` INTEGER, `lastMessageSenderId` INTEGER, `lastMessageText` TEXT, `lastMessageSentAt` INTEGER, `lastMessageReadBy` TEXT NOT NULL, `memberIds` TEXT NOT NULL, `countUnread` INTEGER NOT NULL, `firstUnreadMessageId` INTEGER NOT NULL, `chatTypeNumber` INTEGER NOT NULL, `lastActivityAt` INTEGER NOT NULL, `privateInviteStateNumber` INTEGER NOT NULL, `privateInviterUserId` INTEGER NOT NULL, `hasDraft` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`scopeId`, `chatId`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -151,41 +151,6 @@
           {
             "fieldPath": "hasDraft",
             "columnName": "hasDraft",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "lastMessageSenderUuid",
-            "columnName": "lastMessageSenderUuid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "remotePeerUuid",
-            "columnName": "remotePeerUuid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "remotePeerServerName",
-            "columnName": "remotePeerServerName",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "isFederated",
-            "columnName": "isFederated",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "federatedStatusNumber",
-            "columnName": "federatedStatusNumber",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -643,73 +608,6 @@
         }
       },
       {
-        "tableName": "federated_first_messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `targetUuid` TEXT NOT NULL, `text` TEXT NOT NULL, `clientOperationId` TEXT NOT NULL, `attempted` INTEGER NOT NULL, `accepted` INTEGER NOT NULL, `rejected` INTEGER NOT NULL, `chatId` TEXT NOT NULL, `revision` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `targetUuid`))",
-        "fields": [
-          {
-            "fieldPath": "scopeId",
-            "columnName": "scopeId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "targetUuid",
-            "columnName": "targetUuid",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "text",
-            "columnName": "text",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "clientOperationId",
-            "columnName": "clientOperationId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "attempted",
-            "columnName": "attempted",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "accepted",
-            "columnName": "accepted",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "rejected",
-            "columnName": "rejected",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "chatId",
-            "columnName": "chatId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "revision",
-            "columnName": "revision",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "scopeId",
-            "targetUuid"
-          ]
-        }
-      },
-      {
         "tableName": "outgoing_messages",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `batchId` TEXT, `chatId` TEXT NOT NULL, `chatTitle` TEXT NOT NULL, `text` TEXT NOT NULL, `replyToMessageId` INTEGER NOT NULL, `draftGeneration` INTEGER, `sendAsFile` INTEGER NOT NULL, `existingFileIds` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `attemptCount` INTEGER NOT NULL, `nextAttemptAtMillis` INTEGER NOT NULL, `lastFailureCategory` TEXT, `lastFailureDetail` TEXT, `leaseOwner` TEXT, `leaseExpiresAtMillis` INTEGER NOT NULL, `serverMessageId` INTEGER NOT NULL, `serverMessagePayload` BLOB, `notificationReadMessageId` INTEGER, PRIMARY KEY(`scopeId`, `operationId`))",
         "fields": [
@@ -989,7 +887,7 @@
       },
       {
         "tableName": "pending_message_reads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `messageId` INTEGER NOT NULL, `chatId` TEXT NOT NULL, `attemptCount` INTEGER NOT NULL, `nextAttemptAtMillis` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `messageId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `messageId` INTEGER NOT NULL, `chatId` TEXT NOT NULL, `attemptCount` INTEGER NOT NULL, `nextAttemptAtMillis` INTEGER NOT NULL, `localUnreadAdjustment` INTEGER NOT NULL DEFAULT 0, `localReadFlagAdded` INTEGER NOT NULL DEFAULT 0, `serverAcknowledgedAtMillis` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`scopeId`, `messageId`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -1020,6 +918,27 @@
             "columnName": "nextAttemptAtMillis",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "localUnreadAdjustment",
+            "columnName": "localUnreadAdjustment",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "localReadFlagAdded",
+            "columnName": "localReadFlagAdded",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "serverAcknowledgedAtMillis",
+            "columnName": "serverAcknowledgedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -1112,7 +1031,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7e70b3f45adb03b630878313dc8f3556')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0a7f908d4fee50eb04259f28b549a06e')"
     ]
   }
 }
