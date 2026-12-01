@@ -16,6 +16,7 @@ using System.Collections.Concurrent;
 using BarkFluff.Shared.Exceptions.Messages;
 
 using Google.Protobuf;
+using Grpc.Core;
 
 using MassTransit;
 
@@ -614,7 +615,7 @@ public class OutboxDispatcherTests
                         followerInFlight.TrySetResult(true);
                         await releaseFirstFollower.Task.WaitAsync(ct);
                         status = EventStatus.Retry;
-                        errorCode = ChatUnknownException.Code;
+                        errorCode = string.Empty;
                     }
 
                     response.Results.Add(new EventResult { EventId = evt.EventId, Status = status, ErrorCode = errorCode });
@@ -651,7 +652,7 @@ public class OutboxDispatcherTests
 
                 await TestHelpers.WaitUntilAsync(
                     async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.Delivered,
-                    "the exact ChatUnknown result from the pre-creation call should receive a fresh bounded attempt",
+                    "the empty-code retry from the pre-creation call should receive a fresh bounded attempt",
                     timeoutMs: 15000);
 
                 sentTypes.ToArray().Should().Equal(
@@ -669,6 +670,237 @@ public class OutboxDispatcherTests
                 releaseFirstFollower.TrySetResult(true);
                 if (secondDispatcherStarted)
                     await secondDispatcher.StopAsync(CancellationToken.None);
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_CompletedEmptyCodeRetryBeforeChatCreated_IsRecoveredOnceAfterCreationDelivery()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var chatId = Guid.NewGuid();
+        var followerEventId = Guid.NewGuid();
+        var followerCalls = 0;
+        var sentTypes = new ConcurrentQueue<FederationEvent.PayloadOneofCase>();
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    sentTypes.Enqueue(evt.PayloadCase);
+                    var status = evt.EventId == followerEventId.ToString()
+                        && Interlocked.Increment(ref followerCalls) == 1
+                        ? EventStatus.Retry
+                        : EventStatus.Ok;
+                    response.Results.Add(new EventResult { EventId = evt.EventId, Status = status });
+                }
+
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "1" };
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(config, testDatabase: testDb);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var follower = await SeedRowAsync(db, server.HostName, chatId, eventId: followerEventId);
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.DeadLetter,
+                    "an old peer's empty-code pre-creation retry should exhaust its first bounded budget");
+                (await ReloadAsync(db, follower.Id)).LastError.Should().Be("max_attempts:before_chat_created:retry");
+
+                var creation = await SeedRowAsync(db, server.HostName, chatId, eventType: "ChatCreated");
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.Delivered,
+                    "a delivered ChatCreated should release the eligible legacy retry for one fresh budget",
+                    timeoutMs: 15000);
+
+                sentTypes.ToArray().Should().Equal(
+                    FederationEvent.PayloadOneofCase.NewMessage,
+                    FederationEvent.PayloadOneofCase.ChatCreated,
+                    FederationEvent.PayloadOneofCase.NewMessage);
+                followerCalls.Should().Be(2);
+                (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered);
+                (await ReloadAsync(db, follower.Id)).Attempts.Should().Be(0);
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_PreUpgradeRetryWithFailureBeforeCreation_IsRecoveredOnce()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var followerCalls = 0;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                Interlocked.Add(ref followerCalls, request.Events.Count);
+                var response = new DeliverEventsResponse();
+                response.Results.AddRange(request.Events.Select(evt => new EventResult
+                {
+                    EventId = evt.EventId,
+                    Status = EventStatus.Ok,
+                }));
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "1" };
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(config, testDatabase: testDb);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var chatId = Guid.NewGuid();
+            var failureAt = DateTime.UtcNow.AddMinutes(-1);
+            var creation = await SeedRowAsync(db, server.HostName, chatId, status: OutboxStatus.Delivered, eventType: "ChatCreated");
+            var follower = await SeedRowAsync(db, server.HostName, chatId, status: OutboxStatus.DeadLetter);
+            await using (var context = TestHelpers.CreateContext(db))
+            {
+                var oldCreation = await context.Outbox.SingleAsync(row => row.Id == creation.Id);
+                oldCreation.CreatedAt = failureAt.AddSeconds(10);
+                var oldFollower = await context.Outbox.SingleAsync(row => row.Id == follower.Id);
+                oldFollower.CreatedAt = failureAt.AddSeconds(-10);
+                oldFollower.Attempts = 1;
+                oldFollower.LastError = "max_attempts:retry";
+                oldFollower.NextAttemptAt = failureAt.AddSeconds(30);
+                await context.SaveChangesAsync();
+            }
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.Delivered,
+                    "a pre-upgrade retry is eligible only when its persisted failure time predates ChatCreated");
+                (await ReloadAsync(db, follower.Id)).Attempts.Should().Be(0);
+                followerCalls.Should().Be(1);
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_LegacyRetryAfterCreationExhaustion_IsNotRecovered()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var chatId = Guid.NewGuid();
+        var followerEventId = Guid.NewGuid();
+        var followerCalls = 0;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    var isFollower = evt.EventId == followerEventId.ToString();
+                    if (isFollower)
+                        Interlocked.Increment(ref followerCalls);
+                    response.Results.Add(new EventResult
+                    {
+                        EventId = evt.EventId,
+                        Status = isFollower ? EventStatus.Retry : EventStatus.Ok,
+                    });
+                }
+
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "1" };
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(config, testDatabase: testDb);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var creation = await SeedRowAsync(db, server.HostName, chatId, status: OutboxStatus.Delivered, eventType: "ChatCreated");
+            var follower = await SeedRowAsync(db, server.HostName, chatId, eventId: followerEventId);
+            var unrelated = await SeedRowAsync(db, server.HostName, Guid.NewGuid());
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.DeadLetter
+                        && (await ReloadAsync(db, unrelated.Id)).Status == OutboxStatus.Delivered,
+                    "the ordinary exhausted retry should remain terminal while unrelated work proceeds");
+                await dispatcher.StopAsync(CancellationToken.None);
+
+                (await ReloadAsync(db, follower.Id)).LastError.Should().Be("max_attempts:retry");
+                (await ReloadAsync(db, follower.Id)).Attempts.Should().Be(1);
+                (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered);
+                followerCalls.Should().Be(1);
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_ExpiredLeaseRecoveredBeforeTransportRetry_UsesFreshAttemptsOnSqliteOrPostgres()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEventsAsync = (_, _) => throw new RpcException(new Status(StatusCode.Unavailable, "temporary")),
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "3" };
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(config, testDatabase: testDb);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var chatId = Guid.NewGuid();
+            await SeedRowAsync(db, server.HostName, chatId, status: OutboxStatus.Delivered, eventType: "ChatCreated");
+            var follower = await SeedRowAsync(
+                db,
+                server.HostName,
+                chatId,
+                status: OutboxStatus.Processing,
+                nextAttemptOffset: TimeSpan.FromMinutes(-5));
+            await using (var context = TestHelpers.CreateContext(db))
+            {
+                var expired = await context.Outbox.SingleAsync(row => row.Id == follower.Id);
+                expired.Attempts = 2;
+                expired.LastError = ChatUnknownException.Code;
+                await context.SaveChangesAsync();
+            }
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, follower.Id)).LastError == "after_chat_created:transport_error",
+                    "the recovered row should record one new attempt after a transport failure");
+                await dispatcher.StopAsync(CancellationToken.None);
+
+                var result = await ReloadAsync(db, follower.Id);
+                result.Status.Should().Be(OutboxStatus.Pending);
+                result.Attempts.Should().Be(1, "ExecuteUpdate recovery must not be overwritten by a stale reclaimed entity");
+            }
+            finally
+            {
                 await dispatcher.StopAsync(CancellationToken.None);
             }
         }

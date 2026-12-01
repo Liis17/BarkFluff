@@ -778,6 +778,13 @@ public class FederationS2SApiHandler
             _metrics.Increment("events_retry." + ex.StatusCode);
             return (EventStatus.Retry, ex.ErrorCode);
         }
+        catch (BaseGrpcException ex) when (IsPermanent(ex.StatusCode))
+        {
+            // The Messages client interceptor may rehydrate a typed business exception instead
+            // of an RpcException. Preserve its canonical code so origin can publish the rejection.
+            _metrics.Increment("events_rejected." + ex.ErrorCode);
+            return (EventStatus.Rejected, ex.ErrorCode);
+        }
         catch (RpcException ex) when (IsPermanent(ex))
         {
             var code = MapPermanentErrorCode(ex);
@@ -803,7 +810,10 @@ public class FederationS2SApiHandler
     // Permanent-валидации: FailedPrecondition — бизнес-валидации (TimestampInFuture, UnknownInvitee,
     // DuplicateFederatedDm, ...). NotFound — это ChatUnknown/MssageUnknown (RETRY, не permanent).
     private static bool IsPermanent(RpcException ex)
-        => ex.StatusCode is StatusCode.FailedPrecondition or StatusCode.InvalidArgument
+        => IsPermanent(ex.StatusCode);
+
+    private static bool IsPermanent(StatusCode statusCode)
+        => statusCode is StatusCode.FailedPrecondition or StatusCode.InvalidArgument
            or StatusCode.PermissionDenied or StatusCode.AlreadyExists;
 
     private static bool IsTransient(RpcException ex)

@@ -525,6 +525,24 @@ public class DeliverEventsTests
     }
 
     [Fact]
+    public async Task DeliverEvents_TypedFederatedDmRejected_IsRejectedWithCanonicalCode()
+    {
+        var (context, service, messagesMock) = CreateWithMessagesMock(new FakeChatCreatedQuotaLimiter { AlwaysReject = false });
+        messagesMock
+            .Setup(c => c.ImportFederatedChatAsync(It.IsAny<ImportFederatedChatRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Throws(new FederatedDmRejectedException());
+
+        var key = await SeedOriginKeyAsync(context);
+        var evt = SignedChatCreated(key);
+
+        var result = await DeliverOneAsync(service, evt);
+
+        result.Status.Should().Be(EventStatus.Rejected);
+        result.ErrorCode.Should().Be("FederatedDmRejected",
+            "the typed gRPC client interceptor exception carries the canonical privacy code without trailers");
+    }
+
+    [Fact]
     public async Task DeliverEvents_UnclassifiedStatusCode_RetryNotThrown()
     {
         // Баг #2: StatusCode.Unknown (например, из общего ServerExceptionInterceptor Messages) не подпадает

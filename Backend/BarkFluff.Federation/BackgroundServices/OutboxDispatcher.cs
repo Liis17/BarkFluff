@@ -42,6 +42,8 @@ public class OutboxDispatcher : BackgroundService
     ];
     private const int MaxBatchSize = 100;
     private const int MaxBatchBytes = 1_000_000;
+    private const string ChatCreatedPendingErrorPrefix = "before_chat_created:";
+    private const string ChatCreatedInFlightError = ChatCreatedPendingErrorPrefix + "in_flight";
     private const string ChatCreatedReleasedErrorPrefix = "after_chat_created:";
     private static readonly string ChatUnknownErrorCode = ChatUnknownException.Code;
 
@@ -117,14 +119,16 @@ public class OutboxDispatcher : BackgroundService
             foreach (var row in stuckRows)
                 row.Status = OutboxStatus.Pending;
             await context.SaveChangesAsync(ct);
+            // Bulk recovery below bypasses tracked entities. Discard reclaimed snapshots so a
+            // later claim/result save cannot restore their pre-recovery attempts or error.
+            context.ChangeTracker.Clear();
             _metrics.Add("outbox_reclaimed", stuckRows.Count);
         }
 
-        // A NewMessage can already be in flight when its ChatCreated row is inserted and delivered.
-        // If that call exhausted its bounded attempts first, re-open only the exact ChatUnknown
-        // failure once the durable successful-creation marker exists. The prefix records that the
-        // post-creation retry budget has started, so duplicate ChatCreated rows cannot reset it.
-        await RecoverChatUnknownFollowersAsync(context, now, ct);
+        // A follower can already be in flight when its ChatCreated row appears. The claim-time
+        // marker handles new rows; prior builds' plain empty-code retries use their persisted
+        // attempt time. After root delivery, release eligible rows once into a fresh bounded budget.
+        await RecoverPreCreationFollowersAsync(context, now, ct);
 
         // Группировка по Destination — обрабатываем один Destination за раз, чтобы транзакционно
         // применять результаты per-event.
@@ -248,12 +252,51 @@ public class OutboxDispatcher : BackgroundService
             totalBytes += row.PayloadBytes.Length;
         }
 
+        // Recheck the creation gate after selection. If ChatCreated appeared between the select
+        // and this read, leave the follower pending for the root instead of sending it early.
+        var selectedChatIds = selected
+            .Where(row => row.ChatId.HasValue && row.EventType != chatCreatedEventType)
+            .Select(row => row.ChatId!.Value)
+            .Distinct()
+            .ToArray();
+        var chatsWithCreation = new HashSet<Guid>();
+        var chatsWithDeliveredCreation = new HashSet<Guid>();
+        if (selectedChatIds.Length > 0)
+        {
+            var creationRows = await context.Outbox
+                .AsNoTracking()
+                .Where(row => row.Destination == destination
+                    && row.ChatId.HasValue
+                    && selectedChatIds.Contains(row.ChatId.Value)
+                    && row.EventType == chatCreatedEventType)
+                .Select(row => new { ChatId = row.ChatId!.Value, row.Status })
+                .ToListAsync(ct);
+            chatsWithCreation = creationRows.Select(row => row.ChatId).ToHashSet();
+            chatsWithDeliveredCreation = creationRows
+                .Where(row => row.Status == OutboxStatus.Delivered)
+                .Select(row => row.ChatId)
+                .ToHashSet();
+        }
+        selected.RemoveAll(row => row.ChatId is Guid chatId
+            && row.EventType != chatCreatedEventType
+            && chatsWithCreation.Contains(chatId)
+            && !chatsWithDeliveredCreation.Contains(chatId));
+        if (selected.Count == 0)
+            return;
+
+        // Persist evidence before the RPC: an older peer may reply RETRY without a wire code,
+        // and ChatCreated can be inserted while this event is still in flight.
+
         // Claim: отмечаем выбранные строки Processing с lease — при крэше между claim и
         // отправкой reclaim вернёт их в Pending после истечения lease.
         foreach (var row in selected)
         {
             row.Status = OutboxStatus.Processing;
             row.NextAttemptAt = now + ProcessingLease;
+            if (row.ChatId is Guid chatId
+                && row.EventType != chatCreatedEventType
+                && !chatsWithCreation.Contains(chatId))
+                row.LastError = ChatCreatedInFlightError;
         }
 
         await context.SaveChangesAsync(ct);
@@ -272,41 +315,130 @@ public class OutboxDispatcher : BackgroundService
         }
     }
 
-    private static async Task RecoverChatUnknownFollowersAsync(FederationContext context, DateTime now, CancellationToken ct)
+    private static async Task RecoverPreCreationFollowersAsync(FederationContext context, DateTime now, CancellationToken ct)
     {
         var maxAttemptsError = $"max_attempts:{ChatUnknownErrorCode}";
-        var releasableRows = context.Outbox
+        const string legacyMaxAttemptsRetry = "max_attempts:retry";
+        const string maxAttemptsPrefix = "max_attempts:";
+        var eligibleErrors = new[]
+        {
+            ChatUnknownErrorCode,
+            maxAttemptsError,
+            "retry",
+            legacyMaxAttemptsRetry,
+            ChatCreatedInFlightError,
+            ChatCreatedPendingErrorPrefix + "retry",
+            ChatCreatedPendingErrorPrefix + ChatUnknownErrorCode,
+            maxAttemptsPrefix + ChatCreatedPendingErrorPrefix + "retry",
+            maxAttemptsPrefix + ChatCreatedPendingErrorPrefix + ChatUnknownErrorCode,
+        };
+        var candidates = await context.Outbox
+            .AsNoTracking()
             .Where(follower =>
                 (follower.Status == OutboxStatus.Pending || follower.Status == OutboxStatus.DeadLetter)
                 && follower.ChatId != null
                 && follower.EventType != FederationEvent.PayloadOneofCase.ChatCreated.ToString()
-                && (follower.LastError == ChatUnknownErrorCode || follower.LastError == maxAttemptsError)
+                && follower.LastError != null
+                && eligibleErrors.Contains(follower.LastError)
                 && context.Outbox.Any(created =>
                     created.Destination == follower.Destination
                     && created.ChatId == follower.ChatId
                     && created.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString()
-                    && created.Status == OutboxStatus.Delivered));
+                    && created.Status == OutboxStatus.Delivered))
+            .ToListAsync(ct);
+
+        if (candidates.Count == 0)
+            return;
+
+        var chatIds = candidates.Select(row => row.ChatId!.Value).Distinct().ToArray();
+        var deliveredCreations = await context.Outbox
+            .AsNoTracking()
+            .Where(created => created.ChatId.HasValue
+                && chatIds.Contains(created.ChatId.Value)
+                && created.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString()
+                && created.Status == OutboxStatus.Delivered)
+            .Select(created => new { created.Destination, ChatId = created.ChatId!.Value, created.CreatedAt })
+            .ToListAsync(ct);
+        var creationTimes = deliveredCreations
+            .GroupBy(row => (row.Destination, row.ChatId))
+            .ToDictionary(group => group.Key, group => group.Min(row => row.CreatedAt));
+
+        var releasable = new List<(long Id, string PreviousError, string Reason)>();
+        foreach (var row in candidates)
+        {
+            if (!creationTimes.TryGetValue((row.Destination, row.ChatId!.Value), out var creationTime))
+                continue;
+
+            var error = row.LastError!;
+            string? reason = null;
+            if (error == ChatUnknownErrorCode || error == maxAttemptsError)
+            {
+                reason = ChatUnknownErrorCode;
+            }
+            else if (error == ChatCreatedInFlightError)
+            {
+                reason = "retry";
+            }
+            else
+            {
+                var errorWithoutAttempts = error.StartsWith(maxAttemptsPrefix, StringComparison.Ordinal)
+                    ? error[maxAttemptsPrefix.Length..]
+                    : error;
+                if (errorWithoutAttempts.StartsWith(ChatCreatedPendingErrorPrefix, StringComparison.Ordinal))
+                {
+                    var recordedReason = errorWithoutAttempts[ChatCreatedPendingErrorPrefix.Length..];
+                    if (recordedReason is "retry" || recordedReason == ChatUnknownErrorCode)
+                        reason = recordedReason;
+                }
+                else if ((error == "retry" || error == legacyMaxAttemptsRetry)
+                    && row.Attempts > 0
+                    // Older builds stored empty-code retries as plain "retry". Their retry
+                    // timestamp is durable evidence only when the failure preceded the root row.
+                    && row.NextAttemptAt - GetBackoff(row.Attempts) < creationTime)
+                {
+                    reason = "retry";
+                }
+            }
+
+            if (reason is not null)
+                releasable.Add((row.Id, error, reason));
+        }
+
+        if (releasable.Count == 0)
+            return;
 
         if (context.Database.IsRelational())
         {
             // Predicate and transition are one SQL UPDATE so competing dispatchers cannot reset
             // attempts or put a row back to Pending after another dispatcher has claimed it.
-            await releasableRows
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(follower => follower.Status, OutboxStatus.Pending)
-                    .SetProperty(follower => follower.Attempts, 0)
-                    .SetProperty(follower => follower.LastError, ChatCreatedReleasedErrorPrefix + ChatUnknownErrorCode)
-                    .SetProperty(follower => follower.NextAttemptAt, now), ct);
+            foreach (var group in releasable.GroupBy(row => (row.PreviousError, row.Reason)))
+            {
+                var ids = group.Select(row => row.Id).ToArray();
+                await context.Outbox
+                    .Where(follower => ids.Contains(follower.Id)
+                        && (follower.Status == OutboxStatus.Pending || follower.Status == OutboxStatus.DeadLetter)
+                        && follower.LastError == group.Key.PreviousError)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(follower => follower.Status, OutboxStatus.Pending)
+                        .SetProperty(follower => follower.Attempts, 0)
+                        .SetProperty(follower => follower.LastError, ChatCreatedReleasedErrorPrefix + group.Key.Reason)
+                        .SetProperty(follower => follower.NextAttemptAt, now), ct);
+            }
             return;
         }
 
         // EF InMemory is used only by unit tests; retain its behavior without relational bulk SQL.
-        var rows = await releasableRows.ToListAsync(ct);
+        var releasableIds = releasable.Select(row => row.Id).ToArray();
+        var rows = await context.Outbox
+            .Where(row => releasableIds.Contains(row.Id)
+                && (row.Status == OutboxStatus.Pending || row.Status == OutboxStatus.DeadLetter))
+            .ToListAsync(ct);
         foreach (var row in rows)
         {
+            var reason = releasable.Single(candidate => candidate.Id == row.Id).Reason;
             row.Status = OutboxStatus.Pending;
             row.Attempts = 0;
-            row.LastError = ChatCreatedReleasedErrorPrefix + ChatUnknownErrorCode;
+            row.LastError = ChatCreatedReleasedErrorPrefix + reason;
             row.NextAttemptAt = now;
         }
 
@@ -404,7 +536,14 @@ public class OutboxDispatcher : BackgroundService
                 case EventStatus.Retry:
                 case EventStatus.Unknown:
                 default:
-                    ApplyRetry(context, row, string.IsNullOrEmpty(result.ErrorCode) ? "retry" : result.ErrorCode, now, maxAttempts);
+                    var isPreCreationRetry = result.Status == EventStatus.Retry
+                        && row.LastError == ChatCreatedInFlightError
+                        && (string.IsNullOrEmpty(result.ErrorCode) || result.ErrorCode == ChatUnknownErrorCode);
+                    ApplyRetry(context, row,
+                        string.IsNullOrEmpty(result.ErrorCode) ? "retry" : result.ErrorCode,
+                        now,
+                        maxAttempts,
+                        isPreCreationRetry);
                     break;
             }
         }
@@ -412,11 +551,19 @@ public class OutboxDispatcher : BackgroundService
         await context.SaveChangesAsync(ct);
     }
 
-    private void ApplyRetry(FederationContext context, FederationOutbox row, string reason, DateTime now, int maxAttempts)
+    private void ApplyRetry(
+        FederationContext context,
+        FederationOutbox row,
+        string reason,
+        DateTime now,
+        int maxAttempts,
+        bool isPreCreationRetry = false)
     {
         var persistedReason = row.LastError?.StartsWith(ChatCreatedReleasedErrorPrefix, StringComparison.Ordinal) == true
             ? ChatCreatedReleasedErrorPrefix + reason
-            : reason;
+            : isPreCreationRetry
+                ? ChatCreatedPendingErrorPrefix + reason
+                : reason;
         row.Attempts += 1;
         if (row.Attempts >= maxAttempts)
         {
