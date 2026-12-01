@@ -146,12 +146,21 @@ class SearchViewModel @Inject constructor(
             if (!currentCoroutineContext().isActive || _uiState.value.query.trim() != query) return
             result.fold(
                 onSuccess = { user ->
-                    _uiState.value = _uiState.value.copy(
-                        phase = SearchPhase.Results,
-                        users = emptyList(),
-                        federatedState = user?.let(FederatedSearchState::Found)
-                            ?: FederatedSearchState.NotFound,
-                    )
+                    val localProfile = user?.toLocalUserProfile()
+                    if (localProfile != null) {
+                        _uiState.value = _uiState.value.copy(
+                            phase = SearchPhase.Results,
+                            users = listOf(toSearchUser(localProfile)),
+                            federatedState = null,
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            phase = SearchPhase.Results,
+                            users = emptyList(),
+                            federatedState = user?.let(FederatedSearchState::Found)
+                                ?: FederatedSearchState.NotFound,
+                        )
+                    }
                 },
                 onFailure = { error ->
                     val code = io.grpc.Status.fromThrowable(error).code
@@ -209,6 +218,24 @@ class SearchViewModel @Inject constructor(
             displayFullName = displayName,
             displayUsername = displayUsername,
             displayAvatarFileId = avatarFileId
+        )
+    }
+
+    private fun FederatedUserProfile.toLocalUserProfile(): UserProfile? {
+        if (localUserId <= 0L) return null
+
+        return UserProfile(
+            userId = localUserId,
+            username = username,
+            firstName = firstName,
+            lastName = lastName,
+            bio = bio,
+            profilePictureUrl = "",
+            profilePicturePreviewUrl = "",
+            profilePictureFileId = avatarUrl.takeUnless {
+                it.startsWith("http://") || it.startsWith("https://")
+            }.orEmpty(),
+            registrationDate = 0L,
         )
     }
 

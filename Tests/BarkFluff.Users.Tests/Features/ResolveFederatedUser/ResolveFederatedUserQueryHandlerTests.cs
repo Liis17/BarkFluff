@@ -26,6 +26,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Username.Should().Be("localbob");
         result.FirstName.Should().Be("Local");
         result.Uuid.Should().Be(user.Uuid.ToString());
+        result.LocalUserId.Should().Be(user.Id);
         fedClient.Verify(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -45,6 +46,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Found.Should().BeTrue();
         result.Username.Should().Be("alice");
         result.Uuid.Should().Be(user.Uuid.ToString());
+        result.LocalUserId.Should().Be(user.Id);
     }
 
     [Fact]
@@ -61,6 +63,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Found.Should().BeTrue();
         result.Uuid.Should().Be(remoteUuid.ToString());
         result.Username.Should().Be("carol");
+        result.LocalUserId.Should().Be(0);
         fedClient.Verify(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

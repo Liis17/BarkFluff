@@ -421,7 +421,12 @@ class GrpcUserDirectoryGateway(private val grpc: GrpcApiTransport) : UserDirecto
                     firstName = response.firstName,
                     lastName = response.lastName,
                     bio = response.bio,
-                    avatarUrl = response.avatarUrl.takeIf { it.startsWith("https://") }.orEmpty(),
+                    avatarUrl = if (response.localUserId > 0L) {
+                        response.avatarUrl
+                    } else {
+                        response.avatarUrl.takeIf { it.startsWith("https://") }.orEmpty()
+                    },
+                    localUserId = response.localUserId,
                 )
             }
         }

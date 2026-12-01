@@ -52,6 +52,7 @@ data class FederatedUserProfile(
     val lastName: String,
     val bio: String,
     val avatarUrl: String,
+    val localUserId: Long = 0,
 ) {
     val displayName: String
         get() = "$firstName $lastName".trim().ifBlank { "@$username" }

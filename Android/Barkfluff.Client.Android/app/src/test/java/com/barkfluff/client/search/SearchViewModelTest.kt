@@ -128,6 +128,31 @@ class SearchViewModelTest {
         assertTrue(gateway.queries.isEmpty())
         val state = viewModel.uiState.value.federatedState as FederatedSearchState.Found
         assertEquals("Alice Smith", state.user.displayName)
+        assertEquals(0L, state.user.localUserId)
+    }
+
+    @Test
+    fun ownNodeFederatedAddressUsesNormalLocalSearchResult() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        gateway.federatedResponse = {
+            Result.success(
+                FederatedUserProfile(
+                    "uuid-local", "alice", "own.test", "Alice", "Smith", "", "avatar-id", localUserId = 71,
+                )
+            )
+        }
+        val viewModel = SearchViewModel(gateway)
+        viewModel.setFederatedSearchEnabled(true)
+
+        viewModel.onQueryChanged("@alice:own.test")
+        advanceUntilIdle()
+
+        val result = viewModel.uiState.value
+        assertEquals(SearchPhase.Results, result.phase)
+        assertEquals(null, result.federatedState)
+        assertEquals(71L, result.users.single().userData.userId)
+        assertEquals("Alice Smith", result.users.single().displayFullName)
+        assertEquals("avatar-id", result.users.single().displayAvatarFileId)
     }
 
     @Test
