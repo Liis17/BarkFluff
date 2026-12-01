@@ -72,7 +72,9 @@ public class DismissPushConsumer : IConsumer<DismissPushEvent>
                     androidTokens,
                     message.ChatId.ToString(),
                     context.CancellationToken,
-                    message.MessageId);
+                    message.MessageId,
+                    message.ExactMessageIds,
+                    message.UserId);
             }
 
             if (webTokens.Count > 0)
@@ -81,7 +83,9 @@ public class DismissPushConsumer : IConsumer<DismissPushEvent>
                     webTokens,
                     message.ChatId.ToString(),
                     context.CancellationToken,
-                    message.MessageId);
+                    message.MessageId,
+                    message.ExactMessageIds,
+                    message.UserId);
             }
         }
         catch (Exception ex)

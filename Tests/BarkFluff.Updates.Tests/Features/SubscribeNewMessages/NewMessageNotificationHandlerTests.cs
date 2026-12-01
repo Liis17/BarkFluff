@@ -36,6 +36,27 @@ public class NewMessageNotificationHandlerTests
         stream.Writes.Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task Handle_RecordsDelayFromLocalOriginAfterStreamWrite()
+    {
+        var subscriptions = new StreamSubscriptionsManager();
+        var stream = new BlockingStream();
+        subscriptions.RegisterSubscription(1, stream);
+        var metrics = new MetricsCollector();
+        var handler = new NewMessageNotificationHandler(
+            subscriptions, NullLogger<NewMessageNotificationHandler>.Instance, metrics);
+
+        var pendingWrite = handler.Handle(
+            Notification(1) with { LocalOriginAt = DateTimeOffset.UtcNow.AddSeconds(-1) },
+            CancellationToken.None);
+        await stream.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        metrics.SnapshotAndReset().Should().NotContainKey("updates_new_message_origin_to_stream_write_ms_p50");
+
+        stream.ReleaseFirstWrite();
+        await pendingWrite;
+        metrics.SnapshotAndReset().Should().ContainKey("updates_new_message_origin_to_stream_write_ms_p50");
+    }
+
     private static NewMessageNotification Notification(long messageId)
         => new(new Message { Id = messageId }, [1], Guid.NewGuid());
 

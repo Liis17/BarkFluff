@@ -23,6 +23,7 @@ using BarkFluff.Users.Features.Devices.GetAllDevicesWithFirebaseTokens;
 using BarkFluff.Users.Features.Devices.GetDevicesWithFirebaseTokens;
 using BarkFluff.Users.Features.Devices.GetDevicesWithFirebaseTokensByDeviceIds;
 using BarkFluff.Users.Features.Devices.GetUserDevices;
+using BarkFluff.Users.Features.Devices.ClearFirebaseTokenIfMatches;
 using BarkFluff.Users.Features.Devices.RegisterDevice;
 using BarkFluff.Users.Features.Devices.UpdateDeviceAppInfo;
 using BarkFluff.Users.Features.ExportData;
@@ -469,6 +470,19 @@ public class UsersServerApiService : UsersServerApi.UsersServerApiBase
     {
         _metrics.Increment("device_lookups_all");
         return _mediator.Send(new GetAllDevicesWithFirebaseTokensQuery());
+    }
+
+    public override async Task<ClearFirebaseTokenIfMatchesResponse> ClearFirebaseTokenIfMatches(
+        ClearFirebaseTokenIfMatchesRequest request,
+        ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.DeviceId, out var deviceId) || request.UserId <= 0 || string.IsNullOrEmpty(request.ExpectedToken))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "device_id, user_id и expected_token обязательны"));
+
+        var cleared = await _mediator.Send(
+            new ClearFirebaseTokenIfMatchesCommand(deviceId, request.UserId, request.ExpectedToken),
+            context.CancellationToken);
+        return new ClearFirebaseTokenIfMatchesResponse { Cleared = cleared };
     }
 
     public override Task<UpdateProfileServerResponse> UpdateProfileServer(UpdateProfileServerRequest request, ServerCallContext context)

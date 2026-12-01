@@ -41,15 +41,21 @@ public class Program
             options.Interceptors.Add<ServerExceptionInterceptor>();
         });
         builder.Services.AddBarkFluffMetrics("BarkFluff.Messages");
+        builder.Services.AddSingleton<MessageOutboxWakeSignal>();
+        builder.Services.AddSingleton<MessageOutboxWriteTracker>();
+        builder.Services.AddSingleton<MessageOutboxSaveChangesInterceptor>();
+        builder.Services.AddSingleton<MessageOutboxTransactionInterceptor>();
         if (builder.Environment.IsDevelopment())
             builder.Services.AddGrpcReflection();
 
-        builder.Services.AddDbContext<MessagesContext>(c
-            => c.UseNpgsql(builder.Configuration["MessagesDb"], npgsql =>
+        builder.Services.AddDbContext<MessagesContext>((services, options) =>
+            options.UseNpgsql(builder.Configuration["MessagesDb"], npgsql =>
             {
                 npgsql.EnableRetryOnFailure(3);
                 npgsql.CommandTimeout(30);
-            }));
+            }).AddInterceptors(
+                services.GetRequiredService<MessageOutboxSaveChangesInterceptor>(),
+                services.GetRequiredService<MessageOutboxTransactionInterceptor>()));
 
         builder.Services.AddStackExchangeRedisCache(options =>
         {
