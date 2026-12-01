@@ -548,6 +548,10 @@ class ChatActivity : AppCompatActivity() {
         binding.sendButton.setImageResource(R.drawable.icon_send)
         binding.sendButton.contentDescription = getString(R.string.cd_send)
         binding.messageEditText.hint = getString(R.string.federated_first_message_hint)
+        // Room owns the first message and its operation ID, including across recreate().
+        binding.messageEditText.isSaveFromParentEnabled = false
+        binding.messageEditText.isEnabled = false
+        binding.sendButton.isEnabled = false
         binding.sendButton.setOnClickListener { sendFederatedFirstMessage() }
         binding.messageEditText.setOnEditorActionListener { _, _, _ ->
             sendFederatedFirstMessage()
@@ -600,15 +604,22 @@ class ChatActivity : AppCompatActivity() {
                 }
                 if (saved.accepted) resolveAcceptedFederatedFirstMessage(saved.clientOperationId, saved.chatId)
             }
+            binding.messageEditText.isEnabled = true
+            binding.sendButton.isEnabled = true
         }
     }
 
     private fun sendFederatedFirstMessage() {
-        if (firstMessageSendJob?.isActive == true) return
+        if (!binding.sendButton.isEnabled || firstMessageSendJob?.isActive == true) return
+        val text = binding.messageEditText.text?.toString().orEmpty()
+        if (text.isBlank()) return
         val scope = federatedScope ?: return
+        if (CacheScope.from(globalParam) != scope) {
+            finish()
+            return
+        }
         firstMessageSendJob = lifecycleScope.launch {
             val record = firstMessageMutex.withLock {
-                val text = binding.messageEditText.text?.toString().orEmpty()
                 chatCacheRepository.saveFederatedFirstMessageText(scope, federatedPeerUuid, text)
                 chatCacheRepository.beginFederatedFirstMessageSend(scope, federatedPeerUuid)
             } ?: return@launch
