@@ -74,7 +74,7 @@ class OutgoingMessageQueueTest {
     }
 
     @Test
-    fun draftHandoffHoldsFromAcceptanceThroughDeliveryAndEndsOnCancel() = runBlocking {
+    fun draftHandoffHoldsFromAcceptanceThroughDeliveryAndIgnoresStaleCancel() = runBlocking {
         val queue = application.outgoingMessageQueue
         val operationId = queue.enqueue(
             SendJob(chatId = "chat", chatTitle = "Chat", text = "offline text", attachments = emptyList(), draftGeneration = 7L)
@@ -92,7 +92,7 @@ class OutgoingMessageQueueTest {
         assertTrue(queue.hasDraftHandoff("chat", 7L, "offline text", 0L))
 
         queue.cancel(operationId)
-        assertFalse(queue.hasDraftHandoff("chat", 7L, "offline text", 0L))
+        assertTrue(queue.hasDraftHandoff("chat", 7L, "offline text", 0L))
     }
 
     @Test
@@ -517,20 +517,34 @@ class OutgoingMessageQueueTest {
     }
 
     @Test
-    fun settingsClearAfterSendCommitKeepsSentHistoryAndReadRange() = runBlocking {
+    fun settingsClearRepairsQueuedReplyCardAfterSendCommitAndKeepsHistoryAndReadRange() = runBlocking {
         val cache = application.chatCacheRepository
         val operationId = saveQueuedText("already accepted", notificationReadMessageId = 44L)
+        val record = requireNotNull(cache.outgoing(scope(), operationId))
+        val sending = record.copy(
+            state = OutgoingMessageState.SENDING,
+            leaseOwner = "interrupted-worker",
+            leaseExpiresAtMillis = System.currentTimeMillis() + 60_000L,
+        )
+        assertTrue(cache.markOutgoingSending(scope(), sending))
+        assertTrue(cache.completeOutgoingSend(
+            scope(), operationId, requireNotNull(sending.leaseOwner), sending.leaseExpiresAtMillis,
+            message(9016, System.currentTimeMillis()),
+        ))
+
+        // The worker committed the ACK, but was interrupted before it updated the card.
+        var replyStatus = "queued"
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, _ -> Result.success(message(9016, System.currentTimeMillis())) },
+            notificationReplyStatusCall = { _, _, id, _, status ->
+                assertEquals(operationId, id)
+                replyStatus = status
+            },
         )
-
-        queue.processReady()
-        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
-        assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).any { it.id == 9016L })
 
         queue.cancelPendingOutgoing()
 
+        assertEquals("sent", replyStatus)
         assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operationId)?.state)
         assertTrue(cache.messagesAfter(scope(), "chat", 0L, 20).any { it.id == 9016L })
         assertEquals(44L, cache.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).single().upToMessageId)

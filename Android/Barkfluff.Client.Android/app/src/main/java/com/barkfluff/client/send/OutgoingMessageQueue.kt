@@ -316,9 +316,17 @@ class OutgoingMessageQueue(
         workManager.cancelAllWorkByTag(workTag(scope)).await()
         cache.clearOutgoingKeepReads(scope)
         val remainingOperationIds = cache.outgoingOperationIds(scope).toSet()
-        records.filter { it.state != OutgoingMessageState.SENT }.forEach { record ->
-            operationDirectory(scope, record.operationId).deleteRecursively()
-            if (record.notificationReadMessageId != null && record.operationId !in remainingOperationIds) {
+        for (record in records) {
+            if (record.state != OutgoingMessageState.SENT) {
+                operationDirectory(scope, record.operationId).deleteRecursively()
+            }
+            if (record.notificationReadMessageId == null) continue
+            if (record.operationId in remainingOperationIds) {
+                // WorkManager can stop the worker after it commits SENT but before it updates the card.
+                updateNotificationReplyStatusIfCurrent(
+                    scope, record, OutgoingMessageState.SENT, "sent", onlyIfPresent = true,
+                )
+            } else if (record.state != OutgoingMessageState.SENT) {
                 synchronized(notificationReplyMutationLock) {
                     if (currentScopeOrNull() == scope) {
                         removeNotificationReply(scope.id, record.chatId, record.operationId)
@@ -1164,6 +1172,7 @@ class OutgoingMessageQueue(
         record: OutgoingMessageRecord,
         expectedState: OutgoingMessageState,
         status: String,
+        onlyIfPresent: Boolean = false,
     ) {
         if (record.notificationReadMessageId == null || currentScopeOrNull() != scope) return
         val current = cache.outgoing(scope, record.operationId) ?: return
@@ -1171,7 +1180,7 @@ class OutgoingMessageQueue(
         synchronized(notificationReplyMutationLock) {
             if (currentScopeOrNull() != scope) return
             if (expectedState != OutgoingMessageState.SENT && cancellationRequests.containsKey(record.operationId)) return
-            updateNotificationReplyStatus(scope.id, record.chatId, record.operationId, record.text, status)
+            updateNotificationReplyStatus(scope.id, record.chatId, record.operationId, record.text, status, onlyIfPresent)
         }
     }
 
@@ -1181,12 +1190,15 @@ class OutgoingMessageQueue(
         operationId: String,
         text: String,
         status: String,
+        onlyIfPresent: Boolean,
     ) {
         val callback = notificationReplyStatusCall
         if (callback != null) {
             callback(scopeId, chatId, operationId, text, status)
         } else {
-            NotificationHelper.updateNotificationReplyStatus(appContext, scopeId, chatId, operationId, text, status)
+            NotificationHelper.updateNotificationReplyStatus(
+                appContext, scopeId, chatId, operationId, text, status, onlyIfPresent,
+            )
         }
     }
 
