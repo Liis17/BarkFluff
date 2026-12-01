@@ -3,6 +3,7 @@ namespace BarkFluff.Updates.Features.SubscribeSecretMessages.Handlers;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Shared;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 
 using Google.Protobuf;
 
@@ -57,22 +58,18 @@ public class NewSecretMessageNotificationHandler : INotificationHandler<NewSecre
 
         var evt = new NewSecretMessageEvent { Envelope = envelope };
 
-        var tasks = streams.Select(stream => Task.Run(async () =>
-        {
-            try
-            {
-                await stream.WriteAsync(evt, cancellationToken);
-                _metrics.Increment("secret_messages_broadcast");
-            }
-            catch (Exception ex)
+        await StreamBroadcast.SendAsync(
+            streams,
+            subscription => subscription,
+            subscription => subscription.WriteAsync(evt, cancellationToken),
+            _ => _metrics.Increment("secret_messages_broadcast"),
+            (_, exception) =>
             {
                 _metrics.Increment("secret_messages_broadcast_errors");
-                _logger.LogWarning(ex,
+                _logger.LogWarning(exception,
                     "Не удалось отправить секретное сообщение {MessageId} устройству {DeviceId}",
                     notification.MessageId, notification.RecipientDeviceId);
-            }
-        }, cancellationToken)).ToArray();
-
-        await Task.WhenAll(tasks);
+            },
+            cancellationToken);
     }
 }

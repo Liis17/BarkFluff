@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeMessagesPinned.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 using BarkFluff.Updates.Features.SubscribeMessagesPinned;
 
 using Google.Protobuf.WellKnownTypes;
@@ -34,42 +35,32 @@ public class MessagePinnedNotificationHandler : INotificationHandler<MessagePinn
         _logger.LogDebug("Processing message-pinned notification for chat {ChatId} with {MemberCount} members",
             notification.ChatId, notification.Members.Count);
 
-        var sendTasks = new List<Task>();
+        var targets = notification.Members
+            .SelectMany(memberId => _subscriptionsManager.GetUserStreams(memberId)
+                .Select(subscription => (MemberId: memberId, Subscription: subscription)));
 
-        foreach (var memberId in notification.Members)
-        {
-            var streams = _subscriptionsManager.GetUserStreams(memberId);
-
-            foreach (var stream in streams)
+        await StreamBroadcast.SendAsync(
+            targets,
+            target => target.Subscription,
+            target => target.Subscription.WriteAsync(new MessagePinnedEvent
             {
-                sendTasks.Add(Task.Run(async () =>
-                {
-                    try
-                    {
-                        var pinnedEvent = new MessagePinnedEvent
-                        {
-                            ChatId = notification.ChatId.ToString(),
-                            MessageId = notification.MessageId,
-                            PinnerUserId = notification.PinnerUserId,
-                            PinnedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(notification.PinnedAt, DateTimeKind.Utc))
-                        };
-                        await stream.WriteAsync(pinnedEvent, cancellationToken);
-
-                        _metrics.Increment("messages_pinned_broadcast");
-
-                        _logger.LogDebug("Successfully sent pinned message {MessageId} to user {UserId}",
-                            notification.MessageId, memberId);
-                    }
-                    catch (Exception ex)
-                    {
-                        _metrics.Increment("messages_pinned_broadcast_errors");
-                        _logger.LogWarning(ex, "Failed to send pinned message {MessageId} to user {UserId} stream",
-                            notification.MessageId, memberId);
-                    }
-                }, cancellationToken));
-            }
-        }
-
-        await Task.WhenAll(sendTasks);
+                ChatId = notification.ChatId.ToString(),
+                MessageId = notification.MessageId,
+                PinnerUserId = notification.PinnerUserId,
+                PinnedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(notification.PinnedAt, DateTimeKind.Utc))
+            }, cancellationToken),
+            target =>
+            {
+                _metrics.Increment("messages_pinned_broadcast");
+                _logger.LogDebug("Successfully sent pinned message {MessageId} to user {UserId}",
+                    notification.MessageId, target.MemberId);
+            },
+            (target, exception) =>
+            {
+                _metrics.Increment("messages_pinned_broadcast_errors");
+                _logger.LogWarning(exception, "Failed to send pinned message {MessageId} to user {UserId} stream",
+                    notification.MessageId, target.MemberId);
+            },
+            cancellationToken);
     }
 }
