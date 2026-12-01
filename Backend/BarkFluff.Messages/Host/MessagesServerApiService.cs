@@ -13,14 +13,18 @@ using BarkFluff.Messages.Features.GetChatMemberIds;
 using BarkFluff.Messages.Features.ImportFederatedChat;
 using BarkFluff.Messages.Features.ImportFederatedMessage;
 using BarkFluff.Messages.Features.PostCallSystemMessage;
+using BarkFluff.Messages.Features.ReliableChatPush;
 using BarkFluff.Messages.Features.SendMessage;
+using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Mapping;
+using BarkFluff.Messages.Persistence.Services.Dtos;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Exceptions.Files;
 using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Identity;
 
 using Grpc.Core;
+using Google.Protobuf;
 
 using MediatR;
 
@@ -322,5 +326,125 @@ public class MessagesServerApiService : MessagesServerApi.MessagesServerApiBase
         };
 
         return _mediator.Send(command, context.CancellationToken);
+    }
+
+    public override async Task<EnqueueReliableChatPushResponse> EnqueueReliableChatPush(
+        EnqueueReliableChatPushRequest request,
+        ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.EventId, out var eventId) || !Guid.TryParse(request.ChatId, out var chatId))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Reliable chat push identifiers are invalid"));
+        if (request.MessageId <= 0 || request.Message.Id != request.MessageId)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Reliable chat push metadata is invalid"));
+
+        var originAt = request.LocalOriginAt.ToDateTimeOffset();
+        if (originAt <= DateTimeOffset.UnixEpoch || originAt > DateTimeOffset.UtcNow.AddMinutes(1))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "local_origin_at is invalid"));
+
+        await _mediator.Send(new EnqueueReliableChatPushCommand(
+            eventId,
+            chatId,
+            request.MessageId,
+            request.Message.ToByteArray(),
+            request.AttachmentCount,
+            originAt,
+            request.AudienceUserIds), context.CancellationToken);
+        return new EnqueueReliableChatPushResponse();
+    }
+
+    public override Task<ClaimReliableChatPushResponse> ClaimReliableChatPush(
+        ClaimReliableChatPushRequest request,
+        ServerCallContext context)
+    {
+        if (request.MaxRecipients is < 1 or > 1000)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "max_recipients must be between 1 and 1000"));
+        return _mediator.Send(new ClaimReliableChatPushQuery(request.MaxRecipients), context.CancellationToken);
+    }
+
+    public override Task<ValidateReliableChatPushRecipientsResponse> ValidateReliableChatPushRecipients(
+        ValidateReliableChatPushRecipientsRequest request,
+        ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.EventId, out var eventId) || !Guid.TryParse(request.ChatId, out var chatId) ||
+            request.MessageId <= 0 || request.Leases.Count > 500 ||
+            request.Leases.Any(lease => lease.UserId <= 0 || !Guid.TryParse(lease.LeaseToken, out _)) ||
+            request.Leases.Select(lease => lease.UserId).Distinct().Count() != request.Leases.Count)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Reliable chat push validation request is invalid"));
+
+        return _mediator.Send(
+            new ValidateReliableChatPushRecipientsQuery(
+                eventId,
+                chatId,
+                request.MessageId,
+                request.Leases.Select(lease => new ReliableChatPushLeaseData(
+                    lease.UserId,
+                    Guid.Parse(lease.LeaseToken))).ToArray()),
+            context.CancellationToken);
+    }
+
+    public override async Task<RecordReliableChatPushDevicesResponse> RecordReliableChatPushDevices(
+        RecordReliableChatPushDevicesRequest request,
+        ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.EventId, out var eventId) || request.Results.Count > 1000)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "event_id or results are invalid"));
+
+        var results = request.Results.Select(result =>
+        {
+            if (result.UserId <= 0 ||
+                !Guid.TryParse(result.LeaseToken, out var leaseToken) ||
+                !Guid.TryParse(result.DeviceId, out var deviceId) ||
+                result.TokenFingerprint.Length != 64)
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "device result is invalid"));
+            return new ReliableChatPushDeviceAttemptResult(
+                result.UserId,
+                leaseToken,
+                deviceId,
+                result.TokenFingerprint,
+                result.Outcome switch
+                {
+                    ReliableChatPushDeviceOutcome.Accepted => (int)ReliableChatPushDeviceStatus.Accepted,
+                    ReliableChatPushDeviceOutcome.Transient => (int)ReliableChatPushDeviceStatus.Transient,
+                    ReliableChatPushDeviceOutcome.Permanent => (int)ReliableChatPushDeviceStatus.Permanent,
+                    _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "device outcome is invalid")),
+                },
+                result.RetryDelaySeconds,
+                result.ErrorCode);
+        }).ToArray();
+
+        await _mediator.Send(new RecordReliableChatPushDevicesCommand(eventId, results), context.CancellationToken);
+        return new RecordReliableChatPushDevicesResponse();
+    }
+
+    public override async Task<CompleteReliableChatPushResponse> CompleteReliableChatPush(
+        CompleteReliableChatPushRequest request,
+        ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.EventId, out var eventId) || request.Recipients.Count > 1000)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "event_id or recipients are invalid"));
+
+        var results = request.Recipients.Select(result =>
+        {
+            if (result.UserId <= 0 ||
+                !Guid.TryParse(result.LeaseToken, out var leaseToken) ||
+                result.CurrentDeviceIds.Count > 1000)
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "recipient result is invalid"));
+            var currentDeviceIds = result.CurrentDeviceIds.Select(deviceId =>
+            {
+                if (!Guid.TryParse(deviceId, out var parsedDeviceId))
+                    throw new RpcException(new Status(StatusCode.InvalidArgument, "current device id is invalid"));
+                return parsedDeviceId;
+            }).ToArray();
+            return new ReliableChatPushRecipientCompletionResult(
+                result.UserId,
+                leaseToken,
+                currentDeviceIds,
+                result.Suppressed,
+                result.RetryDelaySeconds,
+                result.ErrorCode);
+        }).ToArray();
+
+        await _mediator.Send(new CompleteReliableChatPushCommand(eventId, results), context.CancellationToken);
+        return new CompleteReliableChatPushResponse();
     }
 }

@@ -1,3 +1,4 @@
+using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
@@ -142,6 +143,42 @@ public class SendMessageReplyForwardTests
         var target = await _h.SeedChat(memberUserIds: [1, 3]);
         var first = await _h.SeedMessage(source.Id, senderId: 2, text: "first");
         var second = await _h.SeedMessage(source.Id, senderId: 2, text: "second");
+        var remoteAuthorId = Guid.NewGuid();
+        var localFileId = Guid.NewGuid().ToString();
+        var remoteFileId = Guid.NewGuid().ToString();
+        second.SenderId = null;
+        second.SenderUuid = remoteAuthorId;
+        first.Content!.Attachments!.Add(new MessageAttachment
+        {
+            Type = MessageAttachmentType.Document,
+            FileId = localFileId
+        });
+        second.Content!.Attachments!.Add(new MessageAttachment
+        {
+            Type = MessageAttachmentType.Document,
+            FileId = remoteFileId,
+            OriginServer = "remote.test"
+        });
+        await _h.DbContext.SaveChangesAsync();
+
+        _usersClient.Setup(client => client.GetUsersByUuidAsync(
+                It.Is<GetUsersByUuidRequest>(request => request.Uuids.Count == 1 &&
+                    request.Uuids[0] == remoteAuthorId.ToString()), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetUsersByUuidResponse
+            {
+                Users = { new UserProfileByUuid
+                {
+                    Uuid = remoteAuthorId.ToString(),
+                    Found = true,
+                    FirstName = "Remote",
+                    LastName = "Author"
+                } }
+            }));
+        _filesClient.Setup(client => client.GetFilesDataAsync(
+                It.Is<GetFilesDataRequest>(request => request.FileIds.Count == 2 &&
+                    request.FileIds.Contains(localFileId) && request.FileIds.Contains(remoteFileId)),
+                null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetFilesDataResponse()));
 
         // Порядок задаёт клиент, а не выдача БД — просим обратный.
         var result = await CreateHandler(1).Handle(new SendMessageCommand
@@ -155,15 +192,29 @@ public class SendMessageReplyForwardTests
             .ToList();
 
         forwards.Should().HaveCount(2);
-        forwards[0].ForwardedMessage.Text.Should().Be("second");
-        forwards[0].ForwardedMessage.Order.Should().Be(0);
-        forwards[1].ForwardedMessage.Text.Should().Be("first");
-        forwards[1].ForwardedMessage.Order.Should().Be(1);
+        var remote = forwards[0].ForwardedMessage;
+        remote.Text.Should().Be("second");
+        remote.Order.Should().Be(0);
+        remote.AuthorName.Should().Be("Remote Author");
+        remote.OriginalMessageId.Should().Be(second.Id);
+        remote.OriginalChatId.Should().Be(source.Id.ToString());
+        remote.OriginalSenderId.Should().Be(0);
+        remote.OriginalSentAt.Should().NotBeNull();
+        var remoteFile = remote.Attachments.Should().ContainSingle().Subject;
+        remoteFile.FileId.Should().Be(remoteFileId);
+        remoteFile.OriginServer.Should().Be("remote.test");
 
-        // Обогащённый снапшот: без источника пересылка не может показать «переслано из ...».
-        forwards[0].ForwardedMessage.OriginalChatId.Should().Be(source.Id.ToString());
-        forwards[0].ForwardedMessage.OriginalSenderId.Should().Be(2);
-        forwards[0].ForwardedMessage.OriginalSentAt.Should().NotBeNull();
+        var local = forwards[1].ForwardedMessage;
+        local.Text.Should().Be("first");
+        local.Order.Should().Be(1);
+        local.AuthorName.Should().Be("Original Author");
+        local.OriginalMessageId.Should().Be(first.Id);
+        local.OriginalChatId.Should().Be(source.Id.ToString());
+        local.OriginalSenderId.Should().Be(2);
+        local.OriginalSentAt.Should().NotBeNull();
+        var localFile = local.Attachments.Should().ContainSingle().Subject;
+        localFile.FileId.Should().Be(localFileId);
+        localFile.OriginServer.Should().BeEmpty();
     }
 
     [Fact]
