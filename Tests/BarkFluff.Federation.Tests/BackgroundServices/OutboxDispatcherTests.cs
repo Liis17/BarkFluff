@@ -1,11 +1,15 @@
 using BarkFluff.Federation.BackgroundServices;
+using BarkFluff.Federation.Consumers;
 using BarkFluff.Federation.Domain.Entities;
 using BarkFluff.Federation.Domain.Enums;
+using BarkFluff.Federation.Infrastructure;
 using BarkFluff.Federation.Persistence.Contexts;
 using BarkFluff.Federation.Services;
 using BarkFluff.Federation.Tests.Infrastructure;
+using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Federation;
 using BarkFluff.Shared.Queue.Federation;
+using BarkFluff.Shared.Queue.Messages;
 using BarkFluff.GrpcServer.Tracing;
 using System.Diagnostics;
 using System.Collections.Concurrent;
@@ -15,6 +19,7 @@ using Google.Protobuf;
 using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -83,9 +88,10 @@ public class OutboxDispatcherTests
 
     private static async Task<(TestHelpers.TestDatabase Db, ServiceProvider Provider, OutboxDispatcher Dispatcher)> CreateDispatcherAsync(
         IDictionary<string, string?>? configOverrides = null,
-        IPublishEndpoint? publishEndpoint = null)
+        IPublishEndpoint? publishEndpoint = null,
+        TestHelpers.TestDatabase? testDatabase = null)
     {
-        var db = TestHelpers.CreateDatabase();
+        var db = testDatabase ?? TestHelpers.CreateDatabase();
         var configuration = TestHelpers.CreateConfiguration(configOverrides);
         var provider = TestHelpers.CreateProvider(db, configuration, publishEndpoint: publishEndpoint);
 
@@ -106,18 +112,24 @@ public class OutboxDispatcherTests
         return (db, provider, dispatcher);
     }
 
-    private static byte[] EventPayload(Guid eventId)
-        => new FederationEvent
+    private static byte[] EventPayload(Guid eventId, Guid chatId, string eventType)
+    {
+        var evt = new FederationEvent
         {
             EventId = eventId.ToString(),
             OriginServer = TestHelpers.OwnServerName,
             OriginTsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            NewMessage = new NewMessagePayload
+        };
+        if (eventType == "ChatCreated")
+            evt.ChatCreated = new ChatCreatedPayload { ChatId = chatId.ToString() };
+        else
+            evt.NewMessage = new NewMessagePayload
             {
-                ChatId = Guid.NewGuid().ToString(),
+                ChatId = chatId.ToString(),
                 FederatedMessageId = Guid.NewGuid().ToString(),
-            },
-        }.ToByteArray();
+            };
+        return evt.ToByteArray();
+    }
 
     private static async Task<FederationOutbox> SeedRowAsync(
         TestHelpers.TestDatabase db,
@@ -126,17 +138,19 @@ public class OutboxDispatcherTests
         byte[]? payload = null,
         Guid? eventId = null,
         OutboxStatus status = OutboxStatus.Pending,
-        TimeSpan? nextAttemptOffset = null)
+        TimeSpan? nextAttemptOffset = null,
+        string eventType = "NewMessage")
     {
         await using var context = TestHelpers.CreateContext(db);
         var id = eventId ?? Guid.NewGuid();
+        var payloadChatId = chatId ?? Guid.NewGuid();
         var row = new FederationOutbox
         {
             Destination = destination,
             ChatId = chatId,
             EventId = id,
-            EventType = "NewMessage",
-            PayloadBytes = payload ?? EventPayload(id),
+            EventType = eventType,
+            PayloadBytes = payload ?? EventPayload(id, payloadChatId, eventType),
             CreatedAt = DateTime.UtcNow,
             NextAttemptAt = DateTime.UtcNow + (nextAttemptOffset ?? TimeSpan.Zero),
             Status = status,
@@ -426,6 +440,224 @@ public class OutboxDispatcherTests
 
             (await ReloadAsync(db, later.Id)).Attempts.Should().Be(0, "событие за Processing-головой ждёт своей очереди");
         }
+    }
+
+    [Fact]
+    public async Task Dispatch_FirstMessageConsumerArrivesAfterRetriedFollowUp_ChatCreatedPrecedesMessages()
+    {
+        var sentTypes = new ConcurrentQueue<FederationEvent.PayloadOneofCase>();
+        var createdAttempts = 0;
+        var remoteChatExists = 0;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    sentTypes.Enqueue(evt.PayloadCase);
+                    var status = evt.PayloadCase switch
+                    {
+                        FederationEvent.PayloadOneofCase.ChatCreated when Interlocked.Increment(ref createdAttempts) == 1 =>
+                            MarkCreatedButLoseAcknowledgement(),
+                        FederationEvent.PayloadOneofCase.ChatCreated => EventStatus.AlreadyProcessed,
+                        FederationEvent.PayloadOneofCase.NewMessage when Volatile.Read(ref remoteChatExists) == 0 => EventStatus.Retry,
+                        _ => EventStatus.Ok,
+                    };
+                    response.Results.Add(new EventResult
+                    {
+                        EventId = evt.EventId,
+                        Status = status,
+                        ErrorCode = status == EventStatus.Retry ? "ChatUnknown" : string.Empty,
+                    });
+                }
+
+                return response;
+            },
+        };
+
+        EventStatus MarkCreatedButLoseAcknowledgement()
+        {
+            Interlocked.Exchange(ref remoteChatExists, 1);
+            return EventStatus.Retry;
+        }
+
+        var postgresConnectionString = Environment.GetEnvironmentVariable("BARKFLUFF_FEDERATION_TEST_POSTGRES");
+        var sqliteConnectionString = $"Data Source={Guid.NewGuid()};Mode=Memory;Cache=Shared";
+        await using var sqliteAnchor = postgresConnectionString is null
+            ? new SqliteConnection(sqliteConnectionString)
+            : null;
+        if (sqliteAnchor is not null)
+            await sqliteAnchor.OpenAsync();
+        var testDb = postgresConnectionString is not null
+            ? TestHelpers.CreatePostgresDatabase(postgresConnectionString)
+            : TestHelpers.CreateSqliteDatabase(sqliteConnectionString);
+        await using (var schema = TestHelpers.CreateContext(testDb))
+            await schema.Database.EnsureCreatedAsync();
+
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(testDatabase: testDb);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var chatId = Guid.NewGuid();
+            var peerUuid = Guid.NewGuid();
+            var senderUuid = Guid.NewGuid();
+            var config = TestHelpers.CreateConfiguration();
+
+            await using (var context = TestHelpers.CreateContext(db))
+            {
+                await TestHelpers.EnsureActiveKeyAsync(context);
+                var writer = new OutboxWriter(context, TestHelpers.CreateSigningKeyService(context), config, new MetricsCollector());
+                var consumer = new NewMessageFederationConsumer(writer, config, new MetricsCollector());
+                var followUp = new NewMessageEvent
+                {
+                    ChatId = chatId,
+                    IsFederated = true,
+                    FederatedId = Guid.NewGuid(),
+                    SenderUuid = senderUuid,
+                    LastChangeAt = DateTimeOffset.UtcNow,
+                };
+                followUp.RemoteParticipants.Add(new FederatedParticipant { Uuid = peerUuid, ServerName = server.HostName });
+
+                // At-least-once delivery can let the follow-up reach this consumer before the first message.
+                await consumer.Consume(ConsumeContextOf(followUp));
+                var earlierFollowUp = await context.Outbox.SingleAsync();
+                earlierFollowUp.Attempts = 1;
+                earlierFollowUp.LastError = "ChatUnknown";
+                earlierFollowUp.NextAttemptAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+
+                var firstMessage = new NewMessageEvent
+                {
+                    ChatId = chatId,
+                    IsFederated = true,
+                    IsFirstMessageInChat = true,
+                    FederatedId = Guid.NewGuid(),
+                    SenderUuid = senderUuid,
+                    InitiatorUuid = senderUuid,
+                    InviteeUuid = peerUuid,
+                    SenderFid = "@alice:node-a.test",
+                    LastChangeAt = DateTimeOffset.UtcNow,
+                };
+                firstMessage.RemoteParticipants.Add(new FederatedParticipant { Uuid = peerUuid, ServerName = server.HostName });
+                await consumer.Consume(ConsumeContextOf(firstMessage));
+
+                var rows = await context.Outbox.OrderBy(row => row.Id).ToListAsync();
+                rows.Should().HaveCount(3);
+                rows.Select(row => row.EventType).Should().Equal("NewMessage", "ChatCreated", "NewMessage");
+            }
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    () => Task.FromResult(!sentTypes.IsEmpty),
+                    "the dispatcher should start sending the chat's outbox events");
+                sentTypes.TryPeek(out var firstSent).Should().BeTrue();
+                firstSent.Should().Be(FederationEvent.PayloadOneofCase.ChatCreated,
+                    "ChatCreated must pass a retried earlier NewMessage");
+
+                var created = await ReloadByEventTypeAsync(db, chatId, "ChatCreated");
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, created.Id)).Attempts == 1,
+                    "the first ChatCreated delivery should be retried after the simulated lost response");
+
+                await using (var context = TestHelpers.CreateContext(db))
+                {
+                    var retry = await context.Outbox.SingleAsync(row => row.Id == created.Id);
+                    retry.NextAttemptAt = DateTime.UtcNow.AddSeconds(-1);
+                    await context.SaveChangesAsync();
+                }
+
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await GetRowsAsync(db, chatId)).All(row => row.Status == OutboxStatus.Delivered),
+                    "an AlreadyProcessed retry should release the ordered NewMessage events",
+                    timeoutMs: 20000);
+
+                sentTypes.ToArray().Should().Equal(
+                    FederationEvent.PayloadOneofCase.ChatCreated,
+                    FederationEvent.PayloadOneofCase.ChatCreated,
+                    FederationEvent.PayloadOneofCase.NewMessage,
+                    FederationEvent.PayloadOneofCase.NewMessage);
+                (await GetRowsAsync(db, chatId)).Single(row => row.EventType == "ChatCreated")
+                    .Status.Should().Be(OutboxStatus.Delivered);
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(OutboxStatus.Processing)]
+    [InlineData(OutboxStatus.DeadLetter)]
+    public async Task Dispatch_UnfinishedOrTerminalChatCreated_BlocksChatEventsButNotOtherChats(OutboxStatus creationStatus)
+    {
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request => new DeliverEventsResponse
+            {
+                Results =
+                {
+                    request.Events.Select(evt => new EventResult { EventId = evt.EventId, Status = EventStatus.Ok }),
+                },
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var (db, provider, dispatcher) = await CreateDispatcherAsync();
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var chatId = Guid.NewGuid();
+            var creation = await SeedRowAsync(
+                db,
+                server.HostName,
+                chatId,
+                status: creationStatus,
+                nextAttemptOffset: creationStatus == OutboxStatus.Processing ? TimeSpan.FromMinutes(1) : null,
+                eventType: "ChatCreated");
+            var follower = await SeedRowAsync(db, server.HostName, chatId);
+            var independent = await SeedRowAsync(db, server.HostName, Guid.NewGuid());
+
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, independent.Id)).Status == OutboxStatus.Delivered,
+                    "events in an unrelated chat must remain dispatchable");
+
+                (await ReloadAsync(db, creation.Id)).Status.Should().Be(creationStatus);
+                var blockedFollower = await ReloadAsync(db, follower.Id);
+                blockedFollower.Status.Should().Be(OutboxStatus.Pending);
+                blockedFollower.Attempts.Should().Be(0);
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    private static ConsumeContext<NewMessageEvent> ConsumeContextOf(NewMessageEvent message)
+    {
+        var context = new Mock<ConsumeContext<NewMessageEvent>>();
+        context.Setup(c => c.Message).Returns(message);
+        context.Setup(c => c.CancellationToken).Returns(CancellationToken.None);
+        return context.Object;
+    }
+
+    private static async Task<FederationOutbox> ReloadByEventTypeAsync(TestHelpers.TestDatabase db, Guid chatId, string eventType)
+    {
+        await using var context = TestHelpers.CreateContext(db);
+        return await context.Outbox.SingleAsync(row => row.ChatId == chatId && row.EventType == eventType);
+    }
+
+    private static async Task<List<FederationOutbox>> GetRowsAsync(TestHelpers.TestDatabase db, Guid chatId)
+    {
+        await using var context = TestHelpers.CreateContext(db);
+        return await context.Outbox.Where(row => row.ChatId == chatId).OrderBy(row => row.Id).ToListAsync();
     }
 
     [Fact]

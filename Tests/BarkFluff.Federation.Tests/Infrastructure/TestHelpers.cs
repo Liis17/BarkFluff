@@ -27,14 +27,31 @@ public static class TestHelpers
 
     // EF InMemory: разные экземпляры контекста видят одну «базу» только через общий
     // InMemoryDatabaseRoot — без него контекст из DI и контекст сидирования в тесте изолированы.
-    public sealed record TestDatabase(string Name, InMemoryDatabaseRoot Root);
+    public sealed record TestDatabase(
+        string Name,
+        InMemoryDatabaseRoot Root,
+        string? SqliteConnectionString = null,
+        string? PostgresConnectionString = null);
 
     public static TestDatabase CreateDatabase() => new(Guid.NewGuid().ToString(), new InMemoryDatabaseRoot());
 
+    public static TestDatabase CreateSqliteDatabase(string connectionString)
+        => new(Guid.NewGuid().ToString(), new InMemoryDatabaseRoot(), connectionString);
+
+    public static TestDatabase CreatePostgresDatabase(string connectionString)
+        => new(Guid.NewGuid().ToString(), new InMemoryDatabaseRoot(), PostgresConnectionString: connectionString);
+
     public static FederationContext CreateContext(TestDatabase db)
-        => new(new DbContextOptionsBuilder<FederationContext>()
-            .UseInMemoryDatabase(db.Name, db.Root)
-            .Options);
+    {
+        var options = new DbContextOptionsBuilder<FederationContext>();
+        if (db.PostgresConnectionString is { } postgresConnectionString)
+            options.UseNpgsql(postgresConnectionString);
+        else if (db.SqliteConnectionString is { } sqliteConnectionString)
+            options.UseSqlite(sqliteConnectionString);
+        else
+            options.UseInMemoryDatabase(db.Name, db.Root);
+        return new FederationContext(options.Options);
+    }
 
     public static FederationContext CreateContext() => CreateContext(CreateDatabase());
 
@@ -86,7 +103,15 @@ public static class TestHelpers
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(configuration ?? CreateConfiguration());
-        services.AddDbContext<FederationContext>(o => o.UseInMemoryDatabase(db.Name, db.Root));
+        services.AddDbContext<FederationContext>(o =>
+        {
+            if (db.PostgresConnectionString is { } postgresConnectionString)
+                o.UseNpgsql(postgresConnectionString);
+            else if (db.SqliteConnectionString is { } sqliteConnectionString)
+                o.UseSqlite(sqliteConnectionString);
+            else
+                o.UseInMemoryDatabase(db.Name, db.Root);
+        });
         services.AddScoped<SigningKeyService>();
         services.AddSingleton<MetricsCollector>();
         services.AddSingleton<FederationSwitch>();

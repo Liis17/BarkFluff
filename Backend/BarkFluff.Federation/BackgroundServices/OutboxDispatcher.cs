@@ -18,8 +18,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BarkFluff.Federation.BackgroundServices;
 
 // Диспетчер outbox (этап 2.2). Гарантирует at-least-once доставку с упорядочиванием
-// per-(Destination, ChatId): событие чата попадает в батч только если у чата нет более раннего
-// (меньший Id) недоставленного события; события разных чатов едут независимо.
+// per-(Destination, ChatId): ChatCreated может пройти раньше пришедших не по порядку сообщений,
+// остальные события ждут успешной доставки создания и более ранних незавершённых событий.
+// События разных чатов едут независимо.
 //
 // Масштабирование (docs/scaling/federation.md): батч забирается атомарно через
 // SELECT … FOR UPDATE SKIP LOCKED + статус Processing (claim-then-send), поэтому несколько
@@ -149,13 +150,19 @@ public class OutboxDispatcher : BackgroundService
         var isNpgsql = context.Database.IsNpgsql();
         await using var tx = isNpgsql ? await context.Database.BeginTransactionAsync(ct) : null;
 
-        // Упорядочивание per-chat: событие попадает в батч только если у того же ChatId нет
-        // более раннего (меньший Id) недоставленного события — Pending ИЛИ Processing (голова
-        // в полёте на другом инстансе тоже блокирует очередь чата).
+        // ChatCreated — предпосылка для доставки событий чата. At-least-once consumers могут
+        // вставить NewMessage раньше первого сообщения и его ChatCreated; тогда ChatCreated
+        // обходит такие строки, а остальные события ждут хотя бы одну успешную доставку создания.
+        // Без ChatCreated строки остаются совместимы с legacy чатами. Pending и Processing
+        // ChatCreated одинаково блокируют followers; терминальный ChatCreated тоже не даёт
+        // доставить события в чат, которого на пире не подтвердили.
         //
-        // Реализация: для каждой строки считаем, есть ли Pending/Processing-строка с тем же
-        // Destination+ChatId и меньшим Id (если ChatId = null — отдаём без ограничения).
+        // После ChatCreated сохраняется исходный порядок Id. Для ChatCreated более ранние
+        // NewMessage не являются блокерами, но предыдущий ChatCreated остаётся головой очереди.
+        // Claim и перевод в Processing выполняются в одной транзакции, поэтому конкурирующий
+        // dispatcher видит предпосылку до того, как сможет claim-ить follower.
         List<FederationOutbox> batchRows;
+        var chatCreatedEventType = FederationEvent.PayloadOneofCase.ChatCreated.ToString();
 
         // Row-level лок только на PostgreSQL (паттерн job-queue; precedent — PrekeyStorage):
         // тестовые провайдеры (InMemory/SQLite) raw-SQL лок не поддерживают — там claim
@@ -165,12 +172,27 @@ public class OutboxDispatcher : BackgroundService
             batchRows = await context.Outbox.FromSqlInterpolated($"""
                 SELECT * FROM "FederationOutbox" AS r
                 WHERE r."Destination" = {destination} AND r."Status" = 0 AND r."NextAttemptAt" <= {now}
+                  AND (r."ChatId" IS NULL OR r."EventType" = {chatCreatedEventType}
+                       OR NOT EXISTS (
+                          SELECT 1 FROM "FederationOutbox" AS c
+                          WHERE c."Destination" = r."Destination"
+                            AND c."ChatId" = r."ChatId"
+                            AND c."EventType" = {chatCreatedEventType}
+                       )
+                       OR EXISTS (
+                          SELECT 1 FROM "FederationOutbox" AS c
+                          WHERE c."Destination" = r."Destination"
+                            AND c."ChatId" = r."ChatId"
+                            AND c."EventType" = {chatCreatedEventType}
+                            AND c."Status" = 1
+                       ))
                   AND (r."ChatId" IS NULL OR NOT EXISTS (
                       SELECT 1 FROM "FederationOutbox" AS e
                       WHERE e."Destination" = r."Destination"
                         AND e."ChatId" = r."ChatId"
                         AND e."Id" < r."Id"
-                        AND e."Status" IN (0, 3)))
+                        AND e."Status" IN (0, 3)
+                        AND (r."EventType" <> {chatCreatedEventType} OR e."EventType" = {chatCreatedEventType})))
                 ORDER BY r."ChatId" NULLS FIRST, r."Id"
                 LIMIT {MaxBatchSize}
                 FOR UPDATE SKIP LOCKED
@@ -181,11 +203,23 @@ public class OutboxDispatcher : BackgroundService
             batchRows = await (
                 from r in context.Outbox
                 where r.Destination == destination && r.Status == OutboxStatus.Pending && r.NextAttemptAt <= now
+                where r.ChatId == null
+                    || r.EventType == chatCreatedEventType
+                    || !context.Outbox.Any(created =>
+                        created.Destination == r.Destination
+                        && created.ChatId == r.ChatId
+                        && created.EventType == chatCreatedEventType)
+                    || context.Outbox.Any(deliveredCreation =>
+                        deliveredCreation.Destination == r.Destination
+                        && deliveredCreation.ChatId == r.ChatId
+                        && deliveredCreation.EventType == chatCreatedEventType
+                        && deliveredCreation.Status == OutboxStatus.Delivered)
                 where r.ChatId == null || !context.Outbox.Any(earlier =>
-                    earlier.Destination == destination
+                    earlier.Destination == r.Destination
                     && earlier.ChatId == r.ChatId
                     && earlier.Id < r.Id
-                    && (earlier.Status == OutboxStatus.Pending || earlier.Status == OutboxStatus.Processing))
+                    && (earlier.Status == OutboxStatus.Pending || earlier.Status == OutboxStatus.Processing)
+                    && (r.EventType != chatCreatedEventType || earlier.EventType == chatCreatedEventType))
                 orderby r.ChatId, r.Id
                 select r
             ).Take(MaxBatchSize).ToListAsync(ct);
