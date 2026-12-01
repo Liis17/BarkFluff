@@ -7,6 +7,7 @@ using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Onliner;
 using BarkFluff.Proto.Users;
+using BarkFluff.Shared.Exceptions;
 using BarkFluff.Shared.Exceptions.Federation;
 using BarkFluff.Shared.Exceptions.Messages;
 
@@ -768,6 +769,14 @@ public class FederationS2SApiHandler
                 default:
                     return (EventStatus.Rejected, null);
             }
+        }
+        catch (BaseGrpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            // Messages' client interceptor restores ChatUnknownException from the real x-error-code
+            // trailer. Keep that wire code on RETRY so the origin can distinguish this race from
+            // unrelated transient failures after ChatCreated arrives.
+            _metrics.Increment("events_retry." + ex.StatusCode);
+            return (EventStatus.Retry, ex.ErrorCode);
         }
         catch (RpcException ex) when (IsPermanent(ex))
         {

@@ -7,6 +7,7 @@ using BarkFluff.Federation.Services;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.Tracing;
 using BarkFluff.Proto.Federation;
+using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Federation;
 
 using Grpc.Core;
@@ -41,6 +42,8 @@ public class OutboxDispatcher : BackgroundService
     ];
     private const int MaxBatchSize = 100;
     private const int MaxBatchBytes = 1_000_000;
+    private const string ChatCreatedReleasedErrorPrefix = "after_chat_created:";
+    private static readonly string ChatUnknownErrorCode = ChatUnknownException.Code;
 
     // Lease на застролбленные Processing-строки: переживает типовую gRPC-отправку, при крэше
     // инстанса reclaim вернёт строку в Pending после истечения lease.
@@ -116,6 +119,12 @@ public class OutboxDispatcher : BackgroundService
             await context.SaveChangesAsync(ct);
             _metrics.Add("outbox_reclaimed", stuckRows.Count);
         }
+
+        // A NewMessage can already be in flight when its ChatCreated row is inserted and delivered.
+        // If that call exhausted its bounded attempts first, re-open only the exact ChatUnknown
+        // failure once the durable successful-creation marker exists. The prefix records that the
+        // post-creation retry budget has started, so duplicate ChatCreated rows cannot reset it.
+        await RecoverChatUnknownFollowersAsync(context, now, ct);
 
         // Группировка по Destination — обрабатываем один Destination за раз, чтобы транзакционно
         // применять результаты per-event.
@@ -263,6 +272,48 @@ public class OutboxDispatcher : BackgroundService
         }
     }
 
+    private static async Task RecoverChatUnknownFollowersAsync(FederationContext context, DateTime now, CancellationToken ct)
+    {
+        var maxAttemptsError = $"max_attempts:{ChatUnknownErrorCode}";
+        var releasableRows = context.Outbox
+            .Where(follower =>
+                (follower.Status == OutboxStatus.Pending || follower.Status == OutboxStatus.DeadLetter)
+                && follower.ChatId != null
+                && follower.EventType != FederationEvent.PayloadOneofCase.ChatCreated.ToString()
+                && (follower.LastError == ChatUnknownErrorCode || follower.LastError == maxAttemptsError)
+                && context.Outbox.Any(created =>
+                    created.Destination == follower.Destination
+                    && created.ChatId == follower.ChatId
+                    && created.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString()
+                    && created.Status == OutboxStatus.Delivered));
+
+        if (context.Database.IsRelational())
+        {
+            // Predicate and transition are one SQL UPDATE so competing dispatchers cannot reset
+            // attempts or put a row back to Pending after another dispatcher has claimed it.
+            await releasableRows
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(follower => follower.Status, OutboxStatus.Pending)
+                    .SetProperty(follower => follower.Attempts, 0)
+                    .SetProperty(follower => follower.LastError, ChatCreatedReleasedErrorPrefix + ChatUnknownErrorCode)
+                    .SetProperty(follower => follower.NextAttemptAt, now), ct);
+            return;
+        }
+
+        // EF InMemory is used only by unit tests; retain its behavior without relational bulk SQL.
+        var rows = await releasableRows.ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            row.Status = OutboxStatus.Pending;
+            row.Attempts = 0;
+            row.LastError = ChatCreatedReleasedErrorPrefix + ChatUnknownErrorCode;
+            row.NextAttemptAt = now;
+        }
+
+        if (rows.Count > 0)
+            await context.SaveChangesAsync(ct);
+    }
+
     private async Task DeliverBatchAsync(
         FederationContext context,
         bool peerResolved,
@@ -329,6 +380,8 @@ public class OutboxDispatcher : BackgroundService
                 case EventStatus.AlreadyProcessed:
                     row.Status = OutboxStatus.Delivered;
                     row.LastError = null;
+                    if (row.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString())
+                        row.PayloadBytes = Array.Empty<byte>();
                     _metrics.Increment("outbox_delivered");
                     break;
 
@@ -361,18 +414,21 @@ public class OutboxDispatcher : BackgroundService
 
     private void ApplyRetry(FederationContext context, FederationOutbox row, string reason, DateTime now, int maxAttempts)
     {
+        var persistedReason = row.LastError?.StartsWith(ChatCreatedReleasedErrorPrefix, StringComparison.Ordinal) == true
+            ? ChatCreatedReleasedErrorPrefix + reason
+            : reason;
         row.Attempts += 1;
         if (row.Attempts >= maxAttempts)
         {
             row.Status = OutboxStatus.DeadLetter;
-            row.LastError = $"max_attempts:{reason}";
+            row.LastError = $"max_attempts:{persistedReason}";
             row.NextAttemptAt = now + GetBackoff(row.Attempts);
             _metrics.Increment("outbox_deadletter.max_attempts");
             return;
         }
 
         row.Status = OutboxStatus.Pending;
-        row.LastError = reason;
+        row.LastError = persistedReason;
         row.NextAttemptAt = now + GetBackoff(row.Attempts);
         _metrics.Increment("outbox_retry");
     }

@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BarkFluff.Federation.BackgroundServices;
 
 // Janitor: чистит delivered-записи outbox и ProcessedEvents по TTL (этап 2.2).
-// Окна взяты с запасом: 7 дней для Delivered (для отладки) и 14 дней для ProcessedEvents
-// (больше максимального окна ретраев отправителя). Конфигурируется.
+// Окна взяты с запасом: 7 дней для обычных Delivered (для отладки) и 14 дней для ProcessedEvents
+// (больше максимального окна ретраев отправителя). Для каждого успешно созданного чата сохраняется
+// одна минимальная запись ChatCreated как durable proof; её payload очищается при доставке.
 //
 // Single-runner (масштабирование, docs/scaling/federation.md): чистку выполняет один инстанс
 // под Redis-локом; DELETE идемпотентен, поэтому best-effort-лок достаточен.
@@ -72,8 +73,16 @@ public class OutboxJanitor : BackgroundService
         var now = DateTime.UtcNow;
 
         var deliveredCutoff = now - deliveredTtl;
+        var chatCreatedEventType = BarkFluff.Proto.Federation.FederationEvent.PayloadOneofCase.ChatCreated.ToString();
         var deletedDelivered = await context.Outbox
             .Where(r => r.Status == OutboxStatus.Delivered && r.CreatedAt < deliveredCutoff)
+            .Where(r => r.EventType != chatCreatedEventType || r.ChatId == null
+                || context.Outbox.Any(earlierDeliveredCreation =>
+                    earlierDeliveredCreation.Destination == r.Destination
+                    && earlierDeliveredCreation.ChatId == r.ChatId
+                    && earlierDeliveredCreation.EventType == chatCreatedEventType
+                    && earlierDeliveredCreation.Status == OutboxStatus.Delivered
+                    && earlierDeliveredCreation.Id < r.Id))
             .ExecuteDeleteAsync(ct);
 
         var processedCutoff = now - processedTtl;
