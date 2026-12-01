@@ -6,7 +6,6 @@ using BarkFluff.GrpcServer;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Auth;
-using BarkFluff.Shared.Exceptions.Interceptors;
 using BarkFluff.Shared.Identity;
 
 using MassTransit;
@@ -28,24 +27,21 @@ builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
     {
         o.Address = new Uri(builder.Configuration["UsersService:Host"] ?? throw new InvalidOperationException("UsersService:Host not configured"));
     })
-    .AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"] ?? throw new InvalidOperationException("UsersService:Token not configured")))
-    .AddInterceptor(() => new ExceptionClientInterceptor());
+    .AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"] ?? throw new InvalidOperationException("UsersService:Token not configured")));
 
 // gRPC клиент к Messages сервису
 builder.Services.AddGrpcClient<MessagesApi.MessagesApiClient>(o =>
     {
         o.Address = new Uri(builder.Configuration["MessagesService:Host"] ?? throw new InvalidOperationException("MessagesService:Host not configured"));
     })
-    .AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")))
-    .AddInterceptor(() => new ExceptionClientInterceptor());
+    .AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")));
 
 // gRPC client к внутреннему API Messages для durable push работы.
 builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
     {
         o.Address = new Uri(builder.Configuration["MessagesService:Host"] ?? throw new InvalidOperationException("MessagesService:Host not configured"));
     })
-    .AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")))
-    .AddInterceptor(() => new ExceptionClientInterceptor());
+    .AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")));
 
 builder.Services.AddHostedService<ReliableChatPushDispatcher>();
 
