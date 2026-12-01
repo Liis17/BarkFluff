@@ -17,7 +17,7 @@ Updates преобразует RabbitMQ domain events в gRPC-потоки дл�
 
 Каждый инстанс Updates создаёт отдельные RabbitMQ очереди с `InstanceId.Current`, `AutoDelete=true`, `Durable=false`. Каждый активный инстанс получает копию события и рассылает её своим локальным stream managers. Сообщения не сохраняются, пока инстанс выключен. `Consumers/` связывает broker events с handlers; `Host/UpdatesApiService.cs` регистрирует и снимает подписки.
 
-Push notifications используют отдельный от stream delivery pipeline в `Features/PushNotifications/`; прочтение сообщения может отменить отложенный push.
+Push notifications используют отдельный от stream delivery pipeline в `Features/PushNotifications/`; прочтение сообщения может отменить отложенный legacy push. При `NewMessageEvent.PushDeliveryVersion>0` handler подавляет legacy отправку и считает `reliable_chat_push_legacy_push_suppressed`; durable маршрут выполняет CloudMessaging. Включение gate описано в [ReliableChatPushRollout](../../../Docs/ReliableChatPushRollout.md).
 
 Основные файлы: `Program.cs`, `Host/UpdatesApiService.cs`, `DependencyInjection.cs`, `Consumers/`, `Features/Subscribe*/`, `Features/PushNotifications/`.
 

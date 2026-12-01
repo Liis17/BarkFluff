@@ -6,7 +6,7 @@ public class DismissPushDebouncer
 {
     private static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(1);
 
-    private sealed record Pending(CancellationTokenSource Cancellation, long MessageId);
+    private sealed record Pending(CancellationTokenSource Cancellation, HashSet<long> MessageIds);
 
     private readonly ConcurrentDictionary<(long UserId, Guid ChatId), Pending> _pending = new();
     private readonly TimeSpan _delay;
@@ -24,12 +24,12 @@ public class DismissPushDebouncer
         long userId,
         Guid chatId,
         long messageId,
-        Func<long, CancellationToken, Task> action,
+        Func<IReadOnlyList<long>, CancellationToken, Task> action,
         CancellationToken cancellationToken)
     {
         var key = (userId, chatId);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var current = new Pending(cancellation, messageId);
+        var current = new Pending(cancellation, [messageId]);
 
         while (true)
         {
@@ -39,7 +39,9 @@ public class DismissPushDebouncer
             if (!_pending.TryGetValue(key, out var previous))
                 continue;
 
-            current = current with { MessageId = Math.Max(current.MessageId, previous.MessageId) };
+            var messageIds = new HashSet<long>(current.MessageIds);
+            messageIds.UnionWith(previous.MessageIds);
+            current = current with { MessageIds = messageIds };
             if (!_pending.TryUpdate(key, current, previous))
                 continue;
 
@@ -57,7 +59,7 @@ public class DismissPushDebouncer
         try
         {
             await Task.Delay(_delay, cancellation.Token);
-            await action(current.MessageId, cancellation.Token);
+            await action(current.MessageIds.Order().ToArray(), cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

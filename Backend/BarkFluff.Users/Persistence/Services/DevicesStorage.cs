@@ -150,6 +150,20 @@ public class DevicesStorage(UsersContext context)
         await context.SaveChangesAsync();
     }
 
+    public async Task<bool> ClearFirebaseTokenIfMatches(
+        Guid deviceId,
+        long userId,
+        string expectedToken,
+        CancellationToken cancellationToken = default)
+    {
+        var affected = await context.UserDevices
+            .Where(device => device.Id == deviceId && device.UserId == userId && device.FirebaseDeviceToken == expectedToken)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(device => device.FirebaseDeviceToken, (string?)null),
+                cancellationToken);
+        return affected > 0;
+    }
+
     public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform)>> GetDevicesWithFirebaseTokens(List<long> userIds, Guid? mutedChatFilter = null)
     {
         var now = DateTime.UtcNow;

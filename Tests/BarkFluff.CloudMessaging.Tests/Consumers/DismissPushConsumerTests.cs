@@ -62,7 +62,8 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.Is<IReadOnlyList<string>>(t => t.SequenceEqual(new List<string> { "token-1", "token-2" })),
                 chatId.ToString(),
-                It.IsAny<CancellationToken>(), 123),
+                It.IsAny<CancellationToken>(), 123,
+                It.Is<IReadOnlyList<long>>(ids => ids.Count == 0), 42),
             Times.Once);
     }
 
@@ -71,7 +72,13 @@ public class DismissPushConsumerTests
     {
         var consumer = CreateConsumer();
         var chatId = Guid.NewGuid();
-        var context = CreateContext(new DismissPushEvent { ChatId = chatId, UserId = 42 });
+        var context = CreateContext(new DismissPushEvent
+        {
+            ChatId = chatId,
+            UserId = 42,
+            MessageId = 123,
+            ExactMessageIds = [121, 123],
+        });
         SetupGetDevicesWithTokens(new DeviceFirebaseToken
         {
             UserId = 42,
@@ -79,7 +86,9 @@ public class DismissPushConsumerTests
             PushPlatform = PushPlatform.Web
         });
         _firebaseService
-            .Setup(f => f.SendWebDismissBatchAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<long>()))
+            .Setup(f => f.SendWebDismissBatchAsync(
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(),
+                It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), It.IsAny<long>()))
             .Returns(Task.CompletedTask);
 
         await consumer.Consume(context.Object);
@@ -87,9 +96,11 @@ public class DismissPushConsumerTests
         _firebaseService.Verify(f => f.SendWebDismissBatchAsync(
             It.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "web-token" })),
             chatId.ToString(),
-            It.IsAny<CancellationToken>(), It.IsAny<long>()), Times.Once);
+            It.IsAny<CancellationToken>(), 123,
+            It.Is<IReadOnlyList<long>>(ids => ids.SequenceEqual(new[] { 121L, 123L })), 42), Times.Once);
         _firebaseService.Verify(f => f.SendDismissBatchAsync(
-            It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<long>()), Times.Never);
+            It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(),
+            It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), It.IsAny<long>()), Times.Never);
     }
 
     [Fact]
@@ -109,7 +120,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "same-token" })),
                 chatId.ToString(),
-                It.IsAny<CancellationToken>(), It.IsAny<long>()),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), 42),
             Times.Once);
     }
 
@@ -128,7 +139,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 It.IsAny<string>(),
-                It.IsAny<CancellationToken>(), It.IsAny<long>()),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), It.IsAny<long>()),
             Times.Never);
     }
 
@@ -150,7 +161,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.Is<IReadOnlyList<string>>(t => t.Count == 1 && t[0] == "valid-token"),
                 It.IsAny<string>(),
-                It.IsAny<CancellationToken>(), It.IsAny<long>()),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), 42),
             Times.Once);
     }
 
@@ -171,7 +182,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 It.IsAny<string>(),
-                It.IsAny<CancellationToken>(), It.IsAny<long>()),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), It.IsAny<long>()),
             Times.Never);
     }
 
@@ -204,7 +215,8 @@ public class DismissPushConsumerTests
 
         _firebaseService
             .Setup(f => f.SendDismissBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<long>()))
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(),
+                It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), 42))
             .ThrowsAsync(new Exception("FCM error"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -233,7 +245,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 chatId.ToString(),
-                token, It.IsAny<long>()),
+                token, It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), 42),
             Times.Once);
     }
 
@@ -273,7 +285,7 @@ public class DismissPushConsumerTests
             f => f.SendDismissBatchAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 chatId.ToString(),
-                It.IsAny<CancellationToken>(), It.IsAny<long>()),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<IReadOnlyList<long>>(), 42),
             Times.Once);
     }
 }

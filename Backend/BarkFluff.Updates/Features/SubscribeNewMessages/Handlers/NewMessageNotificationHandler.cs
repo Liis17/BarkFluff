@@ -46,7 +46,8 @@ public class NewMessageNotificationHandler : INotificationHandler<NewMessageNoti
 
             foreach (var subscription in subscriptions)
             {
-                sendTasks.Add(SendToSubscriptionAsync(subscription, memberId, message, notification.ChatId, cancellationToken));
+                sendTasks.Add(SendToSubscriptionAsync(
+                    subscription, memberId, message, notification.ChatId, notification.LocalOriginAt, cancellationToken));
             }
         }
 
@@ -58,6 +59,7 @@ public class NewMessageNotificationHandler : INotificationHandler<NewMessageNoti
         long userId,
         Message message,
         Guid chatId,
+        DateTimeOffset? localOriginAt,
         CancellationToken cancellationToken)
     {
         try
@@ -70,6 +72,10 @@ public class NewMessageNotificationHandler : INotificationHandler<NewMessageNoti
 
             _metrics.Increment("new_messages_broadcast");
             _metrics.Increment("events_broadcast"); // обратная совместимость
+            if (localOriginAt is { } origin)
+                _metrics.ObserveDurationMilliseconds(
+                    "updates_new_message_origin_to_stream_write_ms",
+                    (long)(DateTimeOffset.UtcNow - origin).TotalMilliseconds);
 
             _logger.LogDebug("Successfully sent message {MessageId} to user {UserId}",
                 message.Id, userId);
