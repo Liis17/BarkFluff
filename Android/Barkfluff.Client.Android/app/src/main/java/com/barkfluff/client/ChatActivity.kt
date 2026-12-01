@@ -727,9 +727,10 @@ class ChatActivity : AppCompatActivity() {
         if (hasFirstMessageEditDuringAckClear(editVersionBeforeClear, firstMessageEditVersion)) {
             // A text edit queued behind the delete may have created a new operation while Room
             // was suspended. Read through the same writer and keep this composer open for it.
+            val editVersionBeforeLoad = firstMessageEditVersion
             val latest = federatedFirstMessageDraftRepository.load(session, federatedPeerUuid)
             if (!federatedFirstMessageDraftRepository.isCurrent(session)
-                || hasFirstMessageEditDuringAckClear(editVersionBeforeClear, firstMessageEditVersion)) return
+                || hasFirstMessageEditDuringAckClear(editVersionBeforeLoad, firstMessageEditVersion)) return
             if (latest != null) {
                 firstMessageOperationId = latest.clientOperationId
                 if (binding.messageEditText.text?.toString() != latest.text) {
