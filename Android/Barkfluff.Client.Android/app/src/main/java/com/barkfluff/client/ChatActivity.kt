@@ -71,6 +71,8 @@ import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.adapter.AttachmentAutoDownloadViews
 import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityChatBinding
+import com.barkfluff.client.drafts.hasFirstMessageEditDuringAckClear
+import com.barkfluff.client.drafts.resolveFederatedChatIdForOpen
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.CallGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
@@ -197,6 +199,7 @@ class ChatActivity : AppCompatActivity() {
     private var firstMessageSendJob: Job? = null
     private var suppressFirstMessageSave = false
     private var firstMessageOperationId = ""
+    private var firstMessageEditVersion = 0L
 
     // Кэш информации об участниках группы для рендера аватарок/имён чужих сообщений: senderId -> (имя, URL/fileId аватара)
     private val groupMemberInfoCache = HashMap<Long, Pair<String?, String?>>()
@@ -308,6 +311,7 @@ class ChatActivity : AppCompatActivity() {
         private const val EXTRA_FEDERATED_PEER_UUID = "federated_peer_uuid"
         private const val EXTRA_FEDERATED_PEER_SERVER = "federated_peer_server"
         private const val EXTRA_FEDERATED_SCOPE_ID = "federated_scope_id"
+        private const val EXTRA_FEDERATED_DEVICE_ID = "federated_device_id"
         private const val EXTRA_IS_FEDERATED = "is_federated"
         private const val EXTRA_INITIAL_MESSAGE = "initial_message"
         private const val EXTRA_INITIAL_MESSAGE_SENDER_ID = "initial_message_sender_id"
@@ -377,13 +381,14 @@ class ChatActivity : AppCompatActivity() {
             initialMessageSenderUserId?.let { putExtra(EXTRA_INITIAL_MESSAGE_SENDER_ID, it) }
         }
 
-        fun federatedChatIntent(
+        internal fun federatedChatIntent(
             context: Context,
             chatId: String,
             title: String,
             peerUuid: String,
             serverName: String,
             scopeId: String,
+            deviceId: String,
             avatarUrl: String = "",
         ): Intent = Intent(context, ChatActivity::class.java).apply {
             if (chatId.isNotBlank()) putExtra(EXTRA_CHAT_ID, chatId)
@@ -396,27 +401,38 @@ class ChatActivity : AppCompatActivity() {
             putExtra(EXTRA_FEDERATED_PEER_UUID, peerUuid)
             putExtra(EXTRA_FEDERATED_PEER_SERVER, serverName)
             putExtra(EXTRA_FEDERATED_SCOPE_ID, scopeId)
+            putExtra(EXTRA_FEDERATED_DEVICE_ID, deviceId)
         }
 
         internal suspend fun federatedChatIntentForOpen(
             context: Context,
-            cache: ChatCacheRepository,
+            drafts: FederatedFirstMessageDraftRepository,
             chatId: String,
             title: String,
             peerUuid: String,
             serverName: String,
-            scope: CacheScope,
+            session: FederatedFirstMessageSession,
             avatarUrl: String = "",
         ): Intent? {
+            if (!drafts.isCurrent(session) || CacheScope.from(GlobalParam(context)) != session.cacheScope) return null
             val firstMessage = if (chatId.isNotBlank() && peerUuid.isNotBlank()) {
-                cache.federatedFirstMessage(scope, peerUuid)
+                drafts.load(session, peerUuid)
             } else {
                 null
             }
-            if (CacheScope.from(GlobalParam(context)) != scope) return null
+            if (!drafts.isCurrent(session) || CacheScope.from(GlobalParam(context)) != session.cacheScope) return null
             // The chat may already exist even if this device never received the first send's ACK.
-            val chatIdToOpen = if (firstMessage?.text.isNullOrBlank()) chatId else ""
-            return federatedChatIntent(context, chatIdToOpen, title, peerUuid, serverName, scope.id, avatarUrl)
+            val chatIdToOpen = resolveFederatedChatIdForOpen(chatId, firstMessage)
+            return federatedChatIntent(
+                context,
+                chatIdToOpen,
+                title,
+                peerUuid,
+                serverName,
+                session.cacheScope.id,
+                session.deviceId,
+                avatarUrl,
+            )
         }
     }
 
@@ -471,9 +487,11 @@ class ChatActivity : AppCompatActivity() {
             finish()
             return
         }
-        if (isFederatedFirstMessage) {
+        if (isFederatedChat) {
+            val expectedDeviceId = intent.getStringExtra(EXTRA_FEDERATED_DEVICE_ID).orEmpty()
             federatedFirstMessageSession = federatedScope?.let(federatedFirstMessageDraftRepository::captureSession)
-            if (federatedFirstMessageSession == null) {
+            if (expectedScopeId.isNullOrBlank() || expectedDeviceId.isBlank()
+                || federatedFirstMessageSession?.deviceId != expectedDeviceId) {
                 finish()
                 return
             }
@@ -570,6 +588,7 @@ class ChatActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (suppressFirstMessageSave) return
+                firstMessageEditVersion++
                 val text = s?.toString().orEmpty()
                 lifecycleScope.launch {
                     val record = federatedFirstMessageDraftRepository.saveText(
@@ -698,12 +717,35 @@ class ChatActivity : AppCompatActivity() {
             return
         }
 
+        val editVersionBeforeClear = firstMessageEditVersion
         val cleared = federatedFirstMessageDraftRepository.clearAcceptedOperation(
             session,
             federatedPeerUuid,
             operationId,
         )
         if (!cleared || isFinishing || !federatedFirstMessageDraftRepository.isCurrent(session)) return
+        if (hasFirstMessageEditDuringAckClear(editVersionBeforeClear, firstMessageEditVersion)) {
+            // A text edit queued behind the delete may have created a new operation while Room
+            // was suspended. Read through the same writer and keep this composer open for it.
+            val latest = federatedFirstMessageDraftRepository.load(session, federatedPeerUuid)
+            if (!federatedFirstMessageDraftRepository.isCurrent(session)
+                || hasFirstMessageEditDuringAckClear(editVersionBeforeClear, firstMessageEditVersion)) return
+            if (latest != null) {
+                firstMessageOperationId = latest.clientOperationId
+                if (binding.messageEditText.text?.toString() != latest.text) {
+                    suppressFirstMessageSave = true
+                    binding.messageEditText.setText(latest.text)
+                    binding.messageEditText.setSelection(binding.messageEditText.text?.length ?: 0)
+                    suppressFirstMessageSave = false
+                }
+                binding.onlineStatusTextView.text = when {
+                    latest.rejected -> getString(R.string.federated_first_message_rejected)
+                    latest.accepted -> getString(R.string.federated_first_message_accepted)
+                    else -> getString(R.string.federated_status_unknown)
+                }
+            }
+            return
+        }
         setIntent(
             federatedChatIntent(
                 context = this@ChatActivity,
@@ -712,6 +754,7 @@ class ChatActivity : AppCompatActivity() {
                 peerUuid = federatedPeerUuid,
                 serverName = federatedPeerServerName,
                 scopeId = session.cacheScope.id,
+                deviceId = session.deviceId,
                 avatarUrl = chatAvatarFileId.orEmpty(),
             )
         )

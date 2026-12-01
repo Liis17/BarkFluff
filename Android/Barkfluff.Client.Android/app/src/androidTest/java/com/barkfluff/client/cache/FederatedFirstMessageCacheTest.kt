@@ -59,18 +59,23 @@ class FederatedFirstMessageCacheTest {
     @Test
     fun openingAnExistingChatResumesTheSavedFirstSendAfterALostAcknowledgement() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val cache = (context.applicationContext as BarkFluffApplication).chatCacheRepository
+        val application = context.applicationContext as BarkFluffApplication
+        val cache = application.chatCacheRepository
+        val drafts = application.federatedFirstMessageDraftRepository
         val params = GlobalParam(context)
         val oldBeacon = params.socketBeacon
         val oldUserId = params.userId
         params.socketBeacon = "federated-test-${java.util.UUID.randomUUID()}"
         params.userId = Long.MAX_VALUE - 7
         val scope = requireNotNull(CacheScope.from(params))
+        val session = requireNotNull(drafts.captureSession(scope))
         val draft = cache.saveFederatedFirstMessageText(scope, UUID, "saved first message")
 
-        suspend fun openChat() = requireNotNull(ChatActivity.federatedChatIntentForOpen(
-            context, cache, "known-chat", "Remote peer", UUID, "node.test", scope,
-        ))
+        suspend fun openChat() = requireNotNull(
+            ChatActivity.federatedChatIntentForOpen(
+                context, drafts, "known-chat", "Remote peer", UUID, "node.test", session,
+            )
+        )
 
         try {
             cache.beginFederatedFirstMessageSend(scope, UUID)

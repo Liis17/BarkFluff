@@ -21,8 +21,8 @@ import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.cache.CacheScope
-import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.search.BarkFluffSearchTheme
 import com.barkfluff.client.search.SearchScreen
@@ -54,7 +54,7 @@ class SearchActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject lateinit var privateChatRepository: PrivateChatRepository
-    @javax.inject.Inject lateinit var chatCacheRepository: ChatCacheRepository
+    @javax.inject.Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
     private var isPrivateMode = false
     private var isActionInProgress by mutableStateOf(false)
 
@@ -163,12 +163,13 @@ class SearchActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.deep_link_chat_open_failed, Toast.LENGTH_SHORT).show()
             return
         }
+        val session = federatedFirstMessageDraftRepository.captureSession(scope) ?: return
 
         lifecycleScope.launch {
             isActionInProgress = true
             try {
                 val lookup = userDirectoryGateway.personChatId(user.uuid)
-                if (CacheScope.from(GlobalParam(this@SearchActivity)) != scope) return@launch
+                if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
                 val error = lookup.exceptionOrNull()
                 if (error != null) {
                     Toast.makeText(
@@ -181,12 +182,12 @@ class SearchActivity : AppCompatActivity() {
 
                 val chatIntent = ChatActivity.federatedChatIntentForOpen(
                     context = this@SearchActivity,
-                    cache = chatCacheRepository,
+                    drafts = federatedFirstMessageDraftRepository,
                     chatId = lookup.getOrNull().orEmpty(),
                     title = user.displayName,
                     peerUuid = user.uuid,
                     serverName = user.serverName,
-                    scope = scope,
+                    session = session,
                     avatarUrl = user.avatarUrl,
                 ) ?: return@launch
                 startActivity(chatIntent)

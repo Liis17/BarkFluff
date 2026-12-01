@@ -18,10 +18,32 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FederatedFirstMessageDraftRepositoryTest {
+
+    @Test
+    fun `open existing chat unless a first message draft must be retried`() {
+        val draft = FederatedFirstMessage(
+            targetUuid = PEER,
+            text = "unsent text",
+            clientOperationId = "operation-id",
+            attempted = true,
+            accepted = false,
+            rejected = false,
+            chatId = "chat-id",
+            revision = 1,
+        )
+
+        assertEquals("chat-id", resolveFederatedChatIdForOpen("chat-id", null))
+        assertEquals("chat-id", resolveFederatedChatIdForOpen("chat-id", draft.copy(text = " ")))
+        assertEquals("", resolveFederatedChatIdForOpen("chat-id", draft))
+        assertEquals("", resolveFederatedChatIdForOpen("", draft))
+        assertFalse(hasFirstMessageEditDuringAckClear(3L, 3L))
+        assertTrue(hasFirstMessageEditDuringAckClear(3L, 4L))
+    }
 
     @Test
     fun `write survives Activity cancellation and new Activity loads before saving newer text`() = runTest {
@@ -80,6 +102,48 @@ class FederatedFirstMessageDraftRepositoryTest {
     }
 
     @Test
+    fun `text edited while ACK delete waits remains the next first message draft`() = runTest {
+        val appScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val cache = FakeCache()
+        val repository = repository(appScope, cache)
+        val session = repository.captureSession(SCOPE)!!
+        val sent = repository.prepareSend(session, PEER, "sent text")!!
+        assertTrue(repository.markAccepted(session, PEER, sent.clientOperationId, "chat-id"))
+
+        val deleteEntered = CompletableDeferred<Unit>()
+        val finishDelete = CompletableDeferred<Unit>()
+        cache.beforeDelete = {
+            deleteEntered.complete(Unit)
+            finishDelete.await()
+        }
+        var editVersion = 0L
+        val versionBeforeDelete = editVersion
+        var deleted = false
+        val deleting = launch {
+            deleted = repository.clearAcceptedOperation(session, PEER, sent.clientOperationId)
+        }
+        runCurrent()
+        deleteEntered.await()
+
+        editVersion++
+        val savingNewText = launch { repository.saveText(session, PEER, "new text") }
+        runCurrent()
+        assertFalse(savingNewText.isCompleted)
+
+        finishDelete.complete(Unit)
+        advanceUntilIdle()
+        deleting.join()
+        savingNewText.join()
+        assertTrue(deleted)
+
+        val latest = repository.load(session, PEER)!!
+        assertEquals("new text", latest.text)
+        assertNotEquals(sent.clientOperationId, latest.clientOperationId)
+        assertTrue(hasFirstMessageEditDuringAckClear(versionBeforeDelete, editVersion))
+        appScope.cancel()
+    }
+
+    @Test
     fun `logout invalidates queued writes but a new device session can save`() = runTest {
         val appScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val cache = FakeCache()
@@ -115,6 +179,8 @@ class FederatedFirstMessageDraftRepositoryTest {
 
         currentSession = FederatedFirstMessageSession(SCOPE, "device-after-login")
         val newSession = repository.captureSession(SCOPE)!!
+        assertFalse(repository.isCurrent(oldSession))
+        assertNull(repository.load(oldSession, PEER))
         assertNotNull(repository.saveText(newSession, PEER, "current text"))
         assertEquals("current text", cache.value?.text)
         appScope.cancel()
@@ -126,6 +192,7 @@ class FederatedFirstMessageDraftRepositoryTest {
     private class FakeCache : FederatedFirstMessageCache {
         var value: FederatedFirstMessage? = null
         var beforeSave: suspend (String) -> Unit = {}
+        var beforeDelete: suspend () -> Unit = {}
         val savedTexts = mutableListOf<String>()
         private var nextId = 0
 
@@ -186,6 +253,7 @@ class FederatedFirstMessageDraftRepositoryTest {
             targetUuid: String,
             operationId: String,
         ): Boolean {
+            beforeDelete()
             if (value?.clientOperationId != operationId) return false
             value = null
             return true

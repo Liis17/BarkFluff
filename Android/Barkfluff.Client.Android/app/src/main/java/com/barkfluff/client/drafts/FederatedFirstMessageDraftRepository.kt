@@ -15,6 +15,14 @@ internal data class FederatedFirstMessageSession(
     val deviceId: String,
 )
 
+internal fun resolveFederatedChatIdForOpen(
+    chatId: String,
+    firstMessage: FederatedFirstMessage?,
+): String = if (chatId.isNotBlank() && !firstMessage?.text.isNullOrBlank()) "" else chatId
+
+internal fun hasFirstMessageEditDuringAckClear(editVersionBeforeClear: Long, currentEditVersion: Long): Boolean =
+    editVersionBeforeClear != currentEditVersion
+
 /** Serializes the first-message Room journal independently of Activity lifetime. */
 class FederatedFirstMessageDraftRepository internal constructor(
     private val applicationScope: CoroutineScope,

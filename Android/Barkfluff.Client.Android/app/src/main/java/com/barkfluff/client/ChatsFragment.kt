@@ -27,7 +27,6 @@ import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
 import com.barkfluff.client.cache.CacheScope
-import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
 import com.barkfluff.client.bft.BftProxyViewState
@@ -37,6 +36,7 @@ import com.barkfluff.client.databinding.FragmentChatsBinding
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.gateway.FileMediaGateway
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.perf.PerfTrace
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.accountRestrictionSessionMessage
@@ -60,7 +60,7 @@ class ChatsFragment : Fragment() {
     @javax.inject.Inject
     lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject
-    lateinit var chatCacheRepository: ChatCacheRepository
+    lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
     private lateinit var chatAdapter: ChatAdapter
     private lateinit var foldersAdapter: FolderTabsAdapter
     private lateinit var skeletonAdapter: ChatSkeletonAdapter
@@ -628,17 +628,18 @@ class ChatsFragment : Fragment() {
 
         if (chat.isFederated) {
             val scope = CacheScope.from(globalParam) ?: return
+            val session = federatedFirstMessageDraftRepository.captureSession(scope) ?: return
             val title = displayItem?.displayTitle
                 ?: chat.title.ifBlank { "@${chat.remotePeerUuid}:${chat.remotePeerServerName}" }
             federatedChatOpenJob = viewLifecycleOwner.lifecycleScope.launch {
                 val intent = ChatActivity.federatedChatIntentForOpen(
                     context = requireContext(),
-                    cache = chatCacheRepository,
+                    drafts = federatedFirstMessageDraftRepository,
                     chatId = chat.id,
                     title = title,
                     peerUuid = chat.remotePeerUuid,
                     serverName = chat.remotePeerServerName,
-                    scope = scope,
+                    session = session,
                 ) ?: return@launch
                 startActivity(intent.putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
             }
