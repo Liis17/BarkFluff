@@ -238,6 +238,9 @@ service UsersServerApi {
   // Получить ВСЕ устройства с Firebase токенами (для админ-рассылки на всех)
   rpc GetAllDevicesWithFirebaseTokens(GetAllDevicesWithFirebaseTokensRequest) returns(GetDevicesWithFirebaseTokensResponse);
 
+  // Очистить Firebase токен только если устройство, пользователь и текущий токен совпадают.
+  rpc ClearFirebaseTokenIfMatches(ClearFirebaseTokenIfMatchesRequest) returns(ClearFirebaseTokenIfMatchesResponse);
+
   // Получить настройки приватности пользователя (для других микросервисов, напр. Onliner)
   rpc GetUserPrivacy(GetUserPrivacyRequest) returns(GetUserPrivacyResponse);
 
@@ -826,6 +829,16 @@ message SetFirebaseTokenResponse { }
 message ClearFirebaseTokenRequest { }
 
 message ClearFirebaseTokenResponse { }
+
+message ClearFirebaseTokenIfMatchesRequest {
+  string device_id = 1;
+  int64 user_id = 2;
+  string expected_token = 3;
+}
+
+message ClearFirebaseTokenIfMatchesResponse {
+  bool cleared = 1;
+}
 
 enum PushPlatform {
   PUSH_PLATFORM_UNSPECIFIED = 0;

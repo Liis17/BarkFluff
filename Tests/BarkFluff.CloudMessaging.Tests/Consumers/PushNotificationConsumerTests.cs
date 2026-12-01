@@ -205,7 +205,8 @@ public class PushNotificationConsumerTests
             7,
             9,
             It.IsAny<string>(),
-            It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<CancellationToken>(),
+            2), Times.Once);
         _firebaseService.Verify(f => f.SendNotificationBatchAsync(
             It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
             It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),

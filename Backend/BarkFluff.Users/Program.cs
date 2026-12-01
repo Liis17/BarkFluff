@@ -71,21 +71,18 @@ public class Program
         builder.Services.AddGrpcClient<FilesServerApi.FilesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["FilesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"]));
 
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]));
 
         // gRPC-клиент к Federation: ResolveRemoteUser (этап 2.1).
         builder.Services.AddGrpcClient<FederationInternalApi.FederationInternalApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["FederationService:Host"] ?? "http://federation:7030");
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FederationService:Token"] ?? string.Empty))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FederationService:Token"] ?? string.Empty));
 
         builder.Services.AddMassTransit(x =>
         {
@@ -93,11 +90,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-users-{InstanceId.Current}", e =>
                 {
@@ -114,7 +107,7 @@ public class Program
 
         // Гейджи: время старта и health-флаг миграции (0 — не применена / упала, 1 — успех).
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
         startupMetrics.Set("db_migration_healthy", 0);
 
         // Применение миграций базы данных

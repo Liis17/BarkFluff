@@ -4,7 +4,7 @@ Messages хранит чаты и сообщения, публикует соб�
 
 ## Точки входа
 
-- `Program.cs` регистрирует MediatR, `MetricsBehavior`, PostgreSQL/Redis, RabbitMQ и два gRPC service.
+- `Program.cs` регистрирует MediatR, `MetricsBehavior`, PostgreSQL/Redis, RabbitMQ, outbox wake interceptors и два gRPC service.
 - `Host/MessagesApiService.cs` — пользовательский `MessagesApi` (`TokenType.User`). `Host/MessagesServerApiService.cs` — `MessagesServerApi` (`TokenType.Service`). Последний реализует импорт/применение федеративных событий, проверки доступа и серверные операции; `ExportChatEvents` объявлен в proto, но остаётся `Unimplemented`.
 - `Infrastructure/` содержит издателей событий и behaviors; `Consumers/` принимает изменения профиля, revoke и отказ от федеративного чата.
 
@@ -15,6 +15,7 @@ Messages хранит чаты и сообщения, публикует соб�
 - Секретные чаты с привязкой к устройству: invite/accept/reject/send/ack; `Persistence/Services/SecretMessageBuffer.cs` хранит opaque envelopes и secret invites в Redis; сервер их не расшифровывает.
 - Drafts, full-text search, pinned messages и reply previews имеют отдельные features/storage.
 - Федерация: import/apply handlers, UUID-членство, снимки метаданных вложений, LWW resolver и проверки доступа к файлам/presence расположены в `Features/` и `Persistence/Services/ChatsStorage.cs`.
+- Reliable chat push: `MessagesServerApi` сохраняет Rabbit events и адресатов в PostgreSQL; claim RPC применяет unread/deleted/access и 5-секундную grace проверку, fenced leases и 15-минутное окно попыток.
 
 ## Данные и интеграции
 
