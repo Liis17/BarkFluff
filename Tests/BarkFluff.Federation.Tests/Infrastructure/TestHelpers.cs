@@ -10,6 +10,7 @@ using Grpc.Core;
 using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,13 +99,16 @@ public static class TestHelpers
         IWellKnownClient? wellKnownClient = null,
         INavigatorClient? navigatorClient = null,
         ServernameValidator? servernameValidator = null,
-        IPublishEndpoint? publishEndpoint = null)
+        IPublishEndpoint? publishEndpoint = null,
+        DbCommandInterceptor? commandInterceptor = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(configuration ?? CreateConfiguration());
         services.AddDbContext<FederationContext>(o =>
         {
+            if (commandInterceptor is not null)
+                o.AddInterceptors(commandInterceptor);
             if (db.PostgresConnectionString is { } postgresConnectionString)
                 o.UseNpgsql(postgresConnectionString);
             else if (db.SqliteConnectionString is { } sqliteConnectionString)
