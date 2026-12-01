@@ -397,6 +397,27 @@ class ChatActivity : AppCompatActivity() {
             putExtra(EXTRA_FEDERATED_PEER_SERVER, serverName)
             putExtra(EXTRA_FEDERATED_SCOPE_ID, scopeId)
         }
+
+        internal suspend fun federatedChatIntentForOpen(
+            context: Context,
+            cache: ChatCacheRepository,
+            chatId: String,
+            title: String,
+            peerUuid: String,
+            serverName: String,
+            scope: CacheScope,
+            avatarUrl: String = "",
+        ): Intent? {
+            val firstMessage = if (chatId.isNotBlank() && peerUuid.isNotBlank()) {
+                cache.federatedFirstMessage(scope, peerUuid)
+            } else {
+                null
+            }
+            if (CacheScope.from(GlobalParam(context)) != scope) return null
+            // The chat may already exist even if this device never received the first send's ACK.
+            val chatIdToOpen = if (firstMessage?.text.isNullOrBlank()) chatId else ""
+            return federatedChatIntent(context, chatIdToOpen, title, peerUuid, serverName, scope.id, avatarUrl)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -660,9 +681,12 @@ class ChatActivity : AppCompatActivity() {
             return
         }
 
-        chatCacheRepository.deleteFederatedFirstMessage(scope, federatedPeerUuid, operationId)
-        if (CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return
-        startActivity(
+        val cleared = firstMessageMutex.withLock {
+            chatCacheRepository.deleteFederatedFirstMessage(scope, federatedPeerUuid, operationId) ||
+                chatCacheRepository.federatedFirstMessage(scope, federatedPeerUuid) == null
+        }
+        if (!cleared || isFinishing || CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return
+        setIntent(
             federatedChatIntent(
                 context = this@ChatActivity,
                 chatId = chatId,
@@ -673,7 +697,8 @@ class ChatActivity : AppCompatActivity() {
                 avatarUrl = chatAvatarFileId.orEmpty(),
             )
         )
-        finish()
+        viewModelStore.clear()
+        recreate()
     }
 
     /**

@@ -21,6 +21,7 @@ import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.search.BarkFluffSearchTheme
@@ -53,6 +54,7 @@ class SearchActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject lateinit var privateChatRepository: PrivateChatRepository
+    @javax.inject.Inject lateinit var chatCacheRepository: ChatCacheRepository
     private var isPrivateMode = false
     private var isActionInProgress by mutableStateOf(false)
 
@@ -156,7 +158,7 @@ class SearchActivity : AppCompatActivity() {
 
     private fun openChatWithFederatedUser(user: FederatedUserProfile) {
         if (isActionInProgress) return
-        val scope = CacheScope.from(GlobalParam(this))?.id
+        val scope = CacheScope.from(GlobalParam(this))
         if (scope == null) {
             Toast.makeText(this, R.string.deep_link_chat_open_failed, Toast.LENGTH_SHORT).show()
             return
@@ -166,6 +168,7 @@ class SearchActivity : AppCompatActivity() {
             isActionInProgress = true
             try {
                 val lookup = userDirectoryGateway.personChatId(user.uuid)
+                if (CacheScope.from(GlobalParam(this@SearchActivity)) != scope) return@launch
                 val error = lookup.exceptionOrNull()
                 if (error != null) {
                     Toast.makeText(
@@ -176,19 +179,17 @@ class SearchActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val chatId = lookup.getOrNull().orEmpty()
-                if (CacheScope.from(GlobalParam(this@SearchActivity))?.id != scope) return@launch
-                startActivity(
-                    ChatActivity.federatedChatIntent(
-                        context = this@SearchActivity,
-                        chatId = chatId,
-                        title = user.displayName,
-                        peerUuid = user.uuid,
-                        serverName = user.serverName,
-                        scopeId = scope,
-                        avatarUrl = user.avatarUrl,
-                    )
-                )
+                val chatIntent = ChatActivity.federatedChatIntentForOpen(
+                    context = this@SearchActivity,
+                    cache = chatCacheRepository,
+                    chatId = lookup.getOrNull().orEmpty(),
+                    title = user.displayName,
+                    peerUuid = user.uuid,
+                    serverName = user.serverName,
+                    scope = scope,
+                    avatarUrl = user.avatarUrl,
+                ) ?: return@launch
+                startActivity(chatIntent)
             } finally {
                 isActionInProgress = false
             }

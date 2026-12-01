@@ -27,6 +27,7 @@ import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
 import com.barkfluff.client.bft.BftProxyViewState
@@ -58,10 +59,13 @@ class ChatsFragment : Fragment() {
     private lateinit var globalParam: GlobalParam
     @javax.inject.Inject
     lateinit var fileMediaGateway: FileMediaGateway
+    @javax.inject.Inject
+    lateinit var chatCacheRepository: ChatCacheRepository
     private lateinit var chatAdapter: ChatAdapter
     private lateinit var foldersAdapter: FolderTabsAdapter
     private lateinit var skeletonAdapter: ChatSkeletonAdapter
     private var subtitleHideJob: Job? = null
+    private var federatedChatOpenJob: Job? = null
     private var lastHeaderSubtitle: String? = null
     private var bftProxyState: BftProxyViewState? = null
     private var titleAnimationGeneration = 0
@@ -604,6 +608,7 @@ class ChatsFragment : Fragment() {
     }
 
     private fun onChatClicked(chat: ChatSummary) {
+        federatedChatOpenJob?.cancel()
         PerfTrace.beginChatOpen()
         // Находим display item для получения дополнительной информации
         val displayItem = chatAdapter.currentList.find { !it.isFooter && it.chatData.id == chat.id }
@@ -622,18 +627,21 @@ class ChatsFragment : Fragment() {
         }
 
         if (chat.isFederated) {
-            val scopeId = CacheScope.from(globalParam)?.id ?: return
-            val intent = ChatActivity.federatedChatIntent(
-                context = requireContext(),
-                chatId = chat.id,
-                title = displayItem?.displayTitle ?: chat.title.ifBlank { "@${chat.remotePeerUuid}:${chat.remotePeerServerName}" },
-                peerUuid = chat.remotePeerUuid,
-                serverName = chat.remotePeerServerName,
-                scopeId = scopeId,
-                avatarUrl = "",
-            ).putExtra(PerfTrace.EXTRA_CHAT_OPEN, true)
-            OpenChatManager.setOpenChat(chat.id)
-            startActivity(intent)
+            val scope = CacheScope.from(globalParam) ?: return
+            val title = displayItem?.displayTitle
+                ?: chat.title.ifBlank { "@${chat.remotePeerUuid}:${chat.remotePeerServerName}" }
+            federatedChatOpenJob = viewLifecycleOwner.lifecycleScope.launch {
+                val intent = ChatActivity.federatedChatIntentForOpen(
+                    context = requireContext(),
+                    cache = chatCacheRepository,
+                    chatId = chat.id,
+                    title = title,
+                    peerUuid = chat.remotePeerUuid,
+                    serverName = chat.remotePeerServerName,
+                    scope = scope,
+                ) ?: return@launch
+                startActivity(intent.putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
+            }
             return
         }
 

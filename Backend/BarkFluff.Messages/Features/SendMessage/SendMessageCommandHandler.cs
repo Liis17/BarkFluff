@@ -696,26 +696,23 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             throw OperationTargetConflict();
         }
 
-        if (request.UserId is { } userId)
+        var chat = await _chatsStorage.GetChat(existing.ChatId, cancellationToken);
+        if (existing.SenderId is not { } senderId ||
+            chat is not { IsGroupChat: false, Type: ChatType.Regular, Members: { Count: 2 } members } ||
+            !members.Any(member => member.UserId == senderId))
         {
-            var chat = await _chatsStorage.GetChat(existing.ChatId, cancellationToken);
-            if (chat is { IsGroupChat: false, Type: ChatType.Regular } &&
-                chat.Members?.Any(member => member.UserId == userId) == true)
-            {
-                return;
-            }
-
             throw OperationTargetConflict();
         }
 
+        // A self-chat has two entries for its owner. In every other personal chat, the
+        // recipient is the other member, even when that member only has a federated UUID.
+        var recipient = members.FirstOrDefault(member => member.UserId != senderId) ?? members[0];
+        if (request.UserId is { } userId && recipient.UserId == userId) return;
+
         if (request.UserUuid is { } userUuid)
         {
-            var chat = await _chatsStorage.GetChat(existing.ChatId, cancellationToken);
-            if (chat is not { IsGroupChat: false, Type: ChatType.Regular })
-                throw OperationTargetConflict();
-
-            if (chat.Members?.Any(member => member.UserUuid == userUuid) == true)
-                return;
+            if (recipient.UserUuid == userUuid) return;
+            if (recipient.UserId is not { } recipientId) throw OperationTargetConflict();
 
             // UUIDs can also resolve to a local account; compare its numeric member identity
             // rather than treating a zero/default user id as the remote identity.
@@ -723,11 +720,7 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
                 new GetUsersByUuidRequest { Uuids = { userUuid.ToString() } },
                 cancellationToken: cancellationToken);
             var target = users.Users.FirstOrDefault(user => user.Found);
-            if (target is { IsRemote: false, UserId: > 0 } &&
-                chat.Members?.Any(member => member.UserId == target.UserId) == true)
-            {
-                return;
-            }
+            if (target is { IsRemote: false, UserId: > 0 } && target.UserId == recipientId) return;
         }
 
         throw OperationTargetConflict();

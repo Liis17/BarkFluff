@@ -186,6 +186,51 @@ public class SendMessageCommandHandlerTests
         _h.DbContext.Messages.Single().ChatId.Should().Be(originalChat.Id);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_RetryToSelfCannotReturnAnExistingMessageToAnotherUser(bool useUuid)
+    {
+        const long senderId = 1;
+        const long recipientId = 2;
+        var operationId = Guid.NewGuid();
+        var senderUuid = Guid.NewGuid();
+        var chat = await _h.SeedChat(memberUserIds: [senderId, recipientId]);
+        var handler = CreateHandler(senderId);
+        _usersClient.Setup(c => c.GetUsersByUuidAsync(
+                It.IsAny<GetUsersByUuidRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetUsersByUuidResponse
+            {
+                Users = { new UserProfileByUuid { Found = true, UserId = senderId, Uuid = senderUuid.ToString() } }
+            }));
+        var first = await handler.Handle(new SendMessageCommand
+        {
+            ChatId = chat.Id,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "to another user" }
+        }, CancellationToken.None);
+
+        var sameRecipient = await handler.Handle(new SendMessageCommand
+        {
+            UserId = recipientId,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "to another user" }
+        }, CancellationToken.None);
+        sameRecipient.Message.Id.Should().Be(first.Message.Id);
+
+        var act = () => handler.Handle(new SendMessageCommand
+        {
+            UserId = useUuid ? null : senderId,
+            UserUuid = useUuid ? senderUuid : null,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "to self" }
+        }, CancellationToken.None);
+
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.AlreadyExists);
+        _h.DbContext.Messages.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task Handle_WithoutClientOperationId_PreservesLegacyNonIdempotentContract()
     {

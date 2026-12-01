@@ -4,10 +4,14 @@ import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.barkfluff.client.BarkFluffApplication
+import com.barkfluff.client.ChatActivity
+import com.barkfluff.client.data.GlobalParam
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,6 +54,36 @@ class FederatedFirstMessageCacheTest {
         assertEquals("newer draft", current.text)
         assertFalse(current.accepted)
         assertTrue(current.chatId.isEmpty())
+    }
+
+    @Test
+    fun openingAnExistingChatResumesTheSavedFirstSendAfterALostAcknowledgement() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cache = (context.applicationContext as BarkFluffApplication).chatCacheRepository
+        val params = GlobalParam(context)
+        val oldBeacon = params.socketBeacon
+        val oldUserId = params.userId
+        params.socketBeacon = "federated-test-${java.util.UUID.randomUUID()}"
+        params.userId = Long.MAX_VALUE - 7
+        val scope = requireNotNull(CacheScope.from(params))
+        val draft = cache.saveFederatedFirstMessageText(scope, UUID, "saved first message")
+
+        suspend fun openChat() = requireNotNull(ChatActivity.federatedChatIntentForOpen(
+            context, cache, "known-chat", "Remote peer", UUID, "node.test", scope,
+        ))
+
+        try {
+            cache.beginFederatedFirstMessageSend(scope, UUID)
+            // The node knows the chat ID, but the device can still retry its original operation.
+            assertNull(openChat().getStringExtra("chat_id"))
+            assertEquals(draft.clientOperationId, cache.federatedFirstMessage(scope, UUID)?.clientOperationId)
+            cache.deleteFederatedFirstMessage(scope, UUID, draft.clientOperationId)
+            assertEquals("known-chat", openChat().getStringExtra("chat_id"))
+        } finally {
+            cache.deleteFederatedFirstMessage(scope, UUID, draft.clientOperationId)
+            params.socketBeacon = oldBeacon
+            params.userId = oldUserId
+        }
     }
 
     @Test
