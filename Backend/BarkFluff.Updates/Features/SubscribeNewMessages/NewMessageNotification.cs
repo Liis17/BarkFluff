@@ -4,4 +4,9 @@ using BarkFluff.Proto.Shared;
 
 using MediatR;
 
-public record NewMessageNotification(Message Message, List<long> Members, Guid ChatId) : INotification;
+public record NewMessageNotification(
+    Message Message,
+    List<long> Members,
+    Guid ChatId,
+    int PushDeliveryVersion = 0,
+    DateTimeOffset? LocalOriginAt = null) : INotification;

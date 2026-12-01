@@ -84,26 +84,22 @@ public class Program
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]));
 
         builder.Services.AddGrpcClient<FilesServerApi.FilesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["FilesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"]));
 
         builder.Services.AddGrpcClient<IdentityServerApi.IdentityServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["IdentityService:Host"] ?? "http://identity:7000");
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["IdentityService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["IdentityService:Token"]));
 
         builder.Services.AddMassTransit(x =>
         {
@@ -116,11 +112,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint("new-messages-bots-handler", e =>
                 {
@@ -194,7 +186,7 @@ public class Program
         app.MapHealthEndpoints();
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
 
         app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);
         app.Run();

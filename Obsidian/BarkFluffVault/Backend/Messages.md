@@ -16,6 +16,10 @@ Messages управляет членством в чатах, историей �
 
 Dispatcher polling — 2 секунды, batch до 100, lease 2 минуты; backoff 1/5/30 секунд → 2/10/30 минут, окно retries 7 дней, затем DeadLetter. `MessageOutboxJanitor` раз в час удаляет Delivered старше 7 дней по CreatedAt; DeadLetter автоматически не удаляет. Обычный outbox не гарантирует порядок по чату.
 
+`MessageOutboxWakeSignal` будит dispatcher сразу после commit новых сообщений/read outbox rows; запись внутри ambient transaction вызывает сигнал только после подтверждённого commit. Сигнал coalesces в bounded channel, а polling раз в 2 секунды остаётся fallback. Reliable chat push использует отдельные таблицы PostgreSQL и внутренние `MessagesServerApi` RPC для idempotent enqueue, fenced recipient leases, device outcomes и повторов. Claim повторно проверяет unread, deleted и membership, ждёт 5 секунд от локального времени исходного сообщения и закрывает окно после 15 минут; системные сообщения сохраняют намеренную audience семантику. Подробности rollout: [ReliableChatPushRollout](../../../Docs/ReliableChatPushRollout.md).
+
+Janitor обрабатывает истёкшие задачи push ограниченными пачками, освобождает сохранённое превью после завершения работы и удаляет ключи дедупликации старше восьми дней.
+
 `UserChangedNameConsumer` и `UserChangedAvatarConsumer` перечитывают профиль через `UsersServerApi.GetById` перед обновлением `ChatCache`; payload события не является источником значения. Поэтому позднее событие не возвращает прежние имя/аватар после ограничения аккаунта, а потерянное событие может быть повторно опубликовано Users идемпотентным RPC.
 
 При обновлении имени или аватара обработчики пропускают личные чаты с числом участников меньше двух и продолжают обновлять кеш остальных личных чатов пользователя.

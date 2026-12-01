@@ -92,20 +92,17 @@ public class Program
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddGrpcClient<FilesServerApi.FilesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["FilesService:Host"] ?? "http://files:7005");
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"] ?? string.Empty))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"] ?? string.Empty));
 
         builder.Services.AddGrpcClient<BotsServerApi.BotsServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["BotsService:Host"] ?? "http://bots:7027");
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["BotsService:Token"] ?? string.Empty))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["BotsService:Token"] ?? string.Empty));
 
         builder.Services.AddTransient<RefreshTokensStorage>();
         builder.Services.AddTransient<JwtService>();
@@ -123,11 +120,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-identity-{InstanceId.Current}", e =>
                 {
@@ -149,7 +142,7 @@ public class Program
         }
 
         var metrics = app.Services.GetRequiredService<MetricsCollector>();
-        metrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        metrics.SetServiceStartedUnix();
 
         app.UseRouting();
         app.UseCors("IdentityCors");

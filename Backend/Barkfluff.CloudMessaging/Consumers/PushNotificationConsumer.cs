@@ -95,10 +95,10 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
                 .Where(t => !string.IsNullOrEmpty(t))
                 .ToList();
 
-            var webTokens = tokensResponse.Tokens
+            var webTokenGroups = tokensResponse.Tokens
                 .Where(t => t.PushPlatform == PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
+                .Where(t => !string.IsNullOrEmpty(t.FirebaseToken))
+                .GroupBy(t => t.UserId)
                 .ToList();
 
             if (androidTokens.Count > 0)
@@ -109,17 +109,20 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
                     message.ContentType, message.ImagePreviewUrl, message.AttachmentCount, context.CancellationToken);
             }
 
-            if (webTokens.Count > 0)
+            var webDeviceCount = 0;
+            foreach (var webTokenGroup in webTokenGroups)
             {
+                var webTokens = webTokenGroup.Select(token => token.FirebaseToken).Distinct(StringComparer.Ordinal).ToList();
+                webDeviceCount += webTokens.Count;
                 await _firebaseService.SendWebNotificationBatchAsync(
                     webTokens, senderName, message.ChatId.ToString(), message.SenderId, message.MessageId,
-                    senderAvatarUrl, context.CancellationToken);
+                    senderAvatarUrl, context.CancellationToken, webTokenGroup.Key);
             }
 
             _logger.LogInformation(
                 "Push-уведомления отправлены. Отправитель: {SenderName}, Устройств: {Count}, IsGroupChat: {IsGroupChat}",
                 senderName,
-                androidTokens.Count + webTokens.Count,
+                androidTokens.Count + webDeviceCount,
                 isGroupChat);
         }
         catch (Exception ex)
