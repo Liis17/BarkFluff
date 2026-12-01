@@ -53,6 +53,10 @@ public class NewMessageNotificationHandler : INotificationHandler<NewMessageNoti
             {
                 _metrics.Increment("new_messages_broadcast");
                 _metrics.Increment("events_broadcast"); // обратная совместимость
+                if (notification.LocalOriginAt is { } origin)
+                    _metrics.ObserveDurationMilliseconds(
+                        "updates_new_message_origin_to_stream_write_ms",
+                        (long)(DateTimeOffset.UtcNow - origin).TotalMilliseconds);
             },
             (target, exception) =>
             {

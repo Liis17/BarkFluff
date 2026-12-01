@@ -665,7 +665,7 @@
 
     // ========== INIT ==========
 
-    if (BF.push && BF.push.init) BF.push.init();
+    if (BF.push && BF.push.init) BF.push.init(payload && payload['x-user-id']);
 
     BF.privateChatUI.init({
         getCurrentChatId: function () { return currentChatId; },
