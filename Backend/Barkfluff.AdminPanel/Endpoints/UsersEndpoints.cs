@@ -2,7 +2,6 @@ using Barkfluff.AdminPanel.Middleware;
 using Barkfluff.AdminPanel.Models;
 using Barkfluff.AdminPanel.Services;
 
-using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Identity;
 using BarkFluff.Proto.Users;
 
@@ -49,35 +48,16 @@ public static class UsersEndpoints
             string? status,
             int? offset,
             int? size,
-            UsersServerApi.UsersServerApiClient usersClient) =>
+            UserSearchService userSearchService) =>
         {
             var statusFilter = status?.Trim().ToLowerInvariant();
             if (statusFilter is not (null or "" or "all" or "blocked" or "pending_deletion" or "deleted"))
                 return Results.BadRequest(new { error = "status must be all, blocked, pending_deletion, or deleted" });
 
-            var request = new SearchUsersServerRequest
+            var response = await userSearchService.SearchAsync(query, statusFilter, offset, size);
+            var users = response.Users.Select(entry =>
             {
-                Query = query ?? string.Empty,
-                Offset = offset ?? 0,
-                Size = size ?? 50
-            };
-            // «Все» — только Active и Blocked; «В удалении» и «Удалённые» видны только своими фильтрами.
-            request.StatusFilters.AddRange(statusFilter switch
-            {
-                "blocked" => new[] { AccountStatus.Blocked },
-                "pending_deletion" => new[] { AccountStatus.PendingDeletion },
-                "deleted" => new[] { AccountStatus.Deleted },
-                _ => new[] { AccountStatus.Active, AccountStatus.Blocked }
-            });
-
-            var response = await usersClient.SearchUsersServerAsync(request);
-            var restrictions = response.Results
-                .Where(result => result.User is not null)
-                .ToDictionary(result => result.User.Id, result => result.Restriction);
-
-            var users = response.Users.Select(u =>
-            {
-                restrictions.TryGetValue(u.Id, out var restriction);
+                var (u, restriction) = entry;
                 return new
                 {
                     id = u.Id,
@@ -118,41 +98,14 @@ public static class UsersEndpoints
         // GET /api/users/{id}
         group.MapGet("/{id:long}", async (
             long id,
-            UsersServerApi.UsersServerApiClient usersClient,
-            FilesServerApi.FilesServerApiClient filesClient,
-            IdentityServerApi.IdentityServerApiClient identityClient) =>
+            UserDetailsService userDetailsService) =>
         {
-            // Параллельные вызовы (SearchUsersServer вместо GetById — включает бейджи)
-            var userSearchTask = SafeCall(() => usersClient.SearchUsersServerAsync(new SearchUsersServerRequest
-            {
-                Query = id.ToString(),
-                Offset = 0,
-                Size = 1
-            }));
-            var contactsTask = SafeCall(() => usersClient.GetUserContactsAsync(new GetUserContactsRequest { UserId = id }));
-            var restrictionTask = SafeCall(() => usersClient.GetAccountRestrictionAsync(new GetAccountRestrictionRequest { UserId = id }));
-            var devicesTask = SafeCall(() => usersClient.GetUserDevicesAsync(new GetUserDevicesRequest { UserId = id }));
-            var storageTask = SafeCall(() => filesClient.GetUserStorageInfoServerAsync(new GetUserStorageInfoServerRequest { UserId = id }));
-            var otpTask = SafeCall(() => identityClient.ListOtpVerificationServerAsync(new ListOtpVerificationServerRequest { UserId = id }));
-            var sessionsTask = SafeCall(() => identityClient.GetActiveSessionsServerAsync(new GetActiveSessionsServerRequest { UserId = id }));
-            var posterTask = SafeCall(() => usersClient.GetProfilePosterServerAsync(new GetProfilePosterServerRequest { UserId = id }));
+            var details = await userDetailsService.GetDetailsAsync(id);
 
-            await Task.WhenAll(userSearchTask, contactsTask, restrictionTask, devicesTask, storageTask, otpTask, sessionsTask, posterTask);
-
-            var userSearch = userSearchTask.Result;
-            var contacts = contactsTask.Result;
-            var restriction = restrictionTask.Result;
-            var devices = devicesTask.Result;
-            var storage = storageTask.Result;
-            var otp = otpTask.Result;
-            var sessions = sessionsTask.Result;
-            var poster = posterTask.Result;
-
-            if (!userSearch.Available)
+            if (!details.UserSearchAvailable)
                 return Results.Problem("Сервис пользователей временно недоступен", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var userResult = userSearch.Value?.Results.FirstOrDefault();
-            var userProto = userResult?.User ?? userSearch.Value?.Users.FirstOrDefault();
+            var userProto = details.User;
             if (userProto is null)
                 return Results.NotFound();
 
@@ -166,14 +119,14 @@ public static class UsersEndpoints
                     username = userProto.Username,
                     profilePicture = userProto.ProfilePicture,
                     profilePicturePreview = userProto.ProfilePicturePreview,
-                    profilePosterUrl = poster.Value?.PosterUrl ?? string.Empty,
+                    profilePosterUrl = details.Poster?.PosterUrl ?? string.Empty,
                     bio = userProto.Bio,
                     registrationDate = userProto.RegistrationDate?.ToDateTime(),
                     storageLimitGb = userProto.StorageLimitGb,
                     accountStatus = userProto.AccountStatus.ToString(),
-                    restrictionReason = userResult?.Restriction?.Reason ?? string.Empty,
-                    restrictedAt = userResult?.Restriction?.RestrictedAt?.ToDateTime(),
-                    deletionScheduledAt = userResult?.Restriction?.DeletionScheduledAt?.ToDateTime(),
+                    restrictionReason = details.UserRestriction?.Reason ?? string.Empty,
+                    restrictedAt = details.UserRestriction?.RestrictedAt?.ToDateTime(),
+                    deletionScheduledAt = details.UserRestriction?.DeletionScheduledAt?.ToDateTime(),
                     badges = userProto.Badges.Select(b => new
                     {
                         badge = new
@@ -189,13 +142,13 @@ public static class UsersEndpoints
                         isPrimary = b.IsPrimary
                     })
                 },
-                contacts = contacts.Value != null || restriction.Value != null ? new
+                contacts = details.Contacts != null || details.Restriction != null ? new
                 {
-                    email = !string.IsNullOrEmpty(restriction.Value?.Email)
-                        ? restriction.Value.Email
-                        : contacts.Value?.Contact?.Email
+                    email = !string.IsNullOrEmpty(details.Restriction?.Email)
+                        ? details.Restriction.Email
+                        : details.Contacts?.Contact?.Email
                 } : null,
-                devices = devices.Value?.Devices.Select(d => new
+                devices = details.Devices?.Devices.Select(d => new
                 {
                     deviceId = d.DeviceId,
                     originalName = d.OriginalName,
@@ -205,23 +158,23 @@ public static class UsersEndpoints
                     location = d.Location,
                     authorizedAt = d.AuthorizedAt?.ToDateTime()
                 }),
-                storage = storage.Value != null ? new
+                storage = details.Storage != null ? new
                 {
-                    totalUsedStorage = storage.Value.TotalUsedStorage,
-                    storageLimit = storage.Value.StorageLimit,
-                    storageByTypes = storage.Value.StorageByTypes.Select(s => new
+                    totalUsedStorage = details.Storage.TotalUsedStorage,
+                    storageLimit = details.Storage.StorageLimit,
+                    storageByTypes = details.Storage.StorageByTypes.Select(s => new
                     {
                         fileType = (int)s.FileType,
                         fileTypeName = s.FileType.ToString(),
                         usedStorage = s.UsedStorage
                     })
                 } : null,
-                twoFactor = otp.Value != null ? new
+                twoFactor = details.TwoFactor != null ? new
                 {
-                    authenticatorEnabled = otp.Value.AuthenticatorEnabled,
-                    emailEnabled = otp.Value.EmailEnabled
+                    authenticatorEnabled = details.TwoFactor.AuthenticatorEnabled,
+                    emailEnabled = details.TwoFactor.EmailEnabled
                 } : null,
-                sessions = sessions.Value?.Sessions.Select(s => new
+                sessions = details.Sessions?.Sessions.Select(s => new
                 {
                     id = s.Id,
                     deviceId = s.DeviceId,
@@ -235,12 +188,12 @@ public static class UsersEndpoints
                 }),
                 availability = new
                 {
-                    contacts = contacts.Available,
-                    devices = devices.Available,
-                    storage = storage.Available,
-                    twoFactor = otp.Available,
-                    sessions = sessions.Available,
-                    poster = poster.Available
+                    contacts = details.ContactsAvailable,
+                    devices = details.DevicesAvailable,
+                    storage = details.StorageAvailable,
+                    twoFactor = details.TwoFactorAvailable,
+                    sessions = details.SessionsAvailable,
+                    poster = details.PosterAvailable
                 }
             });
         })
@@ -336,62 +289,12 @@ public static class UsersEndpoints
         group.MapPost("/{id:long}/badges/batch", async (
             long id,
             [FromBody] UpdateUserBadgesBody? body,
-            UsersServerApi.UsersServerApiClient usersClient,
+            UserBadgeBatchService userBadgeBatchService,
             CancellationToken cancellationToken) =>
         {
             var changes = NormalizeBadgeChanges(body)!;
-            var removed = new List<int>();
-            var added = new List<object>();
-            var failed = new List<object>();
-
-            // Users has no batch RPC: apply sequentially and report per-badge failures instead of aborting.
-            foreach (var badgeId in changes.Remove)
-            {
-                try
-                {
-                    var response = await usersClient.RemoveUserBadgeAsync(
-                        new RemoveUserBadgeRequest { UserId = id, BadgeId = badgeId },
-                        cancellationToken: cancellationToken);
-                    if (response.Success)
-                        removed.Add(badgeId);
-                    else
-                        failed.Add(new { badgeId, operation = "remove", message = "Бейдж не снят" });
-                }
-                catch (Grpc.Core.RpcException ex) when (ex.StatusCode != Grpc.Core.StatusCode.Cancelled)
-                {
-                    failed.Add(new { badgeId, operation = "remove", message = ex.Status.Detail });
-                }
-            }
-
-            foreach (var badgeId in changes.Add)
-            {
-                try
-                {
-                    var response = await usersClient.AssignUserBadgeAsync(
-                        new AssignUserBadgeRequest { UserId = id, BadgeId = badgeId, Priority = 1000 },
-                        cancellationToken: cancellationToken);
-                    added.Add(new
-                    {
-                        badge = new
-                        {
-                            id = response.UserBadge.Badge.Id,
-                            name = response.UserBadge.Badge.Name,
-                            description = response.UserBadge.Badge.Description,
-                            imageUrl = response.UserBadge.Badge.ImageUrl,
-                            miniImageUrl = response.UserBadge.Badge.MiniImageUrl
-                        },
-                        priority = response.UserBadge.Priority,
-                        assignedDate = response.UserBadge.AssignedDate?.ToDateTime(),
-                        isPrimary = response.UserBadge.IsPrimary
-                    });
-                }
-                catch (Grpc.Core.RpcException ex) when (ex.StatusCode != Grpc.Core.StatusCode.Cancelled)
-                {
-                    failed.Add(new { badgeId, operation = "add", message = ex.Status.Detail });
-                }
-            }
-
-            return Results.Ok(new { added, removed, failed });
+            var result = await userBadgeBatchService.ApplyAsync(id, changes.Add, changes.Remove, cancellationToken);
+            return Results.Ok(new { added = result.Added, removed = result.Removed, failed = result.Failed });
         })
         .WithName("UpdateUserBadges")
         .RequirePermission(AdminPermissions.BadgesManage)
@@ -467,8 +370,7 @@ public static class UsersEndpoints
         group.MapPost("/{id:long}/avatar", async (
             long id,
             HttpRequest request,
-            FilesServerApi.FilesServerApiClient filesClient,
-            UsersServerApi.UsersServerApiClient usersClient) =>
+            UserProfileMediaService userProfileMediaService) =>
         {
             if (!request.HasFormContentType)
                 return Results.BadRequest("Expected multipart/form-data");
@@ -481,21 +383,10 @@ public static class UsersEndpoints
             using var ms = new MemoryStream();
             await file.CopyToAsync(ms);
 
-            // Загружаем в Files сервис
-            var uploadResponse = await filesClient.UploadAvatarServerAsync(new UploadAvatarServerRequest
-            {
-                ImageData = ByteString.CopyFrom(ms.ToArray()),
-                Filename = file.FileName,
-                UserId = id
-            });
-
-            // Обновляем аватарку пользователя в Users сервисе
-            await usersClient.SetProfilePictureServerAsync(new SetProfilePictureServerRequest
-            {
-                UserId = id,
-                ProfilePictureUrl = uploadResponse.FileUrl,
-                ProfilePicturePreviewUrl = uploadResponse.PreviewUrl
-            });
+            var uploadResponse = await userProfileMediaService.UploadAvatarAsync(
+                id,
+                ByteString.CopyFrom(ms.ToArray()),
+                file.FileName);
 
             return Results.Ok(new
             {
@@ -568,8 +459,7 @@ public static class UsersEndpoints
         group.MapPost("/{id:long}/poster", async (
             long id,
             HttpRequest request,
-            FilesServerApi.FilesServerApiClient filesClient,
-            UsersServerApi.UsersServerApiClient usersClient) =>
+            UserProfileMediaService userProfileMediaService) =>
         {
             if (!request.HasFormContentType)
                 return Results.BadRequest("Expected multipart/form-data");
@@ -585,18 +475,10 @@ public static class UsersEndpoints
             using var ms = new MemoryStream();
             await file.CopyToAsync(ms);
 
-            var uploadResponse = await filesClient.UploadPosterServerAsync(new UploadPosterServerRequest
-            {
-                ImageData = ByteString.CopyFrom(ms.ToArray()),
-                Filename = file.FileName,
-                UserId = id
-            });
-
-            await usersClient.SetProfilePosterServerAsync(new SetProfilePosterServerRequest
-            {
-                UserId = id,
-                PosterFileId = uploadResponse.FileId
-            });
+            var uploadResponse = await userProfileMediaService.UploadPosterAsync(
+                id,
+                ByteString.CopyFrom(ms.ToArray()),
+                file.FileName);
 
             return Results.Ok(new
             {
@@ -644,20 +526,6 @@ public static class UsersEndpoints
         .RequireStepUp(StepUpActions.UsersSessionsRevokeAll, context =>
             $"userId={context.Request.RouteValues["id"]}");
     }
-
-    private static async Task<GrpcCallResult<T>> SafeCall<T>(Func<Grpc.Core.AsyncUnaryCall<T>> call) where T : class
-    {
-        try
-        {
-            return new GrpcCallResult<T>(await call(), true);
-        }
-        catch
-        {
-            return new GrpcCallResult<T>(null, false);
-        }
-    }
-
-    private sealed record GrpcCallResult<T>(T? Value, bool Available) where T : class;
 
     private sealed record AssignBadgeBody(int BadgeId, int? Priority);
     internal sealed record UpdateUserBadgesBody(int[]? Add, int[]? Remove);

@@ -1,4 +1,5 @@
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.BackgroundServices;
 using BarkFluff.GrpcServer.Tracing;
 using System.Diagnostics;
 using BarkFluff.Messages.Persistence;
@@ -49,6 +50,123 @@ public class MessagesStorageOutboxRelationalTests
         row.TraceState.Should().Be("vendor=value");
         row.CorrelationId.Should().Be("business");
         (await context.Messages.SingleAsync()).Id.Should().Be(row.MessageId);
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_WakesDispatcherAfterOwnedTransactionCommits()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await storage.AddMessageWithOutboxAsync(
+            CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_AmbientTransactionWakesOnlyAfterCommit()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var tracker = new MessageOutboxWriteTracker();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(
+                new MessageOutboxSaveChangesInterceptor(tracker),
+                new MessageOutboxTransactionInterceptor(tracker, wakeSignal))
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await storage.AddMessageWithOutboxAsync(
+                CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+            wakeSignal.TryConsumeWake().Should().BeFalse();
+            await transaction.CommitAsync();
+        }
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_AmbientRollbackDoesNotWake()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var tracker = new MessageOutboxWriteTracker();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(
+                new MessageOutboxSaveChangesInterceptor(tracker),
+                new MessageOutboxTransactionInterceptor(tracker, wakeSignal))
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await storage.AddMessageWithOutboxAsync(
+                CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+            wakeSignal.TryConsumeWake().Should().BeFalse();
+            await transaction.RollbackAsync();
+        }
+
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+        context.ChangeTracker.Clear();
+        (await context.Messages.CountAsync()).Should().Be(0);
+        (await context.MessageOutbox.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public void MessageOutboxWakeSignal_CoalescesPendingWrites()
+    {
+        var wakeSignal = new MessageOutboxWakeSignal();
+
+        for (var index = 0; index < 1000; index++)
+            wakeSignal.Wake();
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EnqueueReliableChatPushAsync_DeduplicatesEventAndMessageAndDistinctPositiveAudience()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context));
+        var eventId = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+        const long messageId = 51;
+        var payload = new byte[] { 1, 2, 3 };
+
+        await storage.EnqueueReliableChatPushAsync(
+            eventId, chatId, messageId, payload, DateTimeOffset.UtcNow, [1, 1, 2, 0, -1]);
+        await storage.EnqueueReliableChatPushAsync(
+            eventId, chatId, messageId, payload, DateTimeOffset.UtcNow, [1, 2]);
+        await storage.EnqueueReliableChatPushAsync(
+            Guid.NewGuid(), chatId, messageId, payload, DateTimeOffset.UtcNow, [3]);
+
+        var persisted = await context.ReliableChatPushMessages.Include(message => message.Recipients).SingleAsync();
+        persisted.EventId.Should().Be(eventId);
+        persisted.MessagePayload.Should().Equal(payload);
+        persisted.Recipients.Select(recipient => recipient.UserId).Should().BeEquivalentTo([1L, 2L]);
     }
 
     [Fact]

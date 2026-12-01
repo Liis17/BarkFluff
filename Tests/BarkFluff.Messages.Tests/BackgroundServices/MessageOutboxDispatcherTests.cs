@@ -7,6 +7,7 @@ using BarkFluff.Messages.BackgroundServices;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence;
+using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Queue.Messages;
 
 using MassTransit;
@@ -322,6 +323,8 @@ public class MessageOutboxDispatcherTests
         var services = new ServiceCollection();
         services.AddDbContext<MessagesContext>(options =>
             options.UseInMemoryDatabase(databaseName));
+        services.AddTransient<ChatsStorage>();
+        services.AddTransient<MessagesStorage>();
         services.AddScoped<MessageQueueSender>();
         services.AddSingleton(publishEndpoint);
         return services.BuildServiceProvider();

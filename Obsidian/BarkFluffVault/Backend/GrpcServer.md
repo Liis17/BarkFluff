@@ -24,7 +24,9 @@ MetricsCollector публикует counters и gauges в структуриро
 
 AddBarkFluffGrpc() регистрирует ServerExceptionInterceptor и RequestContextInterceptor. LoadConfiguration(ServiceId) получает строки из Settings при запуске, SetRunningAddress() настраивает listener по RunSettings/TLS; не предполагайте live reload. gRPC Reflection по правилам хоста включается только в Development.
 
-Источники: Backend/BarkFluff.GrpcServer/XAuth/, Tracker/, Metrics/, HealthEndpointExtensions.cs, HealthServiceCollectionExtensions.cs, WebApplicationBuilderExtensions.cs.
+Для совпадающих исходящих service gRPC-клиентов `AddBarkFluffServiceInterceptors()` добавляет JWT-interceptor сервиса, затем `ExceptionClientInterceptor`; фабрика JWT остаётся отложенной, поэтому каждый host сохраняет прежний источник токена, default и момент чтения конфигурации. `ConfigureBarkFluffRabbitMqHost()` задаёт `RabbitMQ:Host`, `RabbitMQ:Username`, `RabbitMQ:Password` и vhost `/` внутри существующего `UsingRabbitMq` callback. Хосты с отдельной строгой валидацией RabbitMQ оставляют её рядом с регистрацией. `SetServiceStartedUnix()` устанавливает `service_started_unix` по UTC-времени в точке, заданной хостом. Settings выставляет gauge перед подготовкой БД. Updates отдельно задаёт начальные значения метрик подписок.
+
+Источники: Backend/BarkFluff.GrpcServer/XAuth/, Tracker/, Metrics/, GrpcClientFactoryExtensions.cs, RabbitMqHostConfigurationExtensions.cs, HealthEndpointExtensions.cs, HealthServiceCollectionExtensions.cs, WebApplicationBuilderExtensions.cs.
 
 ## Ожидание конфигурации при запуске
 

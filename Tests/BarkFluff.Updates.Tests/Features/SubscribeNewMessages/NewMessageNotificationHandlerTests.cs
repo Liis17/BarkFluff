@@ -27,13 +27,44 @@ public class NewMessageNotificationHandlerTests
         await stream.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
 
         var second = handler.Handle(Notification(2), CancellationToken.None);
-        await Task.Delay(50);
+        var concurrentWriteStarted = false;
+        try
+        {
+            await stream.ConcurrentWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            concurrentWriteStarted = true;
+        }
+        catch (TimeoutException)
+        {
+            // The second write remains behind the first write's per-subscription gate.
+        }
 
         stream.ReleaseFirstWrite();
         await Task.WhenAll(first, second);
 
+        concurrentWriteStarted.Should().BeFalse();
         stream.ConcurrentWriteDetected.Should().BeFalse();
         stream.Writes.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Handle_RecordsDelayFromLocalOriginAfterStreamWrite()
+    {
+        var subscriptions = new StreamSubscriptionsManager();
+        var stream = new BlockingStream();
+        subscriptions.RegisterSubscription(1, stream);
+        var metrics = new MetricsCollector();
+        var handler = new NewMessageNotificationHandler(
+            subscriptions, NullLogger<NewMessageNotificationHandler>.Instance, metrics);
+
+        var pendingWrite = handler.Handle(
+            Notification(1) with { LocalOriginAt = DateTimeOffset.UtcNow.AddSeconds(-1) },
+            CancellationToken.None);
+        await stream.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        metrics.SnapshotAndReset().Should().NotContainKey("updates_new_message_origin_to_stream_write_ms_p50");
+
+        stream.ReleaseFirstWrite();
+        await pendingWrite;
+        metrics.SnapshotAndReset().Should().ContainKey("updates_new_message_origin_to_stream_write_ms_p50");
     }
 
     private static NewMessageNotification Notification(long messageId)
@@ -49,6 +80,9 @@ public class NewMessageNotificationHandlerTests
         public TaskCompletionSource FirstWriteStarted { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public TaskCompletionSource ConcurrentWriteStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public List<NewMessageEvent> Writes { get; } = [];
 
         public bool ConcurrentWriteDetected { get; private set; }
@@ -57,8 +91,12 @@ public class NewMessageNotificationHandlerTests
 
         public async Task WriteAsync(NewMessageEvent message)
         {
-            if (Interlocked.Increment(ref _activeWrites) > 1)
+            var activeWrites = Interlocked.Increment(ref _activeWrites);
+            if (activeWrites > 1)
+            {
                 ConcurrentWriteDetected = true;
+                ConcurrentWriteStarted.TrySetResult();
+            }
 
             var writeNumber = Interlocked.Increment(ref _writeCount);
             if (writeNumber == 1)
@@ -70,6 +108,9 @@ public class NewMessageNotificationHandlerTests
             Writes.Add(message);
             Interlocked.Decrement(ref _activeWrites);
         }
+
+        public Task WriteAsync(NewMessageEvent message, CancellationToken cancellationToken)
+            => WriteAsync(message);
 
         public void ReleaseFirstWrite() => _releaseFirstWrite.TrySetResult();
     }

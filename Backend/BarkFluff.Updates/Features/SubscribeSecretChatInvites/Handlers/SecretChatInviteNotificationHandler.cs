@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeSecretChatInvites.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 
 using Google.Protobuf;
 
@@ -59,22 +60,18 @@ public class SecretChatInviteNotificationHandler : INotificationHandler<SecretCh
             ExpiresAt = Timestamp.FromDateTime(expiresAtUtc)
         };
 
-        var tasks = streams.Select(stream => Task.Run(async () =>
-        {
-            try
-            {
-                await stream.WriteAsync(evt, cancellationToken);
-                _metrics.Increment("secret_chat_invites_broadcast");
-            }
-            catch (Exception ex)
+        await StreamBroadcast.SendAsync(
+            streams,
+            subscription => subscription,
+            subscription => subscription.WriteAsync(evt, cancellationToken),
+            _ => _metrics.Increment("secret_chat_invites_broadcast"),
+            (_, exception) =>
             {
                 _metrics.Increment("secret_chat_invites_broadcast_errors");
-                _logger.LogWarning(ex,
+                _logger.LogWarning(exception,
                     "Не удалось отправить invite секретного чата {InviteId} устройству {DeviceId}",
                     notification.InviteId, notification.RecipientDeviceId);
-            }
-        }, cancellationToken)).ToArray();
-
-        await Task.WhenAll(tasks);
+            },
+            cancellationToken);
     }
 }
