@@ -63,6 +63,8 @@ import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageSession
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
@@ -123,8 +125,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import coil.load
 import java.io.File
@@ -160,6 +160,7 @@ class ChatActivity : AppCompatActivity() {
     @Inject lateinit var privateChatRepository: PrivateChatRepository
     @Inject lateinit var secretChatRepository: SecretChatRepository
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
+    @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
 
     @Inject lateinit var messageGateway: MessageGateway
     @Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
@@ -192,9 +193,8 @@ class ChatActivity : AppCompatActivity() {
     private var federatedPeerUuid = ""
     private var federatedPeerServerName = ""
     private var federatedScope: CacheScope? = null
-    private var firstMessagePersistenceJob: Job? = null
+    private var federatedFirstMessageSession: FederatedFirstMessageSession? = null
     private var firstMessageSendJob: Job? = null
-    private val firstMessageMutex = Mutex()
     private var suppressFirstMessageSave = false
     private var firstMessageOperationId = ""
 
@@ -471,6 +471,13 @@ class ChatActivity : AppCompatActivity() {
             finish()
             return
         }
+        if (isFederatedFirstMessage) {
+            federatedFirstMessageSession = federatedScope?.let(federatedFirstMessageDraftRepository::captureSession)
+            if (federatedFirstMessageSession == null) {
+                finish()
+                return
+            }
+        }
         chatTitle = intent.getStringExtra(EXTRA_CHAT_TITLE) ?: ""
         chatAvatarFileId = intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
         isGroupChat = intent.getBooleanExtra(EXTRA_IS_GROUP_CHAT, false)
@@ -532,6 +539,8 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun setupFederatedFirstMessage() {
+        val session = federatedFirstMessageSession ?: return
+        val scope = session.cacheScope
         binding.chatInfoCard.isClickable = false
         binding.btnMore.visibility = View.GONE
         binding.btnAudioCall.visibility = View.GONE
@@ -562,35 +571,32 @@ class ChatActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (suppressFirstMessageSave) return
                 val text = s?.toString().orEmpty()
-                val scope = federatedScope ?: return
                 lifecycleScope.launch {
-                    firstMessageMutex.withLock {
-                        val record = chatCacheRepository.saveFederatedFirstMessageText(
-                            scope,
-                            federatedPeerUuid,
-                            text,
-                        )
-                        firstMessageOperationId = record.clientOperationId
-                        binding.onlineStatusTextView.text = when {
-                            record.rejected -> getString(R.string.federated_first_message_rejected)
-                            record.accepted -> getString(R.string.federated_first_message_accepted)
-                            else -> getString(R.string.federated_status_unknown)
-                        }
+                    val record = federatedFirstMessageDraftRepository.saveText(
+                        session,
+                        federatedPeerUuid,
+                        text,
+                    ) ?: return@launch
+                    if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                    firstMessageOperationId = record.clientOperationId
+                    binding.onlineStatusTextView.text = when {
+                        record.rejected -> getString(R.string.federated_first_message_rejected)
+                        record.accepted -> getString(R.string.federated_first_message_accepted)
+                        else -> getString(R.string.federated_status_unknown)
                     }
                 }
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
-        val scope = federatedScope ?: return
         val currentScopeId = CacheScope.from(globalParam)?.id
         if (currentScopeId != scope.id) {
             finish()
             return
         }
         lifecycleScope.launch {
-            val saved = chatCacheRepository.federatedFirstMessage(scope, federatedPeerUuid)
-            if (isFinishing || CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return@launch
+            val saved = federatedFirstMessageDraftRepository.load(session, federatedPeerUuid)
+            if (isFinishing || !federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
             if (saved != null) {
                 firstMessageOperationId = saved.clientOperationId
                 suppressFirstMessageSave = true
@@ -613,20 +619,18 @@ class ChatActivity : AppCompatActivity() {
         if (!binding.sendButton.isEnabled || firstMessageSendJob?.isActive == true) return
         val text = binding.messageEditText.text?.toString().orEmpty()
         if (text.isBlank()) return
-        val scope = federatedScope ?: return
-        if (CacheScope.from(globalParam) != scope) {
+        val session = federatedFirstMessageSession ?: return
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) {
             finish()
             return
         }
         firstMessageSendJob = lifecycleScope.launch {
-            val record = firstMessageMutex.withLock {
-                chatCacheRepository.saveFederatedFirstMessageText(scope, federatedPeerUuid, text)
-                chatCacheRepository.beginFederatedFirstMessageSend(scope, federatedPeerUuid)
-            } ?: return@launch
+            val record = federatedFirstMessageDraftRepository.prepareSend(session, federatedPeerUuid, text)
+                ?: return@launch
 
             firstMessageOperationId = record.clientOperationId
             if (record.text.isBlank()) return@launch
-            if (CacheScope.from(GlobalParam(this@ChatActivity)) != scope) {
+            if (!federatedFirstMessageDraftRepository.isCurrent(session)) {
                 finish()
                 return@launch
             }
@@ -646,11 +650,12 @@ class ChatActivity : AppCompatActivity() {
                 if (receipt == null) {
                     val error = result.exceptionOrNull()
                     if (error?.grpcErrorCode() == "FederatedDmRejected") {
-                        chatCacheRepository.markFederatedFirstMessageRejected(
-                            scope,
+                        federatedFirstMessageDraftRepository.markRejected(
+                            session,
                             federatedPeerUuid,
                             record.clientOperationId,
                         )
+                        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
                         binding.onlineStatusTextView.text = getString(R.string.federated_first_message_rejected)
                         Toast.makeText(this@ChatActivity, R.string.federated_first_message_rejected, Toast.LENGTH_LONG).show()
                     } else {
@@ -663,14 +668,14 @@ class ChatActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val acceptedCurrentOperation = chatCacheRepository.markFederatedFirstMessageAccepted(
-                    scope,
+                val acceptedCurrentOperation = federatedFirstMessageDraftRepository.markAccepted(
+                    session,
                     federatedPeerUuid,
                     record.clientOperationId,
                     receipt.chatId,
                 )
                 if (!acceptedCurrentOperation) return@launch
-                if (CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return@launch
+                if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
                 binding.onlineStatusTextView.text = getString(R.string.federated_first_message_accepted)
                 Toast.makeText(this@ChatActivity, R.string.federated_first_message_accepted, Toast.LENGTH_SHORT).show()
                 resolveAcceptedFederatedFirstMessage(record.clientOperationId, receipt.chatId)
@@ -681,22 +686,24 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private suspend fun resolveAcceptedFederatedFirstMessage(operationId: String, responseChatId: String) {
-        val scope = federatedScope ?: return
-        if (CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return
+        val session = federatedFirstMessageSession ?: return
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return
         val chatId = responseChatId.ifBlank {
             userDirectoryGateway.personChatId(federatedPeerUuid).getOrNull().orEmpty()
         }
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return
         if (chatId.isBlank()) {
             binding.onlineStatusTextView.text = getString(R.string.federated_first_message_accepted)
             Toast.makeText(this@ChatActivity, R.string.federated_first_message_accepted_waiting, Toast.LENGTH_LONG).show()
             return
         }
 
-        val cleared = firstMessageMutex.withLock {
-            chatCacheRepository.deleteFederatedFirstMessage(scope, federatedPeerUuid, operationId) ||
-                chatCacheRepository.federatedFirstMessage(scope, federatedPeerUuid) == null
-        }
-        if (!cleared || isFinishing || CacheScope.from(GlobalParam(this@ChatActivity)) != scope) return
+        val cleared = federatedFirstMessageDraftRepository.clearAcceptedOperation(
+            session,
+            federatedPeerUuid,
+            operationId,
+        )
+        if (!cleared || isFinishing || !federatedFirstMessageDraftRepository.isCurrent(session)) return
         setIntent(
             federatedChatIntent(
                 context = this@ChatActivity,
@@ -704,7 +711,7 @@ class ChatActivity : AppCompatActivity() {
                 title = chatTitle,
                 peerUuid = federatedPeerUuid,
                 serverName = federatedPeerServerName,
-                scopeId = scope.id,
+                scopeId = session.cacheScope.id,
                 avatarUrl = chatAvatarFileId.orEmpty(),
             )
         )

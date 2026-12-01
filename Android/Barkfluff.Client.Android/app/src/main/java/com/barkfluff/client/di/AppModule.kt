@@ -1,10 +1,12 @@
 package com.barkfluff.client.di
 
+import com.barkfluff.client.BarkFluffApplication
 import android.content.Context
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.RoomUserBadgeCache
 import com.barkfluff.client.cache.UserBadgeCache
 import com.barkfluff.client.cache.UserBadgeRepository
@@ -14,6 +16,8 @@ import com.barkfluff.client.calls.CallRepository
 import com.barkfluff.client.crypto.BarkFluffSignalStore
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.drafts.ChatDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageSession
 import com.barkfluff.client.drafts.ComposerAttachmentStore
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.GrpcClientRegistry
@@ -76,6 +80,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Composition root: one typed client registry, transport policy, domain gateways, realtime,
@@ -84,6 +89,11 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideApplicationCoroutineScope(@ApplicationContext context: Context): CoroutineScope =
+        (context.applicationContext as BarkFluffApplication).applicationScope
 
     @Provides
     @Singleton
@@ -250,6 +260,25 @@ object AppModule {
         chatCacheRepository: ChatCacheRepository,
         chatDraftGateway: ChatDraftGateway,
     ): ChatDraftRepository = ChatDraftRepository(context, chatCacheRepository, chatDraftGateway)
+
+    @Provides
+    @Singleton
+    fun provideFederatedFirstMessageDraftRepository(
+        @ApplicationContext context: Context,
+        applicationScope: CoroutineScope,
+        chatCacheRepository: ChatCacheRepository,
+    ): FederatedFirstMessageDraftRepository = FederatedFirstMessageDraftRepository(
+        applicationScope = applicationScope,
+        currentSession = {
+            val global = GlobalParam(context)
+            CacheScope.from(global)?.let { scope ->
+                global.deviceId.takeIf(String::isNotBlank)?.let { deviceId ->
+                    FederatedFirstMessageSession(scope, deviceId)
+                }
+            }
+        },
+        cache = chatCacheRepository,
+    )
 
     @Provides
     @Singleton

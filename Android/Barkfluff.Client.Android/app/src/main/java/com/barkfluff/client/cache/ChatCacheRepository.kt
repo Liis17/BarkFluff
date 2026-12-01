@@ -172,6 +172,15 @@ data class FederatedFirstMessage(
     val revision: Long,
 )
 
+interface FederatedFirstMessageCache {
+    suspend fun federatedFirstMessage(scope: CacheScope, targetUuid: String): FederatedFirstMessage?
+    suspend fun saveFederatedFirstMessageText(scope: CacheScope, targetUuid: String, text: String): FederatedFirstMessage
+    suspend fun beginFederatedFirstMessageSend(scope: CacheScope, targetUuid: String): FederatedFirstMessage?
+    suspend fun markFederatedFirstMessageAccepted(scope: CacheScope, targetUuid: String, operationId: String, chatId: String): Boolean
+    suspend fun markFederatedFirstMessageRejected(scope: CacheScope, targetUuid: String, operationId: String): Boolean
+    suspend fun deleteFederatedFirstMessage(scope: CacheScope, targetUuid: String, operationId: String): Boolean
+}
+
 private fun FederatedFirstMessageEntity.toDomain() = FederatedFirstMessage(
     targetUuid = targetUuid,
     text = text,
@@ -515,7 +524,7 @@ abstract class ChatCacheDatabase : RoomDatabase() {
     abstract fun pendingChatReadRangeDao(): PendingChatReadRangeDao
 }
 
-class ChatCacheRepository(context: Context, private val secretChats: com.barkfluff.client.repository.SecretChatRepository? = null) {
+class ChatCacheRepository(context: Context, private val secretChats: com.barkfluff.client.repository.SecretChatRepository? = null) : FederatedFirstMessageCache {
 
     private val appContext = context.applicationContext
     private val databaseMutex = Mutex()
@@ -705,12 +714,12 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         database().cacheDao().deleteDraft(scope.id, chatId)
     }
 
-    suspend fun federatedFirstMessage(scope: CacheScope, targetUuid: String): FederatedFirstMessage? =
+    override suspend fun federatedFirstMessage(scope: CacheScope, targetUuid: String): FederatedFirstMessage? =
         withContext(Dispatchers.IO) {
             database().cacheDao().federatedFirstMessage(scope.id, targetUuid)?.toDomain()
         }
 
-    suspend fun saveFederatedFirstMessageText(
+    override suspend fun saveFederatedFirstMessageText(
         scope: CacheScope,
         targetUuid: String,
         text: String,
@@ -741,7 +750,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         }
     }
 
-    suspend fun beginFederatedFirstMessageSend(
+    override suspend fun beginFederatedFirstMessageSend(
         scope: CacheScope,
         targetUuid: String,
     ): FederatedFirstMessage? = withContext(Dispatchers.IO) {
@@ -755,7 +764,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         }
     }
 
-    suspend fun markFederatedFirstMessageAccepted(
+    override suspend fun markFederatedFirstMessageAccepted(
         scope: CacheScope,
         targetUuid: String,
         operationId: String,
@@ -764,7 +773,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         database().cacheDao().markFederatedFirstMessageAccepted(scope.id, targetUuid, operationId, chatId) == 1
     }
 
-    suspend fun markFederatedFirstMessageRejected(
+    override suspend fun markFederatedFirstMessageRejected(
         scope: CacheScope,
         targetUuid: String,
         operationId: String,
@@ -772,7 +781,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         database().cacheDao().markFederatedFirstMessageRejected(scope.id, targetUuid, operationId) == 1
     }
 
-    suspend fun deleteFederatedFirstMessage(
+    override suspend fun deleteFederatedFirstMessage(
         scope: CacheScope,
         targetUuid: String,
         operationId: String,
