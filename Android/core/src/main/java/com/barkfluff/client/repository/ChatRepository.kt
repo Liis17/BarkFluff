@@ -8,6 +8,7 @@ import barkfluff.shared.Shared
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.MediaHttpTransport
+import com.barkfluff.client.domain.model.FederatedSendReceipt
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
@@ -148,6 +149,29 @@ class ChatRepository(
         }
     }
 
+    suspend fun sendFirstFederatedMessage(
+        userUuid: String,
+        text: String,
+        clientOperationId: String,
+    ): Result<FederatedSendReceipt> = withContext(Dispatchers.IO) {
+        try {
+            val client = transport.messagesClient
+                ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+            val request = MessagesApiOuterClass.SendMessageRequest.newBuilder()
+                .setUserUuid(userUuid)
+                .setMessage(MessagesApiOuterClass.OutgoingMessage.newBuilder().setText(text).build())
+                .setClientOperationId(clientOperationId)
+                .build()
+            val response = client.sendMessage(request)
+            Result.success(FederatedSendReceipt(response.message, response.chatId))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, "Error sending first federated message for $userUuid", error)
+            Result.failure(error)
+        }
+    }
+
     /**
      * Отмечает сообщения как прочитанные.
      */
@@ -236,7 +260,11 @@ class ChatRepository(
                     firstUnreadMessageId = response.firstUnreadMessageId,
                     countUnread = response.countUnread,
                     memberIds = response.membersIdList,
-                    muted = response.muted
+                    muted = response.muted,
+                    isFederated = response.isFederated,
+                    federatedStatus = response.federatedStatus.number,
+                    remotePeerUuid = response.federatedPeerUuid,
+                    remotePeerServerName = response.federatedPeerServerName,
                 )
             )
         } catch (e: Exception) {
@@ -705,7 +733,11 @@ class ChatRepository(
         val firstUnreadMessageId: Long,
         val countUnread: Long,
         val memberIds: List<Long>,
-        val muted: Boolean = false
+        val muted: Boolean = false,
+        val isFederated: Boolean = false,
+        val federatedStatus: Int = 0,
+        val remotePeerUuid: String = "",
+        val remotePeerServerName: String = "",
     )
 
     data class ChatDraft(

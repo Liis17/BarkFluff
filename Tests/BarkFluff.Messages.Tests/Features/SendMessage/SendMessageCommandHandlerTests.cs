@@ -152,8 +152,38 @@ public class SendMessageCommandHandlerTests
 
         second.Message.Id.Should().Be(first.Message.Id);
         second.Message.ClientOperationId.Should().Be(operationId.ToString());
+        first.ChatId.Should().Be(chat.Id.ToString());
+        second.ChatId.Should().Be(chat.Id.ToString());
         _h.DbContext.Messages.Should().ContainSingle();
         _h.DbContext.MessageOutbox.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Handle_SameClientOperationIdWithDifferentChat_ConflictsWithoutReturningExistingMessage()
+    {
+        var userId = 1L;
+        var operationId = Guid.NewGuid();
+        var originalChat = await _h.SeedChat(memberUserIds: [userId, 2]);
+        var otherChat = await _h.SeedChat(memberUserIds: [userId, 3]);
+        var handler = CreateHandler(userId);
+        await handler.Handle(new SendMessageCommand
+        {
+            ChatId = originalChat.Id,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "first destination" }
+        }, CancellationToken.None);
+
+        var act = () => handler.Handle(new SendMessageCommand
+        {
+            ChatId = otherChat.Id,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "second destination" }
+        }, CancellationToken.None);
+
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.AlreadyExists);
+        _h.DbContext.Messages.Should().ContainSingle();
+        _h.DbContext.Messages.Single().ChatId.Should().Be(originalChat.Id);
     }
 
     [Fact]

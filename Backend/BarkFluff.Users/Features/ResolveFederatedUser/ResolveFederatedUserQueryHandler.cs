@@ -90,13 +90,13 @@ public class ResolveFederatedUserQueryHandler : IRequestHandler<ResolveFederated
         {
             // Federation не реализовала RPC (например, старая версия сервиса) — не ретраим.
             _metrics.Increment("federated_resolves.unavailable");
-            return new ResolveFederatedUserResponse();
+            throw;
         }
         catch (RpcException)
         {
-            // Сетевая ошибка / пир недоступен — клиенту честный found=false, не валить запрос.
+            // Сохранить транспортный статус, чтобы клиент отличал временную ошибку от not-found.
             _metrics.Increment("federated_resolves.error");
-            return new ResolveFederatedUserResponse();
+            throw;
         }
 
         if (!federationResponse.Found || federationResponse.Profile is null)

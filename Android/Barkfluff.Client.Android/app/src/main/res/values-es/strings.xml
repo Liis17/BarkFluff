@@ -1516,4 +1516,15 @@
     <string name="bft_proxy_node_check_failed">No se pudo verificar el servidor a través del proxy. El proxy está desactivado; comprueba la conexión e inténtalo de nuevo.</string>
     <string name="bft_proxy_retry">Reintentar conexión</string>
     <string name="bft_proxy_no_direct_beacon">No hay una dirección Beacon directa. El proxy está desactivado; elige un servidor para conectarte directamente.</string>
+    <string name="search_federated_not_found_title">Usuario no encontrado</string>
+    <string name="search_federated_not_found_description">Comprueba el nombre de usuario y el nodo de la dirección.</string>
+    <string name="search_federated_incompatible_title">El nodo no admite la búsqueda</string>
+    <string name="search_federated_incompatible_description">El nodo remoto necesita una versión más reciente de Federation API.</string>
+    <string name="federated_first_message_hint">Primer mensaje</string>
+    <string name="federated_first_message_accepted">Aceptado por tu nodo</string>
+    <string name="federated_first_message_accepted_waiting">Tu nodo aceptó el mensaje, pero el chat aún no está disponible. No tendrás que volver a enviarlo.</string>
+    <string name="federated_first_message_rejected">El nodo remoto rechazó el mensaje.</string>
+    <string name="federated_status_unknown">Estado de federación desconocido</string>
+    <string name="federated_status_active">El chat federado está activo</string>
+    <string name="federated_status_rejected">El nodo remoto rechazó el chat</string>
 </resources>

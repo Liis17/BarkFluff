@@ -10,6 +10,8 @@ using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Shared.Queue.Federation;
 
+using Grpc.Core;
+
 using MediatR;
 
 using Message = BarkFluff.Messages.Domain.Message;
@@ -84,7 +86,14 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
                 clientOperationId,
                 cancellationToken);
             if (existing is not null)
-                return new SendMessageResponse { Message = existing.ToGrpc() };
+            {
+                await EnsureOperationTargetMatchesAsync(existing, request, cancellationToken);
+                return new SendMessageResponse
+                {
+                    Message = existing.ToGrpc(),
+                    ChatId = existing.ChatId.ToString(),
+                };
+            }
         }
 
         _logger.LogInformation(
@@ -630,6 +639,9 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             cancellationToken);
         message = saveResult.Message;
 
+        if (!saveResult.Created)
+            await EnsureOperationTargetMatchesAsync(message, request, cancellationToken);
+
         _logger.LogInformation(
             "Сообщение {MessageId} сохранено в чат {ChatId} и поставлено в outbox для {MemberCount} участников",
             message.Id,
@@ -638,7 +650,11 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         );
 
         if (!saveResult.Created)
-            return new SendMessageResponse { Message = message.ToGrpc(filesInfoMap) };
+            return new SendMessageResponse
+            {
+                Message = message.ToGrpc(filesInfoMap),
+                ChatId = message.ChatId.ToString(),
+            };
 
         if (forwardedMessageCount > 0)
             _metrics.Add("messages_forwarded", forwardedMessageCount);
@@ -662,8 +678,63 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         // Отправитель должен увидеть свою цитату сразу, не дожидаясь перезагрузки истории.
         var replyPreviews = await _replyPreviewResolver.ResolveAsync([message], cancellationToken);
 
-        return new SendMessageResponse() { Message = message.ToGrpc(filesInfoMap, replyPreviews: replyPreviews) };
+        return new SendMessageResponse
+        {
+            Message = message.ToGrpc(filesInfoMap, replyPreviews: replyPreviews),
+            ChatId = message.ChatId.ToString(),
+        };
     }
+
+    private async Task EnsureOperationTargetMatchesAsync(
+        Message existing,
+        SendMessageCommand request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ChatId is { } chatId)
+        {
+            if (existing.ChatId == chatId) return;
+            throw OperationTargetConflict();
+        }
+
+        if (request.UserId is { } userId)
+        {
+            var chat = await _chatsStorage.GetChat(existing.ChatId, cancellationToken);
+            if (chat is { IsGroupChat: false, Type: ChatType.Regular } &&
+                chat.Members?.Any(member => member.UserId == userId) == true)
+            {
+                return;
+            }
+
+            throw OperationTargetConflict();
+        }
+
+        if (request.UserUuid is { } userUuid)
+        {
+            var chat = await _chatsStorage.GetChat(existing.ChatId, cancellationToken);
+            if (chat is not { IsGroupChat: false, Type: ChatType.Regular })
+                throw OperationTargetConflict();
+
+            if (chat.Members?.Any(member => member.UserUuid == userUuid) == true)
+                return;
+
+            // UUIDs can also resolve to a local account; compare its numeric member identity
+            // rather than treating a zero/default user id as the remote identity.
+            var users = await _usersServerApiClient.GetUsersByUuidAsync(
+                new GetUsersByUuidRequest { Uuids = { userUuid.ToString() } },
+                cancellationToken: cancellationToken);
+            var target = users.Users.FirstOrDefault(user => user.Found);
+            if (target is { IsRemote: false, UserId: > 0 } &&
+                chat.Members?.Any(member => member.UserId == target.UserId) == true)
+            {
+                return;
+            }
+        }
+
+        throw OperationTargetConflict();
+    }
+
+    private static RpcException OperationTargetConflict() => new(
+        new Status(StatusCode.AlreadyExists, "Client operation ID is already used for another destination."));
 
     /// <summary>
     /// Имена авторов пересылаемых сообщений: два батч-вызова (локальные и remote) вместо запроса

@@ -20,6 +20,7 @@ import com.barkfluff.client.badges.PrimaryBadgeView
 import com.barkfluff.client.databinding.ItemChatBinding
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.MarkdownRenderer
 import java.text.SimpleDateFormat
@@ -206,7 +207,7 @@ class ChatAdapter(
 
             // Статус прочтения (галочки)
             val lastMsg = chat.lastMessage
-            if (!isPrivateChat && !chat.hasDraft && lastMsg != null && lastMsg.senderId == currentUserId) {
+            if (!isPrivateChat && !chat.hasDraft && lastMsg != null && isLocalSender(lastMsg.senderId, currentUserId)) {
                 val readByOthers = lastMsg.readBy.any { it != currentUserId }
                 if (readByOthers) {
                     binding.readStatus.setImageResource(R.drawable.ic_status_read)

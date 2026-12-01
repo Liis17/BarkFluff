@@ -1563,4 +1563,15 @@
     <string name="bft_proxy_node_check_failed">Не удалось проверить сервер через прокси. Прокси выключен; проверьте соединение и повторите попытку.</string>
     <string name="bft_proxy_retry">Повторить подключение</string>
     <string name="bft_proxy_no_direct_beacon">Не найден прямой адрес Beacon. Прокси выключен; выберите сервер для прямого подключения.</string>
+    <string name="search_federated_not_found_title">Пользователь не найден</string>
+    <string name="search_federated_not_found_description">Проверьте имя пользователя и ноду в адресе.</string>
+    <string name="search_federated_incompatible_title">Нода не поддерживает поиск</string>
+    <string name="search_federated_incompatible_description">На удалённой ноде нужен более новый Federation API.</string>
+    <string name="federated_first_message_hint">Первое сообщение</string>
+    <string name="federated_first_message_accepted">Принято своей нодой</string>
+    <string name="federated_first_message_accepted_waiting">Нода приняла сообщение. Чат пока не удалось открыть; повторная отправка не потребуется.</string>
+    <string name="federated_first_message_rejected">Удалённая нода отклонила сообщение.</string>
+    <string name="federated_status_unknown">Статус федерации неизвестен</string>
+    <string name="federated_status_active">Федеративный чат активен</string>
+    <string name="federated_status_rejected">Удалённая нода отклонила чат</string>
 </resources>

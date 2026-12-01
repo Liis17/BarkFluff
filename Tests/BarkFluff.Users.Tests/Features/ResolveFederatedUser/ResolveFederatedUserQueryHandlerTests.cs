@@ -137,7 +137,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Handle_FederationRpcError_ReturnsNotFound()
+    public async Task Handle_FederationRpcError_PreservesUnavailableStatus()
     {
         var fedClient = new Mock<FederationInternalApi.FederationInternalApiClient>();
         fedClient
@@ -146,9 +146,26 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
 
         var handler = new ResolveFederatedUserQueryHandler(_h.UsersStorage, _h.RemoteUsersStorage, fedClient.Object, TestHelper.EmptyConfiguration, _h.Metrics);
 
-        var result = await handler.Handle(new ResolveFederatedUserQuery { Fid = "@peerdown:node2.test" }, CancellationToken.None);
+        var act = () => handler.Handle(new ResolveFederatedUserQuery { Fid = "@peerdown:node2.test" }, CancellationToken.None);
 
-        result.Found.Should().BeFalse();
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.Unavailable);
+    }
+
+    [Fact]
+    public async Task Handle_OldFederationRpc_PreservesUnimplementedStatus()
+    {
+        var fedClient = new Mock<FederationInternalApi.FederationInternalApiClient>();
+        fedClient
+            .Setup(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Throws(new RpcException(new Status(StatusCode.Unimplemented, "old node")));
+
+        var handler = new ResolveFederatedUserQueryHandler(_h.UsersStorage, _h.RemoteUsersStorage, fedClient.Object, TestHelper.EmptyConfiguration, _h.Metrics);
+
+        var act = () => handler.Handle(new ResolveFederatedUserQuery { Fid = "@oldnode:node2.test" }, CancellationToken.None);
+
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.Unimplemented);
     }
 
     private static AsyncUnaryCall<T> BuildAsyncUnaryCall<T>(T response)

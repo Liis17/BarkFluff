@@ -281,6 +281,7 @@ message SendMessageRequest {
 
 message SendMessageResponse {
   barkfluff.shared.Message message = 1; //Отправленное сообщение
+  string chat_id = 2; // Канонический чат, в который сохранено сообщение
 }
 
 message ListChatMembersRequest {
@@ -381,6 +382,12 @@ message ListChatsResponse {
   int32 total_count = 2; // Общее количество чатов
 }
 
+enum FederatedChatStatus {
+  FEDERATED_CHAT_STATUS_UNSPECIFIED = 0;
+  FEDERATED_CHAT_STATUS_ACTIVE = 1;
+  FEDERATED_CHAT_STATUS_REJECTED = 2;
+}
+
 message Chat {
 
   string id = 1; // Идентификатор чата
@@ -425,6 +432,7 @@ message Chat {
   // "удалить также для {имя}" в DeleteChat для таких чатов — нет протокола
   // синхронного стирания копии на чужой ноде.
   bool is_federated = 18;
+  FederatedChatStatus federated_status = 19;
 }
 
 message ChatMember {
@@ -499,6 +507,10 @@ message GetChatInfoResponse {
   repeated int64 members_id = 7; // Идентификаторы участников чата
   bool muted = 8; // Уведомления этого чата отключены текущим пользователем
   google.protobuf.Timestamp muted_until = 9; // До какого времени mute (пусто => навсегда, если muted=true)
+  bool is_federated = 10;
+  FederatedChatStatus federated_status = 11; // UNSPECIFIED на старых или не знающих статус нодах
+  string federated_peer_uuid = 12;
+  string federated_peer_server_name = 13;
 }
 
 message ChatDraftInfo {

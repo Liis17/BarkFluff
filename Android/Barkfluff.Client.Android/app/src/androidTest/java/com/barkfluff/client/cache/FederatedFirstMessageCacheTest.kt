@@ -1,0 +1,112 @@
+package com.barkfluff.client.cache
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FederatedFirstMessageCacheTest {
+
+    @get:Rule
+    val migrationHelper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        ChatCacheDatabase::class.java,
+    )
+
+    private lateinit var database: ChatCacheDatabase
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            ChatCacheDatabase::class.java,
+        ).allowMainThreadQueries().build()
+    }
+
+    @After
+    fun tearDown() = database.close()
+
+    @Test
+    fun lateAcknowledgementCannotReplaceOrDeleteANewerDraft() = runBlocking {
+        val dao = database.cacheDao()
+        dao.upsertFederatedFirstMessage(message("old-operation", "sent text", attempted = true))
+        dao.upsertFederatedFirstMessage(message("new-operation", "newer draft", attempted = false))
+
+        assertEquals(0, dao.markFederatedFirstMessageAccepted(SCOPE, UUID, "old-operation", "old-chat"))
+        assertEquals(0, dao.deleteFederatedFirstMessage(SCOPE, UUID, "old-operation"))
+
+        val current = dao.federatedFirstMessage(SCOPE, UUID)!!
+        assertEquals("new-operation", current.clientOperationId)
+        assertEquals("newer draft", current.text)
+        assertFalse(current.accepted)
+        assertTrue(current.chatId.isEmpty())
+    }
+
+    @Test
+    fun migrationFromVersion8PreservesChatsAndCreatesScopedFirstMessageStorage() {
+        val name = "federated-first-message-migration-v8"
+        migrationHelper.createDatabase(name, 8).apply {
+            execSQL(
+                "INSERT INTO cached_chats(scopeId, chatId, title, picture, pictureFileId, picturePreviewFileId, " +
+                    "isGroupChat, lastMessageId, lastMessageSenderId, lastMessageText, lastMessageSentAt, " +
+                    "lastMessageReadBy, memberIds, countUnread, firstUnreadMessageId, chatTypeNumber, " +
+                    "lastActivityAt, privateInviteStateNumber, privateInviterUserId, hasDraft) " +
+                    "VALUES ('scope', 'chat', 'Remote peer', '', '', '', 0, NULL, NULL, NULL, NULL, '', '', " +
+                    "0, 0, 0, 0, 0, 0, 0)"
+            )
+            close()
+        }
+
+        migrationHelper.runMigrationsAndValidate(
+            name,
+            9,
+            true,
+            ChatCacheRepository.MIGRATION_8_9,
+        ).apply {
+            query("SELECT title, remotePeerUuid, remotePeerServerName, isFederated, federatedStatusNumber " +
+                "FROM cached_chats WHERE scopeId = 'scope' AND chatId = 'chat'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Remote peer", cursor.getString(0))
+                assertEquals("", cursor.getString(1))
+                assertEquals("", cursor.getString(2))
+                assertEquals(0, cursor.getInt(3))
+                assertEquals(0, cursor.getInt(4))
+            }
+            query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'federated_first_messages'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+            }
+            close()
+        }
+    }
+
+    private fun message(
+        operationId: String,
+        text: String,
+        attempted: Boolean,
+    ) = FederatedFirstMessageEntity(
+        scopeId = SCOPE,
+        targetUuid = UUID,
+        text = text,
+        clientOperationId = operationId,
+        attempted = attempted,
+        accepted = false,
+        rejected = false,
+        chatId = "",
+        revision = 1,
+    )
+
+    private companion object {
+        const val SCOPE = "https://node.test|42"
+        const val UUID = "8dcf93cb-743a-4af8-88c9-21d86d080f2a"
+    }
+}

@@ -18,6 +18,8 @@ import com.barkfluff.client.chat.MessageNavigator
 import com.barkfluff.client.chat.findOutgoingEchoMatch
 import com.barkfluff.client.chat.MessageTarget
 import com.barkfluff.client.chat.MessageTargetMissingException
+import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.chat.RegularChatSession
 import com.barkfluff.client.chat.messageChronologicalOrder
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -34,6 +36,7 @@ import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.gateway.PresenceGateway
 import com.barkfluff.client.domain.gateway.RealtimeGateway
 import com.barkfluff.client.domain.model.PinErrorException
+import com.barkfluff.client.domain.model.FederatedChatStatus
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.send.OutgoingMessageSnapshot
 import com.barkfluff.client.send.AttachmentSpec
@@ -90,6 +93,10 @@ data class ChatSessionState(
     val isGroupChat: Boolean = false,
     val isChatMuted: Boolean = false,
     val otherUserId: Long = 0L,
+    val isFederated: Boolean = false,
+    val remotePeerUuid: String = "",
+    val remotePeerServerName: String = "",
+    val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
     val pinnedCount: Int = 0,
     val pinnedPreview: String = "",
     val firstPinnedMessageId: Long = 0L,
@@ -172,6 +179,10 @@ sealed interface ChatIntent {
         val supportsDrafts: Boolean,
         val targetMessageId: Long = 0L,
         val firstUnreadMessageId: Long = 0L,
+        val isFederated: Boolean = false,
+        val remotePeerUuid: String = "",
+        val remotePeerServerName: String = "",
+        val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
     ) : ChatIntent
     data class NavigateToMessage(val messageId: Long) : ChatIntent
     data class MessageNavigationHandled(val requestId: Long) : ChatIntent
@@ -359,6 +370,10 @@ class ChatViewModel @Inject constructor(
                 supportsDrafts = intent.supportsDrafts,
                 targetMessageId = intent.targetMessageId,
                 initialFirstUnreadMessageId = intent.firstUnreadMessageId,
+                isFederated = intent.isFederated,
+                remotePeerUuid = intent.remotePeerUuid,
+                remotePeerServerName = intent.remotePeerServerName,
+                federatedStatus = intent.federatedStatus,
             )
             is ChatIntent.NavigateToMessage -> navigateToMessage(intent.messageId)
             is ChatIntent.MessageNavigationHandled -> acknowledgeMessageNavigation(intent.requestId)
@@ -447,6 +462,10 @@ class ChatViewModel @Inject constructor(
         supportsDrafts: Boolean,
         targetMessageId: Long = 0L,
         initialFirstUnreadMessageId: Long = 0L,
+        isFederated: Boolean = false,
+        remotePeerUuid: String = "",
+        remotePeerServerName: String = "",
+        federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
     ) {
         if (initialized) {
             if (this.chatId != chatId) {
@@ -472,6 +491,10 @@ class ChatViewModel @Inject constructor(
                 avatarFileId = avatarFileId,
                 isGroupChat = isGroupChat,
                 otherUserId = otherUserId,
+                isFederated = isFederated,
+                remotePeerUuid = remotePeerUuid,
+                remotePeerServerName = remotePeerServerName,
+                federatedStatus = federatedStatus,
             ),
             timeline = TimelineState(target = target),
             composer = ComposerState(isRestoring = supportsDrafts, isRestoringAttachments = true),
@@ -758,6 +781,14 @@ class ChatViewModel @Inject constructor(
                             avatarFileId = if (chatInfo.pictureFileId.isNotBlank()) chatInfo.pictureFileId else state.chatAvatarFileId,
                             isGroupChat = chatInfo.isGroupChat,
                             isChatMuted = chatInfo.muted,
+                            // Старые ноды не знают новые поля GetChatInfo; сохранить remote identity,
+                            // полученную из списка чатов/навигации, и считать статус неизвестным.
+                            isFederated = chatInfo.isFederated || state.session.isFederated,
+                            remotePeerUuid = chatInfo.remotePeerUuid.ifBlank { state.session.remotePeerUuid },
+                            remotePeerServerName = chatInfo.remotePeerServerName.ifBlank { state.session.remotePeerServerName },
+                            federatedStatus = chatInfo.federatedStatus.takeIf {
+                                it != FederatedChatStatus.UNSPECIFIED
+                            } ?: state.session.federatedStatus,
                         )
                     )
                     firstUnreadMessageId = chatInfo.firstUnreadMessageId
@@ -967,7 +998,7 @@ class ChatViewModel @Inject constructor(
     /** Safety-net со скролл-листенера: долистали до низа — пометить всё загруженное прочитанным. */
     fun markAllLoadedMessagesAsRead() {
         val unreadMessageIds = _uiState.value.items
-            .filter { it.type == MessageType.MESSAGE && it.senderId != currentUserId }
+            .filter { it.type == MessageType.MESSAGE && !it.isOwnMessage(currentUserId) }
             .map { it.messageId }
 
         if (unreadMessageIds.isNotEmpty()) {
@@ -997,7 +1028,7 @@ class ChatViewModel @Inject constructor(
 
     private fun markVisibleMessagesAsRead(messages: List<Shared.Message>) {
         val unreadMessageIds = messages
-            .filter { it.senderId != currentUserId && !it.readByList.contains(currentUserId) }
+            .filter { !isLocalSender(it.senderId, currentUserId) && !it.readByList.contains(currentUserId) }
             .map { it.id }
 
         if (unreadMessageIds.isNotEmpty()) {
@@ -1790,10 +1821,11 @@ class ChatViewModel @Inject constructor(
         return MessageItem(
             messageId = msg.id,
             senderId = msg.senderId,
+            senderUuid = msg.senderUuid,
             text = msg.content?.text ?: "",
             timestamp = msg.sentAt.seconds * 1000,
             attachments = msg.content?.attachmentsList ?: emptyList(),
-            readStatus = if (!isSystem && msg.senderId == currentUserId) {
+            readStatus = if (!isSystem && isLocalSender(msg.senderId, currentUserId)) {
                 if (msg.readByList.any { it != currentUserId }) ReadStatus.READ else ReadStatus.SENT
             } else {
                 ReadStatus.NONE
@@ -1890,7 +1922,7 @@ class ChatViewModel @Inject constructor(
         //    отбросил бы эхо, и плейсхолдер остался бы с пустыми вложениями (пустой bubble);
         //  • либо outgoing-строка с совпадающим текстом и количеством вложений (эхо без ID).
         // Durable outgoingAttachments сохраняет и документы/голосовые без previewPath.
-        if (msg.senderId == currentUserId) {
+        if (isLocalSender(msg.senderId, currentUserId)) {
             val optIdx = findOutgoingEchoMatch(
                 rows = currentList,
                 senderId = msg.senderId,
@@ -1934,7 +1966,7 @@ class ChatViewModel @Inject constructor(
 
         lastVisibleMessageId = latestConfirmedMessageId(currentList) ?: msg.id
 
-        if (msg.senderId != currentUserId) {
+        if (!isLocalSender(msg.senderId, currentUserId)) {
             viewModelScope.launch {
                 try {
                     messageGateway.markAsRead(listOf(msg.id)).onSuccess { notifyChatListRead(msg.id) }
@@ -1952,7 +1984,7 @@ class ChatViewModel @Inject constructor(
 
         val item = currentList[index]
         val updatedItem = item.copy(
-            readStatus = if (item.senderId == currentUserId && newReadBy.any { it != currentUserId }) {
+            readStatus = if (item.isOwnMessage(currentUserId) && newReadBy.any { it != currentUserId }) {
                 ReadStatus.READ
             } else {
                 item.readStatus

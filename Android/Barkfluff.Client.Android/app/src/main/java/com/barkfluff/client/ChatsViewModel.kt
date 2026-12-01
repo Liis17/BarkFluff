@@ -19,6 +19,7 @@ import com.barkfluff.client.domain.gateway.ChatFolderGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.domain.model.ChatFolder
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
@@ -106,6 +107,7 @@ internal sealed interface ChatListRealtimeEvent {
         val messageId: Long,
         val text: String,
         val sentAtMillis: Long,
+        val senderUuid: String = "",
     ) : ChatListRealtimeEvent
 
     data class PrivateMessage(
@@ -182,7 +184,9 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
+                    remotePeerUuid = event.senderUuid.takeIf { event.senderId <= 0L }.orEmpty(),
+                    isFederated = event.senderId <= 0L && event.senderUuid.isNotBlank(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                 )
@@ -190,7 +194,7 @@ internal fun applyChatListRealtimeEvents(
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
                     seenMessageIds.getOrPut(event.chatId) { mutableSetOf() }.add(event.messageId)
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val readThrough = readThroughByChat[event.chatId]
                 val isAfterRead = readThrough != null && event.messageId > readThrough
                 val unread = if (isIncoming && messageIsNew &&
@@ -203,6 +207,7 @@ internal fun applyChatListRealtimeEvents(
                         text = event.text,
                         sentAt = event.sentAtMillis,
                         readBy = listOf(event.senderId),
+                        senderUuid = event.senderUuid,
                     )
                 } else {
                     chat.lastMessage
@@ -228,12 +233,12 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                     chatType = Shared.ChatType.CHAT_TYPE_PRIVATE,
                 )
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val previousMessageId = chat.lastMessage?.id ?: 0L
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
@@ -950,6 +955,7 @@ class ChatsViewModel @Inject constructor(
                 messageId = msg.id,
                 text = msg.content?.text ?: "",
                 sentAtMillis = msg.sentAt.seconds * 1000,
+                senderUuid = msg.senderUuid,
             )
         )
         if (!wasListed) scheduleChatListRefresh()

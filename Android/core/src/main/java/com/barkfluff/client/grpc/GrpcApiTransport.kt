@@ -879,9 +879,11 @@ open class GrpcApiTransport(context: Context) {
                 senderId = msg.senderId,
                 text = msg.content?.text ?: "",
                 sentAt = msg.sentAt.seconds * 1000,
-                readBy = msg.readByList
+                readBy = msg.readByList,
+                senderUuid = msg.senderUuid,
             )
         } else null
+        val remoteMember = chat.membersList.firstOrNull { it.userId <= 0L && it.userUuid.isNotBlank() }
 
         return ChatData(
             id = chat.id,
@@ -891,14 +893,18 @@ open class GrpcApiTransport(context: Context) {
             picturePreviewFileId = extractGuidFromUrl(chat.picture),
             isGroupChat = chat.isGroupChat,
             lastMessage = lastMsg,
-            memberIds = chat.membersList.map { it.userId },
+            memberIds = chat.membersList.map { it.userId }.filter { it > 0L },
             countUnread = chat.countUnread,
             firstUnreadMessageId = chat.firstUnreadMessageId,
             chatType = chat.chatType,
             lastActivityAt = if (chat.hasLastActivityAt()) chat.lastActivityAt.seconds * 1000 else lastMsg?.sentAt ?: 0L,
             privateInviteState = chat.privateInviteState,
             privateInviterUserId = chat.privateInviterUserId,
-            hasDraft = chat.hasDraft
+            hasDraft = chat.hasDraft,
+            remotePeerUuid = remoteMember?.userUuid.orEmpty(),
+            remotePeerServerName = remoteMember?.serverName.orEmpty(),
+            isFederated = chat.isFederated,
+            federatedStatus = chat.federatedStatus.number,
         )
     }
 
@@ -1216,6 +1222,39 @@ open class GrpcApiTransport(context: Context) {
             Result.failure(Exception("Ошибка получения ID чата: ${e.message}", e))
         }
     }
+
+    suspend fun getPersonChatId(userUuid: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            if (messagesClient == null) {
+                return@withContext Result.failure(IllegalStateException("Messages клиент не создан"))
+            }
+            val response = messagesClient!!.getPersonChatId(
+                MessagesApiOuterClass.GetPersonChatIdRequest.newBuilder()
+                    .setUserUuid(userUuid)
+                    .build()
+            )
+            Result.success(response.chatId)
+        } catch (e: Exception) {
+            Result.failure(Exception("Ошибка получения ID федеративного чата: ${e.message}", e))
+        }
+    }
+
+    suspend fun resolveFederatedUser(fid: String): Result<UsersApiOuterClass.ResolveFederatedUserResponse> =
+        withContext(Dispatchers.IO) {
+            try {
+                if (usersClient == null) {
+                    return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
+                }
+                val response = usersClient!!.resolveFederatedUser(
+                    UsersApiOuterClass.ResolveFederatedUserRequest.newBuilder().setFid(fid).build()
+                )
+                Result.success(response)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 
     /**
      * Получает временные URL для скачивания файлов
@@ -1786,7 +1825,11 @@ open class GrpcApiTransport(context: Context) {
         val lastActivityAt: Long = lastMessage?.sentAt ?: 0L,
         val privateInviteState: Shared.PrivateChatInviteState = Shared.PrivateChatInviteState.PRIVATE_CHAT_INVITE_STATE_ACCEPTED,
         val privateInviterUserId: Long = 0L,
-        val hasDraft: Boolean = false
+        val hasDraft: Boolean = false,
+        val remotePeerUuid: String = "",
+        val remotePeerServerName: String = "",
+        val isFederated: Boolean = false,
+        val federatedStatus: Int = 0,
     )
 
     data class ChatPage(val chats: List<ChatData>, val totalCount: Int)
@@ -1798,7 +1841,8 @@ open class GrpcApiTransport(context: Context) {
         val senderId: Long,
         val text: String,
         val sentAt: Long,
-        val readBy: List<Long>
+        val readBy: List<Long>,
+        val senderUuid: String = "",
     )
 
     data class ChatMemberInfo(

@@ -17,6 +17,7 @@ import com.barkfluff.client.databinding.ItemProfileVoiceBinding
 import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.voice.VoicePlaybackSpeed
@@ -343,7 +344,7 @@ class AttachmentPreviewAdapter(
                             return@launch
                         }
                         loadWaveform(file)
-                        val sender = if (item.senderId == GlobalParam(context).userId) context.getString(R.string.voice_sender_you)
+                        val sender = if (isLocalSender(item.senderId, GlobalParam(context).userId)) context.getString(R.string.voice_sender_you)
                             else withTimeoutOrNull(1_000L) { resolveSender(item.senderId) }.orEmpty()
                                 .ifBlank { context.getString(R.string.group_member_id, item.senderId) }
                         playback.play(AudioTrack(fileId, playbackChatId, playbackChatTitle, sender, item.messageId, voice,

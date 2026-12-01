@@ -3,6 +3,7 @@ package com.barkfluff.client
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.ChatPage
 import com.barkfluff.client.domain.model.LastMessageSummary
+import com.barkfluff.client.chat.isLocalSender
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -127,6 +128,32 @@ class ChatListRealtimeMergeTest {
         assertEquals(5L, merged[1].lastMessage?.id)
         assertEquals(1L, merged.first().countUnread)
         assertEquals(21L, merged.first().lastMessage?.id)
+    }
+
+    @Test
+    fun `remote uuid message without local numeric id stays incoming and identifies federated peer`() {
+        val remoteUuid = "8dcf93cb-743a-4af8-88c9-21d86d080f2a"
+        val merged = applyChatListRealtimeEvents(
+            initialChats = emptyList(),
+            events = listOf(
+                ChatListRealtimeEvent.NewMessage(
+                    chatId = CHAT_ID,
+                    senderId = 0L,
+                    messageId = 1L,
+                    text = "remote",
+                    sentAtMillis = 10L,
+                    senderUuid = remoteUuid,
+                ),
+            ),
+            currentUserId = USER_ID,
+        ).single()
+
+        assertEquals(remoteUuid, merged.remotePeerUuid)
+        assertTrue(merged.isFederated)
+        assertEquals(listOf(USER_ID), merged.memberIds)
+        assertEquals(1L, merged.countUnread)
+        assertEquals(remoteUuid, merged.lastMessage?.senderUuid)
+        assertEquals(false, isLocalSender(0L, USER_ID))
     }
 
     @Test

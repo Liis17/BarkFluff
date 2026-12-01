@@ -26,6 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
 import com.barkfluff.client.bft.BftProxyViewState
@@ -617,6 +618,22 @@ class ChatsFragment : Fragment() {
                 otherUserId = displayItem?.otherUserId ?: 0L,
                 accountStatus = displayItem?.accountStatus ?: AccountStatus.ACTIVE,
             ).putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
+            return
+        }
+
+        if (chat.isFederated) {
+            val scopeId = CacheScope.from(globalParam)?.id ?: return
+            val intent = ChatActivity.federatedChatIntent(
+                context = requireContext(),
+                chatId = chat.id,
+                title = displayItem?.displayTitle ?: chat.title.ifBlank { "@${chat.remotePeerUuid}:${chat.remotePeerServerName}" },
+                peerUuid = chat.remotePeerUuid,
+                serverName = chat.remotePeerServerName,
+                scopeId = scopeId,
+                avatarUrl = "",
+            ).putExtra(PerfTrace.EXTRA_CHAT_OPEN, true)
+            OpenChatManager.setOpenChat(chat.id)
+            startActivity(intent)
             return
         }
 

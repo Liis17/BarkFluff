@@ -408,6 +408,23 @@ class GrpcUserDirectoryGateway(private val grpc: GrpcApiTransport) : UserDirecto
     override suspend fun checkEmail(email: String): Result<Boolean> = grpc.checkEmail(email)
     override suspend fun checkUsername(username: String): Result<Boolean> = grpc.checkUsername(username)
     override suspend fun personChatId(userId: Long): Result<String> = grpc.getPersonChatId(userId)
+    override suspend fun personChatId(userUuid: String): Result<String> = grpc.getPersonChatId(userUuid)
+    override suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?> =
+        grpc.resolveFederatedUser(fid).map { response ->
+            if (!response.found || response.uuid.isBlank() || response.username.isBlank() || response.serverName.isBlank()) {
+                null
+            } else {
+                FederatedUserProfile(
+                    uuid = response.uuid,
+                    username = response.username,
+                    serverName = response.serverName,
+                    firstName = response.firstName,
+                    lastName = response.lastName,
+                    bio = response.bio,
+                    avatarUrl = response.avatarUrl.takeIf { it.startsWith("https://") }.orEmpty(),
+                )
+            }
+        }
     override suspend fun peerDevices(userId: Long): Result<List<barkfluff.users.UsersApiOuterClass.PeerDeviceInfo>> = grpc.listPeerDevices(userId)
 }
 
@@ -476,6 +493,12 @@ class GrpcMessageGateway(
         clientOperationId,
     )
 
+    override suspend fun sendFirstFederatedMessage(
+        userUuid: String,
+        text: String,
+        clientOperationId: String,
+    ): Result<FederatedSendReceipt> = repository.sendFirstFederatedMessage(userUuid, text, clientOperationId)
+
     override suspend fun editMessage(messageId: Long, text: String, fileIds: List<String>): Result<Shared.Message> =
         repository.editMessage(messageId, text, fileIds)
 
@@ -494,6 +517,10 @@ class GrpcMessageGateway(
             countUnread = value.countUnread,
             memberIds = value.memberIds,
             muted = value.muted,
+            isFederated = value.isFederated,
+            federatedStatus = value.federatedStatus.toFederatedChatStatus(),
+            remotePeerUuid = value.remotePeerUuid,
+            remotePeerServerName = value.remotePeerServerName,
         )
     }
 

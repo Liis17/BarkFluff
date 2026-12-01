@@ -18,6 +18,7 @@ import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
 import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.adapter.ReadStatus
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
@@ -195,7 +196,8 @@ class PinnedMessagesActivity : AppCompatActivity() {
                     text = msg.content?.text ?: "",
                     timestamp = msg.sentAt.seconds * 1000,
                     attachments = msg.content?.attachmentsList ?: emptyList(),
-                    readStatus = if (!isSystem && msg.senderId == currentUserId) ReadStatus.READ else ReadStatus.NONE,
+                    readStatus = if (!isSystem && isLocalSender(msg.senderId, currentUserId)) ReadStatus.READ else ReadStatus.NONE,
+                    senderUuid = msg.senderUuid,
                     type = if (isSystem) MessageType.SYSTEM else MessageType.MESSAGE,
                     isEdited = msg.isEdited
                 )

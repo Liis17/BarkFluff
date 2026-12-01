@@ -22,6 +22,7 @@ import barkfluff.shared.Shared
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.model.ChatFolder
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.domain.model.FederatedChatStatus
 import com.barkfluff.client.domain.model.LastMessageSummary
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserBadgeInfo
@@ -139,7 +140,47 @@ data class CachedChatEntity(
     val lastActivityAt: Long,
     val privateInviteStateNumber: Int,
     val privateInviterUserId: Long,
-    @ColumnInfo(defaultValue = "0") val hasDraft: Boolean
+    @ColumnInfo(defaultValue = "0") val hasDraft: Boolean,
+    @ColumnInfo(defaultValue = "''") val lastMessageSenderUuid: String = "",
+    @ColumnInfo(defaultValue = "''") val remotePeerUuid: String = "",
+    @ColumnInfo(defaultValue = "''") val remotePeerServerName: String = "",
+    @ColumnInfo(defaultValue = "0") val isFederated: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val federatedStatusNumber: Int = 0,
+)
+
+@Entity(tableName = "federated_first_messages", primaryKeys = ["scopeId", "targetUuid"])
+data class FederatedFirstMessageEntity(
+    val scopeId: String,
+    val targetUuid: String,
+    val text: String,
+    val clientOperationId: String,
+    val attempted: Boolean,
+    val accepted: Boolean,
+    val rejected: Boolean,
+    val chatId: String,
+    val revision: Long,
+)
+
+data class FederatedFirstMessage(
+    val targetUuid: String,
+    val text: String,
+    val clientOperationId: String,
+    val attempted: Boolean,
+    val accepted: Boolean,
+    val rejected: Boolean,
+    val chatId: String,
+    val revision: Long,
+)
+
+private fun FederatedFirstMessageEntity.toDomain() = FederatedFirstMessage(
+    targetUuid = targetUuid,
+    text = text,
+    clientOperationId = clientOperationId,
+    attempted = attempted,
+    accepted = accepted,
+    rejected = rejected,
+    chatId = chatId,
+    revision = revision,
 )
 
 @Entity(tableName = "cached_chat_drafts", primaryKeys = ["scopeId", "chatId"])
@@ -289,6 +330,24 @@ interface ChatCacheDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChats(chats: List<CachedChatEntity>)
+
+    @Query("SELECT * FROM federated_first_messages WHERE scopeId = :scopeId AND targetUuid = :targetUuid")
+    suspend fun federatedFirstMessage(scopeId: String, targetUuid: String): FederatedFirstMessageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFederatedFirstMessage(message: FederatedFirstMessageEntity)
+
+    @Query("UPDATE federated_first_messages SET attempted = 1 WHERE scopeId = :scopeId AND targetUuid = :targetUuid AND clientOperationId = :operationId")
+    suspend fun markFederatedFirstMessageAttempted(scopeId: String, targetUuid: String, operationId: String): Int
+
+    @Query("UPDATE federated_first_messages SET accepted = 1, rejected = 0, chatId = :chatId, revision = revision + 1 WHERE scopeId = :scopeId AND targetUuid = :targetUuid AND clientOperationId = :operationId")
+    suspend fun markFederatedFirstMessageAccepted(scopeId: String, targetUuid: String, operationId: String, chatId: String): Int
+
+    @Query("UPDATE federated_first_messages SET rejected = 1, revision = revision + 1 WHERE scopeId = :scopeId AND targetUuid = :targetUuid AND clientOperationId = :operationId AND accepted = 0")
+    suspend fun markFederatedFirstMessageRejected(scopeId: String, targetUuid: String, operationId: String): Int
+
+    @Query("DELETE FROM federated_first_messages WHERE scopeId = :scopeId AND targetUuid = :targetUuid AND clientOperationId = :operationId")
+    suspend fun deleteFederatedFirstMessage(scopeId: String, targetUuid: String, operationId: String): Int
 
     @Query("DELETE FROM cached_chats WHERE scopeId = :scopeId")
     suspend fun deleteChats(scopeId: String)
@@ -440,12 +499,13 @@ interface ChatCacheDao {
         CachedMessageEntity::class,
         CachedPrivateMessageEntity::class,
         CachedSecretMessageEntity::class,
+        FederatedFirstMessageEntity::class,
         OutgoingMessageEntity::class,
         OutgoingAttachmentEntity::class,
         PendingMessageReadEntity::class,
         PendingChatReadRangeEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -643,6 +703,81 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     suspend fun deleteChatDraft(scope: CacheScope, chatId: String) = withContext(Dispatchers.IO) {
         database().cacheDao().deleteDraft(scope.id, chatId)
+    }
+
+    suspend fun federatedFirstMessage(scope: CacheScope, targetUuid: String): FederatedFirstMessage? =
+        withContext(Dispatchers.IO) {
+            database().cacheDao().federatedFirstMessage(scope.id, targetUuid)?.toDomain()
+        }
+
+    suspend fun saveFederatedFirstMessageText(
+        scope: CacheScope,
+        targetUuid: String,
+        text: String,
+    ): FederatedFirstMessage = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            val dao = db.cacheDao()
+            val old = dao.federatedFirstMessage(scope.id, targetUuid)
+            val operationId = when {
+                old == null -> java.util.UUID.randomUUID().toString()
+                old.text != text && old.attempted -> java.util.UUID.randomUUID().toString()
+                else -> old.clientOperationId
+            }
+            val sameOperation = old?.clientOperationId == operationId
+            val saved = FederatedFirstMessageEntity(
+                scopeId = scope.id,
+                targetUuid = targetUuid,
+                text = text,
+                clientOperationId = operationId,
+                attempted = sameOperation && old?.attempted == true,
+                accepted = sameOperation && old?.accepted == true,
+                rejected = sameOperation && old?.rejected == true,
+                chatId = if (sameOperation) old?.chatId.orEmpty() else "",
+                revision = (old?.revision ?: 0L) + 1L,
+            )
+            dao.upsertFederatedFirstMessage(saved)
+            saved.toDomain()
+        }
+    }
+
+    suspend fun beginFederatedFirstMessageSend(
+        scope: CacheScope,
+        targetUuid: String,
+    ): FederatedFirstMessage? = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            val dao = db.cacheDao()
+            val current = dao.federatedFirstMessage(scope.id, targetUuid) ?: return@withTransaction null
+            if (current.text.isBlank() || current.accepted) return@withTransaction current.toDomain()
+            dao.markFederatedFirstMessageAttempted(scope.id, targetUuid, current.clientOperationId)
+            dao.federatedFirstMessage(scope.id, targetUuid)?.toDomain()
+        }
+    }
+
+    suspend fun markFederatedFirstMessageAccepted(
+        scope: CacheScope,
+        targetUuid: String,
+        operationId: String,
+        chatId: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        database().cacheDao().markFederatedFirstMessageAccepted(scope.id, targetUuid, operationId, chatId) == 1
+    }
+
+    suspend fun markFederatedFirstMessageRejected(
+        scope: CacheScope,
+        targetUuid: String,
+        operationId: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        database().cacheDao().markFederatedFirstMessageRejected(scope.id, targetUuid, operationId) == 1
+    }
+
+    suspend fun deleteFederatedFirstMessage(
+        scope: CacheScope,
+        targetUuid: String,
+        operationId: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        database().cacheDao().deleteFederatedFirstMessage(scope.id, targetUuid, operationId) == 1
     }
 
     suspend fun readComposerAttachments(scope: CacheScope, chatId: String): List<ComposerAttachment> =
@@ -1092,7 +1227,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val key = databaseKey()
         return Room.databaseBuilder(appContext, ChatCacheDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(SupportOpenHelperFactory(key))
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build()
     }
 
@@ -1277,7 +1412,12 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             lastActivityAt = lastActivityAt,
             privateInviteStateNumber = privateInviteState.number,
             privateInviterUserId = privateInviterUserId,
-            hasDraft = hasDraft
+            hasDraft = hasDraft,
+            lastMessageSenderUuid = lastMessage?.senderUuid.orEmpty(),
+            remotePeerUuid = remotePeerUuid,
+            remotePeerServerName = remotePeerServerName,
+            isFederated = isFederated,
+            federatedStatusNumber = federatedStatus.ordinal,
         )
 
     private fun CachedChatEntity.toChatData(): ChatSummary {
@@ -1291,7 +1431,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 senderId = lastMessageSenderId,
                 text = lastMessageText,
                 sentAt = lastMessageSentAt,
-                readBy = lastMessageReadBy.toLongList()
+                readBy = lastMessageReadBy.toLongList(),
+                senderUuid = lastMessageSenderUuid
             )
         }
         return ChatSummary(
@@ -1310,7 +1451,13 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             privateInviteState = Shared.PrivateChatInviteState.forNumber(privateInviteStateNumber)
                 ?: Shared.PrivateChatInviteState.PRIVATE_CHAT_INVITE_STATE_ACCEPTED,
             privateInviterUserId = privateInviterUserId,
-            hasDraft = hasDraft
+            hasDraft = hasDraft,
+            remotePeerUuid = remotePeerUuid,
+            remotePeerServerName = remotePeerServerName,
+            isFederated = isFederated,
+            federatedStatus = FederatedChatStatus.values().getOrElse(federatedStatusNumber) {
+                FederatedChatStatus.UNSPECIFIED
+            }
         )
     }
 
@@ -1481,6 +1628,23 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE cached_chat_displays ADD COLUMN accountStatusNumber INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN lastMessageSenderUuid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN remotePeerUuid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN remotePeerServerName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN isFederated INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN federatedStatusNumber INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS federated_first_messages (" +
+                        "scopeId TEXT NOT NULL, targetUuid TEXT NOT NULL, text TEXT NOT NULL, " +
+                        "clientOperationId TEXT NOT NULL, attempted INTEGER NOT NULL, accepted INTEGER NOT NULL, " +
+                        "rejected INTEGER NOT NULL, chatId TEXT NOT NULL, revision INTEGER NOT NULL, " +
+                        "PRIMARY KEY(scopeId, targetUuid))"
+                )
             }
         }
     }
