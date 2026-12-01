@@ -1034,6 +1034,7 @@
     <string name="chat_folder_empty_short">Leer</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Warten auf Netzwerk</string>
     <string name="message_deleted">Nachricht gelöscht</string>
     <string name="message_placeholder">Nachricht</string>
     <string name="forwarded_message">Weitergeleitete Nachricht</string>

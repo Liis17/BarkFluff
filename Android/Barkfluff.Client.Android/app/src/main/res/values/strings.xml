@@ -1052,6 +1052,7 @@
     <string name="chat_folder_empty_short">Пусто</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Ожидает сети</string>
     <string name="message_deleted">Сообщение удалено</string>
     <string name="message_placeholder">Сообщение</string>
     <string name="forwarded_message">Пересланное сообщение</string>

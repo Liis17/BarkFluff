@@ -354,6 +354,15 @@ class MessageAdapter(
         }
     }
 
+    private fun messageTimeText(item: MessageItem, context: Context): String =
+        if (item.isWaitingForNetwork) context.getString(R.string.message_waiting_for_network)
+        else contentRenderer.formatTime(item.timestamp)
+
+    private fun applyOutgoingStatusIcon(view: ImageView, item: MessageItem, useLightTint: Boolean = false) {
+        if (item.isWaitingForNetwork) view.visibility = View.GONE
+        else applyDeliveryStatusIcon(view, item.readStatus, useLightTint)
+    }
+
     override fun getItemViewType(position: Int): Int {
         val item = getItem(position)
         return when (item.type) {
@@ -589,8 +598,10 @@ class MessageAdapter(
     inner class SentMessageViewHolder(
         private val binding: ItemMessageSentBinding
     ) : RecyclerView.ViewHolder(binding.root) {
+        private var renderedWaitingForNetwork = false
 
         fun bind(item: MessageItem, group: GroupPosition) {
+            renderedWaitingForNetwork = item.isWaitingForNetwork
             applyGroupSpacing(binding.root, group)
             // Индикатор выделения уже попадает в существующий отступ слева — сдвигать нечего.
             bindSelectionIndicator(binding.root, binding.selectionIndicator, contentColumn = null, item)
@@ -632,8 +643,8 @@ class MessageAdapter(
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
 
-                binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
-                applyDeliveryStatusIcon(binding.stickerReadStatusImageView, item.readStatus, useLightTint = true)
+                binding.stickerTimeTextView.text = messageTimeText(item, binding.root.context)
+                applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
             } else {
                 // Обычное сообщение с облачком
                 binding.messageCard.visibility = View.VISIBLE
@@ -663,14 +674,15 @@ class MessageAdapter(
                     )
                 }
 
-                binding.timeTextView.text = contentRenderer.formatTime(item.timestamp)
+                binding.timeTextView.text = messageTimeText(item, binding.root.context)
                 binding.editedLabelTextView.visibility = if (item.isEdited) View.VISIBLE else View.GONE
 
-                applyDeliveryStatusIcon(binding.readStatusImageView, item.readStatus)
+                applyOutgoingStatusIcon(binding.readStatusImageView, item)
 
                 val hasOutgoingMedia = item.outgoingAttachments.any { it.isOutgoingMedia() }
+                val hasLocalMediaPreview = item.outgoingAttachments.isEmpty() && item.localPreviewUris.isNotEmpty()
                 val showMediaTimeOverlay = item.text.isBlank() &&
-                    (hasOutgoingMedia || item.localPreviewUris.isNotEmpty() || displayedAttachments.isPureMedia())
+                    (hasOutgoingMedia || hasLocalMediaPreview || displayedAttachments.isPureMedia())
                 binding.timeStatusLayout.visibility = if (showMediaTimeOverlay) View.GONE else View.VISIBLE
                 applyTimePlacement(
                     binding.timeStatusLayout,
@@ -752,9 +764,28 @@ class MessageAdapter(
         }
 
         fun bindOutgoingProgress(item: MessageItem) {
-            applyDeliveryStatusIcon(binding.readStatusImageView, item.readStatus)
+            val waitingChanged = renderedWaitingForNetwork != item.isWaitingForNetwork
+            if (waitingChanged) {
+                renderedWaitingForNetwork = item.isWaitingForNetwork
+                val label = messageTimeText(item, binding.root.context)
+                binding.timeTextView.text = label
+                binding.stickerTimeTextView.text = label
+                binding.attachmentsContainer.findViewById<android.widget.TextView>(R.id.mediaTimeTextView)?.text = label
+            }
+            applyOutgoingStatusIcon(binding.readStatusImageView, item)
+            applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
             binding.attachmentsContainer.findViewById<ImageView>(R.id.mediaReadStatusImageView)?.let {
-                applyDeliveryStatusIcon(it, item.readStatus, useLightTint = true)
+                applyOutgoingStatusIcon(it, item, useLightTint = true)
+            }
+            if (waitingChanged && binding.timeStatusLayout.visibility == View.VISIBLE) {
+                applyTimePlacement(
+                    binding.timeStatusLayout,
+                    binding.messageTextView,
+                    binding.messageMarkdownContainer,
+                    item,
+                    item.attachments.filter { it.type != Shared.MessageAttachmentType.FORWARDED_MESSAGE },
+                    binding.forwardQuotesContainer,
+                )
             }
             updateOutgoingUploadViews(binding.attachmentsContainer, item)
         }
@@ -1121,10 +1152,10 @@ class MessageAdapter(
         val overlay = LayoutInflater.from(container.context)
             .inflate(R.layout.view_media_time_status, container, false)
         overlay.findViewById<android.widget.TextView>(R.id.mediaTimeTextView).text =
-            contentRenderer.formatTime(item.timestamp)
-        applyDeliveryStatusIcon(
+            messageTimeText(item, container.context)
+        applyOutgoingStatusIcon(
             overlay.findViewById(R.id.mediaReadStatusImageView),
-            item.readStatus,
+            item,
             useLightTint = item.readStatus != ReadStatus.NONE
         )
         container.addView(overlay)
@@ -1801,6 +1832,7 @@ class MessageAdapter(
         displayed: List<Shared.MessageAttachment>,
         forwardQuotes: View,
     ) {
+        removeInlineTimeSpacer(textView)
         val density = timeStatus.resources.displayMetrics.density
         val forwardHidden = forwardQuotes.visibility != View.VISIBLE
         val voiceInline = item.text.isBlank() && item.outgoingAttachments.isEmpty() && forwardHidden &&
@@ -1813,7 +1845,8 @@ class MessageAdapter(
             !android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
         val topMargin = when {
             voiceInline -> -(VOICE_INLINE_TIME_OVERLAP_DP * density).toInt()
-            textInline -> -(appendInlineTimeSpacer(timeStatus, textView) + (INLINE_TIME_RAISE_DP * density).toInt())
+            textInline -> -(appendInlineTimeSpacer(timeStatus, textView, item.isWaitingForNetwork) +
+                (INLINE_TIME_RAISE_DP * density).toInt())
             else -> (TIME_STATUS_TOP_MARGIN_DP * density).toInt()
         }
         val params = timeStatus.layoutParams as ViewGroup.MarginLayoutParams
@@ -1826,10 +1859,29 @@ class MessageAdapter(
     /**
      * Дописывает в конец текста невидимый отступ шириной со строку времени, чтобы время
      * встало в последнюю строку, а если места нет — перенеслось на новую. Возвращает высоту
-     * строки времени в px. Слот иконки статуса резервируется всегда: частичный ребинд
-     * (PAYLOAD_OUTGOING_PROGRESS) может показать её без пересчёта текста.
+     * строки времени в px. Место под значок остаётся зарезервированным при обновлении прогресса.
+     * Переход между временем и подписью ожидания пересчитывает ширину строки.
      */
-    private fun appendInlineTimeSpacer(timeStatus: ViewGroup, textView: android.widget.TextView): Int {
+    private fun removeInlineTimeSpacer(textView: android.widget.TextView) {
+        val text = textView.text as? android.text.Spanned ?: return
+        val spans = text.getSpans(0, text.length, InlineTimeSpacerSpan::class.java)
+        if (spans.isEmpty()) return
+
+        val builder = android.text.SpannableStringBuilder(text)
+        spans.map { span ->
+            Triple(builder.getSpanStart(span), builder.getSpanEnd(span), span)
+        }.sortedByDescending { it.first }.forEach { (start, end, span) ->
+            builder.removeSpan(span)
+            builder.delete((start - 1).coerceAtLeast(0), end)
+        }
+        textView.text = builder
+    }
+
+    private fun appendInlineTimeSpacer(
+        timeStatus: ViewGroup,
+        textView: android.widget.TextView,
+        waitingForNetwork: Boolean,
+    ): Int {
         val density = timeStatus.resources.displayMetrics.density
         val time = timeStatus.findViewById<android.widget.TextView>(R.id.timeTextView)
         val edited = timeStatus.findViewById<android.widget.TextView>(R.id.editedLabelTextView)
@@ -1838,14 +1890,14 @@ class MessageAdapter(
         if (edited.visibility == View.VISIBLE) {
             width += edited.paint.measureText(edited.text.toString()) + 6 * density
         }
-        if (hasStatusIcon) width += (4 + 16) * density
+        if (hasStatusIcon && !waitingForNetwork) width += (4 + 16) * density
         val spacer = android.text.SpannableStringBuilder(textView.text).append(' ')
         val start = spacer.length
         spacer.append('￼')
         spacer.setSpan(InlineTimeSpacerSpan(kotlin.math.ceil(width).toInt()), start, spacer.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         textView.text = spacer
         val fm = time.paint.fontMetricsInt
-        val iconHeight = if (hasStatusIcon) (16 * density).toInt() else 0
+        val iconHeight = if (hasStatusIcon && !waitingForNetwork) (16 * density).toInt() else 0
         return maxOf(fm.bottom - fm.top, iconHeight)
     }
 
@@ -2455,7 +2507,8 @@ class MessageAdapter(
             val progressChanged = oldItem.uploadProgress != newItem.uploadProgress ||
                 oldItem.outgoingState != newItem.outgoingState ||
                 oldItem.outgoingAttachments != newItem.outgoingAttachments ||
-                oldItem.readStatus != newItem.readStatus
+                oldItem.readStatus != newItem.readStatus ||
+                oldItem.isWaitingForNetwork != newItem.isWaitingForNetwork
             val selectionChanged = oldItem.isSelected != newItem.isSelected ||
                 oldItem.selectionEnabled != newItem.selectionEnabled
             var flags = 0
@@ -2465,6 +2518,7 @@ class MessageAdapter(
             return oldItem.copy(
                 uploadProgress = newItem.uploadProgress,
                 outgoingState = newItem.outgoingState,
+                isWaitingForNetwork = newItem.isWaitingForNetwork,
                 outgoingAttachments = newItem.outgoingAttachments,
                 readStatus = newItem.readStatus,
                 isSelected = newItem.isSelected,
