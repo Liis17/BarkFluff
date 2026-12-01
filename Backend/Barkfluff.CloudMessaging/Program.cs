@@ -1,4 +1,5 @@
 using Barkfluff.CloudMessaging.Consumers;
+using Barkfluff.CloudMessaging.BackgroundServices;
 using Barkfluff.CloudMessaging.Services;
 
 using BarkFluff.GrpcServer;
@@ -38,6 +39,16 @@ builder.Services.AddGrpcClient<MessagesApi.MessagesApiClient>(o =>
     .AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")))
     .AddInterceptor(() => new ExceptionClientInterceptor());
 
+// gRPC client к внутреннему API Messages для durable push работы.
+builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
+    {
+        o.Address = new Uri(builder.Configuration["MessagesService:Host"] ?? throw new InvalidOperationException("MessagesService:Host not configured"));
+    })
+    .AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")))
+    .AddInterceptor(() => new ExceptionClientInterceptor());
+
+builder.Services.AddHostedService<ReliableChatPushDispatcher>();
+
 // MassTransit RabbitMQ
 builder.Services.AddMassTransit(x =>
 {
@@ -49,6 +60,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<PrivateChatInvitePushConsumer>();
     x.AddConsumer<NewEncryptedMessagePushConsumer>();
     x.AddConsumer<NewSecretMessagePushConsumer>();
+    x.AddConsumer<ReliableChatPushEnqueueConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -96,6 +108,14 @@ builder.Services.AddMassTransit(x =>
         cfg.ReceiveEndpoint("new-secret-message-push-handler", e =>
         {
             e.ConfigureConsumer<NewSecretMessagePushConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("reliable-chat-push-enqueue-handler", e =>
+        {
+            e.Durable = true;
+            e.AutoDelete = false;
+            e.SetQueueArgument("x-message-ttl", (int)TimeSpan.FromMinutes(15).TotalMilliseconds);
+            e.ConfigureConsumer<ReliableChatPushEnqueueConsumer>(context);
         });
     });
 });

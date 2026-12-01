@@ -674,6 +674,13 @@ service MessagesServerApi {
   // Авторизацию отправителя (членство бота в чате, запрет инициации чата) выполняет вызывающий сервис.
   rpc SendMessageServer(SendMessageServerRequest) returns(SendMessageResponse);
 
+  // Durable push для обычных сообщений. Вызывается только CloudMessaging и остаётся идемпотентным по event_id.
+  rpc EnqueueReliableChatPush(EnqueueReliableChatPushRequest) returns(EnqueueReliableChatPushResponse);
+  rpc ClaimReliableChatPush(ClaimReliableChatPushRequest) returns(ClaimReliableChatPushResponse);
+  rpc ValidateReliableChatPushRecipients(ValidateReliableChatPushRecipientsRequest) returns(ValidateReliableChatPushRecipientsResponse);
+  rpc RecordReliableChatPushDevices(RecordReliableChatPushDevicesRequest) returns(RecordReliableChatPushDevicesResponse);
+  rpc CompleteReliableChatPush(CompleteReliableChatPushRequest) returns(CompleteReliableChatPushResponse);
+
   // Отредактировать сообщение от имени пользователя (вызывает сервис Bots).
   // Авторство проверяется внутри: редактировать можно только свои сообщения.
   rpc EditMessageServer(EditMessageServerRequest) returns(EditMessageResponse);
@@ -726,6 +733,118 @@ message SendMessageServerRequest {
 
   bool allow_chat_creation = 5; // разрешить авто-создание личного чата (только системные боты: login-notifier); для обычных ботов всегда false
 }
+
+message EnqueueReliableChatPushRequest {
+  string event_id = 1;
+  string chat_id = 2;
+  int64 message_id = 3;
+  repeated int64 audience_user_ids = 4;
+  barkfluff.shared.Message message = 5;
+  google.protobuf.Timestamp local_origin_at = 6;
+  int32 attachment_count = 7;
+}
+
+message EnqueueReliableChatPushResponse { }
+
+message ClaimReliableChatPushRequest {
+  int32 max_recipients = 1;
+}
+
+message ClaimReliableChatPushResponse {
+  repeated ReliableChatPushJob jobs = 1;
+}
+
+message ValidateReliableChatPushRecipientsRequest {
+  string chat_id = 1;
+  int64 message_id = 2;
+  repeated int64 user_ids = 3;
+  string event_id = 4;
+  repeated ReliableChatPushLease leases = 5;
+}
+
+message ValidateReliableChatPushRecipientsResponse {
+  repeated int64 eligible_user_ids = 1;
+  repeated ReliableChatPushPermit permits = 2;
+}
+
+message ReliableChatPushLease {
+  int64 user_id = 1;
+  string lease_token = 2;
+}
+
+message ReliableChatPushPermit {
+  int64 user_id = 1;
+  string lease_token = 2;
+  bool eligible = 3;
+  google.protobuf.Timestamp lease_until = 4;
+  google.protobuf.Timestamp delivery_deadline = 5;
+}
+
+message ReliableChatPushJob {
+  string event_id = 1;
+  string chat_id = 2;
+  int64 message_id = 3;
+  google.protobuf.Timestamp local_origin_at = 4;
+  barkfluff.shared.Message message = 5;
+  repeated ReliableChatPushRecipient recipients = 6;
+  google.protobuf.Timestamp delivery_deadline = 7;
+  int32 attachment_count = 8;
+}
+
+message ReliableChatPushRecipient {
+  int64 user_id = 1;
+  string lease_token = 2;
+  repeated ReliableChatPushDeviceState device_states = 3;
+  google.protobuf.Timestamp lease_until = 4;
+}
+
+message ReliableChatPushDeviceState {
+  string device_id = 1;
+  string token_fingerprint = 2;
+  int32 status = 3;
+  int32 attempts = 4;
+  google.protobuf.Timestamp next_attempt_at = 5;
+}
+
+enum ReliableChatPushDeviceOutcome {
+  RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_UNSPECIFIED = 0;
+  RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_ACCEPTED = 1;
+  RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_TRANSIENT = 2;
+  RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_PERMANENT = 3;
+}
+
+message ReliableChatPushDeviceResult {
+  int64 user_id = 1;
+  string lease_token = 2;
+  string device_id = 3;
+  string token_fingerprint = 4;
+  ReliableChatPushDeviceOutcome outcome = 5;
+  int32 retry_delay_seconds = 6;
+  string error_code = 7;
+}
+
+message RecordReliableChatPushDevicesRequest {
+  string event_id = 1;
+  repeated ReliableChatPushDeviceResult results = 2;
+}
+
+message RecordReliableChatPushDevicesResponse { }
+
+message ReliableChatPushRecipientResult {
+  int64 user_id = 1;
+  string lease_token = 2;
+  repeated string current_device_ids = 3;
+  bool suppressed = 4;
+  int32 retry_delay_seconds = 5;
+  string error_code = 6;
+}
+
+message CompleteReliableChatPushRequest {
+  string event_id = 1;
+  repeated ReliableChatPushRecipientResult recipients = 2;
+}
+
+message CompleteReliableChatPushResponse { }
 
 message EditMessageServerRequest {
   int64 sender_user_id = 1; // от чьего имени правка (бот); должен быть автором сообщения

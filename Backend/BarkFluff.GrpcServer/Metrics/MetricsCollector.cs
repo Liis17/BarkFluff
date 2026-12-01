@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Threading.Channels;
 
 namespace BarkFluff.GrpcServer.Metrics;
@@ -12,6 +13,7 @@ public class MetricsCollector
     private readonly ConcurrentDictionary<string, long> _bufferedCounters = new();
     private readonly ConcurrentDictionary<string, long> _gauges = new();
     private readonly ConcurrentDictionary<string, long> _changedGauges = new();
+    private readonly ConcurrentDictionary<string, LatencyHistogram> _latencyHistograms = new();
     private readonly object _gaugesLock = new();
     private readonly Channel<MetricsSnapshot> _immediateSnapshots = Channel.CreateUnbounded<MetricsSnapshot>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
@@ -48,6 +50,13 @@ public class MetricsCollector
         _immediateSnapshots.Writer.TryWrite(new MetricsSnapshot(
             new Dictionary<string, long> { [metricName] = value },
             new Dictionary<string, long>()));
+    }
+
+    /// <summary>Records a duration in a bounded log-scale histogram for p50/p95 export.</summary>
+    public void ObserveDurationMilliseconds(string metricName, long milliseconds)
+    {
+        var histogram = _latencyHistograms.GetOrAdd(metricName, static _ => new LatencyHistogram());
+        histogram.Observe(Math.Max(0, milliseconds));
     }
 
     /// <summary>
@@ -102,6 +111,7 @@ public class MetricsCollector
     /// </summary>
     public MetricsSnapshot SnapshotAndResetDetailed(out bool hadCounterActivity)
     {
+        UpdateLatencyPercentileGauges();
         var counters = new Dictionary<string, long>();
         Dictionary<string, long> gauges;
         lock (_gaugesLock)
@@ -126,6 +136,7 @@ public class MetricsCollector
     /// </summary>
     public MetricsSnapshot TakeBufferedSnapshot()
     {
+        UpdateLatencyPercentileGauges();
         var counters = new Dictionary<string, long>();
         var gauges = new Dictionary<string, long>();
 
@@ -148,6 +159,67 @@ public class MetricsCollector
     }
 
     public ChannelReader<MetricsSnapshot> ImmediateSnapshots => _immediateSnapshots.Reader;
+
+    private void UpdateLatencyPercentileGauges()
+    {
+        foreach (var (metricName, histogram) in _latencyHistograms)
+        {
+            if (!histogram.TryTakePercentiles(out var p50, out var p95))
+                continue;
+
+            SetMany(
+                new($"{metricName}_p50", p50),
+                new($"{metricName}_p95", p95));
+        }
+    }
+
+    private sealed class LatencyHistogram
+    {
+        private readonly long[] _buckets = new long[64];
+
+        public void Observe(long milliseconds)
+        {
+            var bucket = milliseconds <= 1 ? 0 : BitOperations.Log2((ulong)milliseconds);
+            Interlocked.Increment(ref _buckets[bucket]);
+        }
+
+        public bool TryTakePercentiles(out long p50, out long p95)
+        {
+            var buckets = new long[_buckets.Length];
+            long count = 0;
+            for (var index = 0; index < _buckets.Length; index++)
+            {
+                buckets[index] = Interlocked.Exchange(ref _buckets[index], 0);
+                count += buckets[index];
+            }
+
+            if (count == 0)
+            {
+                p50 = 0;
+                p95 = 0;
+                return false;
+            }
+
+            p50 = PercentileUpperBound(buckets, (count + 1) / 2);
+            p95 = PercentileUpperBound(buckets, (long)Math.Ceiling(count * 0.95));
+            return true;
+        }
+
+        private static long PercentileUpperBound(IReadOnlyList<long> buckets, long rank)
+        {
+            long cumulative = 0;
+            for (var index = 0; index < buckets.Count; index++)
+            {
+                cumulative += buckets[index];
+                if (cumulative < rank)
+                    continue;
+
+                return index == 0 ? 1 : index == 63 ? long.MaxValue : (1L << (index + 1)) - 1;
+            }
+
+            return long.MaxValue;
+        }
+    }
 }
 
 public sealed record MetricsSnapshot(

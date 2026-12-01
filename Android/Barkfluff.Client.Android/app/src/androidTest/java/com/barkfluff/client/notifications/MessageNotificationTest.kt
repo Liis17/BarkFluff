@@ -123,6 +123,19 @@ class MessageNotificationTest {
     }
 
     @Test
+    fun exactReadDismissRemovesOnlyMatchingMessageAndDoesNotUseLegacyBoundary() = runBlocking {
+        showRegular(41)
+        postRegular(42)
+        await { historyIds(scope().id, CHAT) == listOf(41L, 42L) }
+
+        NotificationHelper.dismissForChat(context, CHAT, 42, emptySet())
+        assertEquals(listOf(41L, 42L), historyIds(scope().id, CHAT))
+
+        NotificationHelper.dismissForChat(context, CHAT, 42, setOf(41L))
+        await { historyIds(scope().id, CHAT) == listOf(42L) }
+    }
+
+    @Test
     fun replyThroughSystemPendingIntentPersistsBothJournalsWithoutActivity() = runBlocking {
         showRegular(41)
         await { regular() != null }
