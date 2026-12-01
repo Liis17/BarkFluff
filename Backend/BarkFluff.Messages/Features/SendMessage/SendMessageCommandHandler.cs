@@ -152,6 +152,8 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             Guid.NewGuid(),
             cancellationToken);
         var chatId = chatContext.ChatId;
+        var resolvedChat = chatContext;
+        List<BarkFluff.Messages.Domain.ChatMember> members = [];
 
         var preparedContent = await _contentPreparer.PrepareAsync(
             request.Message!,
@@ -162,15 +164,11 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         var filesInfoMap = preparedContent.FilesInfoMap;
         var forwardedMessageCount = preparedContent.ForwardedMessageCount;
 
-        var (resolvedChat, members) = await _chatResolver.LoadMembersAsync(chatContext, senderId, cancellationToken);
+        if (resolvedChat.PendingFederatedChat is null)
+            (resolvedChat, members) = await _chatResolver.LoadMembersAsync(chatContext, senderId, cancellationToken);
+
         var isFederated = resolvedChat.IsFederated;
-        var federatedId = resolvedChat.FederatedId;
-        var senderUuid = resolvedChat.SenderUuid;
-        var remoteParticipants = resolvedChat.RemoteParticipants;
-        var isFirstMessageInFedChat = resolvedChat.IsFirstMessageInFedChat;
-        var fedInitiatorUuid = resolvedChat.FedInitiatorUuid;
-        var fedInviteeUuid = resolvedChat.FedInviteeUuid;
-        var senderFid = resolvedChat.SenderFid;
+        chatId = resolvedChat.ChatId;
 
         var message = new Message
         {
@@ -191,8 +189,8 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         if (isFederated)
         {
             // FederatedId / SenderUuid / LastChangeAt для fed-сообщения.
-            message.FederatedId = federatedId;
-            message.SenderUuid = senderUuid;
+            message.FederatedId = resolvedChat.FederatedId;
+            message.SenderUuid = resolvedChat.SenderUuid;
         }
 
         _logger.LogDebug(
@@ -216,13 +214,13 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
                 chatId,
                 members.LocalUserIds(),
                 filesInfoMap,
-                federatedId,
-                senderUuid,
-                remoteParticipants,
-                isFirstMessageInFedChat,
-                fedInitiatorUuid,
-                fedInviteeUuid,
-                senderFid,
+                resolvedChat.FederatedId,
+                resolvedChat.SenderUuid,
+                resolvedChat.RemoteParticipants,
+                resolvedChat.IsFirstMessageInFedChat,
+                resolvedChat.FedInitiatorUuid,
+                resolvedChat.FedInviteeUuid,
+                resolvedChat.SenderFid,
                 lastChangeAt: savedMessage.LastChangeAt,
                 federatedAttachments: Features.Federation.FederatedAttachmentMapper.Build(
                     savedMessage.Content?.Attachments,
@@ -239,11 +237,37 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
                 filesInfoMap);
         }
 
+        var createdFederatedChat = false;
+        Func<CancellationToken, Task>? prepareInTransaction = null;
+        if (resolvedChat.PendingFederatedChat is not null)
+        {
+            prepareInTransaction = async transactionCancellationToken =>
+            {
+                var persisted = await _chatResolver.PersistPendingFederatedChatAsync(
+                    chatContext,
+                    transactionCancellationToken);
+                resolvedChat = persisted.Chat;
+                members = persisted.Members;
+                createdFederatedChat = persisted.Created;
+                chatId = resolvedChat.ChatId;
+                message.ChatId = chatId;
+            };
+        }
+
         var saveResult = await _messagesStorage.AddMessageWithOutboxAsync(
             message,
             eventFactory,
-            cancellationToken);
+            cancellationToken,
+            prepareInTransaction);
         message = saveResult.Message;
+        chatId = message.ChatId;
+
+        if (saveResult.Created && createdFederatedChat)
+        {
+            _metrics.Increment("chats_created_federated");
+            _logger.LogInformation("Создан fed-чат {ChatId} между {SenderUuid} и {TargetUuid}",
+                chatId, resolvedChat.SenderUuid, resolvedChat.FedInviteeUuid);
+        }
 
         _logger.LogInformation(
             "Сообщение {MessageId} сохранено в чат {ChatId} и поставлено в outbox для {MemberCount} участников",

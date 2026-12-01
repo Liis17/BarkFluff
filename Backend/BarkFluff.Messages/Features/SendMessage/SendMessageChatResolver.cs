@@ -33,6 +33,7 @@ internal sealed class SendMessageChatResolver(
         Guid? fedInitiatorUuid = null;
         Guid? fedInviteeUuid = null;
         string? senderFid = null;
+        FederatedChatCreation? pendingFederatedChat = null;
 
         if (chatId is null && request.UserId is null && request.UserUuid is null)
         {
@@ -87,29 +88,14 @@ internal sealed class SendMessageChatResolver(
                 }
                 else
                 {
-                    var newChatId = Guid.NewGuid();
-                    var raceResult = await chatsStorage.CreateFederatedChatAsync(
-                        newChatId,
+                    chatId = Guid.NewGuid();
+                    pendingFederatedChat = new FederatedChatCreation(
                         senderId,
                         senderUuid,
                         targetUuid,
                         target.ServerName,
                         uuidLow,
-                        uuidHigh,
-                        cancellationToken);
-                    chatId = raceResult.Id;
-
-                    if (raceResult.Id == newChatId)
-                    {
-                        isFirstMessageInFedChat = true;
-                        fedInitiatorUuid = senderUuid;
-                        fedInviteeUuid = targetUuid;
-                        metrics.Increment("chats_created_federated");
-                        logger.LogInformation("Создан fed-чат {ChatId} между {SenderUuid} и {TargetUuid}",
-                            chatId.Value, senderUuid, targetUuid);
-                    }
-                    // иначе — проиграли гонку одновременного создания: переиспользуем чат победителя,
-                    // он уже отправил ChatCreated.
+                        uuidHigh);
                 }
 
                 isFederated = true;
@@ -120,7 +106,7 @@ internal sealed class SendMessageChatResolver(
             }
         }
 
-        if (chatId != null)
+        if (chatId != null && pendingFederatedChat is null)
         {
             logger.LogDebug("Проверка доступа пользователя {UserId} к чату {ChatId}", senderId, chatId.Value);
 
@@ -241,7 +227,42 @@ internal sealed class SendMessageChatResolver(
             isFirstMessageInFedChat,
             fedInitiatorUuid,
             fedInviteeUuid,
-            senderFid);
+            senderFid,
+            pendingFederatedChat);
+    }
+
+    public async Task<(ResolvedSendMessageChat Chat, List<ChatMember> Members, bool Created)> PersistPendingFederatedChatAsync(
+        ResolvedSendMessageChat chat,
+        CancellationToken cancellationToken)
+    {
+        var pending = chat.PendingFederatedChat
+            ?? throw new InvalidOperationException("Federated chat creation is not pending.");
+
+        var persistedChat = await chatsStorage.CreateFederatedChatAsync(
+            chat.ChatId,
+            pending.LocalUserId,
+            pending.LocalUserUuid,
+            pending.RemoteUuid,
+            pending.RemoteServerName,
+            pending.UuidLow,
+            pending.UuidHigh,
+            cancellationToken);
+        var created = persistedChat.Id == chat.ChatId;
+        var persistedContext = chat with
+        {
+            ChatId = persistedChat.Id,
+            IsFirstMessageInFedChat = created,
+            FedInitiatorUuid = created ? pending.LocalUserUuid : null,
+            FedInviteeUuid = created ? pending.RemoteUuid : null,
+            PendingFederatedChat = null,
+        };
+        var members = await chatsStorage.GetChatMembers(
+            persistedChat.Id,
+            0,
+            int.MaxValue,
+            cancellationToken);
+
+        return (persistedContext, members, created);
     }
 
     public async Task<(ResolvedSendMessageChat Chat, List<ChatMember> Members)> LoadMembersAsync(
@@ -347,4 +368,13 @@ internal sealed record ResolvedSendMessageChat(
     bool IsFirstMessageInFedChat,
     Guid? FedInitiatorUuid,
     Guid? FedInviteeUuid,
-    string? SenderFid);
+    string? SenderFid,
+    FederatedChatCreation? PendingFederatedChat);
+
+internal sealed record FederatedChatCreation(
+    long LocalUserId,
+    Guid LocalUserUuid,
+    Guid RemoteUuid,
+    string RemoteServerName,
+    Guid UuidLow,
+    Guid UuidHigh);
