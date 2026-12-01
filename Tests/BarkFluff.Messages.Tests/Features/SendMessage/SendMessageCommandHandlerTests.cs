@@ -1,9 +1,11 @@
 using System.Text.Json;
 
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
+using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
@@ -13,7 +15,13 @@ using BarkFluff.Shared.Queue.Messages;
 
 using Grpc.Core;
 
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
 using OutgoingMsg = BarkFluff.Messages.Features.SendMessage.OutgoingMessage;
+using Message = BarkFluff.Messages.Domain.Message;
+using MessageContent = BarkFluff.Messages.Domain.MessageContent;
+using MessageContentType = BarkFluff.Messages.Domain.MessageContentType;
 
 namespace BarkFluff.Messages.Tests.Features.SendMessage;
 
@@ -35,19 +43,20 @@ public class SendMessageCommandHandlerTests
         SetupUsersClient(2);
     }
 
-    private SendMessageCommandHandler CreateHandler(long userId)
+    private SendMessageCommandHandler CreateHandler(long userId, TestHelper? testHelper = null)
     {
+        var helper = testHelper ?? _h;
         return new SendMessageCommandHandler(
-            _h.ChatsStorage,
+            helper.ChatsStorage,
             _usersClient.Object,
-            _h.CreateUserContext(userId),
+            helper.CreateUserContext(userId),
             _filesClient.Object,
             _chatCache,
-            _h.MessagesStorage,
-            _queueSender,
+            helper.MessagesStorage,
+            new MessageQueueSender(helper.PublishEndpointMock.Object),
             TestHelper.CreateConfiguration(),
-            _h.Metrics,
-            _h.CreateReplyPreviewResolver(),
+            helper.Metrics,
+            helper.CreateReplyPreviewResolver(),
             new UserAccountStatusCache(),
             TestHelper.CreateLogger<SendMessageCommandHandler>());
     }
@@ -159,9 +168,45 @@ public class SendMessageCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_SameClientOperationIdWithDifferentChat_ConflictsWithoutReturningExistingMessage()
+    public async Task Handle_ExistingClientOperationIdReturnsBeforeValidationAndMetrics()
     {
         var userId = 1L;
+        var operationId = Guid.NewGuid();
+        var chat = await _h.SeedChat(memberUserIds: [userId, 2]);
+        var handler = CreateHandler(userId);
+
+        var first = await handler.Handle(new SendMessageCommand
+        {
+            ChatId = chat.Id,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "sent once" }
+        }, CancellationToken.None);
+        var firstMetrics = _h.Metrics.SnapshotAndResetDetailed(out var hadCounterActivity);
+
+        hadCounterActivity.Should().BeTrue();
+        firstMetrics.Counters.Should().ContainKey("messages_sent");
+
+        var duplicate = await handler.Handle(new SendMessageCommand
+        {
+            ChatId = chat.Id,
+            ClientOperationId = operationId,
+            Message = null
+        }, CancellationToken.None);
+        var duplicateMetrics = _h.Metrics.SnapshotAndResetDetailed(out hadCounterActivity);
+
+        duplicate.Message.Id.Should().Be(first.Message.Id);
+        duplicate.ChatId.Should().Be(chat.Id.ToString());
+        hadCounterActivity.Should().BeFalse();
+        duplicateMetrics.Counters.Should().BeEmpty();
+        duplicateMetrics.Gauges.Should().BeEquivalentTo(firstMetrics.Gauges);
+        _h.DbContext.Messages.Should().ContainSingle();
+        _h.DbContext.MessageOutbox.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Handle_SameClientOperationIdWithDifferentChat_ConflictsWithoutReturningExistingMessage()
+    {
+        const long userId = 1;
         var operationId = Guid.NewGuid();
         var originalChat = await _h.SeedChat(memberUserIds: [userId, 2]);
         var otherChat = await _h.SeedChat(memberUserIds: [userId, 3]);
@@ -177,7 +222,7 @@ public class SendMessageCommandHandlerTests
         {
             ChatId = otherChat.Id,
             ClientOperationId = operationId,
-            Message = new OutgoingMsg { Text = "second destination" }
+            Message = null
         }, CancellationToken.None);
 
         var error = await act.Should().ThrowAsync<RpcException>();
@@ -197,7 +242,7 @@ public class SendMessageCommandHandlerTests
         var senderUuid = Guid.NewGuid();
         var chat = await _h.SeedChat(memberUserIds: [senderId, recipientId]);
         var handler = CreateHandler(senderId);
-        _usersClient.Setup(c => c.GetUsersByUuidAsync(
+        _usersClient.Setup(client => client.GetUsersByUuidAsync(
                 It.IsAny<GetUsersByUuidRequest>(), null, null, It.IsAny<CancellationToken>()))
             .Returns(TestHelper.CreateAsyncCall(new GetUsersByUuidResponse
             {
@@ -217,6 +262,7 @@ public class SendMessageCommandHandlerTests
             Message = new OutgoingMsg { Text = "to another user" }
         }, CancellationToken.None);
         sameRecipient.Message.Id.Should().Be(first.Message.Id);
+        sameRecipient.ChatId.Should().Be(chat.Id.ToString());
 
         var act = () => handler.Handle(new SendMessageCommand
         {
@@ -229,6 +275,170 @@ public class SendMessageCommandHandlerTests
         var error = await act.Should().ThrowAsync<RpcException>();
         error.Which.StatusCode.Should().Be(StatusCode.AlreadyExists);
         _h.DbContext.Messages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Handle_SaveRaceWinnerReturnsBeforeReplyPreviewAndMessageMetrics()
+    {
+        const long senderId = 1;
+        const long peerId = 2;
+        var operationId = Guid.NewGuid();
+        var chat = await _h.SeedChat(memberUserIds: [senderId, peerId]);
+        var replyTarget = await _h.SeedMessage(chat.Id, senderId: peerId, text: "original");
+        var fileId = Guid.NewGuid();
+        var filesResponse = new GetFilesDataResponse
+        {
+            FilesInfos =
+            {
+                new UploadFileInfo
+                {
+                    Id = fileId.ToString(),
+                    Type = UploadFileType.MessageAttachmentImage,
+                    FileSize = 10
+                }
+            }
+        };
+        var winner = new Message
+        {
+            ChatId = chat.Id,
+            ClientOperationId = operationId,
+            Content = new MessageContent { Text = "winner" },
+            ReadBy = [senderId],
+            SenderId = senderId,
+            SentAt = DateTime.UtcNow,
+            Type = MessageContentType.Generic,
+            ReplyToMessageId = replyTarget.Id
+        };
+        var winnerSaved = false;
+
+        _filesClient.Setup(c => c.GetFilesDataAsync(
+                It.IsAny<GetFilesDataRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns((GetFilesDataRequest request, Metadata? headers, DateTime? deadline, CancellationToken token) =>
+            {
+                if (!winnerSaved)
+                {
+                    winnerSaved = true;
+                    _h.MessagesStorage.AddMessageWithOutboxAsync(
+                        winner,
+                        savedMessage => _queueSender.CreateMessageEvent(
+                            savedMessage,
+                            chat.Id,
+                            [senderId, peerId],
+                            new Dictionary<string, UploadFileInfo>()),
+                        CancellationToken.None).GetAwaiter().GetResult();
+                }
+
+                return TestHelper.CreateAsyncCall(filesResponse);
+            });
+        _usersClient.Setup(c => c.ListByIdsAsync(
+                It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new ListByIdsResponse()));
+
+        var handler = new SendMessageCommandHandler(
+            _h.ChatsStorage,
+            _usersClient.Object,
+            _h.CreateUserContext(senderId),
+            _filesClient.Object,
+            _chatCache,
+            _h.MessagesStorage,
+            _queueSender,
+            TestHelper.CreateConfiguration(),
+            _h.Metrics,
+            _h.CreateReplyPreviewResolver(_usersClient.Object),
+            new UserAccountStatusCache(),
+            TestHelper.CreateLogger<SendMessageCommandHandler>());
+
+        var result = await handler.Handle(new SendMessageCommand
+        {
+            ChatId = chat.Id,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg
+            {
+                Text = "loser",
+                FileIds = [fileId],
+                ReplyToMessageId = replyTarget.Id
+            }
+        }, CancellationToken.None);
+        var metrics = _h.Metrics.SnapshotAndResetDetailed(out var hadCounterActivity);
+
+        result.Message.Id.Should().Be(winner.Id);
+        result.ChatId.Should().Be(chat.Id.ToString());
+        hadCounterActivity.Should().BeFalse();
+        metrics.Counters.Should().BeEmpty();
+        _usersClient.Verify(c => c.ListByIdsAsync(
+            It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()), Times.Never);
+        _h.DbContext.Messages.Should().HaveCount(2);
+        _h.DbContext.MessageOutbox.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Handle_SaveRaceWithDifferentUserRecipient_Conflicts()
+    {
+        const long senderId = 1;
+        const long requestedRecipientId = 2;
+        const long winnerRecipientId = 3;
+        var operationId = Guid.NewGuid();
+        var winnerChat = await _h.SeedChat(memberUserIds: [senderId, winnerRecipientId]);
+        await _h.SeedChat(memberUserIds: [senderId, requestedRecipientId]);
+        var winner = new Message
+        {
+            ChatId = winnerChat.Id,
+            ClientOperationId = operationId,
+            Content = new MessageContent { Text = "winner" },
+            ReadBy = [senderId],
+            SenderId = senderId,
+            SentAt = DateTime.UtcNow,
+            Type = MessageContentType.Generic
+        };
+        var winnerSaved = false;
+        var fileId = Guid.NewGuid();
+        var filesResponse = new GetFilesDataResponse
+        {
+            FilesInfos =
+            {
+                new UploadFileInfo
+                {
+                    Id = fileId.ToString(),
+                    Type = UploadFileType.MessageAttachmentImage,
+                    FileSize = 10
+                }
+            }
+        };
+
+        _filesClient.Setup(client => client.GetFilesDataAsync(
+                It.IsAny<GetFilesDataRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns((GetFilesDataRequest request, Metadata? headers, DateTime? deadline, CancellationToken token) =>
+            {
+                if (!winnerSaved)
+                {
+                    winnerSaved = true;
+                    _h.MessagesStorage.AddMessageWithOutboxAsync(
+                        winner,
+                        savedMessage => _queueSender.CreateMessageEvent(
+                            savedMessage,
+                            winnerChat.Id,
+                            [senderId, winnerRecipientId],
+                            new Dictionary<string, UploadFileInfo>()),
+                        CancellationToken.None).GetAwaiter().GetResult();
+                }
+
+                return TestHelper.CreateAsyncCall(filesResponse);
+            });
+
+        var handler = CreateHandler(senderId);
+        var act = () => handler.Handle(new SendMessageCommand
+        {
+            UserId = requestedRecipientId,
+            ClientOperationId = operationId,
+            Message = new OutgoingMsg { Text = "loser", FileIds = [fileId] }
+        }, CancellationToken.None);
+
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.AlreadyExists);
+        winnerSaved.Should().BeTrue();
+        _h.DbContext.Messages.Should().ContainSingle();
+        _h.DbContext.Messages.Single().ChatId.Should().Be(winnerChat.Id);
+        _h.DbContext.MessageOutbox.Should().ContainSingle();
     }
 
     [Fact]
@@ -369,6 +579,83 @@ public class SendMessageCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_FileValidationFailureKeepsNewPersonChat()
+    {
+        _usersClient.Setup(c => c.GetByIdAsync(
+                It.Is<GetByIdRequest>(request => request.UserId == 2), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetByIdResponse
+            {
+                User = new User { Id = 2, FirstName = "Peer", AccountStatus = AccountStatus.Active }
+            }));
+        _usersClient.Setup(c => c.GetByIdAsync(
+                It.Is<GetByIdRequest>(request => request.UserId == 1), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetByIdResponse
+            {
+                User = new User { Id = 1, FirstName = "Sender", AccountStatus = AccountStatus.Active }
+            }));
+        _filesClient.Setup(c => c.GetFilesDataAsync(
+                It.IsAny<GetFilesDataRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetFilesDataResponse
+            {
+                FilesInfos =
+                {
+                    new UploadFileInfo
+                    {
+                        Id = Guid.NewGuid().ToString(),
+                        Type = (UploadFileType)999
+                    }
+                }
+            }));
+        var handler = CreateHandler(1);
+
+        var act = async () => await handler.Handle(new SendMessageCommand
+        {
+            UserId = 2,
+            Message = new OutgoingMsg { FileIds = [Guid.NewGuid()] }
+        }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<FileNotSupportedException>();
+        _h.DbContext.Chats.Should().ContainSingle();
+        _h.DbContext.ChatMembers.Should().HaveCount(2);
+        _h.DbContext.Messages.Should().BeEmpty();
+        _h.DbContext.MessageOutbox.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_OutboxWriteFailureKeepsNewChatAndRollsBackMessage()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        var helper = new TestHelper(options);
+        await using var context = helper.DbContext;
+        await context.Database.EnsureCreatedAsync();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER reject_outbox_insert BEFORE INSERT ON "MessageOutbox"
+            BEGIN
+                SELECT RAISE(ABORT, 'Outbox insert rejected');
+            END;
+            """);
+
+        var send = () => CreateHandler(1, helper).Handle(new SendMessageCommand
+        {
+            UserId = 2,
+            Message = new OutgoingMsg { Text = "not committed" }
+        }, CancellationToken.None);
+
+        var failure = await send.Should().ThrowAsync<DbUpdateException>();
+        failure.Which.InnerException.Should().BeOfType<SqliteException>()
+            .Which.Message.Should().Contain("Outbox insert rejected");
+
+        await using var verification = new MessagesContext(options);
+        var chat = await verification.Chats.Include(chat => chat.Members).SingleAsync();
+        chat.Members!.Select(member => member.UserId).Should().BeEquivalentTo(new long?[] { 1, 2 });
+        (await verification.Messages.ToListAsync()).Should().BeEmpty();
+        (await verification.MessageOutbox.ToListAsync()).Should().BeEmpty();
+        helper.PublishEndpointMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Handle_MaxAttachmentsAllowed_DoesNotThrow()
     {
         var userId = 1L;
@@ -433,6 +720,64 @@ public class SendMessageCommandHandlerTests
         queuedEvent.SenderUuid.Should().Be(localUuid);
         queuedEvent.SenderFid.Should().Be("@alice:remote.test");
         queuedEvent.LastChangeAt.Should().HaveValue();
+    }
+
+    [Fact]
+    public async Task Handle_NewFederatedChatByUuidMarksFirstMessageAndInvitees()
+    {
+        var userId = 1L;
+        var localUuid = Guid.NewGuid();
+        var remoteUuid = Guid.NewGuid();
+        _usersClient.Setup(c => c.GetByIdAsync(
+                It.Is<GetByIdRequest>(request => request.UserId == userId), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetByIdResponse
+            {
+                User = new User
+                {
+                    Id = userId,
+                    Username = "alice",
+                    Uuid = localUuid.ToString(),
+                    AccountStatus = AccountStatus.Active
+                }
+            }));
+        _usersClient.Setup(c => c.GetUsersByUuidAsync(
+                It.IsAny<GetUsersByUuidRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetUsersByUuidResponse
+            {
+                Users =
+                {
+                    new UserProfileByUuid
+                    {
+                        Uuid = remoteUuid.ToString(),
+                        Found = true,
+                        IsRemote = true,
+                        ServerName = "remote.test"
+                    }
+                }
+            }));
+        var handler = CreateHandler(userId);
+
+        var result = await handler.Handle(new SendMessageCommand
+        {
+            UserUuid = remoteUuid,
+            Message = new OutgoingMsg { Text = "first message" }
+        }, CancellationToken.None);
+
+        var queuedEvent = GetQueuedEvent();
+        var createdChat = _h.DbContext.Chats.Single(chat => chat.IsFederated);
+        result.Message.Content.Text.Should().Be("first message");
+        queuedEvent.ChatId.Should().Be(createdChat.Id);
+        queuedEvent.IsFederated.Should().BeTrue();
+        queuedEvent.IsFirstMessageInChat.Should().BeTrue();
+        queuedEvent.InitiatorUuid.Should().Be(localUuid);
+        queuedEvent.InviteeUuid.Should().Be(remoteUuid);
+        queuedEvent.RemoteParticipants.Should().ContainSingle()
+            .Which.Uuid.Should().Be(remoteUuid);
+        queuedEvent.RemoteParticipants[0].ServerName.Should().Be("remote.test");
+        queuedEvent.SenderUuid.Should().Be(localUuid);
+        queuedEvent.SenderFid.Should().Be("@alice:remote.test");
+        _h.DbContext.Chats.Should().ContainSingle(chat => chat.IsFederated);
+        _h.DbContext.Messages.Should().ContainSingle(message => message.ChatId == createdChat.Id);
     }
 
     [Fact]
