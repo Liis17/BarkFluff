@@ -55,7 +55,7 @@ BarkFluff — распределённый мессенджер: каталог 
 3. Настраиваемые через Settings хосты вызывают `LoadConfiguration(ServiceId.Xxx)`. Wire-имя `ConfigurationApi` сохранено для совместимости; `ServiceId` маршрутизирует запрос, а не хранится как универсальная запись настроек. Общие `GlobalSettings` перекрываются сервисными значениями по полному IConfiguration-пути. Детали и границы поддержки — [[Backend/Settings]].
 4. Нативный клиент выбирает ноду через Navigator, получает service endpoints через Beacon и создаёт отдельные каналы. Межсервисные вызовы — прямой gRPC с Service JWT; асинхронные события — RabbitMQ.
 
-Типовые общие регистрации: `SetRunningAddress`, `AddBarkFluffSerilog`, `AddBarkFluffMetrics`, `AddBarkFluffGrpc`; `AddXAuth`/`UseXAuth` нужны только использующим XAuth хостам. Reflection в gRPC хостах ограничен `IsDevelopment()`. Конкретную последовательность смотри в `Program.cs`, не копируй универсальный startup во все проекты.
+Типовые общие регистрации: `SetRunningAddress`, `AddBarkFluffSerilog`, `AddBarkFluffMetrics`, `AddBarkFluffGrpc` для server pipeline и `AddBarkFluffServiceInterceptors` для совпадающих исходящих клиентов. `ConfigureBarkFluffRabbitMqHost` сохраняет общую настройку vhost `/`, а `SetServiceStartedUnix` устанавливает startup gauge. `AddXAuth`/`UseXAuth` нужны только использующим XAuth хостам. Reflection в gRPC хостах ограничен `IsDevelopment()`. Конкретную последовательность смотри в `Program.cs`, не копируй универсальный startup во все проекты.
 
 ## Авторизация и границы доверия
 
