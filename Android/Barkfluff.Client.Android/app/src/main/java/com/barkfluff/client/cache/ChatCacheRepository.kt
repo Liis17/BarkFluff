@@ -73,8 +73,11 @@ data class CachedChatList(
     val chats: List<ChatSummary>,
     val folders: List<ChatFolder>,
     val displays: Map<String, CachedChatDisplay>,
-    val totalCount: Int
+    val totalCount: Int,
+    val localReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet(),
 )
+
+data class LocalReadBadgeOwner(val scopeId: String, val chatId: String, val messageId: Long)
 
 data class ChatCacheStats(
     val chatCount: Int,
@@ -83,6 +86,57 @@ data class ChatCacheStats(
 )
 
 data class ChatReadThrough(val chatId: String, val throughMessageId: Long)
+
+sealed interface ChatReadOverlayEvent
+
+data class ChatReadMessages(
+    val scopeId: String,
+    val chatId: String,
+    val messageIds: List<Long>,
+    val locallyAdjustedMessageIds: List<Long> = messageIds,
+    val occurredAtMillis: Long = System.currentTimeMillis(),
+) : ChatReadOverlayEvent
+
+data class ChatReadConfirmed(
+    val scopeId: String,
+    val chatId: String,
+    val messageId: Long,
+    val occurredAtMillis: Long = System.currentTimeMillis(),
+    val requiresListRefresh: Boolean = false,
+) : ChatReadOverlayEvent
+
+data class ChatReadRejected(
+    val scopeId: String,
+    val chatId: String,
+    val messageIds: List<Long>,
+    val locallyAdjustedMessageIds: List<Long>,
+    val occurredAtMillis: Long = System.currentTimeMillis(),
+) : ChatReadOverlayEvent
+
+data class PendingReadEnqueueResult(
+    val messageIds: List<Long>,
+    val locallyAdjustedMessageIds: List<Long>,
+)
+
+internal fun exactReadHasKnownUnreadContribution(
+    messageId: Long,
+    firstUnreadMessageId: Long,
+    lastMessageId: Long,
+    countUnread: Long,
+): Boolean = countUnread > 0L && firstUnreadMessageId > 0L &&
+    messageId == firstUnreadMessageId && messageId <= lastMessageId
+
+internal fun isConfirmedIncomingReadByCurrentUser(
+    senderId: Long,
+    currentUserId: Long,
+    readBy: Collection<Long>,
+): Boolean = currentUserId > 0L && senderId != currentUserId && currentUserId in readBy
+
+data class ReadByCacheUpdate(
+    val confirmedIncoming: Boolean,
+    val unreadContributionConfirmed: Boolean,
+    val needsListRefresh: Boolean,
+)
 
 data class ClearCacheOptions(
     val historyMessages: Int,
@@ -287,6 +341,9 @@ interface ChatCacheDao {
     @Query("SELECT * FROM cached_chats WHERE scopeId = :scopeId AND chatId IN (:chatIds)")
     suspend fun chatsByIds(scopeId: String, chatIds: List<String>): List<CachedChatEntity>
 
+    @Query("SELECT * FROM cached_chats WHERE scopeId = :scopeId AND chatId = :chatId")
+    suspend fun chat(scopeId: String, chatId: String): CachedChatEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChats(chats: List<CachedChatEntity>)
 
@@ -445,7 +502,7 @@ interface ChatCacheDao {
         PendingMessageReadEntity::class,
         PendingChatReadRangeEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -484,27 +541,182 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     private val _chatReadLocally = MutableSharedFlow<ChatReadThrough>(extraBufferCapacity = 16)
     val chatReadLocally = _chatReadLocally.asSharedFlow()
 
+    private val _chatReadOverlayEvents = MutableSharedFlow<ChatReadOverlayEvent>(extraBufferCapacity = 512)
+    val chatReadOverlayEvents = _chatReadOverlayEvents.asSharedFlow()
+
     fun notifyChatRead(chatId: String, throughMessageId: Long) {
         _chatReadLocally.tryEmit(ChatReadThrough(chatId, throughMessageId))
     }
 
-    suspend fun readChatList(scope: CacheScope): CachedChatList? = withContext(Dispatchers.IO) {
-        val dao = database().cacheDao()
-        val meta = dao.meta(scope.id) ?: return@withContext null
-        val displays = dao.displays(scope.id).associate { display ->
-            display.chatId to CachedChatDisplay(
-                display.title,
-                display.avatarFileId,
-                display.otherUserId,
-                AccountStatus.fromStoredNumber(display.accountStatusNumber),
+    suspend fun enqueuePendingMessageReads(
+        scope: CacheScope,
+        chatId: String,
+        messageIds: Collection<Long>,
+    ): PendingReadEnqueueResult = withContext(Dispatchers.IO) {
+        require(chatId.isNotBlank())
+        val ids = messageIds.asSequence().filter { it > 0L }.distinct().toList()
+        if (ids.isEmpty()) return@withContext PendingReadEnqueueResult(emptyList(), emptyList())
+        require(CacheScope.from(GlobalParam(appContext)) == scope) { "Read receipt belongs to a different account" }
+        val currentUserId = GlobalParam(appContext).userId
+        val db = database()
+        val result = db.withTransaction {
+            require(CacheScope.from(GlobalParam(appContext)) == scope) { "Read receipt belongs to a different account" }
+            val pendingDao = db.pendingReadDao()
+            val cacheDao = db.cacheDao()
+            val cachedChat = cacheDao.chat(scope.id, chatId)
+            val insertedIds = ids.filter { messageId ->
+                pendingDao.insert(PendingMessageReadEntity(scope.id, messageId, chatId)) != -1L
+            }
+            val locallyFlaggedIds = insertedIds.filter { messageId ->
+                val entity = cacheDao.message(scope.id, chatId, messageId) ?: return@filter false
+                val message = parseMessage(entity.payload) ?: return@filter false
+                if (message.senderId == currentUserId ||
+                    message.isPushPreview() || currentUserId in message.readByList
+                ) return@filter false
+                val updated = message.toBuilder().addReadBy(currentUserId).build()
+                cacheDao.upsertMessages(listOf(entity.copy(payload = updated.toByteArray())))
+                pendingDao.setLocalOverlay(scope.id, messageId, 0, true)
+                true
+            }
+            val adjustedIds = locallyFlaggedIds.filter { id ->
+                cachedChat?.let {
+                    exactReadHasKnownUnreadContribution(
+                        id,
+                        it.firstUnreadMessageId,
+                        it.lastMessageId ?: 0L,
+                        it.countUnread,
+                    )
+                } == true
+            }
+            locallyFlaggedIds.forEach { messageId ->
+                pendingDao.setLocalOverlay(
+                    scope.id,
+                    messageId,
+                    if (messageId in adjustedIds) 1 else 0,
+                    true,
+                )
+            }
+            if (adjustedIds.isNotEmpty() && cachedChat != null) {
+                val unreadAfter = (cachedChat.countUnread - adjustedIds.size).coerceAtLeast(0L)
+                cacheDao.upsertChats(listOf(cachedChat.copy(
+                    countUnread = unreadAfter,
+                    firstUnreadMessageId = 0L,
+                )))
+            }
+            PendingReadEnqueueResult(
+                messageIds = insertedIds,
+                locallyAdjustedMessageIds = adjustedIds,
             )
         }
-        CachedChatList(
-            chats = dao.chats(scope.id).map { it.toChatData() },
-            folders = dao.folders(scope.id).map { it.toChatFolder() },
-            displays = displays,
-            totalCount = meta.totalCount
-        )
+        if (result.messageIds.isNotEmpty()) {
+            _chatReadOverlayEvents.tryEmit(
+                ChatReadMessages(
+                    scope.id,
+                    chatId,
+                    result.messageIds,
+                    result.locallyAdjustedMessageIds,
+                )
+            )
+        }
+        result
+    }
+
+    suspend fun acknowledgePendingMessageRead(scope: CacheScope, messageId: Long) = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+        val db = database()
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+        val confirmed = db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction null
+            val pendingDao = db.pendingReadDao()
+            val pending = pendingDao.get(scope.id, messageId) ?: return@withTransaction null
+            if (pending.serverAcknowledgedAtMillis > 0L) return@withTransaction null
+            val cacheDao = db.cacheDao()
+            val message = cacheDao.message(scope.id, pending.chatId, messageId)
+                ?.let { parseMessage(it.payload) }
+            pendingDao.acknowledge(scope.id, messageId, System.currentTimeMillis())
+            val decremented = message != null && message.senderId != GlobalParam(appContext).userId &&
+                pending.localUnreadAdjustment == 0 &&
+                decrementUnreadForExactRead(cacheDao, scope.id, pending.chatId, messageId)
+            pending.chatId to decremented
+        }
+        if (confirmed != null && CacheScope.from(GlobalParam(appContext)) == scope) {
+            _chatReadOverlayEvents.tryEmit(
+                ChatReadConfirmed(scope.id, confirmed.first, messageId, requiresListRefresh = !confirmed.second)
+            )
+        }
+    }
+
+    suspend fun rejectPendingMessageRead(scope: CacheScope, messageId: Long) = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+        val db = database()
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+        val rejected = db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction null
+            val pendingDao = db.pendingReadDao()
+            val row = pendingDao.get(scope.id, messageId) ?: return@withTransaction null
+            if (row.serverAcknowledgedAtMillis > 0L) return@withTransaction null
+            if (pendingDao.delete(scope.id, messageId) == 0) return@withTransaction null
+            val cacheDao = db.cacheDao()
+            val currentUserId = GlobalParam(appContext).userId
+            if (row.localReadFlagAdded) {
+                val messageEntity = cacheDao.message(scope.id, row.chatId, row.messageId)
+                val message = messageEntity?.let { parseMessage(it.payload) }
+                if (messageEntity != null && message != null && currentUserId in message.readByList) {
+                    val updated = message.toBuilder()
+                        .clearReadBy()
+                        .addAllReadBy(message.readByList.filterNot { it == currentUserId })
+                        .build()
+                    cacheDao.upsertMessages(listOf(messageEntity.copy(payload = updated.toByteArray())))
+                }
+            }
+            val chat = cacheDao.chat(scope.id, row.chatId)
+            if (chat != null && row.localUnreadAdjustment > 0) {
+                val count = (chat.countUnread + row.localUnreadAdjustment).coerceAtMost(Long.MAX_VALUE)
+                cacheDao.upsertChats(listOf(chat.copy(
+                    countUnread = count,
+                    firstUnreadMessageId = if (chat.firstUnreadMessageId <= 0L) row.messageId else chat.firstUnreadMessageId,
+                )))
+            }
+            row
+        }
+        if (rejected != null) {
+            _chatReadOverlayEvents.tryEmit(
+                ChatReadRejected(
+                    scope.id,
+                    rejected.chatId,
+                    listOf(rejected.messageId),
+                    if (rejected.localUnreadAdjustment > 0) listOf(rejected.messageId) else emptyList(),
+                )
+            )
+        }
+    }
+
+    suspend fun readChatList(scope: CacheScope): CachedChatList? = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext null
+        val db = database()
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext null
+        db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction null
+            val dao = db.cacheDao()
+            val meta = dao.meta(scope.id) ?: return@withTransaction null
+            val displays = dao.displays(scope.id).associate { display ->
+                display.chatId to CachedChatDisplay(
+                    display.title,
+                    display.avatarFileId,
+                    display.otherUserId,
+                    AccountStatus.fromStoredNumber(display.accountStatusNumber),
+                )
+            }
+            CachedChatList(
+                chats = dao.chats(scope.id).map { it.toChatData() },
+                folders = dao.folders(scope.id).map { it.toChatFolder() },
+                displays = displays,
+                totalCount = meta.totalCount,
+                localReadBadgeOwners = db.pendingReadDao().all(scope.id)
+                    .filter { it.localUnreadAdjustment > 0 }
+                    .mapTo(linkedSetOf()) { LocalReadBadgeOwner(scope.id, it.chatId, it.messageId) },
+            )
+        }
     }
 
     suspend fun saveChatPage(
@@ -515,10 +727,16 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         replaceExisting: Boolean = false,
         removedChatIds: Collection<String> = emptyList(),
         preserveCachedDisplayWhenEmpty: Boolean = false,
+        localReadBadgeOwners: Collection<LocalReadBadgeOwner> = emptyList(),
+        authoritativeChatIds: Collection<String> = emptyList(),
+        readSnapshotStartedAtMillis: Long? = null,
     ) = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
         val db = database()
         db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
             val dao = db.cacheDao()
+            val pendingReadDao = db.pendingReadDao()
             dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
             val incompleteDisplayIds = if (!preserveCachedDisplayWhenEmpty || replaceExisting) emptyList() else chats.filter { chat ->
                 !chat.isGroupChat && (
@@ -529,10 +747,65 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             val existingChats = if (incompleteDisplayIds.isEmpty()) emptyMap() else {
                 dao.chatsByIds(scope.id, incompleteDisplayIds).associate { it.chatId to it.toChatData() }
             }
-            val mergedChats = chats.map { chat -> mergeCachedChatDisplay(existingChats[chat.id], chat) }
+            val mergedChats = chats.map { chat -> mergeCachedChatDisplay(existingChats[chat.id], chat) }.toMutableList()
             if (replaceExisting) dao.deleteChats(scope.id)
-            removedChatIds.forEach { dao.deleteChat(scope.id, it) }
+            removedChatIds.forEach { chatId ->
+                rollbackPendingReadFlags(
+                    scope.id,
+                    chatId,
+                    pendingReadDao.forChat(scope.id, chatId),
+                    dao,
+                    GlobalParam(appContext).userId,
+                )
+                dao.deleteChat(scope.id, chatId)
+                pendingReadDao.clearChat(scope.id, chatId)
+            }
+            val authoritativeIds = if (readSnapshotStartedAtMillis != null) authoritativeChatIds.toSet() else emptySet()
+            if (authoritativeIds.isNotEmpty()) {
+                val ownersByMessageId = localReadBadgeOwners
+                    .filter { it.scopeId == scope.id && it.chatId in authoritativeIds && it.messageId > 0L }
+                    .associateBy { it.messageId }
+                pendingReadDao.all(scope.id)
+                    .filter { it.chatId in authoritativeIds }
+                    .forEach { row ->
+                        val owner = ownersByMessageId[row.messageId]
+                        pendingReadDao.setLocalUnreadAdjustment(
+                            scope.id,
+                            row.messageId,
+                            if (owner?.chatId == row.chatId && row.localReadFlagAdded) 1 else 0,
+                        )
+                    }
+            }
+            localReadBadgeOwners.asSequence()
+                .filter { it.scopeId == scope.id && it.messageId > 0L }
+                .distinct()
+                .forEach { owner ->
+                    val chatIndex = mergedChats.indexOfFirst { it.id == owner.chatId }
+                    if (chatIndex < 0) return@forEach
+                    val pending = pendingReadDao.get(scope.id, owner.messageId)
+                    if (pending?.chatId == owner.chatId && pending.localReadFlagAdded) {
+                        pendingReadDao.setLocalUnreadAdjustment(scope.id, owner.messageId, 1)
+                    } else if (pending == null) {
+                        // A rejection may commit after the reducer produced its snapshot but before
+                        // this write. Restore that exact owner instead of persisting its stale delta.
+                        val chat = mergedChats[chatIndex]
+                        mergedChats[chatIndex] = chat.copy(
+                            countUnread = (chat.countUnread + 1L).coerceAtMost(Long.MAX_VALUE),
+                            firstUnreadMessageId = if (chat.firstUnreadMessageId > 0L) {
+                                minOf(chat.firstUnreadMessageId, owner.messageId)
+                            } else owner.messageId,
+                        )
+                    }
+                }
             if (mergedChats.isNotEmpty()) dao.upsertChats(mergedChats.map { it.toEntity(scope.id) })
+            if (readSnapshotStartedAtMillis != null) {
+                pendingReadDao.all(scope.id)
+                    .filter { row ->
+                        row.chatId in authoritativeIds && row.serverAcknowledgedAtMillis > 0L &&
+                            readSnapshotStartedAtMillis > row.serverAcknowledgedAtMillis
+                    }
+                    .forEach { pendingReadDao.delete(scope.id, it.messageId) }
+            }
             if (folders != null) {
                 dao.deleteFolders(scope.id)
                 if (folders.isNotEmpty()) dao.upsertFolders(folders.map { it.toEntity(scope.id) })
@@ -543,15 +816,26 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     /** DeleteChat: убирает чат из кешированного списка; при contentWiped — и его сообщения. */
     suspend fun removeChat(scope: CacheScope, chatId: String, totalCount: Int, contentWiped: Boolean) =
         withContext(Dispatchers.IO) {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
             val db = database()
             db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
                 val dao = db.cacheDao()
+                val pendingDao = db.pendingReadDao()
+                rollbackPendingReadFlags(
+                    scope.id,
+                    chatId,
+                    pendingDao.forChat(scope.id, chatId),
+                    dao,
+                    GlobalParam(appContext).userId,
+                )
                 dao.deleteChat(scope.id, chatId)
                 dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
                 if (contentWiped) {
                     dao.deleteChatMessages(scope.id, chatId)
                     dao.deleteChatPrivateMessages(scope.id, chatId)
                 }
+                pendingDao.clearChat(scope.id, chatId)
             }
         }
 
@@ -707,22 +991,36 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .filterNot { it.isPushPreview() }
     }
 
-    suspend fun saveMessages(scope: CacheScope, chatId: String, messages: List<Shared.Message>) {
-        if (messages.isEmpty()) return
+    suspend fun saveMessages(scope: CacheScope, chatId: String, messages: List<Shared.Message>): List<Shared.Message> =
         withContext(Dispatchers.IO) {
-            database().cacheDao().upsertMessages(
-                messages.map { message ->
+            if (messages.isEmpty() || CacheScope.from(GlobalParam(appContext)) != scope) return@withContext messages
+            val currentUserId = GlobalParam(appContext).userId
+            val db = database()
+            db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction messages
+                val dao = db.cacheDao()
+                val pendingReadDao = db.pendingReadDao()
+                val merged = messages.map { message ->
+                    val existing = dao.message(scope.id, chatId, message.id)
+                        ?.let { parseMessage(it.payload) }
+                    val value = if (existing != null && currentUserId in existing.readByList &&
+                        currentUserId !in message.readByList
+                    ) message.toBuilder().addReadBy(currentUserId).build() else message
+                    if (message.senderId != currentUserId && currentUserId in message.readByList) {
+                        pendingReadDao.acknowledge(scope.id, message.id, System.currentTimeMillis())
+                    }
                     CachedMessageEntity(
                         scopeId = scope.id,
                         chatId = chatId,
                         messageId = message.id,
                         sentAtMillis = message.sentAt.seconds * 1000,
-                        payload = message.toByteArray()
-                    )
+                        payload = value.toByteArray(),
+                    ) to value
                 }
-            )
+                dao.upsertMessages(merged.map { it.first })
+                merged.map { it.second }
+            }
         }
-    }
     /** Fills a missing row only: a message already cached from the server stays authoritative. */
     suspend fun saveMessageIfAbsent(scope: CacheScope, chatId: String, message: Shared.Message) =
         withContext(Dispatchers.IO) {
@@ -799,12 +1097,72 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         chatId: String,
         messageId: Long,
         readBy: List<Long>
-    ) = withContext(Dispatchers.IO) {
-        val dao = database().cacheDao()
-        val entity = dao.message(scope.id, chatId, messageId) ?: return@withContext
-        val message = parseMessage(entity.payload) ?: return@withContext
-        val updated = message.toBuilder().clearReadBy().addAllReadBy(readBy).build()
-        dao.upsertMessages(listOf(entity.copy(payload = updated.toByteArray())))
+    ): ReadByCacheUpdate = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext ReadByCacheUpdate(false, false, false)
+        val db = database()
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext ReadByCacheUpdate(false, false, false)
+        val currentUserId = GlobalParam(appContext).userId
+        val update = db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) {
+                return@withTransaction ReadByCacheUpdate(false, false, false) to false
+            }
+            val dao = db.cacheDao()
+            val pendingDao = db.pendingReadDao()
+            val pending = pendingDao.get(scope.id, messageId)?.takeIf { it.chatId == chatId }
+            val entity = dao.message(scope.id, chatId, messageId)
+                ?: run {
+                    val confirmedIncoming = pending != null && currentUserId in readBy
+                    if (pending != null && confirmedIncoming && pending.serverAcknowledgedAtMillis == 0L) {
+                        pendingDao.acknowledge(scope.id, messageId, System.currentTimeMillis())
+                    }
+                    return@withTransaction ReadByCacheUpdate(
+                        confirmedIncoming,
+                        false,
+                        currentUserId in readBy,
+                    ) to confirmedIncoming
+                }
+            val message = parseMessage(entity.payload)
+                ?: run {
+                    val confirmedIncoming = pending != null && currentUserId in readBy
+                    if (pending != null && confirmedIncoming && pending.serverAcknowledgedAtMillis == 0L) {
+                        pendingDao.acknowledge(scope.id, messageId, System.currentTimeMillis())
+                    }
+                    return@withTransaction ReadByCacheUpdate(
+                        confirmedIncoming,
+                        false,
+                        currentUserId in readBy,
+                    ) to confirmedIncoming
+                }
+            val hadCurrentUser = currentUserId in message.readByList
+            val mergedReadBy = (message.readByList + readBy).distinct()
+            val updated = message.toBuilder().clearReadBy().addAllReadBy(mergedReadBy).build()
+            dao.upsertMessages(listOf(entity.copy(payload = updated.toByteArray())))
+            val confirmedIncoming = isConfirmedIncomingReadByCurrentUser(message.senderId, currentUserId, readBy)
+            val newlyAcknowledged = confirmedIncoming && pending != null && pending.serverAcknowledgedAtMillis == 0L
+            if (newlyAcknowledged) {
+                pendingDao.acknowledge(scope.id, messageId, System.currentTimeMillis())
+            }
+            val canConfirmExactUnread = confirmedIncoming &&
+                (pending == null || pending.serverAcknowledgedAtMillis == 0L) &&
+                (!hadCurrentUser || pending != null) && pending?.localUnreadAdjustment != 1 &&
+                decrementUnreadForExactRead(dao, scope.id, chatId, messageId)
+            ReadByCacheUpdate(
+                    confirmedIncoming = confirmedIncoming,
+                    unreadContributionConfirmed = canConfirmExactUnread,
+                    needsListRefresh = confirmedIncoming && !canConfirmExactUnread,
+                ) to confirmedIncoming
+        }
+        if (update.second && CacheScope.from(GlobalParam(appContext)) == scope) {
+            _chatReadOverlayEvents.tryEmit(
+                ChatReadConfirmed(
+                    scope.id,
+                    chatId,
+                    messageId,
+                    requiresListRefresh = update.first.needsListRefresh,
+                )
+            )
+        }
+        update.first
     }
 
     suspend fun deleteMessage(scope: CacheScope, chatId: String, messageId: Long) =
@@ -842,7 +1200,11 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     suspend fun enqueueChatReadRange(scope: CacheScope, chatId: String, upToMessageId: Long) = withContext(Dispatchers.IO) {
         require(chatId.isNotBlank() && upToMessageId > 0)
         require(CacheScope.from(GlobalParam(appContext)) == scope) { "Notification belongs to a different account" }
-        database().pendingChatReadRangeDao().coalesce(scope.id, chatId, upToMessageId, System.currentTimeMillis())
+        val db = database()
+        db.withTransaction {
+            require(CacheScope.from(GlobalParam(appContext)) == scope) { "Notification belongs to a different account" }
+            db.pendingChatReadRangeDao().coalesce(scope.id, chatId, upToMessageId, System.currentTimeMillis())
+        }
     }
 
     suspend fun readyPendingChatReadRanges(scope: CacheScope, nowMillis: Long, limit: Int = 50) =
@@ -866,15 +1228,45 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     suspend fun readyPendingReads(scope: CacheScope, nowMillis: Long, limit: Int = 50) =
         withContext(Dispatchers.IO) { database().pendingReadDao().ready(scope.id, nowMillis, limit) }
 
+    suspend fun pendingReadOverlays(scope: CacheScope): List<PendingMessageReadEntity> =
+        withContext(Dispatchers.IO) { database().pendingReadDao().all(scope.id) }
+
+    suspend fun readyPendingReadsForBatch(
+        scope: CacheScope,
+        chatId: String,
+        messageIds: List<Long>,
+        nowMillis: Long,
+    ): List<PendingMessageReadEntity> = withContext(Dispatchers.IO) {
+        if (messageIds.isEmpty() || CacheScope.from(GlobalParam(appContext)) != scope) return@withContext emptyList()
+        val rows = database().pendingReadDao().readyForBatch(scope.id, chatId, messageIds, nowMillis)
+        if (CacheScope.from(GlobalParam(appContext)) == scope) rows else emptyList()
+    }
+
     suspend fun nextPendingReadAttempt(scope: CacheScope): Long? =
         withContext(Dispatchers.IO) { database().pendingReadDao().nextWakeAt(scope.id) }
 
     suspend fun deletePendingRead(scope: CacheScope, messageId: Long) =
-        withContext(Dispatchers.IO) { database().pendingReadDao().delete(scope.id, messageId) }
+        withContext(Dispatchers.IO) {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            val db = database()
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) == scope) {
+                    db.pendingReadDao().delete(scope.id, messageId)
+                }
+            }
+        }
 
     suspend fun retryPendingRead(scope: CacheScope, messageId: Long, attemptCount: Int, nextAttemptAtMillis: Long) =
         withContext(Dispatchers.IO) {
-            database().pendingReadDao().retry(scope.id, messageId, attemptCount, nextAttemptAtMillis)
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            val db = database()
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) == scope) {
+                    db.pendingReadDao().retry(scope.id, messageId, attemptCount, nextAttemptAtMillis)
+                }
+            }
         }
 
     suspend fun outgoing(scope: CacheScope, operationId: String): OutgoingMessageRecord? =
@@ -1092,7 +1484,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val key = databaseKey()
         return Room.databaseBuilder(appContext, ChatCacheDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(SupportOpenHelperFactory(key))
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
             .build()
     }
 
@@ -1163,6 +1555,42 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     private fun parseMessage(payload: ByteArray): Shared.Message? =
         runCatching { Shared.Message.parseFrom(payload) }.getOrNull()
+
+    private suspend fun rollbackPendingReadFlags(
+        scopeId: String,
+        chatId: String,
+        rows: List<PendingMessageReadEntity>,
+        dao: ChatCacheDao,
+        currentUserId: Long,
+    ) {
+        rows.asSequence()
+            .filter { it.localReadFlagAdded && it.serverAcknowledgedAtMillis == 0L }
+            .forEach { row ->
+                val entity = dao.message(scopeId, chatId, row.messageId) ?: return@forEach
+                val message = parseMessage(entity.payload) ?: return@forEach
+                if (currentUserId !in message.readByList) return@forEach
+                val restored = message.toBuilder()
+                    .clearReadBy()
+                    .addAllReadBy(message.readByList.filterNot { it == currentUserId })
+                    .build()
+                dao.upsertMessages(listOf(entity.copy(payload = restored.toByteArray())))
+            }
+    }
+
+    private suspend fun decrementUnreadForExactRead(
+        dao: ChatCacheDao,
+        scopeId: String,
+        chatId: String,
+        messageId: Long,
+    ): Boolean {
+        val chat = dao.chat(scopeId, chatId) ?: return false
+        if (chat.countUnread <= 0L || chat.firstUnreadMessageId != messageId) return false
+        dao.upsertChats(listOf(chat.copy(
+            countUnread = chat.countUnread - 1L,
+            firstUnreadMessageId = 0L,
+        )))
+        return true
+    }
 
     private fun parsePrivateMessage(payload: ByteArray): Shared.EncryptedMessage? =
         runCatching { Shared.EncryptedMessage.parseFrom(payload) }.getOrNull()
@@ -1481,6 +1909,14 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE cached_chat_displays ADD COLUMN accountStatusNumber INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pending_message_reads ADD COLUMN localUnreadAdjustment INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE pending_message_reads ADD COLUMN localReadFlagAdded INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE pending_message_reads ADD COLUMN serverAcknowledgedAtMillis INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

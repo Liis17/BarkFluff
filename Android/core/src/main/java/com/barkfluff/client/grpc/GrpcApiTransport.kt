@@ -1710,9 +1710,11 @@ open class GrpcApiTransport(context: Context) {
 
             messagesClient!!.markAsRead(request)
             Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка отметки сообщений как прочитанных", e)
-            Result.failure(Exception("Ошибка отметки как прочитано: ${e.message}"))
+            Result.failure(e)
         }
     }
 
