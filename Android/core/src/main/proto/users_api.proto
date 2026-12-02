@@ -570,6 +570,7 @@ message ResolveFederatedUserResponse {
   string last_name = 6;
   string bio = 7;
   string avatar_url = 8; // проксируемый URL своей ноды (пусто, если скрыт/нет)
+  int64 local_user_id = 9; // локальный account ID только для пользователя этой ноды; remote и старые ноды возвращают 0
 }
 
 // Сообщения для работы с баджами

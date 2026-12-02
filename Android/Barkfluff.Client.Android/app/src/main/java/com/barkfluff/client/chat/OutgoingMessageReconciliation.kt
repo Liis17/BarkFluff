@@ -9,7 +9,7 @@ internal fun MessageRowUi.matchesOutgoingEcho(
     text: String,
     attachmentCount: Int,
 ): Boolean {
-    if (type != MessageType.MESSAGE || localId == null || senderId != currentUserId) return false
+    if (type != MessageType.MESSAGE || localId == null || !isLocalSender(senderId, currentUserId)) return false
     if ((clientOperationId.isNotBlank() && localId == clientOperationId) || this.messageId == messageId) return true
     // Эхо с operation ID принадлежит конкретной операции: по тексту его к чужой строке не привязываем.
     if (clientOperationId.isNotBlank()) return false

@@ -572,6 +572,7 @@ object NotificationHelper {
         operationId: String,
         body: String,
         status: String,
+        onlyIfPresent: Boolean = false,
     ) {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
@@ -579,6 +580,7 @@ object NotificationHelper {
         val messages = (recentMessagingHistory[identity] ?: messagingHistoryFromNotification(active.notification))
             .map(::copyMessage).toMutableList()
         val existing = messages.indexOfFirst { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
+        if (onlyIfPresent && (existing < 0 || messages[existing].extras.getString(EXTRA_REPLY_STATUS) == status)) return
         val source = if (existing >= 0) messages.removeAt(existing) else null
         val replyBody = source?.extras?.getString(EXTRA_REPLY_BODY) ?: body
         val timestamp = source?.timestamp ?: System.currentTimeMillis()
@@ -634,9 +636,10 @@ object NotificationHelper {
         operationId: String,
         body: String,
         status: String,
+        onlyIfPresent: Boolean = false,
     ) {
         val target = MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, "0")
-        addNotificationReply(context, target, operationId, body, status)
+        addNotificationReply(context, target, operationId, body, status, onlyIfPresent)
     }
 
     @Synchronized

@@ -63,7 +63,7 @@ internal data class ChatScrollDecision(
             if (!hasNewContentBeyondOldTail) return false
 
             val newTail = next[newTailIndex]
-            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.senderId == currentUserId
+            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.isOwnMessage(currentUserId)
             return ownNewTail || wasAtBottom
         }
 

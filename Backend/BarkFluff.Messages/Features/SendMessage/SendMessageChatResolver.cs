@@ -6,6 +6,7 @@ using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Federation;
+using Grpc.Core;
 using Microsoft.Extensions.Logging;
 
 namespace BarkFluff.Messages.Features.SendMessage;
@@ -32,6 +33,7 @@ internal sealed class SendMessageChatResolver(
         Guid? fedInitiatorUuid = null;
         Guid? fedInviteeUuid = null;
         string? senderFid = null;
+        FederatedChatCreation? pendingFederatedChat = null;
 
         if (chatId is null && request.UserId is null && request.UserUuid is null)
         {
@@ -86,29 +88,14 @@ internal sealed class SendMessageChatResolver(
                 }
                 else
                 {
-                    var newChatId = Guid.NewGuid();
-                    var raceResult = await chatsStorage.CreateFederatedChatAsync(
-                        newChatId,
+                    chatId = Guid.NewGuid();
+                    pendingFederatedChat = new FederatedChatCreation(
                         senderId,
                         senderUuid,
                         targetUuid,
                         target.ServerName,
                         uuidLow,
-                        uuidHigh,
-                        cancellationToken);
-                    chatId = raceResult.Id;
-
-                    if (raceResult.Id == newChatId)
-                    {
-                        isFirstMessageInFedChat = true;
-                        fedInitiatorUuid = senderUuid;
-                        fedInviteeUuid = targetUuid;
-                        metrics.Increment("chats_created_federated");
-                        logger.LogInformation("Создан fed-чат {ChatId} между {SenderUuid} и {TargetUuid}",
-                            chatId.Value, senderUuid, targetUuid);
-                    }
-                    // иначе — проиграли гонку одновременного создания: переиспользуем чат победителя,
-                    // он уже отправил ChatCreated.
+                        uuidHigh);
                 }
 
                 isFederated = true;
@@ -119,7 +106,7 @@ internal sealed class SendMessageChatResolver(
             }
         }
 
-        if (chatId != null)
+        if (chatId != null && pendingFederatedChat is null)
         {
             logger.LogDebug("Проверка доступа пользователя {UserId} к чату {ChatId}", senderId, chatId.Value);
 
@@ -240,7 +227,42 @@ internal sealed class SendMessageChatResolver(
             isFirstMessageInFedChat,
             fedInitiatorUuid,
             fedInviteeUuid,
-            senderFid);
+            senderFid,
+            pendingFederatedChat);
+    }
+
+    public async Task<(ResolvedSendMessageChat Chat, List<ChatMember> Members, bool Created)> PersistPendingFederatedChatAsync(
+        ResolvedSendMessageChat chat,
+        CancellationToken cancellationToken)
+    {
+        var pending = chat.PendingFederatedChat
+            ?? throw new InvalidOperationException("Federated chat creation is not pending.");
+
+        var persistedChat = await chatsStorage.CreateFederatedChatAsync(
+            chat.ChatId,
+            pending.LocalUserId,
+            pending.LocalUserUuid,
+            pending.RemoteUuid,
+            pending.RemoteServerName,
+            pending.UuidLow,
+            pending.UuidHigh,
+            cancellationToken);
+        var created = persistedChat.Id == chat.ChatId;
+        var persistedContext = chat with
+        {
+            ChatId = persistedChat.Id,
+            IsFirstMessageInFedChat = created,
+            FedInitiatorUuid = created ? pending.LocalUserUuid : null,
+            FedInviteeUuid = created ? pending.RemoteUuid : null,
+            PendingFederatedChat = null,
+        };
+        var members = await chatsStorage.GetChatMembers(
+            persistedChat.Id,
+            0,
+            int.MaxValue,
+            cancellationToken);
+
+        return (persistedContext, members, created);
     }
 
     public async Task<(ResolvedSendMessageChat Chat, List<ChatMember> Members)> LoadMembersAsync(
@@ -287,6 +309,54 @@ internal sealed class SendMessageChatResolver(
 
         return (chat, members);
     }
+
+    public async Task EnsureOperationTargetMatchesAsync(
+        Message existing,
+        long senderId,
+        Guid? requestedChatId,
+        long? requestedUserId,
+        Guid? requestedUserUuid,
+        CancellationToken cancellationToken)
+    {
+        if (requestedChatId is { } chatId)
+        {
+            if (existing.ChatId == chatId) return;
+            throw OperationTargetConflict();
+        }
+
+        var chat = await chatsStorage.GetChat(existing.ChatId, cancellationToken);
+        if (existing.SenderId != senderId ||
+            chat is not { IsGroupChat: false, Type: ChatType.Regular, Members: { Count: 2 } members } ||
+            !members.Any(member => member.UserId == senderId))
+        {
+            throw OperationTargetConflict();
+        }
+
+        // В личном self-чате обе записи участника принадлежат отправителю. В остальных чатах
+        // получатель — второй участник, в том числе участник федеративного чата по UUID.
+        var recipient = members.FirstOrDefault(member => member.UserId != senderId) ?? members[0];
+        if (requestedUserUuid is { } userUuid)
+        {
+            if (recipient.UserUuid == userUuid) return;
+            if (recipient.UserId is not { } recipientId) throw OperationTargetConflict();
+
+            // UUID может разрешаться в локальную учётную запись, которой ещё нет в ChatMember.UserUuid.
+            var users = await usersServerApiClient.GetUsersByUuidAsync(
+                new GetUsersByUuidRequest { Uuids = { userUuid.ToString() } },
+                cancellationToken: cancellationToken);
+            var target = users.Users.FirstOrDefault(user => user.Found);
+            if (target is { IsRemote: false, UserId: > 0 } && target.UserId == recipientId) return;
+        }
+        else if (requestedUserId is { } userId && recipient.UserId == userId)
+        {
+            return;
+        }
+
+        throw OperationTargetConflict();
+    }
+
+    private static RpcException OperationTargetConflict() => new(
+        new Status(StatusCode.AlreadyExists, "Client operation ID is already used for another destination."));
 }
 
 internal sealed record ResolvedSendMessageChat(
@@ -298,4 +368,13 @@ internal sealed record ResolvedSendMessageChat(
     bool IsFirstMessageInFedChat,
     Guid? FedInitiatorUuid,
     Guid? FedInviteeUuid,
-    string? SenderFid);
+    string? SenderFid,
+    FederatedChatCreation? PendingFederatedChat);
+
+internal sealed record FederatedChatCreation(
+    long LocalUserId,
+    Guid LocalUserUuid,
+    Guid RemoteUuid,
+    string RemoteServerName,
+    Guid UuidLow,
+    Guid UuidHigh);

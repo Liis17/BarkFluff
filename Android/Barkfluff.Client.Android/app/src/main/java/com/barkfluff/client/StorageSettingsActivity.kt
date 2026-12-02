@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
@@ -31,6 +32,9 @@ import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.ComposerAttachmentStore
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.utils.AvatarLoader
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaStore
+import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.SkeletonPulse
 import com.barkfluff.client.utils.configureImeInsets
 import com.google.android.material.snackbar.Snackbar
@@ -42,6 +46,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 @AndroidEntryPoint
 class StorageSettingsActivity : AppCompatActivity() {
@@ -55,6 +60,7 @@ class StorageSettingsActivity : AppCompatActivity() {
     private lateinit var chatCacheRepository: ChatCacheRepository
     private val autoDownloadRows = linkedMapOf<Shared.MessageAttachmentType, ItemAutoDownloadSettingBinding>()
     private lateinit var autoDownloadLimitRow: ItemAutoDownloadSettingBinding
+    private lateinit var offlineMediaLimitRow: ItemAutoDownloadSettingBinding
     private val serverSkeletonPulse = SkeletonPulse()
     private val localSkeletonPulse = SkeletonPulse()
 
@@ -88,10 +94,17 @@ class StorageSettingsActivity : AppCompatActivity() {
         setupToolbar()
         setupClickListeners()
         setupAutoDownload()
+        setupOfflineMedia()
         showServerSkeleton()
         showLocalCacheSkeleton()
         loadStorageInfo()
         updateCacheSize()
+        loadOfflineMedia()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) loadOfflineMedia()
     }
 
     override fun onDestroy() {
@@ -220,6 +233,165 @@ class StorageSettingsActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 autoDownloadSettings.settings.collect(::renderAutoDownload)
             }
+        }
+    }
+
+    private fun setupOfflineMedia() {
+        offlineMediaLimitRow = ItemAutoDownloadSettingBinding.inflate(
+            layoutInflater,
+            binding.offlineMediaSettingsLayout,
+            false,
+        )
+        offlineMediaLimitRow.settingTitle.setText(R.string.offline_media_limit)
+        offlineMediaLimitRow.root.setBackgroundResource(R.drawable.bg_settings_item_top)
+        offlineMediaLimitRow.root.setOnClickListener { showOfflineMediaLimit() }
+        binding.offlineMediaSettingsLayout.addView(offlineMediaLimitRow.root)
+    }
+
+    private fun loadOfflineMedia() {
+        val scope = CacheScope.from(GlobalParam(this)) ?: run {
+            binding.offlineMediaUsageText.text = ""
+            binding.offlineSavedFilesLayout.removeAllViews()
+            return
+        }
+        lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { OfflineMediaStore.snapshot(scope.id) }
+            if (!isFinishing && CacheScope.from(GlobalParam(this@StorageSettingsActivity)) == scope) {
+                renderOfflineMedia(scope, snapshot)
+            }
+        }
+    }
+
+    private fun renderOfflineMedia(scope: CacheScope, snapshot: com.barkfluff.client.utils.OfflineMediaSnapshot) {
+        val limitMb = (snapshot.limitBytes / (1024L * 1024L)).toInt()
+        offlineMediaLimitRow.settingValue.text = getString(R.string.offline_media_limit_value, limitMb)
+        offlineMediaLimitRow.root.contentDescription = getString(R.string.cd_offline_media_limit, limitMb)
+        binding.offlineMediaUsageText.text = getString(
+            if (snapshot.acceptingSaves) R.string.offline_media_usage else R.string.offline_media_saves_paused,
+            formatBytes(snapshot.usedBytes),
+            formatBytes(snapshot.limitBytes),
+        )
+        binding.offlineSavedFilesLayout.removeAllViews()
+        if (snapshot.files.isEmpty()) {
+            binding.offlineSavedFilesLayout.addView(TextView(this).apply {
+                text = getString(R.string.offline_media_empty)
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    binding.root,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                ))
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                val density = resources.displayMetrics.density
+                setPadding((20 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
+            })
+            return
+        }
+        snapshot.files.forEachIndexed { index, record ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                val density = resources.displayMetrics.density
+                setPadding((20 * density).toInt(), 0, (8 * density).toInt(), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (56 * resources.displayMetrics.density).toInt(),
+                )
+                setBackgroundResource(
+                    when {
+                        snapshot.files.size == 1 -> R.drawable.bg_settings_item_top
+                        index == 0 -> R.drawable.bg_settings_item_top
+                        index == snapshot.files.lastIndex -> R.drawable.bg_settings_item_bottom
+                        else -> R.drawable.bg_settings_item_middle
+                    },
+                )
+            }
+            row.addView(TextView(this).apply {
+                text = "${record.fileName}  ·  ${formatBytes(record.sizeBytes)}"
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
+                setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    binding.root,
+                    com.google.android.material.R.attr.colorOnSurface,
+                ))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            row.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.icon_delete)
+                imageTintList = android.content.res.ColorStateList.valueOf(
+                    com.google.android.material.color.MaterialColors.getColor(
+                        binding.root,
+                        com.google.android.material.R.attr.colorOnSurfaceVariant,
+                    ),
+                )
+                background = null
+                contentDescription = getString(R.string.offline_media_remove)
+                setOnClickListener {
+                    lifecycleScope.launch {
+                        if (CacheScope.from(GlobalParam(this@StorageSettingsActivity)) != scope) return@launch
+                        val removed = OfflineMediaStore.delete(record.fileId, scope.id)
+                        if (!removed) {
+                            Snackbar.make(binding.root, R.string.offline_media_save_failed, Snackbar.LENGTH_SHORT).show()
+                        }
+                        loadOfflineMedia()
+                    }
+                }
+            }, LinearLayout.LayoutParams(
+                (48 * resources.displayMetrics.density).toInt(),
+                (48 * resources.displayMetrics.density).toInt(),
+            ))
+            binding.offlineSavedFilesLayout.addView(row)
+            if (index != snapshot.files.lastIndex) {
+                binding.offlineSavedFilesLayout.addView(Space(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        resources.getDimensionPixelSize(R.dimen.settings_split_gap),
+                    )
+                })
+            }
+        }
+    }
+
+    private fun showOfflineMediaLimit() {
+        val scope = CacheScope.from(GlobalParam(this)) ?: return
+        val sessionToken = MediaSessionGate.capture(scope.id) ?: return
+        lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { OfflineMediaStore.snapshot(scope.id) }
+            if (!MediaSessionGate.isCurrent(sessionToken)) return@launch
+            val input = DialogAutoDownloadLimitBinding.inflate(layoutInflater)
+            input.autoDownloadLimitInput.setText((snapshot.limitBytes / (1024L * 1024L)).toString())
+            input.autoDownloadLimitInput.selectAll()
+            val dialog = MaterialAlertDialogBuilder(this@StorageSettingsActivity)
+                .setTitle(R.string.offline_media_limit)
+                .setView(input.root)
+                .setPositiveButton(R.string.btn_save, null)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .create()
+            dialog.configureImeInsets()
+            dialog.setOnShowListener {
+                dialog.configureImeInsets()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val size = input.autoDownloadLimitInput.text?.toString()?.trim()?.toIntOrNull()
+                    if (size == null || size !in 64..4096) {
+                        input.autoDownloadLimitInput.error = getString(R.string.offline_media_limit_error)
+                    } else {
+                        lifecycleScope.launch {
+                            if (CacheScope.from(GlobalParam(this@StorageSettingsActivity)) != scope ||
+                                !MediaSessionGate.isCurrent(sessionToken)
+                            ) return@launch
+                            try {
+                                OfflineMediaStore.setLimit(size * 1024L * 1024L, scope.id, sessionToken)
+                            } catch (error: IOException) {
+                                Log.w(TAG, "Could not save the offline media limit", error)
+                                input.autoDownloadLimitInput.error = getString(R.string.save_failed)
+                                return@launch
+                            }
+                            dialog.dismiss()
+                            loadOfflineMedia()
+                        }
+                    }
+                }
+            }
+            dialog.show()
         }
     }
 
@@ -416,7 +588,7 @@ class StorageSettingsActivity : AppCompatActivity() {
         totalSize += getDirSize(imageCacheDir)
         totalSize += getDirSize(bitmapCacheDir)
 
-        return totalSize
+        return totalSize + FileCache.sizeBytes()
     }
 
     private fun getDirSize(dir: File): Long {
@@ -436,7 +608,7 @@ class StorageSettingsActivity : AppCompatActivity() {
             val (options, mediaCacheSize) = withContext(Dispatchers.IO) {
                 val imageCacheSize = getDirSize(File(cacheDir, "image_cache"))
                 val bitmapCacheSize = getDirSize(File(cacheDir, "bitmap_cache"))
-                chatCacheRepository.clearOptions() to (imageCacheSize + bitmapCacheSize)
+                chatCacheRepository.clearOptions() to (imageCacheSize + bitmapCacheSize + FileCache.sizeBytes(scope.id))
             }
 
             val labels = arrayOf<CharSequence>(
@@ -490,13 +662,21 @@ class StorageSettingsActivity : AppCompatActivity() {
                         if (checked[0]) {
                             AvatarLoader.clearAllCaches(this@StorageSettingsActivity)
                             File(cacheDir, "bitmap_cache").deleteRecursively()
+                            FileCache.clearAll(scope.id)
                         }
                         if (checked[1]) chatCacheRepository.clearHistoryCache()
                         if (checked[2]) chatCacheRepository.clearSecretHistory()
                         if (checked[3]) outgoingMessageQueue.cancelPendingOutgoing()
                         if (checked[4]) {
-                            chatDraftRepository.wipeAll(scope)
-                            composerAttachmentStore.clearScope(scope)
+                            val failures = listOfNotNull(
+                                runCatching { chatCacheRepository.clearProtectedChatDrafts(scope = scope) }.exceptionOrNull(),
+                                runCatching { chatDraftRepository.wipeAll(scope) }.exceptionOrNull(),
+                                runCatching { composerAttachmentStore.clearScope(scope) }.exceptionOrNull(),
+                            )
+                            failures.firstOrNull()?.let { first ->
+                                failures.drop(1).forEach(first::addSuppressed)
+                                throw first
+                            }
                         }
                         if (checked.indices.any { it in 1..4 && checked[it] }) {
                             chatCacheRepository.compact()

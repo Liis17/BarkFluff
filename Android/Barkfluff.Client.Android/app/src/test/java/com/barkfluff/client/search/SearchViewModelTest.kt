@@ -1,6 +1,7 @@
 package com.barkfluff.client.search
 
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.domain.model.FederatedUserProfile
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -112,6 +113,66 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun completeFederatedAddressUsesOnlineResolver() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        gateway.federatedResponse = {
+            Result.success(FederatedUserProfile("uuid-1", "alice", "node.test", "Alice", "Smith", "", ""))
+        }
+        val viewModel = SearchViewModel(gateway)
+        viewModel.setFederatedSearchEnabled(true)
+
+        viewModel.onQueryChanged("@alice:node.test")
+        advanceUntilIdle()
+
+        assertEquals(listOf("@alice:node.test"), gateway.federatedQueries)
+        assertTrue(gateway.queries.isEmpty())
+        val state = viewModel.uiState.value.federatedState as FederatedSearchState.Found
+        assertEquals("Alice Smith", state.user.displayName)
+        assertEquals(0L, state.user.localUserId)
+    }
+
+    @Test
+    fun ownNodeFederatedAddressUsesNormalLocalSearchResult() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        gateway.federatedResponse = {
+            Result.success(
+                FederatedUserProfile(
+                    "uuid-local", "alice", "own.test", "Alice", "Smith", "", "avatar-id", localUserId = 71,
+                )
+            )
+        }
+        val viewModel = SearchViewModel(gateway)
+        viewModel.setFederatedSearchEnabled(true)
+
+        viewModel.onQueryChanged("@alice:own.test")
+        advanceUntilIdle()
+
+        val result = viewModel.uiState.value
+        assertEquals(SearchPhase.Results, result.phase)
+        assertEquals(null, result.federatedState)
+        assertEquals(71L, result.users.single().userData.userId)
+        assertEquals("Alice Smith", result.users.single().displayFullName)
+        assertEquals("avatar-id", result.users.single().displayAvatarFileId)
+    }
+
+    @Test
+    fun federatedLookupDistinguishesNotFoundAndIncompatibleNode() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        val viewModel = SearchViewModel(gateway)
+        viewModel.setFederatedSearchEnabled(true)
+
+        gateway.federatedResponse = { Result.success(null) }
+        viewModel.onQueryChanged("nobody:node.test")
+        advanceUntilIdle()
+        assertEquals(FederatedSearchState.NotFound, viewModel.uiState.value.federatedState)
+
+        gateway.federatedResponse = { Result.failure(io.grpc.Status.UNIMPLEMENTED.asRuntimeException()) }
+        viewModel.onQueryChanged("alice:old-node.test")
+        advanceUntilIdle()
+        assertEquals(FederatedSearchState.Incompatible, viewModel.uiState.value.federatedState)
+    }
+
+    @Test
     fun emptyResponseUsesEmptyPhase() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway { Result.success(emptyList()) }
         val viewModel = SearchViewModel(gateway)
@@ -151,10 +212,17 @@ class SearchViewModelTest {
         }
     ) : SearchUsersGateway {
         val queries = mutableListOf<String>()
+        val federatedQueries = mutableListOf<String>()
+        var federatedResponse: suspend (String) -> Result<FederatedUserProfile?> = { Result.success(null) }
 
         override suspend fun search(query: String): Result<List<UserProfile>> {
             queries += query
             return response(query)
+        }
+
+        override suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?> {
+            federatedQueries += fid
+            return federatedResponse(fid)
         }
     }
 
@@ -162,6 +230,8 @@ class SearchViewModelTest {
         val queries = mutableListOf<String>()
         val oldRequestStarted = CompletableDeferred<Unit>()
         var oldRequestCancelled = false
+
+        override suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?> = Result.success(null)
 
         override suspend fun search(query: String): Result<List<UserProfile>> {
             queries += query

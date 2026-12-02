@@ -194,6 +194,50 @@ public class MessagesStorageOutboxRelationalTests
     }
 
     [Fact]
+    public async Task AddMessageWithOutboxAsync_WhenFirstFederatedEventCreationFails_RollsBackChatMessageAndOutbox()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var chatsStorage = new ChatsStorage(context);
+        var storage = new MessagesStorage(context, chatsStorage);
+        var localUuid = Guid.NewGuid();
+        var remoteUuid = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+        var message = CreateMessage(Guid.NewGuid());
+        message.ChatId = chatId;
+        var (uuidLow, uuidHigh) = BarkFluff.Messages.Features.Federation.FederatedUuidPair.Normalize(localUuid, remoteUuid);
+
+        var action = async () => await storage.AddMessageWithOutboxAsync(
+            message,
+            _ => throw new InvalidOperationException("Cannot create first federated event"),
+            CancellationToken.None,
+            async cancellationToken =>
+            {
+                await chatsStorage.CreateFederatedChatAsync(
+                    chatId,
+                    42,
+                    localUuid,
+                    remoteUuid,
+                    "peer.test",
+                    uuidLow,
+                    uuidHigh,
+                    cancellationToken);
+            });
+
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        context.ChangeTracker.Clear();
+        (await context.Chats.CountAsync()).Should().Be(0);
+        (await context.ChatMembers.CountAsync()).Should().Be(0);
+        (await context.Messages.CountAsync()).Should().Be(0);
+        (await context.MessageOutbox.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task UniqueIndex_RejectsSecondMessageForSameSenderAndOperation()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

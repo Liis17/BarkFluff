@@ -39,8 +39,8 @@ class RegularChatSession(
         { scope, chatId, afterMessageId, limit ->
             cache?.messagesAfter(scope, chatId, afterMessageId, limit).orEmpty()
         },
-    private val saveMessages: suspend (CacheScope, String, List<Shared.Message>) -> Unit =
-        { scope, chatId, page -> cache?.saveMessages(scope, chatId, page) ?: Unit },
+    private val saveMessages: suspend (CacheScope, String, List<Shared.Message>) -> List<Shared.Message> =
+        { scope, chatId, page -> cache?.saveMessages(scope, chatId, page) ?: page },
 ) {
     data class Page(
         val messages: List<Shared.Message>,
@@ -69,9 +69,9 @@ class RegularChatSession(
             offsetAfter = if (firstUnreadMessageId > 0L) pageSize else 0,
             count = if (firstUnreadMessageId > 0L) pageSize else pageSize,
         ).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
             Page(
-                messages = loaded,
+                messages = accepted,
                 hasMoreBefore = loaded.size >= if (firstUnreadMessageId > 0L) 15 else pageSize,
                 hasMoreAfter = firstUnreadMessageId > 0L,
             )
@@ -94,8 +94,8 @@ class RegularChatSession(
             return Result.success(Page(cached, cached.size >= pageSize, hasMoreAfter = true, fromCache = true))
         }
         return messages.loadMessages(chatId, beforeMessageId, offsetBefore = pageSize, offsetAfter = 0).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
-            Page(loaded, loaded.size >= pageSize, hasMoreAfter = true)
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
+            Page(accepted, loaded.size >= pageSize, hasMoreAfter = true)
         }
     }
 
@@ -115,8 +115,8 @@ class RegularChatSession(
             return Result.success(Page(cached, hasMoreBefore = true, hasMoreAfter = cached.size >= pageSize, fromCache = true))
         }
         return messages.loadMessages(chatId, afterMessageId, offsetBefore = 0, offsetAfter = pageSize).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
-            Page(loaded, hasMoreBefore = true, hasMoreAfter = loaded.size >= pageSize)
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
+            Page(accepted, hasMoreBefore = true, hasMoreAfter = loaded.size >= pageSize)
         }
     }
 
@@ -144,7 +144,7 @@ class RegularChatSession(
                 return Result.success(page.copy(messages = loaded.values.sortedWith(messageChronologicalOrder)))
             }
 
-            val pageResult = after(scope, chatId, cursor, pageSize, preferCache = false)
+            val pageResult = messages.loadMessages(chatId, cursor, offsetBefore = 0, offsetAfter = pageSize)
             if (pageResult.isFailure) {
                 val error = pageResult.exceptionOrNull()!!
                 if (!isMissingMessageCursor(error)) return Result.failure(error)
@@ -162,10 +162,12 @@ class RegularChatSession(
             }
 
             // The server orders by timestamp and ID and includes the reference row in the response.
-            val newerMessages = pageResult.getOrThrow().messages.filter { it.id > 0L && it.id != cursor }
+            val page = pageResult.getOrThrow()
+            val accepted = scope?.let { saveMessages(it, chatId, page) } ?: page
+            val newerMessages = page.filter { it.id > 0L && it.id != cursor }
             hasMoreAfter = newerMessages.size >= pageSize
             if (newerMessages.isEmpty()) break
-            newerMessages.forEach { loaded[it.id] = it }
+            accepted.filter { it.id > 0L && it.id != cursor }.forEach { loaded[it.id] = it }
             cursor = newerMessages.maxWith(messageChronologicalOrder).id
             pageIndex++
             if (!hasMoreAfter) break
@@ -176,8 +178,8 @@ class RegularChatSession(
 
     private suspend fun latestPage(scope: CacheScope?, chatId: String, pageSize: Int): Result<Page> =
         messages.loadMessages(chatId, fromMessageId = 0L, count = pageSize).map { page ->
-            scope?.let { saveMessages(it, chatId, page) }
-            Page(page, hasMoreBefore = page.size >= pageSize, hasMoreAfter = false)
+            val accepted = scope?.let { saveMessages(it, chatId, page) } ?: page
+            Page(accepted, hasMoreBefore = page.size >= pageSize, hasMoreAfter = false)
         }
 
     private fun isMissingMessageCursor(error: Throwable): Boolean =

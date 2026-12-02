@@ -6,6 +6,7 @@ import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.model.ChatInfo
+import com.barkfluff.client.domain.model.FederatedSendReceipt
 import com.barkfluff.client.domain.model.PinnedMessagePage
 import com.barkfluff.client.grpc.MessageErrorCodes
 import com.barkfluff.client.insertMessageInChronologicalOrder
@@ -73,7 +74,10 @@ class RegularChatSessionTest {
                 cacheReads++
                 shortCachedTail.filter { it.id > cursor }.take(limit)
             },
-            saveMessages = { _, _, page -> savedPages += page.map { it.id } },
+            saveMessages = { _, _, page ->
+                savedPages += page.map { it.id }
+                page
+            },
         )
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2).getOrThrow()
@@ -97,6 +101,27 @@ class RegularChatSessionTest {
 
         assertEquals(listOf(1L, 2L), loaded.messages.map { it.id })
         assertEquals(listOf(0L), gateway.cursors)
+    }
+
+    @Test
+    fun catchUpSkipsRejectedMessagesAndAdvancesThroughTheServerPage() = runTest {
+        val serverMessages = (11L..13L).map { message(it) }
+        val gateway = RecordingMessageGateway { cursor, limit ->
+            serverMessages.filter { it.id > cursor }.take(limit)
+        }
+        val scope = CacheScope("test")
+        val session = RegularChatSession(
+            messages = gateway,
+            cache = null,
+            saveMessages = { _, _, page -> page.filterNot { it.id == 12L } },
+        )
+
+        val catchUp = session.catchUpAfter(scope, "chat", afterMessageId = 10, pageSize = 2).getOrThrow()
+        val latest = session.catchUpAfter(scope, "chat", afterMessageId = 0).getOrThrow()
+
+        assertEquals(listOf(11L, 13L), catchUp.messages.map { it.id })
+        assertEquals(listOf(11L, 13L), latest.messages.map { it.id })
+        assertEquals(listOf(10L, 12L, 0L), gateway.cursors)
     }
 
     @Test
@@ -125,7 +150,7 @@ class RegularChatSessionTest {
         val gateway = RecordingMessageGateway { cursor, limit ->
             serverMessages.filter { it.id > cursor }.take(limit)
         }
-        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, _ -> })
+        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, page -> page })
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2, maxPages = 2)
             .getOrThrow()
@@ -320,6 +345,12 @@ class RegularChatSessionTest {
             forwardedMessageIds: List<Long>,
             clientOperationId: String?,
         ): Result<Shared.Message> = unused()
+
+        override suspend fun sendFirstFederatedMessage(
+            userUuid: String,
+            text: String,
+            clientOperationId: String,
+        ): Result<FederatedSendReceipt> = unused()
 
         override suspend fun editMessage(messageId: Long, text: String, fileIds: List<String>): Result<Shared.Message> = unused()
         override suspend fun deleteMessage(messageId: Long): Result<Unit> = unused()

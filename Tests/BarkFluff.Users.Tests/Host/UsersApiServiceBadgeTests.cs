@@ -1,6 +1,7 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Users;
 using BarkFluff.Users.Features.Badges.GetUserBadges;
+using BarkFluff.Users.Features.ResolveFederatedUser;
 using BarkFluff.Users.Host;
 
 using MediatR;
@@ -9,6 +10,31 @@ namespace BarkFluff.Users.Tests.Host;
 
 public class UsersApiServiceBadgeTests
 {
+    [Theory]
+    [InlineData("@alice:own.test", 42)]
+    [InlineData("@carol:peer.test", 0)]
+    public async Task SearchUsers_FederatedAddressPreservesOnlyLocalNumericId(string fid, long localUserId)
+    {
+        var mediator = new Mock<IMediator>();
+        mediator
+            .Setup(m => m.Send(It.IsAny<ResolveFederatedUserQuery>(), It.IsAny<CancellationToken>()))
+            .Returns((ResolveFederatedUserQuery query, CancellationToken _) =>
+                Task.FromResult(new ResolveFederatedUserResponse
+                {
+                    Found = true,
+                    Uuid = Guid.NewGuid().ToString(),
+                    Username = query.Fid.Contains("alice", StringComparison.Ordinal) ? "alice" : "carol",
+                    ServerName = query.Fid.Contains("own.test", StringComparison.Ordinal) ? "own.test" : "peer.test",
+                    LocalUserId = localUserId,
+                }));
+        var service = new UsersApiService(mediator.Object, new MetricsCollector());
+
+        var response = await service.SearchUsers(new SearchUsersRequest { Query = fid }, null!);
+
+        response.Users.Should().ContainSingle();
+        response.Users[0].Id.Should().Be(localUserId);
+    }
+
     [Fact]
     public async Task GetUserBadges_RestrictedAccountReturnsNoBadges()
     {
