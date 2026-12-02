@@ -776,7 +776,8 @@ public class MessagesStorage
     public async Task<(Message Message, bool Created)> AddMessageWithOutboxAsync(
         Message message,
         Func<Message, NewMessageEvent> eventFactory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? prepareInTransaction = null)
     {
         if (message.ClientOperationId is { } operationId && message.SenderId is { } senderId)
         {
@@ -789,22 +790,40 @@ public class MessagesStorage
         {
             if (!_context.Database.IsRelational())
             {
-                var result = await AddMessageAndOutboxRowsAsync(message, eventFactory, cancellationToken);
+                var result = await AddMessageAndOutboxRowsAsync(
+                    message, eventFactory, prepareInTransaction, cancellationToken);
                 if (result.Created)
                     _outboxWakeSignal?.Wake();
                 return result;
             }
 
             if (_context.Database.CurrentTransaction is not null)
-                return await AddMessageAndOutboxRowsAsync(message, eventFactory, cancellationToken);
+                return await AddMessageAndOutboxRowsAsync(
+                    message, eventFactory, prepareInTransaction, cancellationToken);
 
             var strategy = _context.Database.CreateExecutionStrategy();
+            var originalMessageId = message.Id;
             var committedResult = await strategy.ExecuteAsync(async () =>
             {
                 await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-                var result = await AddMessageAndOutboxRowsAsync(message, eventFactory, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return result;
+                try
+                {
+                    var result = await AddMessageAndOutboxRowsAsync(
+                        message, eventFactory, prepareInTransaction, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return result;
+                }
+                catch
+                {
+                    if (prepareInTransaction is not null)
+                    {
+                        // The execution strategy can replay the callback on this context after rollback.
+                        _context.ChangeTracker.Clear();
+                        message.Id = originalMessageId;
+                    }
+
+                    throw;
+                }
             });
             if (committedResult.Created)
                 _outboxWakeSignal?.Wake();
@@ -826,8 +845,13 @@ public class MessagesStorage
     private async Task<(Message Message, bool Created)> AddMessageAndOutboxRowsAsync(
         Message message,
         Func<Message, NewMessageEvent> eventFactory,
+        Func<CancellationToken, Task>? prepareInTransaction,
         CancellationToken cancellationToken)
     {
+        // A pending federated chat is created here so its first message and outbox row commit with it.
+        if (prepareInTransaction is not null)
+            await prepareInTransaction(cancellationToken);
+
         message.LastChangeAt = message.SentAt;
         await _context.Messages.AddAsync(message, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);

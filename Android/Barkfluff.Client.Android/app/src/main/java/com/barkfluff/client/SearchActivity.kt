@@ -18,7 +18,11 @@ import androidx.compose.runtime.setValue
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.search.BarkFluffSearchTheme
 import com.barkfluff.client.search.SearchScreen
@@ -50,6 +54,7 @@ class SearchActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject lateinit var privateChatRepository: PrivateChatRepository
+    @javax.inject.Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
     private var isPrivateMode = false
     private var isActionInProgress by mutableStateOf(false)
 
@@ -69,6 +74,10 @@ class SearchActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         isPrivateMode = intent.getStringExtra(EXTRA_MODE) == MODE_PRIVATE
+        searchViewModel.setFederatedSearchEnabled(
+            intent.getStringExtra(EXTRA_MODE) != MODE_PRIVATE &&
+                intent.getStringExtra(EXTRA_MODE) != MODE_PICK_AUTHOR
+        )
 
         setContent {
             val uiState by searchViewModel.uiState.collectAsState()
@@ -84,6 +93,7 @@ class SearchActivity : AppCompatActivity() {
                     onClear = { searchViewModel.onQueryChanged("") },
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     onUserClick = ::onUserClick,
+                    onFederatedUserClick = ::openChatWithFederatedUser,
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() }
                 )
             }
@@ -140,6 +150,47 @@ class SearchActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            } finally {
+                isActionInProgress = false
+            }
+        }
+    }
+
+    private fun openChatWithFederatedUser(user: FederatedUserProfile) {
+        if (isActionInProgress) return
+        val scope = CacheScope.from(GlobalParam(this))
+        if (scope == null) {
+            Toast.makeText(this, R.string.deep_link_chat_open_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val session = federatedFirstMessageDraftRepository.captureSession(scope) ?: return
+
+        lifecycleScope.launch {
+            isActionInProgress = true
+            try {
+                val lookup = userDirectoryGateway.personChatId(user.uuid)
+                if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                val error = lookup.exceptionOrNull()
+                if (error != null) {
+                    Toast.makeText(
+                        this@SearchActivity,
+                        getString(R.string.chat_open_failed_detail, error.message.orEmpty()),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+
+                val chatIntent = ChatActivity.federatedChatIntentForOpen(
+                    context = this@SearchActivity,
+                    drafts = federatedFirstMessageDraftRepository,
+                    chatId = lookup.getOrNull().orEmpty(),
+                    title = user.displayName,
+                    peerUuid = user.uuid,
+                    serverName = user.serverName,
+                    session = session,
+                    avatarUrl = user.avatarUrl,
+                ) ?: return@launch
+                startActivity(chatIntent)
             } finally {
                 isActionInProgress = false
             }

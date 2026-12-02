@@ -69,7 +69,16 @@ public class GetChatInfoCommandHandler : IRequestHandler<GetChatInfoCommand, Get
             LastMessageId = chatInfo.LastMessageId,
             FirstUnreadMessageId = chatInfo.FirstUnreadMessageId,
             IsGroupChat = chatInfo.IsGroupChat,
-            CountUnread = chatInfo.CountUnread
+            CountUnread = chatInfo.CountUnread,
+            IsFederated = chatInfo.IsFederated,
+            FederatedStatus = chatInfo.FederatedStatus switch
+            {
+                FederatedStatus.Active => (FederatedChatStatus)1,
+                FederatedStatus.Rejected => (FederatedChatStatus)2,
+                _ => (FederatedChatStatus)0,
+            },
+            FederatedPeerUuid = chatInfo.FederatedPeerUuid ?? string.Empty,
+            FederatedPeerServerName = chatInfo.FederatedPeerServerName ?? string.Empty,
         };
 
         // Для личных чатов загружаем title и picture из кэша или Users API
@@ -93,18 +102,16 @@ public class GetChatInfoCommandHandler : IRequestHandler<GetChatInfoCommand, Get
             {
                 // Загружаем данные собеседника
                 var chat = await _chatsStorage.GetChat(request.ChatId);
-                var memberId = chat!.Members![0].UserId == _userContext.UserId
-                    ? chat.Members[1].UserId
-                    : chat.Members[0].UserId;
+                var peer = chat!.Members!.FirstOrDefault(member => member.UserId != _userContext.UserId);
 
-                if (memberId is not { } peerId)
+                if (chatInfo.IsFederated && peer?.UserUuid is { } peerUuid)
                 {
-                    // fed-DM с remote-собеседником — title/picture по cache-miss не enrich'аются
-                    // (remote-профиль живёт в Users.RemoteUsers и тянутся отдельно, Фаза 5).
-                    response.Title = string.Empty;
+                    response.Title = await ResolveFederatedPeerTitleAsync(peerUuid, peer.ServerName, cancellationToken);
                     response.Picture = string.Empty;
+                    await _chatCache.SetChatName(request.ChatId, _userContext.UserId, response.Title);
+                    await _chatCache.SetChatImage(request.ChatId, _userContext.UserId, response.Picture);
                 }
-                else
+                else if (peer?.UserId is { } peerId)
                 {
                     var userInfo = await _usersServerApiClient.GetByIdAsync(
                         new GetByIdRequest { UserId = peerId }
@@ -122,6 +129,11 @@ public class GetChatInfoCommandHandler : IRequestHandler<GetChatInfoCommand, Get
                         request.ChatId,
                         peerId
                     );
+                }
+                else
+                {
+                    response.Title = string.Empty;
+                    response.Picture = string.Empty;
                 }
             }
         }
@@ -159,5 +171,31 @@ public class GetChatInfoCommandHandler : IRequestHandler<GetChatInfoCommand, Get
         );
 
         return response;
+    }
+
+    private async Task<string> ResolveFederatedPeerTitleAsync(
+        Guid peerUuid,
+        string? serverName,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var users = await _usersServerApiClient.GetUsersByUuidAsync(
+                new GetUsersByUuidRequest { Uuids = { peerUuid.ToString() } },
+                cancellationToken: cancellationToken);
+            var user = users.Users.FirstOrDefault(item => item.Found);
+            if (user is not null)
+            {
+                var name = $"{user.FirstName} {user.LastName}".Trim();
+                if (!string.IsNullOrWhiteSpace(name)) return name;
+                if (!string.IsNullOrWhiteSpace(user.Username)) return $"@{user.Username}";
+            }
+        }
+        catch (Grpc.Core.RpcException)
+        {
+            // Identity remains available from the chat member even if profile lookup is unavailable.
+        }
+
+        return $"{peerUuid}@{serverName}";
     }
 }

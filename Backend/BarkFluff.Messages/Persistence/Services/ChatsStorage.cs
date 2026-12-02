@@ -482,6 +482,16 @@ public class ChatsStorage
                 Title = c.Title,
                 Picture = c.Picture,
                 IsGroupChat = c.IsGroupChat,
+                IsFederated = c.IsFederated,
+                FederatedStatus = c.IsFederated ? c.FederatedStatus : null,
+                FederatedPeerUuid = c.Members
+                    .Where(m => m.UserId == null && m.UserUuid != null)
+                    .Select(m => m.UserUuid!.Value.ToString())
+                    .FirstOrDefault(),
+                FederatedPeerServerName = c.Members
+                    .Where(m => m.UserId == null && m.UserUuid != null)
+                    .Select(m => m.ServerName)
+                    .FirstOrDefault(),
                 CountUnread = _context.Messages
                     .Count(m => m.ChatId == c.Id && !m.IsDeleted && !m.ReadBy.Contains(userId)),
                 FirstUnreadMessageId = _context.Messages
@@ -789,4 +799,8 @@ public class ChatInfoDto
     public string? Picture { get; set; }
     public bool IsGroupChat { get; set; }
     public long CountUnread { get; set; }
+    public bool IsFederated { get; set; }
+    public FederatedStatus? FederatedStatus { get; set; }
+    public string? FederatedPeerUuid { get; set; }
+    public string? FederatedPeerServerName { get; set; }
 }

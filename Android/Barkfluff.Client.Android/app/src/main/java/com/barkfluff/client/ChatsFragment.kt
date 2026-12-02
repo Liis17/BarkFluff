@@ -26,6 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
 import com.barkfluff.client.bft.BftProxyViewState
@@ -35,6 +36,7 @@ import com.barkfluff.client.databinding.FragmentChatsBinding
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.gateway.FileMediaGateway
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.perf.PerfTrace
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.accountRestrictionSessionMessage
@@ -57,10 +59,13 @@ class ChatsFragment : Fragment() {
     private lateinit var globalParam: GlobalParam
     @javax.inject.Inject
     lateinit var fileMediaGateway: FileMediaGateway
+    @javax.inject.Inject
+    lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
     private lateinit var chatAdapter: ChatAdapter
     private lateinit var foldersAdapter: FolderTabsAdapter
     private lateinit var skeletonAdapter: ChatSkeletonAdapter
     private var subtitleHideJob: Job? = null
+    private var federatedChatOpenJob: Job? = null
     private var lastHeaderSubtitle: String? = null
     private var bftProxyState: BftProxyViewState? = null
     private var titleAnimationGeneration = 0
@@ -603,6 +608,7 @@ class ChatsFragment : Fragment() {
     }
 
     private fun onChatClicked(chat: ChatSummary) {
+        federatedChatOpenJob?.cancel()
         PerfTrace.beginChatOpen()
         // Находим display item для получения дополнительной информации
         val displayItem = chatAdapter.currentList.find { !it.isFooter && it.chatData.id == chat.id }
@@ -617,6 +623,26 @@ class ChatsFragment : Fragment() {
                 otherUserId = displayItem?.otherUserId ?: 0L,
                 accountStatus = displayItem?.accountStatus ?: AccountStatus.ACTIVE,
             ).putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
+            return
+        }
+
+        if (chat.isFederated) {
+            val scope = CacheScope.from(globalParam) ?: return
+            val session = federatedFirstMessageDraftRepository.captureSession(scope) ?: return
+            val title = displayItem?.displayTitle
+                ?: chat.title.ifBlank { "@${chat.remotePeerUuid}:${chat.remotePeerServerName}" }
+            federatedChatOpenJob = viewLifecycleOwner.lifecycleScope.launch {
+                val intent = ChatActivity.federatedChatIntentForOpen(
+                    context = requireContext(),
+                    drafts = federatedFirstMessageDraftRepository,
+                    chatId = chat.id,
+                    title = title,
+                    peerUuid = chat.remotePeerUuid,
+                    serverName = chat.remotePeerServerName,
+                    session = session,
+                ) ?: return@launch
+                startActivity(intent.putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
+            }
             return
         }
 

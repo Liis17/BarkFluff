@@ -199,7 +199,7 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
     {
         return new User
         {
-            Id = 0, // remote-пользователь не имеет локального long-ID
+            Id = r.LocalUserId,
             Uuid = r.Uuid,
             Username = r.Username,
             FirstName = r.FirstName,

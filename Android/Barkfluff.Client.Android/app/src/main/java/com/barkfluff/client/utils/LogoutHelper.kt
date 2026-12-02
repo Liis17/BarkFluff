@@ -47,6 +47,8 @@ object LogoutHelper {
         return runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
+                val scope = CacheScope.from(GlobalParam(context))
+                if (scope != null) app.federatedFirstMessageDraftRepository.invalidateScope(scope)
                 app.secretChatRepository.awaitHistoryIdle()
                 app.chatCacheRepository.clearAll()
             },
@@ -135,6 +137,8 @@ object LogoutHelper {
         prekeyManager: PrekeyManager,
     ) {
         val notificationScopeId = CacheScope.from(GlobalParam(context))?.id
+        val federatedDraftRepository = (context.applicationContext as? BarkFluffApplication)
+            ?.let { application -> runCatching { application.federatedFirstMessageDraftRepository }.getOrNull() }
         // 1. Остановка realtime-стримов — первым делом, чтобы они не писали в кеши
         //    во время очистки и не ушли в бесконечный retry после сброса токенов
         realtimeShutdown()
@@ -143,7 +147,12 @@ object LogoutHelper {
         // cleanup record exists; the captured scope survives credential/device-id removal.
         val completed = runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
-            localCleanup = { clearLocalData(context, cancelOutgoing, clearChatCache) },
+            localCleanup = {
+                clearLocalData(context, cancelOutgoing, clearChatCache) {
+                    val scope = CacheScope.from(GlobalParam(context))
+                    if (scope != null) federatedDraftRepository?.invalidateScope(scope)
+                }
+            },
             network = listOf(
                 // 3. Удаление FCM-токена Firebase
                 BoundedNetworkStep(FCM_DELETE_TIMEOUT_MS) {
@@ -185,11 +194,13 @@ object LogoutHelper {
         context: Context,
         cancelOutgoing: suspend () -> Unit,
         clearChatCache: suspend () -> Unit,
+        invalidateFederatedDrafts: suspend () -> Unit,
     ) {
         // WorkManager inputs contain no payload; cancel jobs before removing the scoped DB
         // rows and no-backup media so an old account can never resume after a switch.
         cancelOutgoing()
         Log.i(TAG, "Realtime-стримы остановлены")
+        invalidateFederatedDrafts()
 
         // 2. Очистка кешей приложения — до очистки настроек, пока контекст ещё валиден
         try {

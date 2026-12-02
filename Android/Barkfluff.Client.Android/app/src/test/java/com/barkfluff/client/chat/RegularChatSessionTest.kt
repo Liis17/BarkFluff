@@ -6,6 +6,7 @@ import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.model.ChatInfo
+import com.barkfluff.client.domain.model.FederatedSendReceipt
 import com.barkfluff.client.domain.model.PinnedMessagePage
 import com.barkfluff.client.insertMessageInChronologicalOrder
 import com.google.protobuf.Timestamp
@@ -189,6 +190,12 @@ class RegularChatSessionTest {
             forwardedMessageIds: List<Long>,
             clientOperationId: String?,
         ): Result<Shared.Message> = unused()
+
+        override suspend fun sendFirstFederatedMessage(
+            userUuid: String,
+            text: String,
+            clientOperationId: String,
+        ): Result<FederatedSendReceipt> = unused()
 
         override suspend fun editMessage(messageId: Long, text: String, fileIds: List<String>): Result<Shared.Message> = unused()
         override suspend fun deleteMessage(messageId: Long): Result<Unit> = unused()

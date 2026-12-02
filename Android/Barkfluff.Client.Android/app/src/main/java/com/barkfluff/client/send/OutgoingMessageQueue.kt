@@ -27,6 +27,7 @@ import com.barkfluff.client.cache.OutgoingAttachmentRecord
 import com.barkfluff.client.cache.OutgoingFailureCategory
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.cache.PendingReadEnqueueResult
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.drafts.ComposerAttachmentStore
@@ -108,8 +109,9 @@ class OutgoingMessageQueue(
         private const val LEASE_MILLIS = 10 * 60 * 1000L
         private const val SENT_RETENTION_MILLIS = 24 * 60 * 60 * 1000L
         private const val MAX_READ_CALLS_PER_ACTIVATION = 5
+        private const val MAX_READ_BATCH_SIZE = 50
         private const val MESSAGE_NOT_FOUND_ERROR_CODE = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
-        private val PERMANENT_READ_RANGE_ERROR_CODES = setOf(
+        private val PERMANENT_READ_ERROR_CODES = setOf(
             "604DD334-0484-4C6B-8113-354B9D2FDF2A", // NoAccessToChat
             "7506386A-8940-4F3B-87B8-315DD0A7AB08", // ChatNotFound
             "D0AC27C0-3381-401D-8EF4-E35610C372AB", // ChatTypeMismatch
@@ -174,6 +176,24 @@ class OutgoingMessageQueue(
         require(scope.id == expectedScopeId) { "Notification belongs to a different account" }
         cache.enqueueChatReadRange(scope, chatId, upToMessageId)
         wake()
+    }
+
+    suspend fun enqueueChatReadMessages(
+        chatId: String,
+        messageIds: Collection<Long>,
+        expectedScopeId: String,
+    ): PendingReadEnqueueResult {
+        val scope = requireScope()
+        require(scope.id == expectedScopeId) { "Read receipt belongs to a different account" }
+        val result = cache.enqueuePendingMessageReads(scope, chatId, messageIds)
+        if (currentScopeOrNull() == scope && result.messageIds.isNotEmpty()) {
+            try {
+                wake()
+            } catch (error: RuntimeException) {
+                Log.e("OutgoingMessageQueue", "Unable to schedule exact read receipts: ${error::class.java.simpleName}")
+            }
+        }
+        return result
     }
 
     fun observeChat(chatId: String): Flow<List<OutgoingMessageSnapshot>> {
@@ -282,26 +302,31 @@ class OutgoingMessageQueue(
     suspend fun processReady(onForeground: suspend (OutgoingMessageSnapshot) -> Unit = {}) {
         drainMutex.withLock {
             val scope = currentScopeOrNull() ?: return
-            val now = System.currentTimeMillis()
-            cache.discardStagingOutgoing(scope)
-            cleanupOrphanDirectories(scope)
-            cancellationRequests.forEach { (operationId, requestedAt) ->
-                if (requestedAt < now - 60_000L) cancellationRequests.remove(operationId, requestedAt)
-            }
-            cache.recoverExpiredOutgoingLeases(scope, now)
-            cache.oldSentOutgoing(scope, now - SENT_RETENTION_MILLIS).forEach { record ->
-                cache.deleteOutgoing(scope, record.operationId)
-                operationDirectory(scope, record.operationId).deleteRecursively()
-            }
+            try {
+                val now = System.currentTimeMillis()
+                cache.discardStagingOutgoing(scope)
+                cleanupOrphanDirectories(scope)
+                cancellationRequests.forEach { (operationId, requestedAt) ->
+                    if (requestedAt < now - 60_000L) cancellationRequests.remove(operationId, requestedAt)
+                }
+                cache.recoverExpiredOutgoingLeases(scope, now)
+                cache.oldSentOutgoing(scope, now - SENT_RETENTION_MILLIS).forEach { record ->
+                    cache.deleteOutgoing(scope, record.operationId)
+                    operationDirectory(scope, record.operationId).deleteRecursively()
+                }
 
-            val ready = cache.readyOutgoing(scope, now, limit = 2)
-            coroutineScope {
-                val sends = async { ready.map { record -> async { process(scope, record, onForeground) } }.awaitAll() }
-                val readRanges = drainPendingChatReadRanges(scope, now)
-                drainPendingReads(scope, now, MAX_READ_CALLS_PER_ACTIVATION - readRanges)
-                sends.await()
+                val ready = cache.readyOutgoing(scope, now, limit = 2)
+                coroutineScope {
+                    val sends = async { ready.map { record -> async { process(scope, record, onForeground) } }.awaitAll() }
+                    val readRanges = drainPendingChatReadRanges(scope, now)
+                    drainPendingReads(scope, now, MAX_READ_CALLS_PER_ACTIVATION - readRanges)
+                    sends.await()
+                }
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    if (currentScopeOrNull() == scope) scheduleNext(scope)
+                }
             }
-            scheduleNext(scope)
         }
     }
 
@@ -310,32 +335,75 @@ class OutgoingMessageQueue(
         scope: CacheScope,
         nowMillis: Long,
         maxCalls: Int = MAX_READ_CALLS_PER_ACTIVATION,
-        markRead: suspend (List<Long>) -> Result<Unit> = { ids ->
-            if (tokenCoordinator.ensureValid() && currentScopeOrNull() == scope) markExactReadCall(ids)
-            else Result.failure(IllegalStateException("Read authorization unavailable"))
-        }
+        markRead: suspend (List<Long>) -> Result<Unit> = { ids -> markExactReadCall(ids) }
     ): Int {
         var calls = 0
-        for (read in cache.readyPendingReads(scope, nowMillis)) {
+        val ready = cache.readyPendingReads(scope, nowMillis, limit = MAX_READ_BATCH_SIZE)
+            .distinctBy { it.messageId }
+        val batches = ready.groupBy { it.chatId }.values.map { it.take(MAX_READ_BATCH_SIZE) }
+        for (batch in batches) {
             if (calls >= maxCalls || currentScopeOrNull() != scope) return calls
             try {
+                val authorized = try {
+                    tokenCoordinator.ensureValid()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    retryExactReadBatch(scope, batch)
+                    return calls
+                }
+                if (!authorized) {
+                    retryExactReadBatch(scope, batch)
+                    return calls
+                }
+                if (currentScopeOrNull() != scope) return calls
+                val chatId = batch.firstOrNull()?.chatId ?: continue
+                val currentBatch = cache.readyPendingReadsForBatch(
+                    scope,
+                    chatId,
+                    batch.map { it.messageId },
+                    nowMillis,
+                )
+                if (currentScopeOrNull() != scope) return calls
+                if (currentBatch.isEmpty()) continue
                 calls++
-                markRead(listOf(read.messageId)).getOrThrow()
-                cache.deletePendingRead(scope, read.messageId)
+                markRead(currentBatch.map { it.messageId }).getOrThrow()
+                if (currentScopeOrNull() != scope) return calls
+                currentBatch.forEach { read -> cache.acknowledgePendingMessageRead(scope, read.messageId) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (currentScopeOrNull() != scope) return calls
-                if (classifyPermanent(e) != null) {
-                    cache.deletePendingRead(scope, read.messageId)
+                if (e.isPermanentReadFailure()) {
+                    val currentBatch = cache.readyPendingReadsForBatch(
+                        scope,
+                        batch.first().chatId,
+                        batch.map { it.messageId },
+                        Long.MAX_VALUE,
+                    )
+                    currentBatch.forEach { read -> cache.rejectPendingMessageRead(scope, read.messageId) }
                 } else {
-                    val attempt = read.attemptCount + 1
-                    cache.retryPendingRead(scope, read.messageId, attempt,
-                        System.currentTimeMillis() + OutgoingRetryPolicy.delayForAttempt(attempt))
+                    retryExactReadBatch(scope, batch)
                 }
             }
         }
         return calls
+    }
+
+    private suspend fun retryExactReadBatch(
+        scope: CacheScope,
+        rows: List<com.barkfluff.client.cache.PendingMessageReadEntity>,
+    ) {
+        if (currentScopeOrNull() != scope) return
+        rows.forEach { read ->
+            val attempt = read.attemptCount + 1
+            cache.retryPendingRead(
+                scope,
+                read.messageId,
+                attempt,
+                System.currentTimeMillis() + OutgoingRetryPolicy.delayForAttempt(attempt),
+            )
+        }
     }
 
     /** Range reads and legacy pagination share a five-RPC/page budget for each worker run. */
@@ -469,7 +537,7 @@ class OutgoingMessageQueue(
                 throw e
             } catch (e: Throwable) {
                 if (currentScopeOrNull() != scope) return calls
-                if (e.isPermanentReadRangeFailure()) {
+                if (e.isPermanentReadFailure()) {
                     cache.completePendingChatReadRange(scope, range.chatId, range.upToMessageId)
                     progress = true
                     Log.w("OutgoingMessageQueue", "Chat read range rejected permanently: ${safeDetail(e)}")
@@ -496,8 +564,8 @@ class OutgoingMessageQueue(
         return errorCode() == MESSAGE_NOT_FOUND_ERROR_CODE
     }
 
-    private fun Throwable.isPermanentReadRangeFailure(): Boolean {
-        if (errorCode()?.let { it in PERMANENT_READ_RANGE_ERROR_CODES } == true) return true
+    private fun Throwable.isPermanentReadFailure(): Boolean {
+        if (errorCode()?.let { it in PERMANENT_READ_ERROR_CODES } == true) return true
         return generateSequence(this) { it.cause }.any { error ->
             val status = when (error) {
                 is StatusException -> error.status
@@ -1011,7 +1079,8 @@ class OutgoingMessageQueue(
             .setConstraints(networkConstraints())
             .addTag(workTag(scope))
             .build()
-        workManager.enqueueUniqueWork(nowWorkName(scope), ExistingWorkPolicy.KEEP, request)
+        // Appending preserves one follow-up when enqueue races a running worker; KEEP drops it.
+        workManager.enqueueUniqueWork(nowWorkName(scope), ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     private fun networkConstraints() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
