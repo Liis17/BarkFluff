@@ -30,9 +30,12 @@ import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.notifications.isPushPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -159,6 +162,31 @@ data class CachedChatDraft(
     val syncState: Int
 )
 
+enum class ProtectedChatDraftKind(val value: Int) { PRIVATE(1), SECRET(2) }
+
+data class ProtectedChatDraftKey(
+    val scope: CacheScope,
+    val deviceId: String,
+    val chatId: String,
+    val kind: ProtectedChatDraftKind,
+)
+
+data class ProtectedChatDraftContent(
+    val plaintext: String? = null,
+    val ciphertext: ByteArray? = null,
+    val nonce: ByteArray? = null,
+)
+
+data class ProtectedChatDraftRecord(val generation: Long, val content: ProtectedChatDraftContent)
+
+class ProtectedChatDraftLease internal constructor(
+    internal val key: ProtectedChatDraftKey,
+    internal val bindingId: String,
+    val generation: Long,
+    internal val databaseEpoch: Long,
+    internal val keyEpoch: Long,
+)
+
 /** Durable composer preview metadata. The bytes live below noBackupFilesDir/composer. */
 data class ComposerAttachment(
     val attachmentIndex: Int,
@@ -259,6 +287,23 @@ data class CachedChatDraftEntity(
     val revision: String,
     val generation: Long,
     val syncState: Int
+)
+
+@Entity(
+    tableName = "protected_chat_drafts",
+    primaryKeys = ["scopeId", "deviceId", "chatId", "kind"],
+)
+data class ProtectedChatDraftEntity(
+    val scopeId: String,
+    val deviceId: String,
+    val chatId: String,
+    val kind: Int,
+    val bindingId: String,
+    val generation: Long,
+    val deleted: Boolean,
+    val plaintext: String?,
+    val ciphertext: ByteArray?,
+    val nonce: ByteArray?,
 )
 
 @Entity(
@@ -485,6 +530,31 @@ interface ChatCacheDao {
     @Query("DELETE FROM cached_chat_drafts WHERE scopeId = :scopeId AND chatId = :chatId")
     suspend fun deleteDraft(scopeId: String, chatId: String)
 
+    @Query("SELECT * FROM protected_chat_drafts WHERE scopeId = :scopeId AND deviceId = :deviceId AND chatId = :chatId AND kind = :kind")
+    suspend fun protectedDraft(scopeId: String, deviceId: String, chatId: String, kind: Int): ProtectedChatDraftEntity?
+
+    @Query("SELECT * FROM protected_chat_drafts WHERE (:scopeId IS NULL OR scopeId = :scopeId) AND (:deviceId IS NULL OR deviceId = :deviceId) AND (:chatId IS NULL OR chatId = :chatId) AND (:kind IS NULL OR kind = :kind)")
+    suspend fun protectedDrafts(
+        scopeId: String?,
+        deviceId: String?,
+        chatId: String?,
+        kind: Int?,
+    ): List<ProtectedChatDraftEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProtectedDraft(draft: ProtectedChatDraftEntity)
+
+    @Query("DELETE FROM protected_chat_drafts WHERE scopeId = :scopeId AND deviceId = :deviceId AND chatId = :chatId AND kind = :kind")
+    suspend fun deleteProtectedDraft(scopeId: String, deviceId: String, chatId: String, kind: Int)
+
+    @Query("DELETE FROM protected_chat_drafts WHERE (:scopeId IS NULL OR scopeId = :scopeId) AND (:deviceId IS NULL OR deviceId = :deviceId) AND (:chatId IS NULL OR chatId = :chatId) AND (:kind IS NULL OR kind = :kind)")
+    suspend fun deleteProtectedDrafts(
+        scopeId: String?,
+        deviceId: String?,
+        chatId: String?,
+        kind: Int?,
+    )
+
     @Query("SELECT * FROM composer_attachments WHERE scopeId = :scopeId AND chatId = :chatId ORDER BY attachmentIndex")
     suspend fun composerAttachments(scopeId: String, chatId: String): List<ComposerAttachmentEntity>
 
@@ -565,6 +635,7 @@ interface ChatCacheDao {
         CachedChatDisplayEntity::class,
         CachedUserBadgeEntity::class,
         CachedChatDraftEntity::class,
+        ProtectedChatDraftEntity::class,
         ComposerAttachmentEntity::class,
         CachedMessageEntity::class,
         CachedPrivateMessageEntity::class,
@@ -575,7 +646,7 @@ interface ChatCacheDao {
         PendingMessageReadEntity::class,
         PendingChatReadRangeEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -589,6 +660,11 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     private val appContext = context.applicationContext
     private val databaseMutex = Mutex()
+    private val protectedDraftMutex = Mutex()
+    private val protectedDraftEpochs = mutableMapOf<ProtectedChatDraftKey, Long>()
+    private var protectedDraftDatabaseEpoch = 0L
+    private val _protectedDraftInvalidations = MutableStateFlow(0L)
+    internal val protectedDraftInvalidations = _protectedDraftInvalidations.asStateFlow()
 
     @Volatile
     private var database: ChatCacheDatabase? = null
@@ -807,112 +883,122 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         localReadBadgeOwners: Collection<LocalReadBadgeOwner> = emptyList(),
         authoritativeChatIds: Collection<String> = emptyList(),
         readSnapshotStartedAtMillis: Long? = null,
-    ) = withContext(Dispatchers.IO) {
-        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
-        val db = database()
-        db.withTransaction {
-            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
-            val dao = db.cacheDao()
-            val pendingReadDao = db.pendingReadDao()
-            dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
-            val incompleteDisplayIds = if (!preserveCachedDisplayWhenEmpty || replaceExisting) emptyList() else chats.filter { chat ->
-                !chat.isGroupChat && (
-                    chat.title.isBlank() || chat.picture.isBlank() || chat.pictureFileId.isBlank() ||
-                        chat.picturePreviewFileId.isBlank() || chat.memberIds.isEmpty()
-                    )
-            }.map { it.id }
-            val existingChats = if (incompleteDisplayIds.isEmpty()) emptyMap() else {
-                dao.chatsByIds(scope.id, incompleteDisplayIds).associate { it.chatId to it.toChatData() }
-            }
-            val mergedChats = chats.map { chat -> mergeCachedChatDisplay(existingChats[chat.id], chat) }.toMutableList()
-            if (replaceExisting) dao.deleteChats(scope.id)
-            removedChatIds.forEach { chatId ->
-                rollbackPendingReadFlags(
-                    scope.id,
-                    chatId,
-                    pendingReadDao.forChat(scope.id, chatId),
-                    dao,
-                    GlobalParam(appContext).userId,
-                )
-                dao.deleteChat(scope.id, chatId)
-                pendingReadDao.clearChat(scope.id, chatId)
-            }
-            val authoritativeIds = if (readSnapshotStartedAtMillis != null) authoritativeChatIds.toSet() else emptySet()
-            if (authoritativeIds.isNotEmpty()) {
-                val ownersByMessageId = localReadBadgeOwners
-                    .filter { it.scopeId == scope.id && it.chatId in authoritativeIds && it.messageId > 0L }
-                    .associateBy { it.messageId }
-                pendingReadDao.all(scope.id)
-                    .filter { it.chatId in authoritativeIds }
-                    .forEach { row ->
-                        val owner = ownersByMessageId[row.messageId]
-                        pendingReadDao.setLocalUnreadAdjustment(
-                            scope.id,
-                            row.messageId,
-                            if (owner?.chatId == row.chatId && row.localReadFlagAdded) 1 else 0,
+    ) = protectedDraftMutex.withLock {
+        withContext(NonCancellable + Dispatchers.IO) {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            val db = database()
+            val invalidatedKeys = db.withTransaction {
+                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction emptySet()
+                val dao = db.cacheDao()
+                val invalidated = mutableSetOf<ProtectedChatDraftKey>()
+                val pendingReadDao = db.pendingReadDao()
+                dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
+                val incompleteDisplayIds = if (!preserveCachedDisplayWhenEmpty || replaceExisting) emptyList() else chats.filter { chat ->
+                    !chat.isGroupChat && (
+                        chat.title.isBlank() || chat.picture.isBlank() || chat.pictureFileId.isBlank() ||
+                            chat.picturePreviewFileId.isBlank() || chat.memberIds.isEmpty()
                         )
-                    }
-            }
-            localReadBadgeOwners.asSequence()
-                .filter { it.scopeId == scope.id && it.messageId > 0L }
-                .distinct()
-                .forEach { owner ->
-                    val chatIndex = mergedChats.indexOfFirst { it.id == owner.chatId }
-                    if (chatIndex < 0) return@forEach
-                    val pending = pendingReadDao.get(scope.id, owner.messageId)
-                    if (pending?.chatId == owner.chatId && pending.localReadFlagAdded) {
-                        pendingReadDao.setLocalUnreadAdjustment(scope.id, owner.messageId, 1)
-                    } else if (pending == null) {
-                        // A rejection may commit after the reducer produced its snapshot but before
-                        // this write. Restore that exact owner instead of persisting its stale delta.
-                        val chat = mergedChats[chatIndex]
-                        mergedChats[chatIndex] = chat.copy(
-                            countUnread = (chat.countUnread + 1L).coerceAtMost(Long.MAX_VALUE),
-                            firstUnreadMessageId = if (chat.firstUnreadMessageId > 0L) {
-                                minOf(chat.firstUnreadMessageId, owner.messageId)
-                            } else owner.messageId,
-                        )
-                    }
+                }.map { it.id }
+                val existingChats = if (incompleteDisplayIds.isEmpty()) emptyMap() else {
+                    dao.chatsByIds(scope.id, incompleteDisplayIds).associate { it.chatId to it.toChatData() }
                 }
-            if (mergedChats.isNotEmpty()) dao.upsertChats(mergedChats.map { it.toEntity(scope.id) })
-            if (readSnapshotStartedAtMillis != null) {
-                pendingReadDao.all(scope.id)
-                    .filter { row ->
-                        row.chatId in authoritativeIds && row.serverAcknowledgedAtMillis > 0L &&
-                            readSnapshotStartedAtMillis > row.serverAcknowledgedAtMillis
+                val mergedChats = chats.map { chat -> mergeCachedChatDisplay(existingChats[chat.id], chat) }.toMutableList()
+                if (replaceExisting) dao.deleteChats(scope.id)
+                removedChatIds.forEach { chatId ->
+                    rollbackPendingReadFlags(
+                        scope.id,
+                        chatId,
+                        pendingReadDao.forChat(scope.id, chatId),
+                        dao,
+                        GlobalParam(appContext).userId,
+                    )
+                    dao.deleteChat(scope.id, chatId)
+                    pendingReadDao.clearChat(scope.id, chatId)
+                    invalidated += invalidateProtectedDraftsUnlocked(dao, scope.id, null, chatId, null)
+                }
+                val authoritativeIds = if (readSnapshotStartedAtMillis != null) authoritativeChatIds.toSet() else emptySet()
+                if (authoritativeIds.isNotEmpty()) {
+                    val ownersByMessageId = localReadBadgeOwners
+                        .filter { it.scopeId == scope.id && it.chatId in authoritativeIds && it.messageId > 0L }
+                        .associateBy { it.messageId }
+                    pendingReadDao.all(scope.id)
+                        .filter { it.chatId in authoritativeIds }
+                        .forEach { row ->
+                            val owner = ownersByMessageId[row.messageId]
+                            pendingReadDao.setLocalUnreadAdjustment(
+                                scope.id,
+                                row.messageId,
+                                if (owner?.chatId == row.chatId && row.localReadFlagAdded) 1 else 0,
+                            )
+                        }
+                }
+                localReadBadgeOwners.asSequence()
+                    .filter { it.scopeId == scope.id && it.messageId > 0L }
+                    .distinct()
+                    .forEach { owner ->
+                        val chatIndex = mergedChats.indexOfFirst { it.id == owner.chatId }
+                        if (chatIndex < 0) return@forEach
+                        val pending = pendingReadDao.get(scope.id, owner.messageId)
+                        if (pending?.chatId == owner.chatId && pending.localReadFlagAdded) {
+                            pendingReadDao.setLocalUnreadAdjustment(scope.id, owner.messageId, 1)
+                        } else if (pending == null) {
+                            // A rejection may commit after the reducer produced its snapshot but before
+                            // this write. Restore that exact owner instead of persisting its stale delta.
+                            val chat = mergedChats[chatIndex]
+                            mergedChats[chatIndex] = chat.copy(
+                                countUnread = (chat.countUnread + 1L).coerceAtMost(Long.MAX_VALUE),
+                                firstUnreadMessageId = if (chat.firstUnreadMessageId > 0L) {
+                                    minOf(chat.firstUnreadMessageId, owner.messageId)
+                                } else owner.messageId,
+                            )
+                        }
                     }
-                    .forEach { pendingReadDao.delete(scope.id, it.messageId) }
+                if (mergedChats.isNotEmpty()) dao.upsertChats(mergedChats.map { it.toEntity(scope.id) })
+                if (readSnapshotStartedAtMillis != null) {
+                    pendingReadDao.all(scope.id)
+                        .filter { row ->
+                            row.chatId in authoritativeIds && row.serverAcknowledgedAtMillis > 0L &&
+                                readSnapshotStartedAtMillis > row.serverAcknowledgedAtMillis
+                        }
+                        .forEach { pendingReadDao.delete(scope.id, it.messageId) }
+                }
+                if (folders != null) {
+                    dao.deleteFolders(scope.id)
+                    if (folders.isNotEmpty()) dao.upsertFolders(folders.map { it.toEntity(scope.id) })
+                }
+                invalidated
             }
-            if (folders != null) {
-                dao.deleteFolders(scope.id)
-                if (folders.isNotEmpty()) dao.upsertFolders(folders.map { it.toEntity(scope.id) })
-            }
+            publishProtectedDraftInvalidation(invalidatedKeys)
         }
     }
 
     /** DeleteChat: убирает чат из кешированного списка; при contentWiped — и его сообщения. */
     suspend fun removeChat(scope: CacheScope, chatId: String, totalCount: Int, contentWiped: Boolean) =
-        withContext(Dispatchers.IO) {
-            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
-            val db = database()
-            db.withTransaction {
-                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
-                val dao = db.cacheDao()
-                val pendingDao = db.pendingReadDao()
-                rollbackPendingReadFlags(
-                    scope.id,
-                    chatId,
-                    pendingDao.forChat(scope.id, chatId),
-                    dao,
-                    GlobalParam(appContext).userId,
-                )
-                dao.deleteChat(scope.id, chatId)
-                dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
-                if (contentWiped) {
-                    dao.deleteChatMessages(scope.id, chatId)
-                    dao.deleteChatPrivateMessages(scope.id, chatId)
+        protectedDraftMutex.withLock {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+                val db = database()
+                val invalidatedKeys = db.withTransaction {
+                    if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction emptySet()
+                    val dao = db.cacheDao()
+                    val pendingDao = db.pendingReadDao()
+                    rollbackPendingReadFlags(
+                        scope.id,
+                        chatId,
+                        pendingDao.forChat(scope.id, chatId),
+                        dao,
+                        GlobalParam(appContext).userId,
+                    )
+                    dao.deleteChat(scope.id, chatId)
+                    dao.upsertMeta(CachedChatMetaEntity(scope.id, totalCount, System.currentTimeMillis()))
+                    if (contentWiped) {
+                        dao.deleteChatMessages(scope.id, chatId)
+                        dao.deleteChatPrivateMessages(scope.id, chatId)
+                    }
+                    pendingDao.clearChat(scope.id, chatId)
+                    invalidateProtectedDraftsUnlocked(dao, scope.id, null, chatId, null)
                 }
-                pendingDao.clearChat(scope.id, chatId)
+                publishProtectedDraftInvalidation(invalidatedKeys)
             }
         }
 
@@ -1089,6 +1175,227 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         operationId: String,
     ): Boolean = withContext(Dispatchers.IO) {
         database().cacheDao().deleteFederatedFirstMessage(scope.id, targetUuid, operationId) == 1
+    }
+
+    internal suspend fun openProtectedChatDraft(
+        key: ProtectedChatDraftKey,
+        bindingId: String,
+    ): ProtectedChatDraftLease = protectedDraftMutex.withLock {
+        require(key.deviceId.isNotBlank() && key.chatId.isNotBlank() && bindingId.isNotBlank())
+        withContext(NonCancellable + Dispatchers.IO) {
+            val db = database()
+            val (current, bindingChanged) = db.withTransaction {
+                val dao = db.cacheDao()
+                val existing = dao.protectedDraft(key.scope.id, key.deviceId, key.chatId, key.kind.value)
+                if (existing != null && existing.bindingId != bindingId) {
+                    existing.copy(
+                        bindingId = bindingId,
+                        generation = existing.generation + 1,
+                        deleted = true,
+                        plaintext = null,
+                        ciphertext = null,
+                        nonce = null,
+                    ).also { dao.upsertProtectedDraft(it) } to true
+                } else {
+                    existing to false
+                }
+            }
+            if (bindingChanged) publishProtectedDraftInvalidation(setOf(key))
+            // Track even an empty row: a scoped clear must invalidate a lease whose first save
+            // is still pending, or that late save could recreate a draft after cleanup.
+            val keyEpoch = protectedDraftEpochs.getOrPut(key) { 0L }
+            ProtectedChatDraftLease(
+                key = key,
+                bindingId = bindingId,
+                generation = current?.generation ?: 0L,
+                databaseEpoch = protectedDraftDatabaseEpoch,
+                keyEpoch = keyEpoch,
+            )
+        }
+    }
+
+    internal suspend fun readProtectedChatDraft(lease: ProtectedChatDraftLease): ProtectedChatDraftRecord? =
+        protectedDraftMutex.withLock {
+            if (!isCurrent(lease)) return@withLock null
+            withContext(Dispatchers.IO) {
+                val row = database().cacheDao().protectedDraft(
+                    lease.key.scope.id,
+                    lease.key.deviceId,
+                    lease.key.chatId,
+                    lease.key.kind.value,
+                ) ?: return@withContext null
+                if (row.bindingId != lease.bindingId || row.deleted || !isCurrent(lease)) return@withContext null
+                ProtectedChatDraftRecord(
+                    row.generation,
+                    ProtectedChatDraftContent(row.plaintext, row.ciphertext, row.nonce),
+                )
+            }
+        }
+
+    internal suspend fun saveProtectedChatDraft(
+        lease: ProtectedChatDraftLease,
+        generation: Long,
+        content: ProtectedChatDraftContent,
+    ): Boolean = protectedDraftMutex.withLock {
+        if (!isCurrent(lease)) return@withLock false
+        validateProtectedDraftContent(lease.key.kind, content)
+        withContext(Dispatchers.IO) {
+            val db = database()
+            db.withTransaction {
+                val dao = db.cacheDao()
+                val current = dao.protectedDraft(
+                    lease.key.scope.id,
+                    lease.key.deviceId,
+                    lease.key.chatId,
+                    lease.key.kind.value,
+                )
+                if (current != null && current.bindingId != lease.bindingId) return@withTransaction false
+                if (current != null && current.generation > generation) return@withTransaction false
+                val deleted = !content.hasPayload()
+                if (current?.generation == generation) {
+                    return@withTransaction current.deleted == deleted &&
+                        sameProtectedDraftContent(current, content)
+                }
+                dao.upsertProtectedDraft(
+                    ProtectedChatDraftEntity(
+                        scopeId = lease.key.scope.id,
+                        deviceId = lease.key.deviceId,
+                        chatId = lease.key.chatId,
+                        kind = lease.key.kind.value,
+                        bindingId = lease.bindingId,
+                        generation = generation,
+                        deleted = deleted,
+                        plaintext = content.plaintext,
+                        ciphertext = content.ciphertext,
+                        nonce = content.nonce,
+                    ),
+                )
+                true
+            }
+        }
+    }
+
+    internal suspend fun clearProtectedChatDraftAfterSend(
+        lease: ProtectedChatDraftLease,
+        sentGeneration: Long,
+    ): Boolean = protectedDraftMutex.withLock {
+        if (!isCurrent(lease)) return@withLock false
+        withContext(Dispatchers.IO) {
+            val db = database()
+            db.withTransaction {
+                val dao = db.cacheDao()
+                val current = dao.protectedDraft(
+                    lease.key.scope.id,
+                    lease.key.deviceId,
+                    lease.key.chatId,
+                    lease.key.kind.value,
+                )
+                if (current != null && current.bindingId != lease.bindingId) return@withTransaction false
+                if (current != null && current.generation > sentGeneration) return@withTransaction false
+                dao.upsertProtectedDraft(
+                    ProtectedChatDraftEntity(
+                        scopeId = lease.key.scope.id,
+                        deviceId = lease.key.deviceId,
+                        chatId = lease.key.chatId,
+                        kind = lease.key.kind.value,
+                        bindingId = lease.bindingId,
+                        generation = sentGeneration,
+                        deleted = true,
+                        plaintext = null,
+                        ciphertext = null,
+                        nonce = null,
+                    ),
+                )
+                true
+            }
+        }
+    }
+
+    internal suspend fun clearProtectedChatDraft(key: ProtectedChatDraftKey) =
+        clearProtectedChatDrafts(key.scope, key.deviceId, key.chatId, key.kind)
+
+    suspend fun clearProtectedChatDrafts(
+        scope: CacheScope? = null,
+        deviceId: String? = null,
+        chatId: String? = null,
+        kind: ProtectedChatDraftKind? = null,
+    ) = protectedDraftMutex.withLock {
+        withContext(NonCancellable + Dispatchers.IO) {
+            val db = database()
+            val invalidatedKeys = db.withTransaction {
+                invalidateProtectedDraftsUnlocked(db.cacheDao(), scope?.id, deviceId, chatId, kind)
+            }
+            publishProtectedDraftInvalidation(invalidatedKeys)
+        }
+    }
+
+    internal suspend fun isProtectedDraftLeaseCurrent(lease: ProtectedChatDraftLease): Boolean =
+        protectedDraftMutex.withLock { isCurrent(lease) }
+
+    private fun isCurrent(lease: ProtectedChatDraftLease): Boolean =
+        lease.databaseEpoch == protectedDraftDatabaseEpoch &&
+            lease.keyEpoch == protectedDraftEpochs.getOrDefault(lease.key, 0L)
+
+    private suspend fun invalidateProtectedDraftsUnlocked(
+        dao: ChatCacheDao,
+        scopeId: String?,
+        deviceId: String?,
+        chatId: String?,
+        kind: ProtectedChatDraftKind?,
+    ): Set<ProtectedChatDraftKey> {
+        val matchingRows = dao.protectedDrafts(scopeId, deviceId, chatId, kind?.value)
+        val matchingKeys = (protectedDraftEpochs.keys + matchingRows.map { it.toProtectedDraftKey() })
+            .filter { key ->
+                (scopeId == null || key.scope.id == scopeId) &&
+                    (deviceId == null || key.deviceId == deviceId) &&
+                    (chatId == null || key.chatId == chatId) &&
+                    (kind == null || key.kind == kind)
+            }
+            .toSet()
+        dao.deleteProtectedDrafts(scopeId, deviceId, chatId, kind?.value)
+        return matchingKeys
+    }
+
+    private fun publishProtectedDraftInvalidation(keys: Set<ProtectedChatDraftKey>) {
+        if (keys.isEmpty()) return
+        keys.forEach { key -> protectedDraftEpochs[key] = protectedDraftEpochs.getOrDefault(key, 0L) + 1L }
+        _protectedDraftInvalidations.value++
+    }
+
+    private fun ProtectedChatDraftEntity.toProtectedDraftKey() = ProtectedChatDraftKey(
+        scope = CacheScope(scopeId),
+        deviceId = deviceId,
+        chatId = chatId,
+        kind = ProtectedChatDraftKind.entries.first { it.value == kind },
+    )
+
+    private fun validateProtectedDraftContent(kind: ProtectedChatDraftKind, content: ProtectedChatDraftContent) {
+        when (kind) {
+            ProtectedChatDraftKind.PRIVATE -> require(
+                (content.ciphertext == null && content.nonce == null && content.plaintext == null) ||
+                    (content.ciphertext != null && content.nonce != null && content.plaintext == null),
+            )
+            ProtectedChatDraftKind.SECRET -> require(
+                (content.plaintext == null && content.ciphertext == null && content.nonce == null) ||
+                    (content.plaintext != null && content.ciphertext == null && content.nonce == null),
+            )
+        }
+    }
+
+    private fun ProtectedChatDraftContent.hasPayload(): Boolean =
+        plaintext?.isNotEmpty() == true || ciphertext?.isNotEmpty() == true
+
+    private fun sameProtectedDraftContent(
+        current: ProtectedChatDraftEntity,
+        content: ProtectedChatDraftContent,
+    ): Boolean = current.plaintext == content.plaintext &&
+        current.ciphertext.contentEqualsNullable(content.ciphertext) &&
+        current.nonce.contentEqualsNullable(content.nonce)
+
+    private fun ByteArray?.contentEqualsNullable(other: ByteArray?): Boolean = when {
+        this == null -> other == null
+        other == null -> false
+        else -> contentEquals(other)
     }
 
     suspend fun readComposerAttachments(scope: CacheScope, chatId: String): List<ComposerAttachment> =
@@ -1691,25 +1998,33 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         )
     }
 
-    suspend fun clearHistoryCache() {
-        withContext(Dispatchers.IO) {
-            val db = database()
-            db.withTransaction {
-                val dao = db.cacheDao()
-                dao.deleteAllMeta()
-                dao.deleteAllChats()
-                dao.deleteAllFolders()
-                dao.deleteAllDisplays()
-                dao.deleteAllUserBadges()
-                dao.deleteAllMessages()
-                dao.deleteAllPrivateMessages()
-            }
+    suspend fun clearHistoryCache() = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            val dao = db.cacheDao()
+            dao.deleteAllMeta()
+            dao.deleteAllChats()
+            dao.deleteAllFolders()
+            dao.deleteAllDisplays()
+            dao.deleteAllUserBadges()
+            dao.deleteAllMessages()
+            dao.deleteAllPrivateMessages()
         }
     }
 
     suspend fun clearSecretHistory() {
-        withContext(Dispatchers.IO) {
-            val clear: suspend () -> Unit = { database().cacheDao().deleteAllSecretMessages() }
+        withContext(NonCancellable + Dispatchers.IO) {
+            val db = database()
+            val clear: suspend () -> Unit = {
+                protectedDraftMutex.withLock {
+                    val invalidatedKeys = db.withTransaction {
+                        val dao = db.cacheDao()
+                        dao.deleteAllSecretMessages()
+                        invalidateProtectedDraftsUnlocked(dao, null, null, null, ProtectedChatDraftKind.SECRET)
+                    }
+                    publishProtectedDraftInvalidation(invalidatedKeys)
+                }
+            }
             if (secretChats != null) secretChats.clearHistory(clear) else clear()
         }
     }
@@ -1717,17 +2032,25 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     suspend fun compact() = vacuumBestEffort()
 
     suspend fun clearAll() {
-        databaseMutex.withLock {
-            withContext(Dispatchers.IO) {
-                database?.close()
-                database = null
-                appContext.deleteDatabase(DATABASE_NAME)
-                File(appContext.getDatabasePath(DATABASE_NAME).path + "-wal").delete()
-                File(appContext.getDatabasePath(DATABASE_NAME).path + "-shm").delete()
-                // Composer previews are deliberately outside Room so they survive process death;
-                // a full cache clear/logout must remove that journal and its private bytes too.
-                File(appContext.noBackupFilesDir, "composer").deleteRecursively()
-                securePreferences.edit().remove(KEY_PASSPHRASE).remove(KEY_RAW_KEY).remove(KEY_RAW_KEY_SALT).apply()
+        protectedDraftMutex.withLock {
+            withContext(NonCancellable + Dispatchers.IO) {
+                databaseMutex.withLock {
+                    database?.close()
+                    database = null
+                    val databaseFile = appContext.getDatabasePath(DATABASE_NAME)
+                    val deleted = appContext.deleteDatabase(DATABASE_NAME)
+                    check(deleted || !databaseFile.exists()) { "Could not delete the chat cache database" }
+                    listOf(File(databaseFile.path + "-wal"), File(databaseFile.path + "-shm")).forEach { sidecar ->
+                        check(!sidecar.exists() || sidecar.delete()) { "Could not delete chat cache database sidecar" }
+                    }
+                    protectedDraftDatabaseEpoch++
+                    protectedDraftEpochs.clear()
+                    _protectedDraftInvalidations.value++
+                    // Composer previews are deliberately outside Room so they survive process death;
+                    // a full cache clear/logout must remove that journal and its private bytes too.
+                    File(appContext.noBackupFilesDir, "composer").deleteRecursively()
+                    securePreferences.edit().remove(KEY_PASSPHRASE).remove(KEY_RAW_KEY).remove(KEY_RAW_KEY_SALT).apply()
+                }
             }
         }
         _clearedEvents.tryEmit(Unit)
@@ -1757,7 +2080,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .openHelperFactory(SupportOpenHelperFactory(key))
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             )
             .build()
     }
@@ -2219,6 +2542,18 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                         "clientOperationId TEXT NOT NULL, attempted INTEGER NOT NULL, accepted INTEGER NOT NULL, " +
                         "rejected INTEGER NOT NULL, chatId TEXT NOT NULL, revision INTEGER NOT NULL, " +
                         "PRIMARY KEY(scopeId, targetUuid))"
+                )
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS protected_chat_drafts (" +
+                        "scopeId TEXT NOT NULL, deviceId TEXT NOT NULL, chatId TEXT NOT NULL, kind INTEGER NOT NULL, " +
+                        "bindingId TEXT NOT NULL, generation INTEGER NOT NULL, deleted INTEGER NOT NULL, " +
+                        "plaintext TEXT, ciphertext BLOB, nonce BLOB, " +
+                        "PRIMARY KEY(scopeId, deviceId, chatId, kind))"
                 )
             }
         }

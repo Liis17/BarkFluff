@@ -11,6 +11,9 @@ import barkfluff.shared.Shared
 import com.barkfluff.client.crypto.PrivateChatCrypto
 import com.barkfluff.client.grpc.GrpcApiTransport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,7 +25,9 @@ import kotlinx.coroutines.withContext
  */
 class PrivateChatRepository(
     context: Context,
-    private val grpc: GrpcApiTransport
+    private val grpc: GrpcApiTransport,
+    private val clearDraftForChat: suspend (String) -> Unit = {},
+    private val clearAllPrivateDrafts: suspend () -> Unit = {},
 ) {
     private val tag = "PrivateChatRepo"
     // Created at app start via DI, but keys are needed only for private chats: defer the Keystore work.
@@ -36,20 +41,99 @@ class PrivateChatRepository(
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
     }
+    private val keyLock = Any()
     private val keyCache = HashMap<String, ByteArray>()
+    private val keyBlocked = HashSet<String>()
+    private val keyEpochs = HashMap<String, MutableStateFlow<Long>>()
 
     /** Есть ли сохранённый ключ для этого приватного чата (passphrase введён ранее). */
-    fun hasKey(chatId: String): Boolean = keyCache.containsKey(chatId) || keyPrefs.contains(chatId)
-
-    /** Забыть сохранённый ключ (например, при logout или Forget). */
-    fun forgetKey(chatId: String) {
-        keyCache.remove(chatId)
-        keyPrefs.edit().remove(chatId).apply()
+    fun hasKey(chatId: String): Boolean = synchronized(keyLock) {
+        chatId !in keyBlocked && (keyCache.containsKey(chatId) || keyPrefs.contains(chatId))
     }
 
-    fun forgetAll() {
-        keyCache.clear()
-        keyPrefs.edit().clear().apply()
+    /** Captures the currently unlocked/remembered key generation for protected-draft access. */
+    fun activeDraftKeyEpoch(chatId: String): Long? = synchronized(keyLock) {
+        if (loadKeyLocked(chatId) == null) null else keyEpochLocked(chatId).value
+    }
+
+    fun isDraftKeyCurrent(chatId: String, expectedEpoch: Long): Boolean = synchronized(keyLock) {
+        keyEpochLocked(chatId).value == expectedEpoch && loadKeyLocked(chatId) != null
+    }
+
+    fun observeDraftKeyEpoch(chatId: String): StateFlow<Long> = synchronized(keyLock) {
+        keyEpochLocked(chatId).asStateFlow()
+    }
+
+    /** Забыть сохранённый ключ (например, при logout или Forget). */
+    suspend fun forgetKey(chatId: String) {
+        synchronized(keyLock) {
+            keyCache.remove(chatId)
+            keyBlocked += chatId
+            advanceKeyEpochLocked(chatId)
+        }
+        clearKeyAndDraft(
+            clearKey = { keyPrefs.edit().remove(chatId).apply() },
+            clearDraft = { clearDraftForChat(chatId) },
+        )
+    }
+
+    suspend fun forgetAll() {
+        synchronized(keyLock) {
+            val knownChats = keyCache.keys + keyEpochs.keys + runCatching { keyPrefs.all.keys }.getOrDefault(emptySet())
+            keyBlocked.addAll(knownChats)
+            keyCache.clear()
+            knownChats.forEach(::advanceKeyEpochLocked)
+        }
+        clearKeyAndDraft(
+            clearKey = { keyPrefs.edit().clear().apply() },
+            clearDraft = clearAllPrivateDrafts,
+        )
+    }
+
+    private suspend fun clearKeyAndDraft(clearKey: () -> Unit, clearDraft: suspend () -> Unit) {
+        val keyFailure = try {
+            clearKey()
+            null
+        } catch (e: Exception) {
+            e
+        }
+        try {
+            clearDraft()
+        } catch (e: Exception) {
+            if (keyFailure == null) throw e
+            keyFailure.addSuppressed(e)
+        }
+        if (keyFailure != null) throw keyFailure
+    }
+
+    /** Encrypt text for the local private-chat draft journal with the currently unlocked key. */
+    fun encryptDraft(chatId: String, scopeId: String, deviceId: String, text: String): EncryptedPrivateChatDraft? {
+        val key = loadKey(chatId) ?: return null
+        val (ciphertext, nonce) = PrivateChatCrypto.encrypt(
+            text.toByteArray(Charsets.UTF_8),
+            key,
+            PrivateChatCrypto.privateChatDraftAad(scopeId, deviceId, chatId),
+        )
+        return EncryptedPrivateChatDraft(ciphertext, nonce)
+    }
+
+    /** Draft bytes are not read until the caller has opened the chat through the unlock path. */
+    fun decryptDraft(
+        chatId: String,
+        scopeId: String,
+        deviceId: String,
+        draft: EncryptedPrivateChatDraft,
+    ): String? {
+        val key = loadKey(chatId) ?: return null
+        return runCatching {
+            val plaintext = PrivateChatCrypto.decrypt(
+                draft.ciphertext,
+                draft.nonce,
+                key,
+                PrivateChatCrypto.privateChatDraftAad(scopeId, deviceId, chatId),
+            )
+            String(plaintext, Charsets.UTF_8)
+        }.getOrNull()
     }
 
     /**
@@ -216,20 +300,37 @@ class PrivateChatRepository(
     }
 
     private fun rememberKey(chatId: String, key: ByteArray, persist: Boolean) {
-        keyCache[chatId] = key
-        if (persist) {
-            keyPrefs.edit().putString(chatId, Base64.encodeToString(key, Base64.NO_WRAP)).apply()
-        } else {
-            keyPrefs.edit().remove(chatId).apply()
+        synchronized(keyLock) {
+            val wasBlocked = keyBlocked.remove(chatId)
+            val previous = keyCache[chatId]
+            keyCache[chatId] = key
+            if (wasBlocked || previous == null || !previous.contentEquals(key)) advanceKeyEpochLocked(chatId)
+            if (persist) {
+                keyPrefs.edit().putString(chatId, Base64.encodeToString(key, Base64.NO_WRAP)).apply()
+            } else {
+                keyPrefs.edit().remove(chatId).apply()
+            }
         }
     }
 
-    private fun loadKey(chatId: String): ByteArray? {
+    private fun loadKey(chatId: String): ByteArray? = synchronized(keyLock) { loadKeyLocked(chatId) }
+
+    private fun loadKeyLocked(chatId: String): ByteArray? {
+        if (chatId in keyBlocked) return null
         keyCache[chatId]?.let { return it }
         val encoded = keyPrefs.getString(chatId, null) ?: return null
         val key = Base64.decode(encoded, Base64.NO_WRAP)
         keyCache[chatId] = key
+        advanceKeyEpochLocked(chatId)
         return key
+    }
+
+    private fun keyEpochLocked(chatId: String): MutableStateFlow<Long> =
+        keyEpochs.getOrPut(chatId) { MutableStateFlow(0L) }
+
+    private fun advanceKeyEpochLocked(chatId: String) {
+        val epoch = keyEpochLocked(chatId)
+        epoch.value += 1L
     }
 
     data class DecryptedPrivateMessage(
@@ -239,6 +340,8 @@ class PrivateChatRepository(
     ) {
         val isDecrypted: Boolean get() = plaintext != null
     }
+
+    data class EncryptedPrivateChatDraft(val ciphertext: ByteArray, val nonce: ByteArray)
 
     class InvalidPassphraseException(chatId: String) : Exception("Неверный passphrase для приватного чата $chatId")
     class KeyNotAvailableException(chatId: String) : Exception("Приватный чат $chatId заблокирован — введите passphrase")

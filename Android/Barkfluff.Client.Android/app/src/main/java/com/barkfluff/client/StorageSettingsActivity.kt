@@ -495,8 +495,15 @@ class StorageSettingsActivity : AppCompatActivity() {
                         if (checked[2]) chatCacheRepository.clearSecretHistory()
                         if (checked[3]) outgoingMessageQueue.cancelPendingOutgoing()
                         if (checked[4]) {
-                            chatDraftRepository.wipeAll(scope)
-                            composerAttachmentStore.clearScope(scope)
+                            val failures = listOfNotNull(
+                                runCatching { chatCacheRepository.clearProtectedChatDrafts(scope = scope) }.exceptionOrNull(),
+                                runCatching { chatDraftRepository.wipeAll(scope) }.exceptionOrNull(),
+                                runCatching { composerAttachmentStore.clearScope(scope) }.exceptionOrNull(),
+                            )
+                            failures.firstOrNull()?.let { first ->
+                                failures.drop(1).forEach(first::addSuppressed)
+                                throw first
+                            }
                         }
                         if (checked.indices.any { it in 1..4 && checked[it] }) {
                             chatCacheRepository.compact()
