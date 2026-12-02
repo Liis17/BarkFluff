@@ -275,6 +275,7 @@
     <string name="create_group_name_required">Введите название группы</string>
     <string name="create_group_avatar">Добавить фото</string>
     <string name="create_group_search_members">Найти участников</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Выбрано: %1$d</string>
     <string name="create_group_selected_title">Выбраны</string>
     <string name="create_group_select_member">Выбрать участника</string>

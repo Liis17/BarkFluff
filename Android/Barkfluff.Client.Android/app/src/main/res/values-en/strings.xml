@@ -836,6 +836,7 @@
     <string name="create_group_name_required">Enter a group name</string>
     <string name="create_group_avatar">Add group photo</string>
     <string name="create_group_search_members">Find members</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Selected: %1$d</string>
     <string name="create_group_selected_title">Selected members</string>
     <string name="create_group_select_member">Select member</string>

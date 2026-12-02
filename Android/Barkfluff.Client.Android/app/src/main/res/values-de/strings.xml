@@ -837,6 +837,7 @@
     <string name="create_group_name_required">Gruppennamen eingeben</string>
     <string name="create_group_avatar">Gruppenfoto hinzufügen</string>
     <string name="create_group_search_members">Mitglieder suchen</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Ausgewählt: %1$d</string>
     <string name="create_group_selected_title">Ausgewählte Mitglieder</string>
     <string name="create_group_select_member">Mitglied auswählen</string>

@@ -840,6 +840,7 @@
     <string name="create_group_name_required">Introduce el nombre del grupo</string>
     <string name="create_group_avatar">Añadir foto del grupo</string>
     <string name="create_group_search_members">Buscar miembros</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Seleccionados: %1$d</string>
     <string name="create_group_selected_title">Miembros seleccionados</string>
     <string name="create_group_select_member">Seleccionar miembro</string>

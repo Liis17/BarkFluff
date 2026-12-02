@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemGroupMemberPickerBinding
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
@@ -34,7 +35,8 @@ class GroupMemberPickerAdapter(
         fun bind(user: UserProfile) {
             val name = "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
             binding.userName.text = name
-            binding.userUsername.text = user.username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
+            binding.userUsername.text = user.username.takeIf { it.isNotBlank() }
+                ?.let { binding.root.context.getString(R.string.create_group_username, it) }.orEmpty()
             binding.userUsername.visibility = if (binding.userUsername.text.isNullOrBlank()) View.GONE else View.VISIBLE
 
             val avatarFileId = if (user.accountStatus == AccountStatus.ACTIVE) {
