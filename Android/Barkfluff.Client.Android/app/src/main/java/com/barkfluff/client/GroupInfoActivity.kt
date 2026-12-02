@@ -43,6 +43,7 @@ import com.barkfluff.client.grpc.AccountRestrictionErrorCodes
 import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.OnlineTimeFormatter
 import com.barkfluff.client.utils.accountStatusLabel
@@ -319,27 +320,37 @@ class GroupInfoActivity : AppCompatActivity() {
                 startActivity(ImageViewerActivity.createIntent(this, allFileIds, allPreviewUrls, position))
             }
             barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> {
-                val cachedPath = FileCache.getFile(att.fileId)?.absolutePath
                 startActivity(
-                    MediaViewerActivity.createIntent(this, att.fileId, att.fileName.ifBlank { getString(R.string.attachment_video) }, cachedPath)
+                    MediaViewerActivity.createIntent(
+                        this,
+                        att.fileId,
+                        att.fileName.ifBlank { getString(R.string.attachment_video) },
+                        com.barkfluff.client.utils.AttachmentOpenFile.capture(att.fileId),
+                    )
                 )
             }
             else -> {
+                val scopeId = FileCache.currentScopeId() ?: return
+                val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return
                 lifecycleScope.launch {
                     try {
                         val file = withContext(Dispatchers.IO) {
-                            FileCache.getFile(att.fileId) ?: fileMediaGateway.download(att.fileId)
+                            FileCache.getFile(att.fileId, scopeId) ?: fileMediaGateway.download(att.fileId)
                         }
                         if (file != null) {
-                            val uri = androidx.core.content.FileProvider.getUriForFile(
-                                this@GroupInfoActivity, "${packageName}.fileprovider", file
+                            val shareFile = OfflineMediaShareFile.providerFile(
+                                this@GroupInfoActivity, file, att.fileId, att.fileName, scopeId, sessionToken,
                             )
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "*/*")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            OfflineMediaShareFile.withCurrent(this@GroupInfoActivity, shareFile) { uri ->
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "*/*")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                             }
-                            startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                         }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
                         Log.e(TAG, "Error opening file", e)
                     }

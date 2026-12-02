@@ -43,21 +43,38 @@ object LogoutHelper {
     /** Used by every credential-clearing exit, including rejected refresh on Splash. */
     suspend fun clearCredentials(context: Context, prekeyManager: PrekeyManager): Boolean {
         val app = context.applicationContext as BarkFluffApplication
-        val notificationScopeId = CacheScope.from(GlobalParam(context))?.id
+        val scope = CacheScope.from(GlobalParam(context))
+        val scopeId = scope?.id
+        MediaSessionGate.close(scopeId)
         return runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
-                val scope = CacheScope.from(GlobalParam(context))
                 if (scope != null) {
-                    runCatching { app.federatedFirstMessageDraftRepository.invalidateScope(scope) }
-                        .onFailure { Log.e(TAG, "Не удалось закрыть федеративные черновики", it) }
+                    runCleanupStep("invalidate federated drafts", "Could not invalidate federated drafts") {
+                        app.federatedFirstMessageDraftRepository.invalidateScope(scope)
+                    }
                 }
-                app.secretChatRepository.awaitHistoryIdle()
+                runCleanupStep("wait for chat history", "Local history cleanup failed") {
+                    app.secretChatRepository.awaitHistoryIdle()
+                }
+                if (scope != null) {
+                    runCleanupStep("clear protected drafts", "Protected-draft cleanup failed") {
+                        app.chatCacheRepository.clearProtectedChatDrafts(scope = scope)
+                    }
+                }
                 forgetPrivateKeys(app.privateChatRepository::forgetAll)
-                app.chatCacheRepository.clearAll()
+                runCleanupStep("clear chat cache", "Local chat-cache cleanup failed") {
+                    app.chatCacheRepository.clearAll()
+                }
+                runCleanupStep("clear pinned media", "Pinned-media cleanup failed") {
+                    OfflineMediaStore.clearScope(scopeId)
+                }
+                runCleanupStep("clear media shares", "Media-share cleanup failed") {
+                    OfflineMediaShareFile.clearScope(context, scopeId)
+                }
             },
             finalizeCredentials = {
-                notificationScopeId?.let { NotificationHelper.dismissAllForScope(context, it) }
+                scopeId?.let { NotificationHelper.dismissAllForScope(context, it) }
                 withContext(Dispatchers.IO) { GlobalParam(context).clearUserData() }
             },
             onStepError = { Log.e(TAG, "Local cleanup failed", it) },
@@ -68,17 +85,35 @@ object LogoutHelper {
      * Rejected refresh keeps the ordinary scoped cache and outbox for a later login, but the
      * account's crypto keys are wiped and the device id rotated so another account starts clean.
      */
-    suspend fun exitRejectedSession(context: Context, prekeyManager: PrekeyManager): Boolean = runCryptoExit(
-        cryptoExit = { prepareCryptoExit(context, prekeyManager) },
-        localCleanup = {
-            val app = context.applicationContext as BarkFluffApplication
-            forgetPrivateKeys(app.privateChatRepository::forgetAll)
-            app.chatCacheRepository.clearProtectedChatDrafts()
-        },
-        finalizeCredentials = {
-            withContext(Dispatchers.IO) { GlobalParam(context).deviceId = UUID.randomUUID().toString() }
-        },
-    )
+    suspend fun exitRejectedSession(context: Context, prekeyManager: PrekeyManager): Boolean {
+        val app = context.applicationContext as BarkFluffApplication
+        val scope = CacheScope.from(GlobalParam(context))
+        val scopeId = scope?.id
+        MediaSessionGate.close(scopeId)
+        return runCryptoExit(
+            cryptoExit = { prepareCryptoExit(context, prekeyManager) },
+            localCleanup = {
+                if (scope != null) {
+                    runCleanupStep("invalidate federated drafts", "Could not invalidate federated drafts") {
+                        app.federatedFirstMessageDraftRepository.invalidateScope(scope)
+                    }
+                    runCleanupStep("clear protected drafts", "Protected-draft cleanup failed") {
+                        app.chatCacheRepository.clearProtectedChatDrafts(scope = scope)
+                    }
+                }
+                forgetPrivateKeys(app.privateChatRepository::forgetAll)
+                runCleanupStep("clear pinned media", "Pinned-media cleanup failed") {
+                    OfflineMediaStore.clearScope(scopeId)
+                }
+                runCleanupStep("clear media shares", "Media-share cleanup failed") {
+                    OfflineMediaShareFile.clearScope(context, scopeId)
+                }
+            },
+            finalizeCredentials = {
+                withContext(Dispatchers.IO) { GlobalParam(context).deviceId = UUID.randomUUID().toString() }
+            },
+        )
+    }
 
     private suspend fun prepareCryptoExit(context: Context, manager: PrekeyManager): Boolean {
         try {
@@ -119,8 +154,10 @@ object LogoutHelper {
         prekeyManager: PrekeyManager,
         secretChatRepository: SecretChatRepository,
     ) {
+        val scope = CacheScope.from(GlobalParam(context))
         performFullLogoutInternal(
             context = context,
+            scope = scope,
             serverLogout = { authGateway.logout() },
             realtimeShutdown = realtimeService::shutdown,
             callEventsShutdown = callEventsService::shutdown,
@@ -130,36 +167,49 @@ object LogoutHelper {
                 chatCacheRepository.clearAll()
             },
             forgetPrivateChats = privateChatRepository::forgetAll,
+            clearProtectedDrafts = {
+                if (scope != null) chatCacheRepository.clearProtectedChatDrafts(scope = scope)
+            },
             prekeyManager = prekeyManager,
         )
     }
 
     private suspend fun performFullLogoutInternal(
         context: Context,
+        scope: CacheScope?,
         serverLogout: suspend () -> Result<Unit>,
         realtimeShutdown: () -> Unit,
         callEventsShutdown: () -> Unit,
         cancelOutgoing: suspend () -> Unit,
         clearChatCache: suspend () -> Unit,
         forgetPrivateChats: suspend () -> Unit,
+        clearProtectedDrafts: suspend () -> Unit,
         prekeyManager: PrekeyManager,
     ) {
-        val notificationScopeId = CacheScope.from(GlobalParam(context))?.id
+        val scopeId = scope?.id
+        MediaSessionGate.close(scopeId)
+        val notificationScopeId = scopeId
         val federatedDraftRepository = (context.applicationContext as? BarkFluffApplication)
             ?.let { application -> runCatching { application.federatedFirstMessageDraftRepository }.getOrNull() }
         // 1. Остановка realtime-стримов — первым делом, чтобы они не писали в кеши
         //    во время очистки и не ушли в бесконечный retry после сброса токенов
-        realtimeShutdown()
-        callEventsShutdown()
-        // Invalidate immediately, before any network await. Clear only after the durable
-        // cleanup record exists; the captured scope survives credential/device-id removal.
+        runCatching(realtimeShutdown).onFailure { Log.e(TAG, "Realtime shutdown failed", it) }
+        runCatching(callEventsShutdown).onFailure { Log.e(TAG, "Call-events shutdown failed", it) }
+        // The captured scope survives credential/device-id removal and remains usable only by cleanup.
         val completed = runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
-                clearLocalData(context, cancelOutgoing, clearChatCache, forgetPrivateChats) {
-                    val scope = CacheScope.from(GlobalParam(context))
-                    if (scope != null) federatedDraftRepository?.invalidateScope(scope)
-                }
+                clearLocalData(
+                    context = context,
+                    cancelOutgoing = cancelOutgoing,
+                    clearChatCache = clearChatCache,
+                    forgetPrivateChats = forgetPrivateChats,
+                    clearProtectedDrafts = clearProtectedDrafts,
+                    mediaScopeId = scopeId,
+                    invalidateFederatedDrafts = {
+                        if (scope != null) federatedDraftRepository?.invalidateScope(scope)
+                    },
+                )
             },
             network = listOf(
                 // 3. Удаление FCM-токена Firebase
@@ -202,50 +252,54 @@ object LogoutHelper {
         cancelOutgoing: suspend () -> Unit,
         clearChatCache: suspend () -> Unit,
         forgetPrivateChats: suspend () -> Unit,
+        clearProtectedDrafts: suspend () -> Unit,
+        mediaScopeId: String?,
         invalidateFederatedDrafts: suspend () -> Unit,
     ) {
-        // WorkManager inputs contain no payload; cancel jobs before removing the scoped DB
-        // rows and no-backup media so an old account can never resume after a switch.
-        try {
-            cancelOutgoing()
-        } catch (e: Exception) {
-            Log.e(TAG, "Ошибка отмены исходящих сообщений", e)
-        }
+        // Each cleanup runs independently so one failing operation cannot skip scoped media removal.
+        runCleanupStep("cancel outgoing", "Could not cancel outgoing work") { cancelOutgoing() }
         Log.i(TAG, "Realtime-стримы остановлены")
-        runCatching { invalidateFederatedDrafts() }
-            .onFailure { Log.e(TAG, "Не удалось закрыть федеративные черновики", it) }
+        runCleanupStep("invalidate federated drafts", "Could not invalidate federated drafts") {
+            invalidateFederatedDrafts()
+        }
 
         // 2. Очистка кешей приложения — до очистки настроек, пока контекст ещё валиден
-        try {
+        runCleanupStep("clear avatar cache", "Ошибка очистки кеша аватаров") {
             AvatarLoader.clearAllCaches(context)
             Log.i(TAG, "Кеш аватаров очищен")
-        } catch (e: Exception) {
-            Log.e(TAG, "Ошибка очистки кеша аватаров", e)
         }
 
-        try {
+        runCleanupStep("clear stickers", "Ошибка очистки кеша стикеров") {
             StickerCache.clear()
             Log.i(TAG, "Кеш стикеров очищен")
-        } catch (e: Exception) {
-            Log.e(TAG, "Ошибка очистки кеша стикеров", e)
         }
 
-        try {
-            val mediaCacheDir = java.io.File(context.cacheDir, "media_files")
-            if (mediaCacheDir.exists()) {
-                mediaCacheDir.deleteRecursively()
-                mediaCacheDir.mkdirs()
-                Log.i(TAG, "Кеш медиафайлов очищен")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Ошибка очистки кеша медиафайлов", e)
+        runCleanupStep("clear ordinary media", "Ошибка очистки обычного кеша") {
+            FileCache.clearAll(mediaScopeId)
+            FileCache.clearTransientScope(mediaScopeId)
+            Log.i(TAG, "Обычный кеш медиафайлов очищен")
+        }
+        runCleanupStep("clear pinned media", "Ошибка очистки сохранённых медиафайлов") {
+            OfflineMediaStore.clearScope(mediaScopeId)
+        }
+        runCleanupStep("clear media shares", "Ошибка очистки копий для открытия") {
+            OfflineMediaShareFile.clearScope(context, mediaScopeId)
+        }
+        runCleanupStep("clear protected drafts", "Protected-draft cleanup failed") {
+            clearProtectedDrafts()
         }
         forgetPrivateKeys(forgetPrivateChats)
-        try {
+        runCleanupStep("clear chat cache", "Ошибка очистки кеша чатов") {
             clearChatCache()
             Log.i(TAG, "Кеш чатов очищен")
-        } catch (e: Exception) {
-            Log.e(TAG, "Ошибка очистки кеша чатов", e)
+        }
+    }
+
+    private suspend fun runCleanupStep(name: String, message: String, action: suspend () -> Unit) {
+        try {
+            action()
+        } catch (error: Exception) {
+            Log.e(TAG, "$name: $message", error)
         }
     }
 

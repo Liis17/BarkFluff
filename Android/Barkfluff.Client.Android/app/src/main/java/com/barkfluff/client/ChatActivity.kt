@@ -52,6 +52,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.adapter.MessageAttachmentAction
+import com.barkfluff.client.adapter.OfflineAttachment
 import com.barkfluff.client.adapter.MessageRowEventSink
 import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
@@ -98,6 +99,11 @@ import com.barkfluff.client.picker.ImagePickerResult
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.OfflineMediaActions
+import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.utils.OfflineMediaSaveOutcome
+import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.KeyboardHeightTracker
 import com.barkfluff.client.utils.StickerCache
@@ -1074,7 +1080,8 @@ class ChatActivity : AppCompatActivity() {
             currentUserId = currentUserId,
             isGroupChat = false,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
-            stickerSizeDp = globalParam.chatStickerSizeDp
+            stickerSizeDp = globalParam.chatStickerSizeDp,
+            allowOfflineActions = false,
         )
         messageAdapter = e2eAdapter
         binding.messagesRecyclerView.apply {
@@ -1561,10 +1568,12 @@ class ChatActivity : AppCompatActivity() {
         binding.headerActionsCluster.background = headerChipDrawable(chipColor)
         binding.chatHeaderBlurImage.visibility = View.VISIBLE
         val applyBlur = globalParam.chatBackgroundBlur
+        val mediaScopeId = FileCache.currentScopeId()
+        val writeToken = FileCache.captureWriteToken(fileId, mediaScopeId)
 
         lifecycleScope.launch {
             // Сначала пробуем из дискового кэша
-            val cachedFile = withContext(Dispatchers.IO) { FileCache.getFile(fileId) }
+            val cachedFile = withContext(Dispatchers.IO) { FileCache.getFile(fileId, mediaScopeId) }
             if (cachedFile != null && cachedFile.exists()) {
                 if (loadVersion == chatBackgroundLoadVersion) {
                     applyBackgroundFromFile(cachedFile, applyBlur, loadVersion)
@@ -1578,6 +1587,7 @@ class ChatActivity : AppCompatActivity() {
             } ?: return@launch
 
             if (loadVersion != chatBackgroundLoadVersion) return@launch
+            if (mediaScopeId == null || FileCache.currentScopeId() != mediaScopeId) return@launch
 
             applyHeaderBlur(url, loadVersion)
 
@@ -1605,11 +1615,16 @@ class ChatActivity : AppCompatActivity() {
             // Кешируем в дисковый кэш приложения
             withContext(Dispatchers.IO) {
                 try {
+                    if (FileCache.currentScopeId() != mediaScopeId) return@withContext
                     val connection = mediaHttpTransport.openConnection(url)
-                    connection.connect()
-                    val bytes = connection.inputStream.readBytes()
-                    connection.disconnect()
-                    FileCache.saveFile(fileId, bytes)
+                    try {
+                        connection.connect()
+                        connection.inputStream.use { input ->
+                            FileCache.saveFile(fileId, input, scopeId = mediaScopeId, writeToken = writeToken)
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
                 } catch (_: Exception) { }
             }
         }
@@ -1851,7 +1866,7 @@ class ChatActivity : AppCompatActivity() {
                         this,
                         action.fileId,
                         action.fileName,
-                        action.cachedPath,
+                        action.openFile,
                     )
                 )
             }
@@ -1868,10 +1883,55 @@ class ChatActivity : AppCompatActivity() {
                     ).show()
                 }
             }
+            is MessageAttachmentAction.SaveOffline -> saveAttachmentsOffline(action.attachments)
+            is MessageAttachmentAction.RemoveOffline -> removeOfflineAttachments(action.fileIds)
             is MessageAttachmentAction.ToastRes -> {
                 val text = action.formatArg?.let { getString(action.resId, it) } ?: getString(action.resId)
                 Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun saveAttachmentsOffline(attachments: List<OfflineAttachment>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sessionToken = MediaSessionGate.capture(scopeId) ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            val outcomes = attachments.map { attachment ->
+                OfflineMediaActions.save(
+                    this@ChatActivity,
+                    fileMediaGateway,
+                    scopeId,
+                    attachment.fileId,
+                    attachment.fileName,
+                    sessionToken,
+                )
+            }
+            val result = when {
+                outcomes.any { it == OfflineMediaSaveOutcome.LIMIT_EXCEEDED } -> R.string.offline_media_limit_reached
+                outcomes.any { it == OfflineMediaSaveOutcome.NOT_AVAILABLE || it == OfflineMediaSaveOutcome.SCOPE_CHANGED } -> R.string.offline_media_save_failed
+                else -> R.string.offline_media_saved
+            }
+            messageAdapter.notifyDataSetChanged()
+            Toast.makeText(this@ChatActivity, result, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeOfflineAttachments(fileIds: List<String>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: return
+        lifecycleScope.launch {
+            val removed = OfflineMediaActions.remove(scopeId, fileIds)
+            messageAdapter.notifyDataSetChanged()
+            Toast.makeText(
+                this@ChatActivity,
+                if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -1893,24 +1953,34 @@ class ChatActivity : AppCompatActivity() {
                         this,
                         action.fileId,
                         action.fileName,
-                        action.cachedFile.absolutePath,
+                        action.openFile,
                     )
                 )
                 else -> {
-                    val uri = FileProvider.getUriForFile(
-                        this,
-                        "${packageName}.fileprovider",
-                        action.cachedFile,
-                    )
-                    startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, mimeType)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            },
-                            getString(R.string.open_with),
-                        )
-                    )
+                    val scopeId = action.openFile.sessionToken.scopeId
+                    val sessionToken = action.openFile.sessionToken
+                    lifecycleScope.launch {
+                        try {
+                            val shareFile = OfflineMediaShareFile.providerFile(
+                                this@ChatActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                            )
+                            OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
+                                startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                        getString(R.string.open_with),
+                                    )
+                                )
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            Toast.makeText(this@ChatActivity, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -2647,6 +2717,8 @@ class ChatActivity : AppCompatActivity() {
     private fun showStickerPreview(sticker: barkfluff.files.FilesApiOuterClass.StickerInfo) {
         val fileId = sticker.fileId
         if (fileId.isBlank()) return
+        val scopeId = FileCache.currentScopeId() ?: return
+        val sessionToken = MediaSessionGate.capture(scopeId) ?: return
         binding.stickerPreviewOverlay.visibility = View.VISIBLE
         backCallback.isEnabled = true
         val imageView = binding.stickerPreviewImage
@@ -2660,13 +2732,10 @@ class ChatActivity : AppCompatActivity() {
                 Log.e(TAG, "Error loading sticker preview url", e)
                 null
             }
-            if (url.isNullOrBlank()) return@launch
-            val imageLoader = AvatarLoader.getImageLoader(this@ChatActivity)
-            imageView.load(url, imageLoader) {
-                memoryCacheKey(fileId)
-                diskCacheKey(fileId)
-                crossfade(200)
-            }
+            if (url.isNullOrBlank() || !MediaSessionGate.isCurrent(sessionToken)) return@launch
+            ImageLoadHelper.loadByFileId(
+                imageView, fileId, { url }, expectedSessionToken = sessionToken,
+            )
         }
     }
 
@@ -3068,6 +3137,8 @@ class ChatActivity : AppCompatActivity() {
         const val OUTGOING_CANCEL = 14
         const val SAVE_AUDIO = 15
         const val REMOVE_AUDIO_CACHE = 16
+        const val SAVE_OFFLINE = 17
+        const val REMOVE_OFFLINE = 18
     }
 
     private fun showMessageActionMenu(bubble: View, item: MessageItem) {
@@ -3118,6 +3189,18 @@ class ChatActivity : AppCompatActivity() {
             it.type == barkfluff.shared.Shared.MessageAttachmentType.AUDIO
         }
         val cachedAudioAtts = audioAtts.filter { messageAdapter.isAttachmentCached(it.fileId) }
+        val offlineAttachments = item.attachments.filter { attachment ->
+            attachment.type in setOf(
+                barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
+                barkfluff.shared.Shared.MessageAttachmentType.GIF,
+                barkfluff.shared.Shared.MessageAttachmentType.VIDEO,
+                barkfluff.shared.Shared.MessageAttachmentType.AUDIO,
+                barkfluff.shared.Shared.MessageAttachmentType.VOICE,
+                barkfluff.shared.Shared.MessageAttachmentType.DOCUMENT,
+            )
+        }.distinctBy { it.fileId }
+        val unsavedOfflineAttachments = offlineAttachments.filterNot { FileCache.isOfflineSaved(it.fileId) }
+        val savedOfflineAttachments = offlineAttachments.filter { FileCache.isOfflineSaved(it.fileId) }
         val hasText = item.text.isNotBlank()
         val isPinned = viewModel.isMessagePinned(item.messageId)
 
@@ -3150,6 +3233,12 @@ class ChatActivity : AppCompatActivity() {
             }
             if (audioAtts.isNotEmpty()) {
                 add(MessageActionsOverlay.Action(MessageActionId.SAVE_AUDIO, R.drawable.icon_save, getString(R.string.audio_save)))
+            }
+            if (unsavedOfflineAttachments.isNotEmpty()) {
+                add(MessageActionsOverlay.Action(MessageActionId.SAVE_OFFLINE, R.drawable.icon_save, getString(R.string.offline_media_save)))
+            }
+            if (savedOfflineAttachments.isNotEmpty()) {
+                add(MessageActionsOverlay.Action(MessageActionId.REMOVE_OFFLINE, R.drawable.icon_delete, getString(R.string.offline_media_remove), danger = true))
             }
             if (cachedAudioAtts.isNotEmpty()) {
                 add(MessageActionsOverlay.Action(
@@ -3196,6 +3285,10 @@ class ChatActivity : AppCompatActivity() {
                         else "audio_${att.fileId.take(8)}"
                     ).build()
                 })
+                MessageActionId.SAVE_OFFLINE -> saveAttachmentsOffline(unsavedOfflineAttachments.map {
+                    OfflineAttachment(it.fileId, it.fileName)
+                })
+                MessageActionId.REMOVE_OFFLINE -> removeOfflineAttachments(savedOfflineAttachments.map { it.fileId })
                 MessageActionId.REMOVE_AUDIO_CACHE -> {
                     cachedAudioAtts.forEach { att ->
                         messageAdapter.removeCachedAudio(
@@ -3725,35 +3818,34 @@ class ChatActivity : AppCompatActivity() {
 
     private fun copyMessageImage(att: barkfluff.shared.Shared.MessageAttachment) {
         lifecycleScope.launch {
-            val srcFile = FileCache.getFile(att.fileId) ?: fileMediaGateway.download(att.fileId)
-            if (srcFile == null) {
-                Toast.makeText(this@ChatActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
+            val scopeId = FileCache.currentScopeId() ?: return@launch
+            val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@launch
             try {
-                // FileCache хранит файл без расширения → FileProvider не может определить MIME.
-                // Копируем во временный файл с расширением, чтобы ContentResolver вернул image/* MIME.
-                val ext = att.fileName.substringAfterLast('.', "").lowercase().ifBlank { "jpg" }
-                val resolvedMime = FileSaveUtils.getMimeType("dummy.$ext")
-                val mime = if (resolvedMime.startsWith("image/")) resolvedMime else "image/jpeg"
-                val tempFile = withContext(Dispatchers.IO) {
-                    val tempDir = File(cacheDir, "clipboard").apply { if (!exists()) mkdirs() }
-                    val out = File(tempDir, "img_${System.currentTimeMillis()}.$ext")
-                    srcFile.inputStream().use { input ->
-                        out.outputStream().use { input.copyTo(it) }
-                    }
-                    out
+                val srcFile = withContext(Dispatchers.IO) {
+                    FileCache.getFile(att.fileId, scopeId) ?: fileMediaGateway.download(att.fileId)
+                } ?: run {
+                    Toast.makeText(this@ChatActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
+                    return@launch
                 }
-                val uri = FileProvider.getUriForFile(
-                    this@ChatActivity, "${packageName}.fileprovider", tempFile
+                val ext = att.fileName.substringAfterLast('.', "").lowercase()
+                    .takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) }.orEmpty()
+                val resolvedMime = if (ext.isBlank()) "" else FileSaveUtils.getMimeType("dummy.$ext")
+                val mime = if (resolvedMime.startsWith("image/")) resolvedMime else "image/jpeg"
+                val shareFile = OfflineMediaShareFile.providerFile(
+                    this@ChatActivity, srcFile, att.fileId, att.fileName,
+                    scopeId, sessionToken, forceCopy = true,
                 )
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData(
-                    ClipDescription("BarkFluff image", arrayOf(mime)),
-                    ClipData.Item(uri)
-                )
-                cm.setPrimaryClip(clip)
-                Toast.makeText(this@ChatActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData(
+                        ClipDescription("BarkFluff image", arrayOf(mime)),
+                        ClipData.Item(uri)
+                    )
+                    cm.setPrimaryClip(clip)
+                    Toast.makeText(this@ChatActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Toast.makeText(this@ChatActivity, R.string.message_copy_failed, Toast.LENGTH_SHORT).show()
             }
