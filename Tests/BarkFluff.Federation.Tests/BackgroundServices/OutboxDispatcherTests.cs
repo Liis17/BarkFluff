@@ -93,6 +93,105 @@ public class OutboxDispatcherTests
         }
     }
 
+    private sealed class RecoveryClaimRaceInterceptor(
+        TestHelpers.TestDatabase database,
+        string destination,
+        Guid chatId,
+        long followerId,
+        string followerError) : DbCommandInterceptor
+    {
+        private int _stateChanged;
+        private int _orderedLimitedQueries;
+
+        public TaskCompletionSource<bool> FirstPassCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool UsedSeparateConnections { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsClaimQuery(command.CommandText)
+                && Interlocked.CompareExchange(ref _stateChanged, 1, 0) == 0)
+                await DeliverCreationAndFinishFollowerAsync(command, cancellationToken);
+
+            return result;
+        }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _stateChanged) == 1 && IsCountQuery(command.CommandText))
+                FirstPassCompleted.TrySetResult(true);
+
+            return ValueTask.FromResult(result);
+        }
+
+        private bool IsClaimQuery(string sql)
+        {
+            if (!sql.Contains("FederationOutbox", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (sql.Contains("FOR UPDATE SKIP LOCKED", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return sql.Contains("ORDER BY", StringComparison.OrdinalIgnoreCase)
+                && sql.Contains("LIMIT", StringComparison.OrdinalIgnoreCase)
+                && Interlocked.Increment(ref _orderedLimitedQueries) > 1;
+        }
+
+        private static bool IsCountQuery(string sql)
+            => sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && sql.Contains("COUNT(", StringComparison.OrdinalIgnoreCase);
+
+        private async Task DeliverCreationAndFinishFollowerAsync(DbCommand command, CancellationToken ct)
+        {
+            await using var context = TestHelpers.CreateContext(database);
+            await context.Database.OpenConnectionAsync(ct);
+            UsedSeparateConnections = command.Connection is not null
+                && !ReferenceEquals(command.Connection, context.Database.GetDbConnection());
+            if (!UsedSeparateConnections)
+                throw new InvalidOperationException("Recovery claim race test requires two open database connections.");
+
+            await using var transaction = await context.Database.BeginTransactionAsync(ct);
+            var creationEventId = Guid.NewGuid();
+            var creation = new FederationOutbox
+            {
+                Destination = destination,
+                ChatId = chatId,
+                EventId = creationEventId,
+                EventType = FederationEvent.PayloadOneofCase.ChatCreated.ToString(),
+                PayloadBytes = EventPayload(creationEventId, chatId,
+                    FederationEvent.PayloadOneofCase.ChatCreated.ToString()),
+                CreatedAt = DateTime.UtcNow,
+                NextAttemptAt = DateTime.UtcNow,
+                Status = OutboxStatus.Pending,
+            };
+            context.Outbox.Add(creation);
+            await context.SaveChangesAsync(ct);
+            await context.Outbox
+                .Where(row => row.Id == creation.Id)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(row => row.Status, OutboxStatus.Delivered)
+                    .SetProperty(row => row.PayloadBytes, Array.Empty<byte>()), ct);
+            var followerAffected = await context.Outbox
+                .Where(row => row.Id == followerId && row.Status == OutboxStatus.Processing)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(row => row.Status, followerError.StartsWith("max_attempts:", StringComparison.Ordinal)
+                        ? OutboxStatus.DeadLetter
+                        : OutboxStatus.Pending)
+                    .SetProperty(row => row.LastError, followerError)
+                    .SetProperty(row => row.Attempts, 1)
+                    .SetProperty(row => row.NextAttemptAt, DateTime.UtcNow.AddMinutes(-1)), ct);
+            if (followerAffected != 1)
+                throw new InvalidOperationException("The competing connection did not finish the in-flight follower.");
+
+            await transaction.CommitAsync(ct);
+        }
+    }
+
     private sealed class ReclaimDeliveryRaceInterceptor(
         TestHelpers.TestDatabase database,
         long creationId) : DbCommandInterceptor
@@ -206,6 +305,7 @@ public class OutboxDispatcherTests
         private int _dispatchPasses;
 
         public TaskCompletionSource<bool> FirstRecoveryQueryObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> FirstDispatchPassCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> SecondDispatchPassCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConcurrentQueue<string> RecoverySql { get; } = new();
 
@@ -224,9 +324,14 @@ public class OutboxDispatcherTests
                 FirstRecoveryQueryObserved.TrySetResult(true);
             }
             else if (sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
-                && sql.Contains("COUNT(", StringComparison.OrdinalIgnoreCase)
-                && Interlocked.Increment(ref _dispatchPasses) >= 2)
-                SecondDispatchPassCompleted.TrySetResult(true);
+                && sql.Contains("COUNT(", StringComparison.OrdinalIgnoreCase))
+            {
+                var pass = Interlocked.Increment(ref _dispatchPasses);
+                if (pass >= 1)
+                    FirstDispatchPassCompleted.TrySetResult(true);
+                if (pass >= 2)
+                    SecondDispatchPassCompleted.TrySetResult(true);
+            }
 
             return ValueTask.FromResult(result);
         }
@@ -1176,6 +1281,100 @@ public class OutboxDispatcherTests
         }
     }
 
+    [Theory]
+    [InlineData(OutboxStatus.Pending, "before_chat_created:retry")]
+    [InlineData(OutboxStatus.DeadLetter, "max_attempts:before_chat_created:retry")]
+    public async Task Dispatch_LiveClaimPredicateSeesRecoveryStateCommittedAfterSnapshot(
+        OutboxStatus completedStatus,
+        string preCreationError)
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var chatId = Guid.NewGuid();
+        var followerEventId = Guid.NewGuid();
+        var followUpEventId = Guid.NewGuid();
+        var sentEventIds = new ConcurrentQueue<string>();
+        var followerCalls = 0;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    sentEventIds.Enqueue(evt.EventId);
+                    var isFollower = evt.EventId == followerEventId.ToString();
+                    if (isFollower)
+                        Interlocked.Increment(ref followerCalls);
+                    response.Results.Add(new EventResult
+                    {
+                        EventId = evt.EventId,
+                        Status = isFollower ? EventStatus.Retry : EventStatus.Ok,
+                    });
+                }
+
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var follower = await SeedRowAsync(
+            testDb,
+            server.HostName,
+            chatId,
+            eventId: followerEventId,
+            status: OutboxStatus.Processing,
+            nextAttemptOffset: TimeSpan.FromMinutes(2));
+        await using (var context = TestHelpers.CreateContext(testDb))
+        {
+            var storedFollower = await context.Outbox.SingleAsync(row => row.Id == follower.Id);
+            storedFollower.Attempts = 1;
+            storedFollower.LastError = "before_chat_created:in_flight";
+            await context.SaveChangesAsync();
+        }
+        var followUp = await SeedRowAsync(testDb, server.HostName, chatId, eventId: followUpEventId);
+
+        var race = new RecoveryClaimRaceInterceptor(testDb, server.HostName, chatId, follower.Id, preCreationError);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "1" };
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(
+            config, testDatabase: testDb, commandInterceptor: race);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await race.FirstPassCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                race.UsedSeparateConnections.Should().BeTrue(
+                    "the root and completed follower must be committed on a second connection before claim");
+
+                var followerBeforeRecovery = await ReloadAsync(db, follower.Id);
+                followerBeforeRecovery.Status.Should().Be(completedStatus);
+                followerBeforeRecovery.Attempts.Should().Be(1);
+                followerBeforeRecovery.LastError.Should().Be(preCreationError);
+                (await ReloadAsync(db, followUp.Id)).Status.Should().Be(OutboxStatus.Pending,
+                    "the live recovery predicate must keep a later event behind a row absent from the initial snapshot");
+                sentEventIds.Should().BeEmpty(
+                    "neither the due follower nor its later event may be claimed in the stale-snapshot pass");
+
+                await TestHelpers.WaitUntilAsync(
+                    async () => (await ReloadAsync(db, followUp.Id)).Status == OutboxStatus.Delivered,
+                    "recovery should release the follower, give it one fresh attempt, then unblock the follow-up",
+                    timeoutMs: 20000);
+
+                sentEventIds.ToArray().Should().Equal(followerEventId.ToString(), followUpEventId.ToString());
+                followerCalls.Should().Be(1);
+                var recoveredFollower = await ReloadAsync(db, follower.Id);
+                recoveredFollower.Status.Should().Be(OutboxStatus.DeadLetter);
+                recoveredFollower.Attempts.Should().Be(1);
+                recoveredFollower.LastError.Should().Be("max_attempts:after_chat_created:retry");
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
     [Fact]
     public async Task Dispatch_LateExpiredLeaseReclaimCannotUndoDeliveredChatCreated()
     {
@@ -1311,6 +1510,97 @@ public class OutboxDispatcherTests
                 rejectedAfterRecovery.Status.Should().Be(OutboxStatus.DeadLetter);
                 rejectedAfterRecovery.LastError.Should().Be("FederatedDmRejected");
                 (await ReloadAsync(db, creation.Id)).PayloadBytes.Should().BeEmpty();
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_RecoveryReleasesAtMostOneClaimBatchPerPass()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var deliveredIds = new ConcurrentQueue<string>();
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    deliveredIds.Enqueue(evt.EventId);
+                    response.Results.Add(new EventResult { EventId = evt.EventId, Status = EventStatus.Ok });
+                }
+
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var followerIds = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray();
+        var chatIds = Enumerable.Range(0, followerIds.Length).Select(_ => Guid.NewGuid()).ToArray();
+        await using (var context = TestHelpers.CreateContext(testDb))
+        {
+            var rows = new List<FederationOutbox>();
+            for (var index = 0; index < followerIds.Length; index++)
+            {
+                var creationEventId = Guid.NewGuid();
+                rows.Add(new FederationOutbox
+                {
+                    Destination = server.HostName,
+                    ChatId = chatIds[index],
+                    EventId = creationEventId,
+                    EventType = "ChatCreated",
+                    PayloadBytes = Array.Empty<byte>(),
+                    CreatedAt = DateTime.UtcNow,
+                    NextAttemptAt = DateTime.UtcNow,
+                    Status = OutboxStatus.Delivered,
+                });
+                rows.Add(new FederationOutbox
+                {
+                    Destination = server.HostName,
+                    ChatId = chatIds[index],
+                    EventId = followerIds[index],
+                    EventType = "NewMessage",
+                    PayloadBytes = EventPayload(followerIds[index], chatIds[index], "NewMessage"),
+                    CreatedAt = DateTime.UtcNow,
+                    NextAttemptAt = DateTime.UtcNow.AddMinutes(-1),
+                    Status = OutboxStatus.Pending,
+                    Attempts = 1,
+                    LastError = "before_chat_created:retry",
+                });
+            }
+            await context.Outbox.AddRangeAsync(rows);
+            await context.SaveChangesAsync();
+        }
+
+        var capture = new RecoveryQueryCaptureInterceptor();
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(
+            testDatabase: testDb, commandInterceptor: capture);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await capture.FirstDispatchPassCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+                deliveredIds.Should().HaveCount(100,
+                    "one recovery pass must release no more than the dispatch claim limit");
+                deliveredIds.ToArray().Should().BeEquivalentTo(followerIds.Take(100).Select(id => id.ToString()));
+                await using var context = TestHelpers.CreateContext(db);
+                var notYetReleased = await context.Outbox.SingleAsync(row => row.EventId == followerIds[100]);
+                notYetReleased.Status.Should().Be(OutboxStatus.Pending);
+                notYetReleased.Attempts.Should().Be(1);
+                notYetReleased.LastError.Should().Be("before_chat_created:retry");
+
+                await TestHelpers.WaitUntilAsync(
+                    async () => deliveredIds.Count == followerIds.Length,
+                    "the next recovery pass should release the remaining bounded batch",
+                    timeoutMs: 15000);
+                deliveredIds.ToArray().Should().BeEquivalentTo(followerIds.Select(id => id.ToString()));
             }
             finally
             {
@@ -1526,6 +1816,81 @@ public class OutboxDispatcherTests
                 exhaustedFollower.Attempts.Should().Be(1);
                 exhaustedFollower.LastError.Should().Be(exhaustedReason);
                 followerCalls.Should().Be(0, "a second ChatUnknown must not reset the post-creation budget");
+            }
+            finally
+            {
+                await dispatcher.StopAsync(CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Dispatch_UnprefixedPostCreationChatUnknownExhaustionIsNotRecoveredOnLaterPasses()
+    {
+        var (testDb, sqliteAnchor) = await CreateRelationalTestDatabaseAsync();
+        await using var databaseAnchor = sqliteAnchor;
+        var chatId = Guid.NewGuid();
+        var followerEventId = Guid.NewGuid();
+        var followerCalls = 0;
+        var stub = new StubS2SApi
+        {
+            OnDeliverEvents = request =>
+            {
+                var response = new DeliverEventsResponse();
+                foreach (var evt in request.Events)
+                {
+                    var isFollower = evt.EventId == followerEventId.ToString();
+                    if (isFollower)
+                        Interlocked.Increment(ref followerCalls);
+                    response.Results.Add(new EventResult
+                    {
+                        EventId = evt.EventId,
+                        Status = isFollower ? EventStatus.Retry : EventStatus.Ok,
+                        ErrorCode = isFollower ? ChatUnknownException.Code : string.Empty,
+                    });
+                }
+
+                return response;
+            },
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        var config = new Dictionary<string, string?> { ["Federation:OutboxMaxAttempts"] = "1" };
+        var capture = new RecoveryQueryCaptureInterceptor();
+        var (db, provider, dispatcher) = await CreateDispatcherAsync(
+            config, testDatabase: testDb, commandInterceptor: capture);
+        using (provider)
+        {
+            await SeedManualPeerAsync(db, server.HostName, server.Endpoint);
+            var creation = await SeedRowAsync(
+                db, server.HostName, chatId, status: OutboxStatus.Delivered, eventType: "ChatCreated");
+            await using (var context = TestHelpers.CreateContext(db))
+            {
+                await context.Outbox
+                    .Where(row => row.Id == creation.Id)
+                    .ExecuteUpdateAsync(update => update.SetProperty(row => row.PayloadBytes, Array.Empty<byte>()));
+            }
+            var follower = await SeedRowAsync(db, server.HostName, chatId, eventId: followerEventId);
+            var unrelated = await SeedRowAsync(db, server.HostName, Guid.NewGuid());
+            await dispatcher.StartAsync(CancellationToken.None);
+            try
+            {
+                await capture.FirstDispatchPassCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var firstPassFollower = await ReloadAsync(db, follower.Id);
+                firstPassFollower.Status.Should().Be(OutboxStatus.DeadLetter,
+                    $"first pass error={firstPassFollower.LastError}, attempts={firstPassFollower.Attempts}, calls={followerCalls}");
+                firstPassFollower.Attempts.Should().Be(1);
+                firstPassFollower.LastError.Should().Be($"max_attempts:{ChatUnknownException.Code}");
+                followerCalls.Should().Be(1);
+
+                await capture.SecondDispatchPassCompleted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+                var exhaustedFollower = await ReloadAsync(db, follower.Id);
+                exhaustedFollower.Status.Should().Be(OutboxStatus.DeadLetter,
+                    $"last error={exhaustedFollower.LastError}, attempts={exhaustedFollower.Attempts}, calls={followerCalls}");
+                exhaustedFollower.Attempts.Should().Be(1);
+                exhaustedFollower.LastError.Should().Be($"max_attempts:{ChatUnknownException.Code}");
+                followerCalls.Should().Be(1,
+                    "an unprefixed ChatUnknown without pre-creation time evidence must not receive a second budget");
             }
             finally
             {
