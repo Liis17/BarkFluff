@@ -1,16 +1,16 @@
 # BarkFluff.Users — карта проекта
 
-Users владеет локальными профилями, устройствами, приватностью, папками чатов, бейджами и device prekeys. Пути к коду ниже указаны относительно `Backend/BarkFluff.Users/`; `Shared/` и `Tests/` — от корня репозитория.
+Users владеет локальными профилями, устройствами, приватностью, недавними профилями, папками чатов, бейджами и device prekeys. Пути к коду ниже указаны относительно `Backend/BarkFluff.Users/`; `Shared/` и `Tests/` — от корня репозитория.
 
 ## Точки входа
 
 - `Program.cs` настраивает gRPC/XAuth, PostgreSQL, очередь revoke-событий и метрики.
 - `Host/UsersApiService.cs` — `UsersApi` (`TokenType.User`); `Host/UsersServerApiService.cs` — `UsersServerApi` (`TokenType.Service`).
-- `Features/` сгруппированы по профилю/поиску, устройствам, badges, privacy/consent, personalization/folders, bot users, federation/remote profiles и prekeys.
+- `Features/` сгруппированы по профилю/поиску/recent profiles, устройствам, badges, privacy/consent, personalization/folders, bot users, federation/remote profiles и prekeys.
 
 ## Данные
 
-- `Persistence/Contexts/UsersContext.cs` конфигурирует пользователей, контакты, устройства, prekeys, privacy, personalization, folders, badges и remote users.
+- `Persistence/Contexts/UsersContext.cs` конфигурирует пользователей, контакты, устройства, prekeys, privacy, personalization, recent profiles, folders, badges и remote users.
 - `Persistence/Services/` содержит операции хранения. Fetch prekey атомарно расходует one-time key (`DELETE … RETURNING`); общего KeyStore service нет.
 - Миграции находятся в `Persistence/Migrations/`; ориентируйтесь на текущий snapshot и модели, а не на старые карты этапов.
 
