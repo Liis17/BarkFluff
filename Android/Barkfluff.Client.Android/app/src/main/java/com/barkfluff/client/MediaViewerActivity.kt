@@ -14,9 +14,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.barkfluff.client.databinding.ActivityMediaViewerBinding
+import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.MediaSessionToken
+import com.barkfluff.client.utils.AttachmentOpenFile
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.OfflineMediaActions
+import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.SwipeToDismissHelper
 import com.barkfluff.client.view.M3ContextMenu
 import dagger.hilt.android.AndroidEntryPoint
@@ -42,7 +49,7 @@ class MediaViewerActivity : AppCompatActivity() {
 
     private var fileId: String = ""
     private var fileName: String = ""
-    private var cachedPath: String? = null
+    private var sessionToken: MediaSessionToken? = null
     private var isSeeking = false
     private var controlsVisible = true
 
@@ -51,18 +58,27 @@ class MediaViewerActivity : AppCompatActivity() {
     companion object {
         const val RESULT_CACHE_DELETED = 100
         const val EXTRA_FILE_ID = "file_id"
+        private const val ACTION_REMOVE_CACHE = 1
+        private const val ACTION_SAVE_OFFLINE = 2
+        private const val ACTION_REMOVE_OFFLINE = 3
         private const val EXTRA_FILE_NAME = "file_name"
         private const val EXTRA_CACHED_PATH = "cached_path"
+        private const val EXTRA_CACHED_SCOPE = "cached_scope"
+        private const val EXTRA_SESSION_GENERATION = "session_generation"
 
         fun createIntent(
             context: Context,
             fileId: String,
             fileName: String,
-            cachedPath: String? = null
+            openFile: AttachmentOpenFile? = null,
         ): Intent = Intent(context, MediaViewerActivity::class.java).apply {
             putExtra(EXTRA_FILE_ID, fileId)
             putExtra(EXTRA_FILE_NAME, fileName)
-            putExtra(EXTRA_CACHED_PATH, cachedPath)
+            openFile?.let {
+                putExtra(EXTRA_CACHED_PATH, it.file.absolutePath)
+                putExtra(EXTRA_CACHED_SCOPE, it.sessionToken.scopeId)
+                putExtra(EXTRA_SESSION_GENERATION, it.sessionToken.generation)
+            }
         }
     }
 
@@ -73,7 +89,6 @@ class MediaViewerActivity : AppCompatActivity() {
 
         fileId = intent.getStringExtra(EXTRA_FILE_ID) ?: ""
         fileName = intent.getStringExtra(EXTRA_FILE_NAME) ?: "video"
-        cachedPath = intent.getStringExtra(EXTRA_CACHED_PATH)
 
         if (fileId.isEmpty()) { finish(); return }
 
@@ -81,8 +96,24 @@ class MediaViewerActivity : AppCompatActivity() {
 
         setupButtons()
 
-        val existingCache = cachedPath?.let { File(it) }?.takeIf { it.exists() }
-            ?: FileCache.getFile(fileId)
+        val intentPath = intent.getStringExtra(EXTRA_CACHED_PATH)
+        val intentScope = intent.getStringExtra(EXTRA_CACHED_SCOPE)
+        val intentGeneration = intent.takeIf { it.hasExtra(EXTRA_SESSION_GENERATION) }
+            ?.getLongExtra(EXTRA_SESSION_GENERATION, -1L)
+        val currentScope = FileCache.currentScopeId()
+        sessionToken = currentScope?.let(MediaSessionGate::capture)
+        val suppliedFile = if (intentPath != null && intentScope != null && intentScope == currentScope && intentGeneration != null) {
+            val token = sessionToken
+            val candidate = File(intentPath)
+            candidate.takeIf {
+                token != null && token.generation == intentGeneration &&
+                    FileCache.isValidOpenFile(fileId, candidate, intentScope, token)
+            }
+        } else null
+        // The path is accepted only when it is the exact saved, LRU, or fileId-matched oversize
+        // cache entry for the current endpoint/user and the session that created the intent.
+        val existingCache = suppliedFile ?: FileCache.getFile(fileId, currentScope)
+            ?: FileCache.getTransientFile(fileId, currentScope)
 
         if (existingCache != null) {
             setupPlayerWithFile(existingCache)
@@ -97,20 +128,23 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun setupPlayerWithFile(file: File) {
-        cachedPath = file.absolutePath
         binding.loadingProgress.visibility = View.GONE
         initPlayer(Uri.fromFile(file))
     }
 
     private fun downloadAndPlay() {
+        val expectedSession = sessionToken ?: return finish()
         binding.loadingProgress.visibility = View.VISIBLE
         binding.controlsCard.visibility = View.INVISIBLE
         controlsVisible = false
         lifecycleScope.launch {
+            if (!MediaSessionGate.isCurrent(expectedSession)) return@launch
             val file = fileMediaGateway.download(fileId)
             withContext(Dispatchers.Main) {
                 binding.loadingProgress.visibility = View.GONE
-                if (file != null) {
+                if (file != null && MediaSessionGate.isCurrent(expectedSession) &&
+                    FileCache.isValidOpenFile(fileId, file, expectedSession.scopeId, expectedSession)
+                ) {
                     showControls()
                     setupPlayerWithFile(file)
                 } else {
@@ -258,17 +292,62 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun showMoreMenu(anchor: View) {
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(M3ContextMenu.Item(
-                id = 1,
+        val offlineSaved = FileCache.isOfflineSaved(fileId)
+        val ordinaryCached = FileCache.hasOrdinaryFile(fileId)
+        val items = buildList {
+            add(M3ContextMenu.Item(
+                id = if (offlineSaved) ACTION_REMOVE_OFFLINE else ACTION_SAVE_OFFLINE,
+                title = getString(if (offlineSaved) R.string.offline_media_remove else R.string.offline_media_save),
+                icon = if (offlineSaved) R.drawable.icon_delete else R.drawable.icon_save,
+                danger = offlineSaved,
+            ))
+            if (ordinaryCached) add(M3ContextMenu.Item(
+                id = ACTION_REMOVE_CACHE,
                 title = getString(R.string.file_remove_from_cache),
                 icon = R.drawable.icon_delete,
                 danger = true,
-            )),
+            ))
+        }
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
-            onItemSelected = { deleteFromCacheAndClose() },
+            onItemSelected = { item ->
+                when (item.id) {
+                    ACTION_REMOVE_CACHE -> { deleteFromCacheAndClose(); true }
+                    ACTION_SAVE_OFFLINE -> saveOffline()
+                    ACTION_REMOVE_OFFLINE -> removeOffline()
+                    else -> false
+                }
+            },
         )
+    }
+
+    private fun saveOffline(): Boolean {
+        val scope = CacheScope.from(GlobalParam(this))?.id
+        lifecycleScope.launch {
+            val outcome = OfflineMediaActions.save(this@MediaViewerActivity, fileMediaGateway, scope, fileId, fileName)
+            val message = when (outcome) {
+                OfflineMediaSaveOutcome.SAVED, OfflineMediaSaveOutcome.ALREADY_SAVED -> R.string.offline_media_saved
+                OfflineMediaSaveOutcome.LIMIT_EXCEEDED -> R.string.offline_media_limit_reached
+                OfflineMediaSaveOutcome.NOT_AVAILABLE, OfflineMediaSaveOutcome.SCOPE_CHANGED -> R.string.offline_media_save_failed
+            }
+            Toast.makeText(this@MediaViewerActivity, message, Toast.LENGTH_SHORT).show()
+        }
+        return true
+    }
+
+    private fun removeOffline(): Boolean {
+        val scope = CacheScope.from(GlobalParam(this))?.id
+        lifecycleScope.launch {
+            val removed = OfflineMediaActions.remove(scope, fileId)
+            Toast.makeText(
+                this@MediaViewerActivity,
+                if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+        return true
     }
 
     private fun deleteFromCacheAndClose() {
@@ -282,8 +361,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun saveToDownloads() {
-        val videoFile = cachedPath?.let { File(it) }?.takeIf { it.exists() }
-            ?: FileCache.getFile(fileId)
+        val videoFile = FileCache.getFile(fileId)
         if (videoFile == null) {
             Toast.makeText(this, R.string.file_not_in_cache, Toast.LENGTH_SHORT).show()
             return
@@ -323,4 +401,5 @@ class MediaViewerActivity : AppCompatActivity() {
         super.onPause()
         player?.pause()
     }
+
 }

@@ -35,6 +35,14 @@ public static class ChatMapping
             PrivateInviterUserId = chat.PrivateInviterUserId ?? 0,
             HasDraft = chat.HasDraft,
             IsFederated = chat.IsFederated,
+            FederatedStatus = !chat.IsFederated
+                ? (FederatedChatStatus)0
+                : chat.FederatedStatus switch
+                {
+                    Domain.FederatedStatus.Active => (FederatedChatStatus)1,
+                    Domain.FederatedStatus.Rejected => (FederatedChatStatus)2,
+                    _ => (FederatedChatStatus)0,
+                },
         };
     }
 }

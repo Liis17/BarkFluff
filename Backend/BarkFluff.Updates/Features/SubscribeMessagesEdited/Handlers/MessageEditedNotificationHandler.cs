@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeMessagesEdited.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 using BarkFluff.Updates.Features.SubscribeMessagesEdited;
 
 using MediatR;
@@ -34,40 +35,30 @@ public class MessageEditedNotificationHandler : INotificationHandler<MessageEdit
         _logger.LogDebug("Processing message-edited notification for chat {ChatId} with {MemberCount} members",
             notification.ChatId, notification.Members.Count);
 
-        var sendTasks = new List<Task>();
+        var targets = notification.Members
+            .SelectMany(memberId => _subscriptionsManager.GetUserStreams(memberId)
+                .Select(subscription => (MemberId: memberId, Subscription: subscription)));
 
-        foreach (var memberId in notification.Members)
-        {
-            var streams = _subscriptionsManager.GetUserStreams(memberId);
-
-            foreach (var stream in streams)
+        await StreamBroadcast.SendAsync(
+            targets,
+            target => target.Subscription,
+            target => target.Subscription.WriteAsync(new MessageEditedEvent
             {
-                sendTasks.Add(Task.Run(async () =>
-                {
-                    try
-                    {
-                        var editedEvent = new MessageEditedEvent
-                        {
-                            Message = message,
-                            ChatId = notification.ChatId.ToString()
-                        };
-                        await stream.WriteAsync(editedEvent, cancellationToken);
-
-                        _metrics.Increment("messages_edited_broadcast");
-
-                        _logger.LogDebug("Successfully sent edited message {MessageId} to user {UserId}",
-                            message.Id, memberId);
-                    }
-                    catch (Exception ex)
-                    {
-                        _metrics.Increment("messages_edited_broadcast_errors");
-                        _logger.LogWarning(ex, "Failed to send edited message {MessageId} to user {UserId} stream",
-                            message.Id, memberId);
-                    }
-                }, cancellationToken));
-            }
-        }
-
-        await Task.WhenAll(sendTasks);
+                Message = message,
+                ChatId = notification.ChatId.ToString()
+            }, cancellationToken),
+            target =>
+            {
+                _metrics.Increment("messages_edited_broadcast");
+                _logger.LogDebug("Successfully sent edited message {MessageId} to user {UserId}",
+                    message.Id, target.MemberId);
+            },
+            (target, exception) =>
+            {
+                _metrics.Increment("messages_edited_broadcast_errors");
+                _logger.LogWarning(exception, "Failed to send edited message {MessageId} to user {UserId} stream",
+                    message.Id, target.MemberId);
+            },
+            cancellationToken);
     }
 }

@@ -5,6 +5,10 @@ import barkfluff.updates.UpdatesApiOuterClass.NewMessageEvent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
 
 class NewMessageHeartbeatTest {
 
@@ -31,5 +35,26 @@ class NewMessageHeartbeatTest {
             .build()
 
         assertFalse(event.isHeartbeat())
+    }
+
+    @Test
+    fun firstHeartbeatConfirmsMessagesStreamResponse() = runBlocking {
+        var connected = false
+        flowOf(NewMessageEvent.getDefaultInstance())
+            .reportFirstMessagesResponse { connected = true }
+            .collect {
+                assertTrue(it.isHeartbeat())
+                assertTrue("connection is reported before the first response is handled", connected)
+            }
+    }
+
+    @Test
+    fun streamWithoutAResponseDoesNotReportConnected() = runBlocking {
+        var connected = false
+        emptyFlow<NewMessageEvent>()
+            .reportFirstMessagesResponse { connected = true }
+            .collect {}
+
+        assertFalse(connected)
     }
 }

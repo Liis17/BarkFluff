@@ -9,9 +9,9 @@ import barkfluff.shared.Shared
 import com.barkfluff.client.ImageViewerActivity
 import com.barkfluff.client.MediaViewerActivity
 import com.barkfluff.client.R
-import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.utils.AttachmentOpenFile
 
 /**
  * Адаптер для медиа-сетки внутри сообщения (IMAGE, GIF, VIDEO).
@@ -69,20 +69,20 @@ class ImageGridAdapter(
                 imageView = thumbnail,
                 fileId = previewFileId,
                 getUrlCallback = getUrl,
-                onError = { thumbnail.setImageResource(R.drawable.icon_image) }
+                onError = { thumbnail.setImageResource(R.drawable.icon_image) },
+                isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO && previewFileId == attachment.fileId,
             )
 
             // Обработка клика
             if (isVideo) {
                 itemView.setOnClickListener {
                     val ctx = itemView.context
-                    val cachedPath = FileCache.getFile(attachment.fileId)?.absolutePath
                     ctx.startActivity(
                         MediaViewerActivity.createIntent(
                             ctx,
                             attachment.fileId,
                             attachment.fileName.ifBlank { "video" },
-                            cachedPath
+                            AttachmentOpenFile.capture(attachment.fileId)
                         )
                     )
                 }

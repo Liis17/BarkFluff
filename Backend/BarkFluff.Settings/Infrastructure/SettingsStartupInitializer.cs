@@ -28,7 +28,7 @@ public sealed class SettingsStartupInitializer
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _metrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        GrpcServer::BarkFluff.GrpcServer.Metrics.MetricsCollectorExtensions.SetServiceStartedUnix(_metrics);
         _metrics.Set("db_healthy", 0);
 
         var delay = TimeSpan.FromSeconds(2);

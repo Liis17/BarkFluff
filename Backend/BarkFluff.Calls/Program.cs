@@ -77,14 +77,12 @@ public class Program
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]));
 
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddMassTransit(x =>
         {
@@ -94,11 +92,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-calls-{InstanceId.Current}", e =>
                 {
@@ -185,7 +179,7 @@ public class Program
         }).AllowAnonymous();
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
         startupMetrics.Set("call_events_subscriptions_active", 0);
 
         app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);

@@ -9,6 +9,10 @@ import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.CachedChatDisplay
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.ChatReadConfirmed
+import com.barkfluff.client.cache.ChatReadMessages
+import com.barkfluff.client.cache.ChatReadRejected
+import com.barkfluff.client.cache.LocalReadBadgeOwner
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.grpc.RealtimeService
@@ -19,9 +23,12 @@ import com.barkfluff.client.domain.gateway.ChatFolderGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.domain.model.ChatFolder
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.matchesStoredMediaSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -29,7 +36,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -97,6 +106,65 @@ internal fun reconcileChatList(
     return sortChatSummaries(candidates.associateBy { it.id }.values)
 }
 
+internal fun chatReadOverlayEventForScope(
+    event: com.barkfluff.client.cache.ChatReadOverlayEvent,
+    scopeId: String?,
+): ChatListRealtimeEvent? {
+    if (scopeId == null) return null
+    return when (event) {
+        is ChatReadMessages -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadMessages(
+            scopeId = event.scopeId,
+            chatId = event.chatId,
+            messageIds = event.messageIds,
+            locallyAdjustedMessageIds = event.locallyAdjustedMessageIds,
+            occurredAtMillis = event.occurredAtMillis,
+        ) else null
+        is ChatReadConfirmed -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadConfirmed(
+            event.scopeId, event.chatId, event.messageId, event.occurredAtMillis, event.requiresListRefresh,
+        ) else null
+        is ChatReadRejected -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadRejected(
+            scopeId = event.scopeId,
+            chatId = event.chatId,
+            messageIds = event.messageIds,
+            locallyAdjustedMessageIds = event.locallyAdjustedMessageIds,
+            occurredAtMillis = event.occurredAtMillis,
+        ) else null
+    }
+}
+
+internal fun filterReadEventsForSnapshot(
+    events: List<ChatListRealtimeEvent>,
+    scopeId: String,
+    requestStartedAtMillis: Long,
+    authoritativeChatIds: Set<String>? = null,
+): List<ChatListRealtimeEvent> {
+    fun shouldKeepReadEvent(eventScopeId: String, chatId: String, occurredAtMillis: Long): Boolean =
+        eventScopeId == scopeId &&
+            (authoritativeChatIds?.contains(chatId) == false || occurredAtMillis >= requestStartedAtMillis)
+    return events.mapNotNull { event ->
+        when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            is ChatListRealtimeEvent.ReadConfirmed -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            is ChatListRealtimeEvent.ReadRejected -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            else -> event
+        }
+    }
+}
+
+internal fun hiddenChatIds(events: List<ChatListRealtimeEvent>): Set<String> =
+    events.filterIsInstance<ChatListRealtimeEvent.Hidden>().mapTo(LinkedHashSet()) { it.chatId }
+
+internal fun retainLocalReadBadgeOwnersForUnlistedChats(
+    owners: Set<LocalReadBadgeOwner>,
+    authoritativeChatIds: Set<String>,
+): Set<LocalReadBadgeOwner> = owners.filterTo(linkedSetOf()) { it.chatId !in authoritativeChatIds }
+
 internal sealed interface ChatListRealtimeEvent {
     val chatId: String
 
@@ -106,6 +174,7 @@ internal sealed interface ChatListRealtimeEvent {
         val messageId: Long,
         val text: String,
         val sentAtMillis: Long,
+        val senderUuid: String = "",
     ) : ChatListRealtimeEvent
 
     data class PrivateMessage(
@@ -116,6 +185,27 @@ internal sealed interface ChatListRealtimeEvent {
     ) : ChatListRealtimeEvent
 
     data class Read(override val chatId: String, val throughMessageId: Long = 0L) : ChatListRealtimeEvent
+    data class ReadMessages(
+        val scopeId: String,
+        override val chatId: String,
+        val messageIds: List<Long>,
+        val locallyAdjustedMessageIds: List<Long> = messageIds,
+        val occurredAtMillis: Long = System.currentTimeMillis(),
+    ) : ChatListRealtimeEvent
+    data class ReadConfirmed(
+        val scopeId: String,
+        override val chatId: String,
+        val messageId: Long,
+        val occurredAtMillis: Long,
+        val requiresListRefresh: Boolean = false,
+    ) : ChatListRealtimeEvent
+    data class ReadRejected(
+        val scopeId: String,
+        override val chatId: String,
+        val messageIds: List<Long>,
+        val locallyAdjustedMessageIds: List<Long>,
+        val occurredAtMillis: Long = System.currentTimeMillis(),
+    ) : ChatListRealtimeEvent
     data class Hidden(override val chatId: String) : ChatListRealtimeEvent
 }
 
@@ -145,17 +235,39 @@ internal fun applyChatListRealtimeEvents(
     initialChats: List<ChatSummary>,
     events: List<ChatListRealtimeEvent>,
     currentUserId: Long,
-): List<ChatSummary> {
+): List<ChatSummary> = reduceChatListRealtimeEvents(initialChats, events, currentUserId).chats
+
+internal data class ChatListEventReduction(
+    val chats: List<ChatSummary>,
+    val localReadBadgeOwners: Set<LocalReadBadgeOwner>,
+)
+
+internal fun reduceChatListRealtimeEvents(
+    initialChats: List<ChatSummary>,
+    events: List<ChatListRealtimeEvent>,
+    currentUserId: Long,
+    initialLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet(),
+): ChatListEventReduction {
     val chats = initialChats.associateBy { it.id }.toMutableMap()
     val hiddenChatIds = mutableSetOf<String>()
     val readThroughByChat = mutableMapOf<String, Long>()
     val seenMessageIds = mutableMapOf<String, MutableSet<Long>>()
+    val readMessageIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val confirmedReadIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val locallyAppliedBadgeIds = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val rejectedMessageIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val activeLocalReadBadgeOwners = initialLocalReadBadgeOwners.toMutableSet()
+    initialLocalReadBadgeOwners.forEach { owner ->
+        locallyAppliedBadgeIds.getOrPut(owner.scopeId to owner.chatId) { mutableSetOf() }.add(owner.messageId)
+    }
 
     events.forEach { event ->
         when (event) {
             is ChatListRealtimeEvent.Hidden -> {
                 hiddenChatIds += event.chatId
                 chats.remove(event.chatId)
+                activeLocalReadBadgeOwners.removeAll { it.chatId == event.chatId }
+                locallyAppliedBadgeIds.keys.removeAll { it.second == event.chatId }
             }
 
             is ChatListRealtimeEvent.Read -> {
@@ -170,6 +282,87 @@ internal fun applyChatListRealtimeEvents(
                     if (chat != null) {
                         chats[event.chatId] = chat.copy(countUnread = 0L, firstUnreadMessageId = 0L)
                     }
+                    if (event.throughMessageId > 0L) {
+                        val clearedOwners = activeLocalReadBadgeOwners.filter {
+                            it.chatId == event.chatId && it.messageId <= event.throughMessageId
+                        }
+                        clearedOwners.forEach { owner ->
+                            activeLocalReadBadgeOwners.remove(owner)
+                            locallyAppliedBadgeIds[owner.scopeId to owner.chatId]?.remove(owner.messageId)
+                        }
+                    }
+                }
+            }
+
+            is ChatListRealtimeEvent.ReadMessages -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val seen = readMessageIdsByChat.getOrPut(key) { mutableSetOf() }
+                val newlyReadIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { id -> seen.add(id) }
+                    .toList()
+                if (newlyReadIds.isEmpty()) return@forEach
+                var current = chat
+                newlyReadIds.forEach { id ->
+                    if (id in event.locallyAdjustedMessageIds && current.countUnread > 0L &&
+                        current.firstUnreadMessageId == id && id !in locallyAppliedBadgeIds[key].orEmpty()
+                    ) {
+                        locallyAppliedBadgeIds.getOrPut(key) { mutableSetOf() }.add(id)
+                        activeLocalReadBadgeOwners += LocalReadBadgeOwner(event.scopeId, event.chatId, id)
+                        current = current.copy(
+                            countUnread = current.countUnread - 1L,
+                            firstUnreadMessageId = 0L,
+                        )
+                    }
+                    rejectedMessageIdsByChat.getOrPut(key) { mutableSetOf() }.remove(id)
+                }
+                chats[event.chatId] = current
+            }
+
+            is ChatListRealtimeEvent.ReadConfirmed -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val seen = confirmedReadIdsByChat.getOrPut(key) { mutableSetOf() }
+                if (!seen.add(event.messageId) || event.messageId in locallyAppliedBadgeIds[key].orEmpty()) {
+                    return@forEach
+                }
+                if (chat.countUnread > 0L && chat.firstUnreadMessageId == event.messageId) {
+                    chats[event.chatId] = chat.copy(
+                        countUnread = chat.countUnread - 1L,
+                        firstUnreadMessageId = 0L,
+                    )
+                }
+            }
+
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val newlyRejectedIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { id -> rejectedMessageIdsByChat.getOrPut(key) { mutableSetOf() }.add(id) }
+                    .toList()
+                if (newlyRejectedIds.isEmpty()) return@forEach
+                val appliedIds = locallyAppliedBadgeIds.getOrPut(key) { mutableSetOf() }
+                val alreadyReadThrough = readThroughByChat[event.chatId] ?: 0L
+                val restorableIds = newlyRejectedIds.filter { id ->
+                    id in appliedIds && id > alreadyReadThrough
+                }
+                restorableIds.forEach { id ->
+                    appliedIds.remove(id)
+                    activeLocalReadBadgeOwners.remove(LocalReadBadgeOwner(event.scopeId, event.chatId, id))
+                    readMessageIdsByChat.getOrPut(key) { mutableSetOf() }.remove(id)
+                }
+                if (restorableIds.isNotEmpty()) {
+                    val firstUnread = if (chat.firstUnreadMessageId > 0L) {
+                        minOf(chat.firstUnreadMessageId, restorableIds.min())
+                    } else restorableIds.min()
+                    chats[event.chatId] = chat.copy(
+                        countUnread = (chat.countUnread + restorableIds.size).coerceAtMost(Long.MAX_VALUE),
+                        firstUnreadMessageId = firstUnread,
+                    )
                 }
             }
 
@@ -182,7 +375,9 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
+                    remotePeerUuid = event.senderUuid.takeIf { event.senderId <= 0L }.orEmpty(),
+                    isFederated = event.senderId <= 0L && event.senderUuid.isNotBlank(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                 )
@@ -190,7 +385,7 @@ internal fun applyChatListRealtimeEvents(
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
                     seenMessageIds.getOrPut(event.chatId) { mutableSetOf() }.add(event.messageId)
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val readThrough = readThroughByChat[event.chatId]
                 val isAfterRead = readThrough != null && event.messageId > readThrough
                 val unread = if (isIncoming && messageIsNew &&
@@ -203,6 +398,7 @@ internal fun applyChatListRealtimeEvents(
                         text = event.text,
                         sentAt = event.sentAtMillis,
                         readBy = listOf(event.senderId),
+                        senderUuid = event.senderUuid,
                     )
                 } else {
                     chat.lastMessage
@@ -228,12 +424,12 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                     chatType = Shared.ChatType.CHAT_TYPE_PRIVATE,
                 )
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val previousMessageId = chat.lastMessage?.id ?: 0L
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
@@ -271,7 +467,10 @@ internal fun applyChatListRealtimeEvents(
         }
     }
 
-    return sortChatSummaries(chats.values.filterNot { it.id in hiddenChatIds })
+    return ChatListEventReduction(
+        chats = sortChatSummaries(chats.values.filterNot { it.id in hiddenChatIds }),
+        localReadBadgeOwners = activeLocalReadBadgeOwners,
+    )
 }
 
 private fun incrementUnread(count: Long): Long =
@@ -500,6 +699,7 @@ class ChatsViewModel @Inject constructor(
     )
     private var localDraftStates: Map<String, Boolean> = emptyMap()
     private var loadChatsJob: Job? = null
+    private var loadNextPageJob: Job? = null
     private var tokenCheckJob: Job? = null
     private var chatCacheHydrationJob: Job? = null
     private var refreshDisplayJob: Job? = null
@@ -508,6 +708,12 @@ class ChatsViewModel @Inject constructor(
     private var activeChatListJournal: ChatListEventJournal? = null
     private val pendingChatListEvents = mutableListOf<ChatListRealtimeEvent>()
     private var pendingEventsBaseChats: List<ChatSummary>? = null
+    private var pendingEventsBaseLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet()
+    private var activeLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet()
+    private val appliedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val appliedConfirmedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val rejectedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val lastChatListSnapshotStartedAtByChat = mutableMapOf<String, Long>()
     private var hasSeenRealtimeConnection = false
     private var realtimeConnectionInterrupted = false
     private var pendingDisplayRefresh = false
@@ -561,12 +767,18 @@ class ChatsViewModel @Inject constructor(
             if (hasAppliedRemoteChats) return@launch
 
             val cachedChats = validChatSummaries(snapshot.chats)
+            val cachedChatIds = cachedChats.mapTo(HashSet()) { it.id }
             pendingEventsBaseChats = cachedChats
-            val hydratedChats = applyChatListRealtimeEvents(
+            pendingEventsBaseLocalReadBadgeOwners = snapshot.localReadBadgeOwners
+                .filterTo(linkedSetOf()) { it.scopeId == scope.id && it.chatId in cachedChatIds }
+            val reduction = reduceChatListRealtimeEvents(
                 cachedChats,
                 pendingChatListEvents,
                 globalParam.userId,
+                pendingEventsBaseLocalReadBadgeOwners,
             )
+            val hydratedChats = reduction.chats
+            activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
             val hiddenCachedIds = pendingChatListEvents
                 .filterIsInstance<ChatListRealtimeEvent.Hidden>()
                 .mapTo(HashSet()) { it.chatId }
@@ -599,16 +811,33 @@ class ChatsViewModel @Inject constructor(
             }
             if (!applyTokenValidity()) return@launch
 
-            if (globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()) {
-                Log.d(TAG, "checkTokenAndLoadChats: Аватар не загружен, загружаем данные пользователя")
+            val expectedUserId = globalParam.userId
+            val expectedScopeId = CacheScope.from(globalParam)?.id
+            val needsSessionActivation = expectedScopeId == null || !MediaSessionGate.isOpen(expectedScopeId)
+            val needsProfileRefresh = globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()
+            if (needsSessionActivation || needsProfileRefresh) {
+                val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
                 val userDataResult = userProfileGateway.currentUser()
                 if (userDataResult.isSuccess) {
                     val userData = userDataResult.getOrNull()
                     if (userData != null) {
-                        globalParam.pictureFileId = userData.profilePictureFileId
-                        globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
-                        globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
-                        globalParam.profilePictureUrl = userData.profilePictureUrl
+                        val currentScopeId = CacheScope.from(globalParam)?.id
+                        if (matchesStoredMediaSession(
+                                expectedScopeId,
+                                currentScopeId,
+                                expectedUserId,
+                                userData.userId,
+                            )
+                        ) {
+                            val activated = !needsSessionActivation ||
+                                MediaSessionGate.activate(expectedScopeId, mediaActivationAttempt) != null
+                            if (activated) {
+                                globalParam.pictureFileId = userData.profilePictureFileId
+                                globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
+                                globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
+                                globalParam.profilePictureUrl = userData.profilePictureUrl
+                            }
+                        }
                     }
                 }
             }
@@ -625,6 +854,10 @@ class ChatsViewModel @Inject constructor(
             return
         }
         loadChatsJob?.cancel()
+        loadNextPageJob?.cancel()
+        if (_uiState.value.isLoadingNextPage) {
+            _uiState.value = _uiState.value.copy(isLoadingNextPage = false)
+        }
         val requestStartState = _uiState.value
         val requestBaseChats = pendingEventsBaseChats ?: requestStartState.allChats
         val journal = ChatListEventJournal(pendingChatListEvents)
@@ -635,6 +868,7 @@ class ChatsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.UPDATING)
             try {
                 // Параллельно: чаты и папки. Чаты критичны, папки — нет.
+                val requestStartedAtMillis = System.currentTimeMillis()
                 val (chatsResult, foldersResult) = coroutineScope {
                     val chatsDeferred = async { chatDirectoryGateway.chats() }
                     val foldersDeferred = async { chatFolderGateway.folders() }
@@ -653,18 +887,37 @@ class ChatsViewModel @Inject constructor(
                         if (nextPage.chats.isEmpty()) break
                     }
 
-                    val events = journal.snapshot()
-                    if (activeChatListJournal !== journal) return@launch
                     val isCompleteSnapshot = refreshedChats.size >= page.totalCount
                     val remoteChats = validChatSummaries(refreshedChats)
-                    val mergeBaseChats = pendingEventsBaseChats ?: requestBaseChats
-                    val merged = mergeChatListSnapshot(
-                        cachedChats = mergeBaseChats,
-                        remoteChats = remoteChats,
-                        isCompleteSnapshot = isCompleteSnapshot,
-                        realtimeEvents = events,
-                        currentUserId = globalParam.userId,
+                    val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
+                    val events = filterReadEventsForSnapshot(
+                        journal.snapshot(),
+                        cacheScope?.id.orEmpty(),
+                        requestStartedAtMillis,
+                        authoritativeChatIds = remoteIds,
                     )
+                    if (activeChatListJournal !== journal) return@launch
+                    remoteChats.forEach { chat ->
+                        lastChatListSnapshotStartedAtByChat[chat.id] = maxOf(
+                            lastChatListSnapshotStartedAtByChat[chat.id] ?: 0L,
+                            requestStartedAtMillis,
+                        )
+                    }
+                    val mergeBaseChats = pendingEventsBaseChats ?: requestBaseChats
+                    val baseReadBadgeOwners = if (isCompleteSnapshot) emptySet() else {
+                        retainLocalReadBadgeOwnersForUnlistedChats(
+                            pendingEventsBaseLocalReadBadgeOwners,
+                            remoteIds,
+                        )
+                    }
+                    val reduction = reduceChatListRealtimeEvents(
+                        initialChats = reconcileChatList(mergeBaseChats, remoteChats, isCompleteSnapshot),
+                        events = events,
+                        currentUserId = globalParam.userId,
+                        initialLocalReadBadgeOwners = baseReadBadgeOwners,
+                    )
+                    val merged = reduction.chats
+                    activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
                     val state = _uiState.value
                     val newFolders = if (foldersResult.isSuccess) foldersResult.getOrNull() ?: emptyList() else {
                         Log.w(TAG, "Не удалось загрузить папки, продолжаем с прежним списком", foldersResult.exceptionOrNull())
@@ -673,12 +926,14 @@ class ChatsViewModel @Inject constructor(
                     val selectedFolder = if (
                         state.selectedFolderId != null && newFolders.none { it.folderId == state.selectedFolderId }
                     ) null else state.selectedFolderId
-                    val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
-                    val hiddenIds = events.filterIsInstance<ChatListRealtimeEvent.Hidden>().mapTo(HashSet()) { it.chatId }
+                    val hiddenIds = hiddenChatIds(events)
                     val hiddenIdsStillInResponse = hiddenIds.intersect(remoteIds)
                     val totalCount = (page.totalCount - hiddenIdsStillInResponse.size).coerceAtLeast(0)
-                    val removedChatIds = (mergeBaseChats.mapTo(HashSet()) { it.id } -
-                        merged.mapTo(HashSet()) { it.id }) + hiddenIds
+                    val removedChatIds = if (isCompleteSnapshot) {
+                        (mergeBaseChats.mapTo(HashSet()) { it.id } - merged.mapTo(HashSet()) { it.id }) + hiddenIds
+                    } else {
+                        hiddenIds
+                    }
 
                     hasAppliedRemoteChats = true
                     _uiState.value = state.copy(
@@ -691,8 +946,16 @@ class ChatsViewModel @Inject constructor(
                     )
                     Log.d(TAG, "Загружено ${merged.size} из $totalCount чатов")
 
+                    val replayBase = reconcileChatList(mergeBaseChats, remoteChats, isCompleteSnapshot)
                     pendingChatListEvents.clear()
-                    pendingEventsBaseChats = merged
+                    if (isCompleteSnapshot) {
+                        pendingEventsBaseChats = merged
+                        pendingEventsBaseLocalReadBadgeOwners = reduction.localReadBadgeOwners
+                    } else {
+                        pendingChatListEvents += events
+                        pendingEventsBaseChats = replayBase
+                        pendingEventsBaseLocalReadBadgeOwners = baseReadBadgeOwners
+                    }
                     activeChatListJournal = null
                     realtimeService.changeOnlineSubscription(merged.flatMap { it.memberIds }.distinct())
                     cacheScope?.let { scope ->
@@ -706,6 +969,9 @@ class ChatsViewModel @Inject constructor(
                                     folders = latest.folders,
                                     replaceExisting = isCompleteSnapshot,
                                     removedChatIds = removedChatIds,
+                                    localReadBadgeOwners = activeLocalReadBadgeOwners,
+                                    authoritativeChatIds = remoteIds,
+                                    readSnapshotStartedAtMillis = requestStartedAtMillis,
                                 )
                             }
                         }.onFailure { Log.w(TAG, "Не удалось сохранить объединённый список чатов", it) }
@@ -731,32 +997,80 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun loadNextPage() {
-        if (networkAvailability.value == NetworkAvailability.NONE) return
+        if (networkAvailability.value == NetworkAvailability.NONE || activeChatListJournal != null) return
         val state = _uiState.value
         if (state.isLoadingNextPage || state.allChats.size >= state.totalChatsCount) return
         _uiState.value = state.copy(isLoadingNextPage = true)
-        viewModelScope.launch {
+        loadNextPageJob = viewModelScope.launch {
+            val requestStartedAtMillis = System.currentTimeMillis()
             chatDirectoryGateway.chats(offset = _uiState.value.allChats.size).onSuccess { page ->
+                currentCoroutineContext().ensureActive()
                 val currentChats = _uiState.value.allChats
-                val currentIds = currentChats.mapTo(HashSet()) { it.id }
-                val merged = sortChatSummaries(currentChats + page.chats.filterNot { it.id in currentIds })
+                val remoteChats = validChatSummaries(page.chats)
+                currentCoroutineContext().ensureActive()
+                remoteChats.forEach { chat ->
+                    lastChatListSnapshotStartedAtByChat[chat.id] = maxOf(
+                        lastChatListSnapshotStartedAtByChat[chat.id] ?: 0L,
+                        requestStartedAtMillis,
+                    )
+                }
+                val replayBase = (pendingEventsBaseChats ?: currentChats)
+                    .associateBy { it.id }
+                    .toMutableMap()
+                remoteChats.forEach { replayBase.putIfAbsent(it.id, it) }
+                val pageReplayBase = sortChatSummaries(replayBase.values)
+                pendingEventsBaseChats = pageReplayBase
+                val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
+                val baseReadBadgeOwners = retainLocalReadBadgeOwnersForUnlistedChats(
+                    pendingEventsBaseLocalReadBadgeOwners,
+                    remoteIds,
+                )
+                pendingEventsBaseLocalReadBadgeOwners = baseReadBadgeOwners
+                val events = filterReadEventsForSnapshot(
+                    pendingChatListEvents,
+                    cacheScope?.id.orEmpty(),
+                    requestStartedAtMillis,
+                    authoritativeChatIds = remoteIds,
+                )
+                val reduction = reduceChatListRealtimeEvents(
+                    pageReplayBase,
+                    events,
+                    globalParam.userId,
+                    baseReadBadgeOwners,
+                )
+                val merged = reduction.chats
+                activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
+                pendingChatListEvents.clear()
+                pendingChatListEvents += events
+                val hiddenIds = hiddenChatIds(events)
+                val totalCount = (page.totalCount - hiddenIds.intersect(remoteIds).size).coerceAtLeast(0)
                 _uiState.value = _uiState.value.copy(
                     allChats = merged,
-                    totalChatsCount = page.totalCount,
+                    totalChatsCount = totalCount,
                 )
                 cacheScope?.let { scope ->
                     runCatching {
                         chatListCacheMutex.withLock {
                             val latest = _uiState.value
-                            chatCacheRepository.saveChatPage(scope, latest.allChats, latest.totalChatsCount)
+                            chatCacheRepository.saveChatPage(
+                                scope,
+                                latest.allChats,
+                                latest.totalChatsCount,
+                                removedChatIds = hiddenIds,
+                                localReadBadgeOwners = activeLocalReadBadgeOwners,
+                                authoritativeChatIds = remoteIds,
+                                readSnapshotStartedAtMillis = requestStartedAtMillis,
+                            )
                         }
                     }.onFailure { Log.w(TAG, "Не удалось сохранить следующую страницу чатов", it) }
                 }
+                currentCoroutineContext().ensureActive()
                 realtimeService.changeOnlineSubscription(merged.flatMap { it.memberIds }.distinct())
                 applyFolderFilter()
             }.onFailure {
                 Log.w(TAG, "Не удалось загрузить следующую страницу чатов", it)
             }
+            currentCoroutineContext().ensureActive()
             _uiState.value = _uiState.value.copy(isLoadingNextPage = false)
         }
     }
@@ -852,11 +1166,18 @@ class ChatsViewModel @Inject constructor(
         viewModelScope.launch {
             chatCacheRepository.clearedEvents.collect {
                 loadChatsJob?.cancel()
+                loadNextPageJob?.cancel()
                 chatCacheHydrationJob?.cancel()
                 chatCacheHydrationJob = null
                 activeChatListJournal = null
                 pendingChatListEvents.clear()
                 pendingEventsBaseChats = null
+                pendingEventsBaseLocalReadBadgeOwners = emptySet()
+                activeLocalReadBadgeOwners = emptySet()
+                appliedReadMessagesByChat.clear()
+                appliedConfirmedReadMessagesByChat.clear()
+                rejectedReadMessagesByChat.clear()
+                lastChatListSnapshotStartedAtByChat.clear()
                 hasAppliedRemoteChats = false
                 displayResolver.loadCachedDisplays(emptyMap(), globalParam.userId)
                 _uiState.value = ChatsUiState()
@@ -866,6 +1187,17 @@ class ChatsViewModel @Inject constructor(
             chatCacheRepository.chatReadLocally.collect { read ->
                 recordAndApplyRealtimeEvent(ChatListRealtimeEvent.Read(read.chatId, read.throughMessageId))
                 applyFolderFilter()
+                persistChatList()
+            }
+        }
+        viewModelScope.launch {
+            chatCacheRepository.chatReadOverlayEvents.collect { event ->
+                val recorded = chatReadOverlayEventForScope(event, cacheScope?.id) ?: return@collect
+                recordAndApplyRealtimeEvent(recorded)
+                applyFolderFilter()
+                if (recorded is ChatListRealtimeEvent.ReadConfirmed && recorded.requiresListRefresh) {
+                    scheduleChatListRefresh()
+                }
                 persistChatList()
             }
         }
@@ -950,6 +1282,7 @@ class ChatsViewModel @Inject constructor(
                 messageId = msg.id,
                 text = msg.content?.text ?: "",
                 sentAtMillis = msg.sentAt.seconds * 1000,
+                senderUuid = msg.senderUuid,
             )
         )
         if (!wasListed) scheduleChatListRefresh()
@@ -957,15 +1290,11 @@ class ChatsViewModel @Inject constructor(
         persistChatList()
     }
 
-    private fun handleMessageRead(event: barkfluff.updates.UpdatesApiOuterClass.MessageReadEvent) {
-        // Зеркалим обнуление непрочитанных текущего пользователя в allChats.
-        if (event.newReadByList.contains(globalParam.userId)) {
-            recordAndApplyRealtimeEvent(
-                ChatListRealtimeEvent.Read(event.chatId, event.messageId)
-            )
-            applyFolderFilter()
-        }
-        persistChatList()
+    private suspend fun handleMessageRead(event: barkfluff.updates.UpdatesApiOuterClass.MessageReadEvent) {
+        val scope = cacheScope ?: return
+        if (chatCacheRepository.currentScopeId() != scope.id || globalParam.userId !in event.newReadByList) return
+        val update = chatCacheRepository.updateReadBy(scope, event.chatId, event.messageId, event.newReadByList)
+        if (update.needsListRefresh) scheduleChatListRefresh()
     }
 
     private fun handlePrivateMessage(chatId: String, senderId: Long, messageId: Long, sentAtMillis: Long) {
@@ -997,6 +1326,12 @@ class ChatsViewModel @Inject constructor(
         val state = _uiState.value
         val wasListed = state.allChats.any { it.id == chatId }
         recordAndApplyRealtimeEvent(ChatListRealtimeEvent.Hidden(chatId))
+        cacheScope?.let { scope ->
+            val key = scope.id to chatId
+            appliedReadMessagesByChat.remove(key)
+            appliedConfirmedReadMessagesByChat.remove(key)
+            rejectedReadMessagesByChat.remove(key)
+        }
         val totalCount = _uiState.value.totalChatsCount
         if (wasListed) applyFolderFilter()
         val scope = cacheScope ?: return
@@ -1011,19 +1346,91 @@ class ChatsViewModel @Inject constructor(
     }
 
     private fun recordAndApplyRealtimeEvent(event: ChatListRealtimeEvent) {
+        val exactReadOccurredAt = when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> event.occurredAtMillis
+            is ChatListRealtimeEvent.ReadConfirmed -> event.occurredAtMillis
+            is ChatListRealtimeEvent.ReadRejected -> event.occurredAtMillis
+            else -> null
+        }
+        if (exactReadOccurredAt != null &&
+            exactReadOccurredAt < (lastChatListSnapshotStartedAtByChat[event.chatId] ?: 0L)
+        ) return
+        when (event) {
+            is ChatListRealtimeEvent.ReadMessages,
+            is ChatListRealtimeEvent.ReadConfirmed,
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val eventScopeId = when (event) {
+                    is ChatListRealtimeEvent.ReadMessages -> event.scopeId
+                    is ChatListRealtimeEvent.ReadConfirmed -> event.scopeId
+                    is ChatListRealtimeEvent.ReadRejected -> event.scopeId
+                    else -> error("unreachable")
+                }
+                if (cacheScope?.id != eventScopeId || chatCacheRepository.currentScopeId() != eventScopeId) return
+            }
+            else -> Unit
+        }
+        val recordedEvent = when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> {
+                val key = event.scopeId to event.chatId
+                val seen = appliedReadMessagesByChat.getOrPut(key) { mutableSetOf() }
+                val newIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { seen.add(it) }
+                    .toList()
+                if (newIds.isEmpty()) return
+                rejectedReadMessagesByChat[key]?.removeAll(newIds.toSet())
+                event.copy(
+                    messageIds = newIds,
+                    locallyAdjustedMessageIds = event.locallyAdjustedMessageIds.filter { it in newIds },
+                )
+            }
+            is ChatListRealtimeEvent.ReadConfirmed -> {
+                val key = event.scopeId to event.chatId
+                if (!appliedConfirmedReadMessagesByChat.getOrPut(key) { mutableSetOf() }.add(event.messageId)) {
+                    return
+                }
+                event
+            }
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val key = event.scopeId to event.chatId
+                val seen = rejectedReadMessagesByChat.getOrPut(key) { mutableSetOf() }
+                val newIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { seen.add(it) }
+                    .toList()
+                if (newIds.isEmpty()) return
+                appliedReadMessagesByChat[key]?.removeAll(newIds.toSet())
+                event.copy(
+                    messageIds = newIds,
+                    locallyAdjustedMessageIds = event.locallyAdjustedMessageIds.filter { it in newIds },
+                )
+            }
+            else -> event
+        }
         val state = _uiState.value
-        if (pendingChatListEvents.isEmpty()) pendingEventsBaseChats = state.allChats
-        pendingChatListEvents += event
-        activeChatListJournal?.record(event)
+        if (pendingChatListEvents.isEmpty()) {
+            pendingEventsBaseChats = state.allChats
+            pendingEventsBaseLocalReadBadgeOwners = activeLocalReadBadgeOwners
+        }
+        pendingChatListEvents += recordedEvent
+        activeChatListJournal?.record(recordedEvent)
 
-        val wasListed = state.allChats.any { it.id == event.chatId }
-        val updatedChats = applyChatListRealtimeEvents(state.allChats, listOf(event), globalParam.userId)
-        val totalCount = if (event is ChatListRealtimeEvent.Hidden && wasListed) {
+        val wasListed = state.allChats.any { it.id == recordedEvent.chatId }
+        val reduction = reduceChatListRealtimeEvents(
+            pendingEventsBaseChats ?: state.allChats,
+            pendingChatListEvents,
+            globalParam.userId,
+            pendingEventsBaseLocalReadBadgeOwners,
+        )
+        activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
+        val totalCount = if (recordedEvent is ChatListRealtimeEvent.Hidden && wasListed) {
             (state.totalChatsCount - 1).coerceAtLeast(0)
         } else {
             state.totalChatsCount
         }
-        _uiState.value = state.copy(allChats = updatedChats, totalChatsCount = totalCount)
+        _uiState.value = state.copy(allChats = reduction.chats, totalChatsCount = totalCount)
     }
 
     private fun scheduleChatListRefresh() {
@@ -1047,6 +1454,7 @@ class ChatsViewModel @Inject constructor(
                         totalCount = state.totalChatsCount,
                         folders = state.folders,
                         preserveCachedDisplayWhenEmpty = true,
+                        localReadBadgeOwners = activeLocalReadBadgeOwners,
                     )
                 }
             }

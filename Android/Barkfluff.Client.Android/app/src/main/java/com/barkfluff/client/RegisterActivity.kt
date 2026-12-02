@@ -46,6 +46,8 @@ import com.barkfluff.client.domain.model.AuthenticationFactor
 import com.barkfluff.client.domain.model.AuthenticationLoginMode
 import com.barkfluff.client.domain.model.RegistrationRequest
 import com.barkfluff.client.grpc.GrpcClientRegistry
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yalantis.ucrop.UCrop
@@ -1065,6 +1067,8 @@ class RegisterActivity : AppCompatActivity() {
         b.goToLoginButton.isEnabled = false
 
         lifecycleScope.launch {
+            val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
+            var sessionValidated = false
             try {
                 // Загружаем данные пользователя и сохраняем в globalParam
                 val userResult = userProfileGateway.currentUser()
@@ -1080,10 +1084,13 @@ class RegisterActivity : AppCompatActivity() {
                     globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
                     globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
                     globalParam.profilePictureUrl = userData.profilePictureUrl
+                    sessionValidated = true
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load user data: ${e.message}", e)
             }
+
+            if (sessionValidated) MediaSessionGate.activateAfterAuthentication(FileCache.currentScopeId(), mediaActivationAttempt)
 
             val intent = Intent(this@RegisterActivity, MainActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
