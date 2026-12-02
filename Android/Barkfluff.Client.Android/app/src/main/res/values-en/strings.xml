@@ -834,11 +834,12 @@
     <string name="create_group_title">New group</string>
     <string name="create_group_name_hint">Group name</string>
     <string name="create_group_name_required">Enter a group name</string>
-    <string name="create_group_avatar">Add cover</string>
-    <string name="create_group_avatar_selected">Cover selected</string>
+    <string name="create_group_avatar">Add group photo</string>
     <string name="create_group_search_members">Find members</string>
-    <string name="create_group_members_empty">No members selected</string>
     <string name="create_group_members_count">Selected: %1$d</string>
+    <string name="create_group_selected_title">Selected members</string>
+    <string name="create_group_select_member">Select member</string>
+    <string name="create_group_remove_selected_member">Remove %1$s</string>
     <string name="create_group_members_required">Select at least one member</string>
     <string name="create_group_confirm">Create</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
@@ -1410,6 +1411,7 @@
     <string name="search_chat_secret">Secret chat</string>
     <string name="search_messages_hint">Search messages</string>
     <string name="search_tab_chats">Chats</string>
+    <string name="search_section_users">Users</string>
     <string name="search_tab_messages">Messages</string>
     <string name="search_filter_author">Author</string>
     <string name="search_filter_date">Date</string>

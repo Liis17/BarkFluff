@@ -19,7 +19,6 @@ import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
-import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
@@ -29,9 +28,10 @@ import com.barkfluff.client.search.SearchScreen
 import com.barkfluff.client.search.SearchUser
 import com.barkfluff.client.search.SearchViewModel
 import com.barkfluff.client.utils.showImeAware
-import com.barkfluff.client.utils.accountStatusLabel
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
+import com.barkfluff.client.search.createSearchUserChatIntent
+import com.barkfluff.client.search.searchUserDisplayName
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -104,7 +104,7 @@ class SearchActivity : AppCompatActivity() {
         if (isActionInProgress) return
         if (intent.getStringExtra(EXTRA_MODE) == MODE_PICK_AUTHOR) {
             setResult(RESULT_OK, Intent().putExtra(EXTRA_AUTHOR_ID, user.userData.userId)
-                .putExtra(EXTRA_AUTHOR_NAME, userDisplayName(user.userData)))
+                .putExtra(EXTRA_AUTHOR_NAME, searchUserDisplayName(this, user.userData)))
             finish()
             return
         }
@@ -121,32 +121,17 @@ class SearchActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isActionInProgress = true
             try {
-                val result = userDirectoryGateway.personChatId(userData.userId)
-                if (result.isSuccess) {
-                    val chatId = result.getOrNull()
-                    Log.d(TAG, "openChatWithUser: Got chatId=$chatId")
-
-                    val displayName = userDisplayName(userData)
-                    val avatarFileId = if (userData.accountStatus != AccountStatus.ACTIVE) null else userData.profilePicturePreviewFileId
-                        .ifBlank { userData.profilePictureFileId }
-                        .ifBlank { null }
-
-                    val intent = Intent(this@SearchActivity, ChatActivity::class.java).apply {
-                        putExtra("chat_id", chatId)
-                        putExtra("chat_title", displayName)
-                        putExtra("chat_avatar_file_id", avatarFileId)
-                        putExtra("is_group_chat", false)
-                        putExtra("other_user_id", userData.userId)
-                    }
-                    startActivity(intent)
+                val result = createSearchUserChatIntent(this@SearchActivity, userDirectoryGateway, userData)
+                val error = result.exceptionOrNull()
+                if (error == null) {
+                    startActivity(result.getOrThrow())
                 } else {
-                    Log.e(TAG, "Ошибка получения chatId", result.exceptionOrNull())
-                    val error = result.exceptionOrNull()
-                    if (error != null && exitToLoginIfAccountRestricted(error)) return@launch
+                    Log.e(TAG, "Ошибка получения chatId", error)
+                    if (exitToLoginIfAccountRestricted(error)) return@launch
                     Toast.makeText(
                         this@SearchActivity,
-                        error?.let { accountRestrictionRpcMessage(it) }
-                            ?: getString(R.string.chat_open_failed_detail, error?.message.orEmpty()),
+                        accountRestrictionRpcMessage(error)
+                            ?: getString(R.string.chat_open_failed_detail, error.message.orEmpty()),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -265,7 +250,7 @@ class SearchActivity : AppCompatActivity() {
                     return@launch
                 }
                 val creation = result.getOrNull()!!
-                val title = userDisplayName(userData)
+                val title = searchUserDisplayName(this@SearchActivity, userData)
                 startActivity(
                     ChatActivity.privateChatIntent(
                         this@SearchActivity,
@@ -282,7 +267,4 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun userDisplayName(user: UserProfile): String =
-        if (user.accountStatus != AccountStatus.ACTIVE) accountStatusLabel(user.accountStatus)
-        else "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
 }

@@ -273,11 +273,12 @@
     <string name="create_group_title">Новая группа</string>
     <string name="create_group_name_hint">Название группы</string>
     <string name="create_group_name_required">Введите название группы</string>
-    <string name="create_group_avatar">Добавить обложку</string>
-    <string name="create_group_avatar_selected">Обложка выбрана</string>
+    <string name="create_group_avatar">Добавить фото</string>
     <string name="create_group_search_members">Найти участников</string>
-    <string name="create_group_members_empty">Участники не выбраны</string>
     <string name="create_group_members_count">Выбрано: %1$d</string>
+    <string name="create_group_selected_title">Выбраны</string>
+    <string name="create_group_select_member">Выбрать участника</string>
+    <string name="create_group_remove_selected_member">Убрать %1$s</string>
     <string name="create_group_members_required">Выберите хотя бы одного участника</string>
     <string name="create_group_confirm">Создать</string>
     <string name="create_group_failed">Не удалось создать группу: %1$s</string>
@@ -1461,6 +1462,7 @@
     <string name="search_chat_secret">Секретный чат</string>
     <string name="search_messages_hint">Поиск сообщений</string>
     <string name="search_tab_chats">Чаты</string>
+    <string name="search_section_users">Пользователи</string>
     <string name="search_tab_messages">Сообщения</string>
     <string name="search_filter_author">Автор</string>
     <string name="search_filter_date">Дата</string>

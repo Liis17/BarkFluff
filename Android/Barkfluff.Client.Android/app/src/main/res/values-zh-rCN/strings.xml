@@ -826,11 +826,12 @@
     <string name="create_group_title">新群组</string>
     <string name="create_group_name_hint">群组名称</string>
     <string name="create_group_name_required">请输入群组名称</string>
-    <string name="create_group_avatar">添加封面</string>
-    <string name="create_group_avatar_selected">已选择封面</string>
+    <string name="create_group_avatar">添加群组照片</string>
     <string name="create_group_search_members">搜索成员</string>
-    <string name="create_group_members_empty">未选择成员</string>
     <string name="create_group_members_count">已选择：%1$d</string>
+    <string name="create_group_selected_title">已选成员</string>
+    <string name="create_group_select_member">选择成员</string>
+    <string name="create_group_remove_selected_member">移除%1$s</string>
     <string name="create_group_members_required">请至少选择一名成员</string>
     <string name="create_group_confirm">创建</string>
     <string name="create_group_failed">无法创建群组：%1$s</string>
@@ -1400,6 +1401,7 @@
     <string name="search_chat_secret">秘密聊天</string>
     <string name="search_messages_hint">搜索消息</string>
     <string name="search_tab_chats">聊天</string>
+    <string name="search_section_users">用户</string>
     <string name="search_tab_messages">消息</string>
     <string name="search_filter_author">作者</string>
     <string name="search_filter_date">日期</string>

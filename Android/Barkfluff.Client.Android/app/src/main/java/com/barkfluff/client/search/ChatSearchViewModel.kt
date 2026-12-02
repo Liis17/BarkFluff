@@ -23,6 +23,21 @@ data class ChatSearchUiState(
     val isPartial: Boolean = true,
 )
 
+internal sealed interface ChatSearchResultSection {
+    data class Users(val results: List<SearchUser>) : ChatSearchResultSection
+    data class Chats(val results: List<SearchChat>) : ChatSearchResultSection
+}
+
+internal fun buildChatSearchResultSections(
+    users: List<SearchUser>,
+    chats: List<SearchChat>,
+): List<ChatSearchResultSection> = buildList {
+    users.take(SEARCH_USER_RESULT_LIMIT).takeIf { it.isNotEmpty() }
+        ?.let { add(ChatSearchResultSection.Users(it)) }
+    chats.takeIf { it.isNotEmpty() }
+        ?.let { add(ChatSearchResultSection.Chats(it)) }
+}
+
 @HiltViewModel
 class ChatSearchViewModel @Inject constructor(
     private val gateway: SearchChatsGateway,
@@ -112,3 +127,5 @@ class ChatSearchViewModel @Inject constructor(
 
     companion object { const val PAGE_SIZE = 50 }
 }
+
+internal const val SEARCH_USER_RESULT_LIMIT = 5

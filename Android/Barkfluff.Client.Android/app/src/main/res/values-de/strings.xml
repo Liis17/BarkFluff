@@ -835,11 +835,12 @@
     <string name="create_group_title">Neue Gruppe</string>
     <string name="create_group_name_hint">Gruppenname</string>
     <string name="create_group_name_required">Gruppennamen eingeben</string>
-    <string name="create_group_avatar">Titelbild hinzufügen</string>
-    <string name="create_group_avatar_selected">Titelbild ausgewählt</string>
+    <string name="create_group_avatar">Gruppenfoto hinzufügen</string>
     <string name="create_group_search_members">Mitglieder suchen</string>
-    <string name="create_group_members_empty">Keine Mitglieder ausgewählt</string>
     <string name="create_group_members_count">Ausgewählt: %1$d</string>
+    <string name="create_group_selected_title">Ausgewählte Mitglieder</string>
+    <string name="create_group_select_member">Mitglied auswählen</string>
+    <string name="create_group_remove_selected_member">%1$s entfernen</string>
     <string name="create_group_members_required">Mindestens ein Mitglied auswählen</string>
     <string name="create_group_confirm">Erstellen</string>
     <string name="create_group_failed">Gruppe konnte nicht erstellt werden: %1$s</string>
@@ -1411,6 +1412,7 @@
     <string name="search_chat_secret">Geheimer Chat</string>
     <string name="search_messages_hint">Nachrichten suchen</string>
     <string name="search_tab_chats">Chats</string>
+    <string name="search_section_users">Nutzer</string>
     <string name="search_tab_messages">Nachrichten</string>
     <string name="search_filter_author">Autor</string>
     <string name="search_filter_date">Datum</string>
