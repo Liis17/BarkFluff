@@ -8,9 +8,12 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import barkfluff.files.FilesApiOuterClass
 import com.barkfluff.client.adapter.GroupMemberPickerAdapter
@@ -21,6 +24,7 @@ import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.search.SearchViewModel
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.applyImeInsetsToBottomPadding
 import com.yalantis.ucrop.UCrop
@@ -28,6 +32,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,6 +41,7 @@ import java.io.File
 class CreateGroupChatActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityCreateGroupChatBinding
+    private val searchViewModel: SearchViewModel by viewModels()
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @javax.inject.Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
@@ -43,6 +49,7 @@ class CreateGroupChatActivity : AppCompatActivity() {
     private lateinit var selectedAdapter: SelectedGroupMemberAdapter
     private val selectedUsers = linkedMapOf<Long, UserProfile>()
     private var searchResults: List<UserProfile> = emptyList()
+    private var showingRecentProfiles = false
     private var searchJob: Job? = null
     private var avatarUri: Uri? = null
     private var uploadedAvatarId: String? = null
@@ -67,6 +74,7 @@ class CreateGroupChatActivity : AppCompatActivity() {
         adapter = GroupMemberPickerAdapter(
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
             onToggle = ::toggleUser,
+            onRemoveRecent = { searchViewModel.removeRecentProfile(it.userId) },
         )
         selectedAdapter = SelectedGroupMemberAdapter(
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
@@ -93,6 +101,18 @@ class CreateGroupChatActivity : AppCompatActivity() {
         }
         renderSelectedUsers()
         avatarUri?.let(::showAvatarPreview) ?: uploadedAvatarId?.let(::showUploadedAvatarPreview)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                searchViewModel.uiState.collect { state ->
+                    if (binding.searchEditText.text.isNullOrBlank()) {
+                        searchResults = state.recentProfiles.map { it.userData }
+                            .filterNot { it.userId == com.barkfluff.client.data.GlobalParam(this@CreateGroupChatActivity).userId }
+                        showingRecentProfiles = true
+                        renderSelectedUsers()
+                    }
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -111,9 +131,17 @@ class CreateGroupChatActivity : AppCompatActivity() {
         isSearching = false
         updateLoadingIndicator()
         val query = rawQuery.trim()
+        if (query.isEmpty()) {
+            searchResults = searchViewModel.uiState.value.recentProfiles.map { it.userData }
+                .filterNot { it.userId == com.barkfluff.client.data.GlobalParam(this).userId }
+            showingRecentProfiles = true
+            adapter.submit(searchResults, selectedUsers.keys, showingRecentProfiles = true)
+            return
+        }
+        showingRecentProfiles = false
         if (query.length < 3) {
             searchResults = emptyList()
-            adapter.submit(searchResults, selectedUsers.keys)
+            adapter.submit(searchResults, selectedUsers.keys, showingRecentProfiles = false)
             return
         }
         searchJob = lifecycleScope.launch {
@@ -132,12 +160,15 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     private fun toggleUser(user: UserProfile) {
-        if (selectedUsers.remove(user.userId) == null) selectedUsers[user.userId] = user
+        if (selectedUsers.remove(user.userId) == null) {
+            selectedUsers[user.userId] = user
+            searchViewModel.recordRecentProfile(user)
+        }
         renderSelectedUsers()
     }
 
     private fun renderSelectedUsers() {
-        adapter.submit(searchResults, selectedUsers.keys)
+        adapter.submit(searchResults, selectedUsers.keys, showingRecentProfiles)
         val hasSelection = selectedUsers.isNotEmpty()
         binding.selectedHeading.visibility = if (hasSelection) View.VISIBLE else View.GONE
         binding.selectedUsersRecyclerView.visibility = if (hasSelection) View.VISIBLE else View.GONE

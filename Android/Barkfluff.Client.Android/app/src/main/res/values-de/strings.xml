@@ -331,6 +331,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">Nutzer suchen</string>
+    <string name="search_recent_profiles_title">Zuletzt geöffnete Profile</string>
+    <string name="search_recent_profiles_remove">Aus den zuletzt geöffneten Profilen entfernen</string>
     <string name="search_nothing_found">Nichts gefunden</string>
     <string name="search_try_different">Versuche eine andere Suchanfrage</string>
     <string name="search_users_title">Nutzer suchen</string>

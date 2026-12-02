@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -46,6 +47,62 @@ class SearchViewModelTest {
 
         assertEquals(SearchPhase.TooShort, viewModel.uiState.value.phase)
         assertTrue(gateway.queries.isEmpty())
+    }
+
+    @Test
+    fun recentProfilesAreShownForAnEmptyQueryAndHiddenWhileSearching() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        gateway.recentProfilesResponse = Result.success(listOf(user(7, "alice", "Alice", "Smith")))
+        val viewModel = SearchViewModel(gateway)
+        advanceUntilIdle()
+
+        assertTrue(shouldShowRecentProfiles(viewModel.uiState.value.query, viewModel.uiState.value.recentProfiles))
+        assertEquals(listOf(SearchViewModel.RECENT_PROFILE_LIMIT), gateway.recentProfileLimits)
+
+        viewModel.onQueryChanged("alice")
+
+        assertFalse(shouldShowRecentProfiles(viewModel.uiState.value.query, viewModel.uiState.value.recentProfiles))
+    }
+
+    @Test
+    fun recentProfilesRequestFailureLeavesTheEmptySearchStateAvailable() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        gateway.recentProfilesResponse = Result.failure(IllegalStateException("offline"))
+        val viewModel = SearchViewModel(gateway)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.recentProfiles.isEmpty())
+        assertFalse(shouldShowRecentProfiles(viewModel.uiState.value.query, viewModel.uiState.value.recentProfiles))
+    }
+
+    @Test
+    fun selectingAProfileRecordsItWithoutBlockingTheCaller() = runTest(dispatcher) {
+        val selected = user(7, "alice", "Alice", "Smith")
+        val gateway = FakeSearchUsersGateway()
+        val viewModel = SearchViewModel(gateway)
+
+        viewModel.recordRecentProfile(selected)
+        assertTrue(gateway.addedRecentProfiles.isEmpty())
+        advanceUntilIdle()
+
+        assertEquals(listOf(selected.userId), gateway.addedRecentProfiles)
+    }
+
+    @Test
+    fun failedRecentProfileRemovalRestoresTheProfile() = runTest(dispatcher) {
+        val recent = user(7, "alice", "Alice", "Smith")
+        val gateway = FakeSearchUsersGateway()
+        gateway.recentProfilesResponse = Result.success(listOf(recent))
+        gateway.removeRecentProfileResponse = Result.failure(IllegalStateException("offline"))
+        val viewModel = SearchViewModel(gateway)
+        advanceUntilIdle()
+
+        viewModel.removeRecentProfile(recent.userId)
+        assertTrue(viewModel.uiState.value.recentProfiles.isEmpty())
+        advanceUntilIdle()
+
+        assertEquals(listOf(recent.userId), viewModel.uiState.value.recentProfiles.map { it.userData.userId })
+        assertEquals(listOf(recent.userId), gateway.removedRecentProfiles)
     }
 
     @Test
@@ -263,6 +320,11 @@ class SearchViewModelTest {
     ) : SearchUsersGateway {
         val queries = mutableListOf<String>()
         val federatedQueries = mutableListOf<String>()
+        val recentProfileLimits = mutableListOf<Int>()
+        val addedRecentProfiles = mutableListOf<Long>()
+        val removedRecentProfiles = mutableListOf<Long>()
+        var recentProfilesResponse: Result<List<UserProfile>> = Result.success(emptyList())
+        var removeRecentProfileResponse: Result<Unit> = Result.success(Unit)
         var federatedResponse: suspend (String) -> Result<FederatedUserProfile?> = { Result.success(null) }
 
         override suspend fun search(query: String): Result<List<UserProfile>> {
@@ -273,6 +335,21 @@ class SearchViewModelTest {
         override suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?> {
             federatedQueries += fid
             return federatedResponse(fid)
+        }
+
+        override suspend fun getRecentProfiles(limit: Int): Result<List<UserProfile>> {
+            recentProfileLimits += limit
+            return recentProfilesResponse
+        }
+
+        override suspend fun addRecentProfile(userId: Long): Result<Unit> {
+            addedRecentProfiles += userId
+            return Result.success(Unit)
+        }
+
+        override suspend fun removeRecentProfile(userId: Long): Result<Unit> {
+            removedRecentProfiles += userId
+            return removeRecentProfileResponse
         }
     }
 

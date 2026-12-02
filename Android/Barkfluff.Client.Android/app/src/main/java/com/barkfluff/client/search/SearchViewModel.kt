@@ -45,7 +45,11 @@ data class SearchUiState(
     val phase: SearchPhase = SearchPhase.Idle,
     val users: List<SearchUser> = emptyList(),
     val federatedState: FederatedSearchState? = null,
+    val recentProfiles: List<SearchUser> = emptyList(),
 )
+
+internal fun shouldShowRecentProfiles(query: String, recentProfiles: List<SearchUser>): Boolean =
+    query.isBlank() && recentProfiles.isNotEmpty()
 
 private data class SearchRequest(
     val query: String,
@@ -65,8 +69,19 @@ class SearchViewModel @Inject constructor(
     private val searchRequests = MutableStateFlow<SearchRequest?>(null)
     private var nextRequestId = 0L
     private var federatedSearchEnabled = false
+    private var recentProfilesModified = false
 
     init {
+        viewModelScope.launch {
+            searchUsersGateway.getRecentProfiles(RECENT_PROFILE_LIMIT).fold(
+                onSuccess = { users ->
+                    if (!recentProfilesModified) {
+                        _uiState.value = _uiState.value.copy(recentProfiles = users.map(::toSearchUser))
+                    }
+                },
+                onFailure = { },
+            )
+        }
         viewModelScope.launch {
             searchRequests.collectLatest { request ->
                 request ?: return@collectLatest
@@ -88,12 +103,48 @@ class SearchViewModel @Inject constructor(
             else -> SearchPhase.Loading
         }
 
-        _uiState.value = SearchUiState(
+        _uiState.value = _uiState.value.copy(
             query = query,
             phase = phase,
+            users = emptyList(),
             federatedState = if (federated) FederatedSearchState.Loading else null,
         )
         enqueueSearch(query, useDebounce = true)
+    }
+
+    fun recordRecentProfile(user: UserProfile) {
+        if (user.userId <= 0L) return
+        viewModelScope.launch {
+            val result = searchUsersGateway.addRecentProfile(user.userId)
+            if (result.isSuccess) {
+                recentProfilesModified = true
+                val searchUser = toSearchUser(user)
+                _uiState.value = _uiState.value.copy(
+                    recentProfiles = (listOf(searchUser) + _uiState.value.recentProfiles.filterNot {
+                        it.userData.userId == user.userId
+                    }).take(RECENT_PROFILE_LIMIT),
+                )
+            }
+        }
+    }
+
+    fun removeRecentProfile(userId: Long) {
+        val previous = _uiState.value.recentProfiles
+        val removedIndex = previous.indexOfFirst { it.userData.userId == userId }
+        if (removedIndex < 0) return
+        val removed = previous[removedIndex]
+        recentProfilesModified = true
+        _uiState.value = _uiState.value.copy(
+            recentProfiles = previous.filterNot { it.userData.userId == userId },
+        )
+        viewModelScope.launch {
+            val result = searchUsersGateway.removeRecentProfile(userId)
+            if (result.isFailure && _uiState.value.recentProfiles.none { it.userData.userId == userId }) {
+                val current = _uiState.value.recentProfiles.toMutableList()
+                current.add(removedIndex.coerceAtMost(current.size), removed)
+                _uiState.value = _uiState.value.copy(recentProfiles = current)
+            }
+        }
     }
 
     fun setFederatedSearchEnabled(enabled: Boolean) {
@@ -241,6 +292,7 @@ class SearchViewModel @Inject constructor(
     companion object {
         const val MIN_SEARCH_LENGTH = 3
         const val SEARCH_DEBOUNCE_MS = 300L
+        const val RECENT_PROFILE_LIMIT = 20
 
         fun isCompleteFederatedAddress(value: String): Boolean =
             COMPLETE_FEDERATED_ADDRESS.matches(value.trim())

@@ -103,6 +103,7 @@ class ChatSearchActivity : AppCompatActivity() {
                     onRetry = viewModel::retry,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     onUserClick = ::openUserChat,
+                    onRecentUserLongClick = { userSearchViewModel.removeRecentProfile(it.userData.userId) },
                     onChatClick = ::openChat,
                     onMessageClick = ::openMessage,
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
@@ -235,6 +236,7 @@ class ChatSearchActivity : AppCompatActivity() {
 
     private fun openUserChat(user: SearchUser) {
         if (isUserActionInProgress) return
+        userSearchViewModel.recordRecentProfile(user.userData)
         lifecycleScope.launch {
             isUserActionInProgress = true
             try {

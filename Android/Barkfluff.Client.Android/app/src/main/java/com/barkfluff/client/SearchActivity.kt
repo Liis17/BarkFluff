@@ -93,6 +93,7 @@ class SearchActivity : AppCompatActivity() {
                     onClear = { searchViewModel.onQueryChanged("") },
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     onUserClick = ::onUserClick,
+                    onRecentUserLongClick = { searchViewModel.removeRecentProfile(it.userData.userId) },
                     onFederatedUserClick = ::openChatWithFederatedUser,
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() }
                 )
@@ -108,6 +109,7 @@ class SearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        searchViewModel.recordRecentProfile(user.userData)
         if (isPrivateMode) {
             showPrivateChatPassword(user.userData)
         } else {

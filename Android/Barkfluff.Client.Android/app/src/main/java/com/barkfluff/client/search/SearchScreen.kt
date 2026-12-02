@@ -8,7 +8,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -93,6 +97,7 @@ fun SearchScreen(
     onClear: () -> Unit,
     onBack: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
     onFederatedUserClick: (FederatedUserProfile) -> Unit = {},
 ) {
@@ -141,6 +146,7 @@ fun SearchScreen(
                         isActionInProgress = isActionInProgress,
                         onRetry = onRetry,
                         onUserClick = onUserClick,
+                        onRecentUserLongClick = onRecentUserLongClick,
                         onFederatedUserClick = onFederatedUserClick,
                         getAvatarUrl = getAvatarUrl
                     )
@@ -254,6 +260,7 @@ private fun SearchPhaseContent(
     isActionInProgress: Boolean,
     onRetry: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     onFederatedUserClick: (FederatedUserProfile) -> Unit,
     getAvatarUrl: suspend (String) -> String?
 ) {
@@ -281,19 +288,28 @@ private fun SearchPhaseContent(
     }
 
     when (phase) {
-        SearchPhase.Idle -> SearchMessageState(
-            icon = R.drawable.icon_search,
-            title = if (isPrivateMode) {
-                stringResourceCompat(R.string.search_private_title)
-            } else {
-                stringResourceCompat(R.string.search_users_prompt_title)
-            },
-            description = if (isPrivateMode) {
-                stringResourceCompat(R.string.search_private_description)
-            } else {
-                stringResourceCompat(R.string.search_users_hint_long)
-            }
-        )
+        SearchPhase.Idle -> if (!isPrivateMode && uiState.recentProfiles.isNotEmpty()) {
+            RecentProfilesRow(
+                profiles = uiState.recentProfiles,
+                onClick = onUserClick,
+                onLongClick = onRecentUserLongClick,
+                getAvatarUrl = getAvatarUrl,
+            )
+        } else {
+            SearchMessageState(
+                icon = R.drawable.icon_search,
+                title = if (isPrivateMode) {
+                    stringResourceCompat(R.string.search_private_title)
+                } else {
+                    stringResourceCompat(R.string.search_users_prompt_title)
+                },
+                description = if (isPrivateMode) {
+                    stringResourceCompat(R.string.search_private_description)
+                } else {
+                    stringResourceCompat(R.string.search_users_hint_long)
+                }
+            )
+        }
 
         SearchPhase.TooShort -> SearchMessageState(
             icon = R.drawable.icon_search,
@@ -587,6 +603,64 @@ internal fun SearchAvatar(
             )
         }
     )
+}
+
+@Composable
+internal fun RecentProfilesRow(
+    profiles: List<SearchUser>,
+    onClick: (SearchUser) -> Unit,
+    onLongClick: (SearchUser) -> Unit,
+    getAvatarUrl: suspend (String) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResourceCompat(R.string.search_recent_profiles_title),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LazyRow(
+            modifier = Modifier.padding(top = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(profiles, key = { it.userData.userId }) { user ->
+                val restricted = user.userData.accountStatus != AccountStatus.ACTIVE
+                val displayName = when (user.userData.accountStatus) {
+                    AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> stringResourceCompat(R.string.account_blocked_user)
+                    AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> stringResourceCompat(R.string.account_deleted_user)
+                    AccountStatus.ACTIVE -> user.displayFullName
+                }
+                Column(
+                    modifier = Modifier
+                        .width(80.dp)
+                        .combinedClickable(
+                            onClick = { onClick(user) },
+                            onLongClickLabel = stringResourceCompat(R.string.search_recent_profiles_remove),
+                            onLongClick = { onLongClick(user) },
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SearchAvatar(
+                        fileId = if (restricted) null else user.displayAvatarFileId,
+                        displayName = displayName,
+                        userId = user.userData.userId,
+                        getAvatarUrl = getAvatarUrl,
+                    )
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

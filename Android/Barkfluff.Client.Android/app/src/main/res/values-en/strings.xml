@@ -336,6 +336,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">Search users</string>
+    <string name="search_recent_profiles_title">Recent profiles</string>
+    <string name="search_recent_profiles_remove">Remove from recent profiles</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_try_different">Try a different search query</string>
     <string name="search_users_title">Search users</string>

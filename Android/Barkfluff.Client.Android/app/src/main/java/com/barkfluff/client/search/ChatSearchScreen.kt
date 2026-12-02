@@ -63,6 +63,7 @@ fun ChatSearchScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     onChatClick: (SearchChat) -> Unit,
     onMessageClick: (MessageSearchHit) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
@@ -89,11 +90,20 @@ fun ChatSearchScreen(
                 onClear = { onQueryChanged("") },
                 onBack = onBack,
             )
-            SearchTabs(
-                selected = messages.tab,
-                labels = SearchTab.entries.map { stringResource(if (it == SearchTab.Chats) R.string.search_tab_chats else R.string.search_tab_messages) },
-                onSelect = onTabChanged,
-            )
+            if (shouldShowRecentProfiles(state.query, userSearch.recentProfiles)) {
+                RecentProfilesRow(
+                    profiles = userSearch.recentProfiles,
+                    onClick = onUserClick,
+                    onLongClick = onRecentUserLongClick,
+                    getAvatarUrl = getAvatarUrl,
+                )
+            } else {
+                SearchTabs(
+                    selected = messages.tab,
+                    labels = SearchTab.entries.map { stringResource(if (it == SearchTab.Chats) R.string.search_tab_chats else R.string.search_tab_messages) },
+                    onSelect = onTabChanged,
+                )
+            }
             if (messages.tab == SearchTab.Messages) {
                 MessageSearchContent(messages, onMessageRetry, onLoadMore,
                     onAuthorFilter = { keyboard?.hide(); onAuthorFilter() },

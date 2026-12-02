@@ -331,6 +331,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">搜索用户</string>
+    <string name="search_recent_profiles_title">最近查看的个人资料</string>
+    <string name="search_recent_profiles_remove">从最近查看中移除</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_try_different">请尝试其他搜索词</string>
     <string name="search_users_title">搜索用户</string>

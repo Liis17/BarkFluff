@@ -12,15 +12,18 @@ import com.barkfluff.client.utils.isAvatarUrl
 
 class GroupMemberPickerAdapter(
     private val getFileUrl: suspend (String) -> String?,
-    private val onToggle: (UserProfile) -> Unit
+    private val onToggle: (UserProfile) -> Unit,
+    private val onRemoveRecent: (UserProfile) -> Unit,
 ) : RecyclerView.Adapter<GroupMemberPickerAdapter.ViewHolder>() {
 
     private var users: List<UserProfile> = emptyList()
     private var selectedIds: Set<Long> = emptySet()
+    private var showingRecentProfiles = false
 
-    fun submit(users: List<UserProfile>, selectedIds: Set<Long>) {
+    fun submit(users: List<UserProfile>, selectedIds: Set<Long>, showingRecentProfiles: Boolean = false) {
         this.users = users
         this.selectedIds = selectedIds
+        this.showingRecentProfiles = showingRecentProfiles
         notifyDataSetChanged()
     }
 
@@ -56,6 +59,10 @@ class GroupMemberPickerAdapter(
             binding.userCheckbox.isChecked = isSelected
             binding.root.setOnClickListener { onToggle(user) }
             binding.userCheckbox.setOnClickListener { onToggle(user) }
+            binding.root.setOnLongClickListener {
+                if (showingRecentProfiles) onRemoveRecent(user)
+                showingRecentProfiles
+            }
         }
     }
 }
