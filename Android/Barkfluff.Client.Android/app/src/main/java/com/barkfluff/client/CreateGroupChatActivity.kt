@@ -1,10 +1,12 @@
 package com.barkfluff.client
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -12,18 +14,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import barkfluff.files.FilesApiOuterClass
 import com.barkfluff.client.adapter.GroupMemberPickerAdapter
+import com.barkfluff.client.adapter.SelectedGroupMemberAdapter
 import com.barkfluff.client.databinding.ActivityCreateGroupChatBinding
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.utils.applyImeInsetsToBottomPadding
+import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @AndroidEntryPoint
 class CreateGroupChatActivity : AppCompatActivity() {
@@ -33,14 +38,18 @@ class CreateGroupChatActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     private lateinit var adapter: GroupMemberPickerAdapter
+    private lateinit var selectedAdapter: SelectedGroupMemberAdapter
     private val selectedUsers = linkedMapOf<Long, UserProfile>()
     private var searchResults: List<UserProfile> = emptyList()
     private var searchJob: Job? = null
     private var avatarUri: Uri? = null
 
     private val pickAvatar = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        avatarUri = uri
-        binding.avatarButton.text = if (uri == null) getString(R.string.create_group_avatar) else getString(R.string.create_group_avatar_selected)
+        uri?.let(::startUCrop)
+    }
+
+    private val cropAvatar = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        handleCropResult(result)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,17 +58,32 @@ class CreateGroupChatActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
 
-        adapter = GroupMemberPickerAdapter(::toggleUser)
+        adapter = GroupMemberPickerAdapter(
+            getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
+            onToggle = ::toggleUser,
+        )
+        selectedAdapter = SelectedGroupMemberAdapter(
+            getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
+            onRemove = ::toggleUser,
+        )
         binding.usersRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.usersRecyclerView.adapter = adapter
+        binding.selectedUsersRecyclerView.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.selectedUsersRecyclerView.adapter = selectedAdapter
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.avatarButton.setOnClickListener { pickAvatar.launch("image/*") }
         binding.createButton.setOnClickListener { createGroup() }
         binding.searchEditText.doAfterTextChanged { query -> scheduleSearch(query?.toString().orEmpty()) }
+        binding.titleEditText.doAfterTextChanged { value ->
+            val hasTitle = !value?.toString().isNullOrBlank()
+            binding.createButton.isEnabled = hasTitle
+            if (hasTitle) binding.titleLayout.error = null
+        }
     }
 
     private fun scheduleSearch(rawQuery: String) {
         searchJob?.cancel()
+        binding.loadingIndicator.visibility = View.GONE
         val query = rawQuery.trim()
         if (query.length < 3) {
             searchResults = emptyList()
@@ -78,8 +102,41 @@ class CreateGroupChatActivity : AppCompatActivity() {
 
     private fun toggleUser(user: UserProfile) {
         if (selectedUsers.remove(user.userId) == null) selectedUsers[user.userId] = user
-        binding.selectedCount.text = getString(R.string.create_group_members_count, selectedUsers.size)
         adapter.submit(searchResults, selectedUsers.keys)
+        val hasSelection = selectedUsers.isNotEmpty()
+        binding.selectedHeading.visibility = if (hasSelection) View.VISIBLE else View.GONE
+        binding.selectedUsersRecyclerView.visibility = if (hasSelection) View.VISIBLE else View.GONE
+        selectedAdapter.submit(selectedUsers.values.toList())
+    }
+
+    private fun startUCrop(uri: Uri) {
+        val destinationUri = Uri.fromFile(File(cacheDir, "cropped_group_avatar_${System.currentTimeMillis()}.jpg"))
+        val options = UCrop.Options().apply {
+            setCompressionFormat(Bitmap.CompressFormat.JPEG)
+            setCompressionQuality(80)
+            withAspectRatio(1f, 1f)
+            withMaxResultSize(512, 512)
+        }
+        cropAvatar.launch(
+            UCrop.of(uri, destinationUri)
+                .withAspectRatio(1f, 1f)
+                .withMaxResultSize(512, 512)
+                .withOptions(options)
+                .getIntent(this)
+        )
+    }
+
+    private fun handleCropResult(result: ActivityResult) {
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            UCrop.getOutput(result.data!!)?.let { uri ->
+                avatarUri = uri
+                binding.groupAvatarPreview.setImageURI(uri)
+                binding.groupAvatarPreview.visibility = View.VISIBLE
+                binding.avatarPlaceholder.visibility = View.GONE
+            }
+        } else if (result.resultCode == UCrop.RESULT_ERROR && result.data != null) {
+            Toast.makeText(this, UCrop.getError(result.data!!)?.message ?: getString(R.string.create_group_avatar_failed), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun createGroup() {
