@@ -1532,4 +1532,15 @@
     <string name="outgoing_queue_attachment_sticker">贴纸</string>
     <string name="outgoing_queue_attachment_voice">语音消息</string>
     <string name="outgoing_queue_attachment_generic">附件</string>
+    <string name="search_federated_not_found_title">未找到用户</string>
+    <string name="search_federated_not_found_description">请检查地址中的用户名和节点。</string>
+    <string name="search_federated_incompatible_title">节点不支持搜索</string>
+    <string name="search_federated_incompatible_description">远程节点需要更新的 Federation API。</string>
+    <string name="federated_first_message_hint">第一条消息</string>
+    <string name="federated_first_message_accepted">本节点已接收</string>
+    <string name="federated_first_message_accepted_waiting">本节点已接收消息，但聊天暂不可用。无需再次发送。</string>
+    <string name="federated_first_message_rejected">远程节点拒绝了消息。</string>
+    <string name="federated_status_unknown">联邦状态未知</string>
+    <string name="federated_status_active">联邦聊天已启用</string>
+    <string name="federated_status_rejected">远程节点拒绝了聊天</string>
 </resources>

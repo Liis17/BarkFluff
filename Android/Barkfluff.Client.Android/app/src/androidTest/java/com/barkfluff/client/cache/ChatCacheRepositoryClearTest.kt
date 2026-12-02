@@ -7,16 +7,23 @@ import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.gateway.ChatDraftGateway
 import com.barkfluff.client.domain.model.ChatDraftData
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.domain.model.LastMessageSummary
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.ChatDraftSyncState
 import com.barkfluff.client.drafts.ComposerAttachmentStore
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +37,7 @@ import org.junit.runner.RunWith
 class ChatCacheRepositoryClearTest {
 
     private lateinit var context: Context
+    private lateinit var globalParam: GlobalParam
     private lateinit var cache: ChatCacheRepository
     private lateinit var scope: CacheScope
     private lateinit var repositories: MutableList<ChatCacheRepository>
@@ -40,7 +48,7 @@ class ChatCacheRepositoryClearTest {
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
-        val globalParam = GlobalParam(context)
+        globalParam = GlobalParam(context)
         originalSocketBeacon = globalParam.socketBeacon
         originalSocketMessages = globalParam.socketMessages
         originalUserId = globalParam.userId
@@ -123,6 +131,327 @@ class ChatCacheRepositoryClearTest {
 
         cache.saveMessages(scope, "chat", listOf(server.toBuilder().setId(2).build()))
         assertEquals("server", cache.cachedMessage(scope, "chat", 2)?.content?.text)
+    }
+
+    @Test
+    fun exactReadEnqueueDeduplicatesAndFreshServerBaselineOwnsTheBadgeAfterward() = runBlocking {
+        val chatId = "read-overlay-chat"
+        val original = unreadChat(chatId, countUnread = 3L)
+        cache.saveChatPage(scope, listOf(original), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+
+        val accepted = cache.enqueuePendingMessageReads(scope, chatId, listOf(10L, 11L, 10L))
+
+        assertEquals(listOf(10L, 11L), accepted.messageIds)
+        assertEquals(listOf(10L), accepted.locallyAdjustedMessageIds)
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+        assertEquals(listOf(10L, 11L), cache.readyPendingReads(scope, Long.MAX_VALUE).map { it.messageId })
+
+        val duplicate = cache.enqueuePendingMessageReads(scope, chatId, listOf(10L, 11L))
+        assertTrue(duplicate.messageIds.isEmpty())
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+
+        val authoritative = unreadChat(chatId, countUnread = 2L)
+        cache.saveChatPage(
+            scope,
+            listOf(authoritative),
+            totalCount = 1,
+            replaceExisting = true,
+            authoritativeChatIds = setOf(chatId),
+            readSnapshotStartedAtMillis = 0L,
+        )
+        assertTrue(cache.pendingReadOverlays(scope).all { it.localUnreadAdjustment == 0 })
+        cache.rejectPendingMessageRead(scope, 10L)
+        cache.rejectPendingMessageRead(scope, 11L)
+
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+        assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
+        val cachedReads = cache.latestMessages(scope, chatId, 10).associateBy { it.id }
+        assertTrue(cachedReads.values.none { globalParam.userId in it.readByList })
+    }
+
+    @Test
+    fun exactRejectRestoresOnlyTheBadgeDeltaAppliedBeforeAnyNewServerBaseline() = runBlocking {
+        val chatId = "exact-reject-without-snapshot"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 3L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L, 11L))
+        cache.rejectPendingMessageRead(scope, 10L)
+        cache.rejectPendingMessageRead(scope, 11L)
+
+        assertEquals(3L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun rejectionCommittedBeforeSnapshotSaveIsPreservedByItsExactOwner() = runBlocking {
+        val chatId = "reject-before-snapshot-save"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 2L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L))
+        val owner = LocalReadBadgeOwner(scope.id, chatId, 10L)
+        assertEquals(1L, cache.readChatList(scope)!!.chats.single().countUnread)
+
+        cache.rejectPendingMessageRead(scope, 10L)
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+
+        cache.saveChatPage(
+            scope,
+            listOf(unreadChat(chatId, countUnread = 1L).copy(firstUnreadMessageId = 0L)),
+            totalCount = 1,
+            localReadBadgeOwners = setOf(owner),
+            authoritativeChatIds = setOf(chatId),
+            readSnapshotStartedAtMillis = 1L,
+        )
+
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun authoritativeSnapshotReplacesOlderOwnerBeforeLaterReject() = runBlocking {
+        val chatId = "authoritative-baseline-after-local-read"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 2L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L))
+
+        cache.saveChatPage(
+            scope,
+            listOf(unreadChat(chatId, countUnread = 2L)),
+            totalCount = 1,
+            authoritativeChatIds = setOf(chatId),
+            readSnapshotStartedAtMillis = Long.MAX_VALUE,
+        )
+        assertEquals(0, cache.pendingReadOverlays(scope).single().localUnreadAdjustment)
+        cache.rejectPendingMessageRead(scope, 10L)
+
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun readByEchoConfirmsExactIncomingRowAcrossRepositoryRestartAndDuplicateSubscribers() = runBlocking {
+        val chatId = "read-by-echo-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(11L))
+        assertEquals(0, cache.pendingReadOverlays(scope).single().localUnreadAdjustment)
+
+        val reopened = ChatCacheRepository(context)
+        repositories += reopened
+        val first = reopened.updateReadBy(scope, chatId, 11L, listOf(2L, globalParam.userId))
+        val replay = cache.updateReadBy(scope, chatId, 11L, listOf(2L, globalParam.userId))
+
+        assertTrue(first.confirmedIncoming)
+        assertFalse(first.unreadContributionConfirmed)
+        assertTrue(replay.confirmedIncoming)
+        assertEquals(1L, cache.readChatList(scope)!!.chats.single().countUnread)
+        assertTrue(cache.pendingReadOverlays(scope).single().serverAcknowledgedAtMillis > 0L)
+    }
+
+    @Test
+    fun firstRpcAckEmitsRefreshWhenTheLocalBadgeWasAlreadyReduced() = runBlocking {
+        val chatId = "rpc-ack-refresh-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L))
+        assertEquals(0L, cache.readChatList(scope)!!.chats.single().countUnread)
+        val owner = LocalReadBadgeOwner(scope.id, chatId, 10L)
+        assertEquals(setOf(owner), cache.readChatList(scope)!!.localReadBadgeOwners)
+        val reopened = ChatCacheRepository(context)
+        repositories += reopened
+        assertEquals(setOf(owner), reopened.readChatList(scope)!!.localReadBadgeOwners)
+
+        val confirmedEvent = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.chatReadOverlayEvents.filterIsInstance<ChatReadConfirmed>().first()
+        }
+        cache.acknowledgePendingMessageRead(scope, 10L)
+
+        val event = withTimeout(5_000) { confirmedEvent.await() }
+        assertEquals(chatId, event.chatId)
+        assertEquals(10L, event.messageId)
+        assertTrue(event.requiresListRefresh)
+        assertEquals(0L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun replayedReadByForAlreadyAcknowledgedLocalReadRequestsRefreshWithoutSecondDecrement() = runBlocking {
+        val chatId = "replayed-ack-refresh-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L))
+        cache.acknowledgePendingMessageRead(scope, 10L)
+
+        val confirmations = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) {
+                cache.chatReadOverlayEvents.filterIsInstance<ChatReadConfirmed>().take(2).toList()
+            }
+        }
+        val updates = listOf(
+            async(Dispatchers.IO) {
+                cache.updateReadBy(scope, chatId, 10L, listOf(2L, globalParam.userId))
+            },
+            async(Dispatchers.IO) {
+                cache.updateReadBy(scope, chatId, 10L, listOf(2L, globalParam.userId))
+            },
+        ).awaitAll()
+
+        assertTrue(updates.all { it.confirmedIncoming })
+        assertTrue(updates.none { it.unreadContributionConfirmed })
+        assertTrue(withTimeout(5_000) { confirmations.await() }.all { it.requiresListRefresh })
+        assertEquals(0L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun readByForOwnOutgoingMessageNeverReducesUnreadBadge() = runBlocking {
+        val chatId = "outgoing-read-by-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(20L).toBuilder().setSenderId(globalParam.userId).build()))
+
+        val result = cache.updateReadBy(scope, chatId, 20L, listOf(globalParam.userId))
+
+        assertFalse(result.confirmedIncoming)
+        assertFalse(result.unreadContributionConfirmed)
+        assertEquals(1L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun ambiguousOrAlreadyLocallyWrittenReadByRequestsFreshListWithoutGuessing() = runBlocking {
+        val chatId = "ambiguous-read-by-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+
+        val missingMessage = cache.updateReadBy(scope, chatId, 11L, listOf(2L, globalParam.userId))
+        cache.saveMessages(
+            scope,
+            chatId,
+            listOf(serverMessage(10L).toBuilder().addReadBy(globalParam.userId).build()),
+        )
+        val alreadyWritten = cache.updateReadBy(scope, chatId, 10L, listOf(2L, globalParam.userId))
+
+        assertTrue(missingMessage.needsListRefresh)
+        assertFalse(missingMessage.unreadContributionConfirmed)
+        assertTrue(alreadyWritten.confirmedIncoming)
+        assertTrue(alreadyWritten.needsListRefresh)
+        assertFalse(alreadyWritten.unreadContributionConfirmed)
+        assertEquals(1L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun duplicateReadBySubscribersApplyTheExactFirstUnreadTransitionOnlyOnce() = runBlocking {
+        val chatId = "duplicate-read-by-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L)))
+
+        val reopened = ChatCacheRepository(context)
+        repositories += reopened
+        val subscriberUpdates = listOf(
+            async(Dispatchers.IO) { cache.updateReadBy(scope, chatId, 10L, listOf(2L, globalParam.userId)) },
+            async(Dispatchers.IO) { reopened.updateReadBy(scope, chatId, 10L, listOf(2L, globalParam.userId)) },
+        ).awaitAll()
+
+        assertEquals(1, subscriberUpdates.count { it.unreadContributionConfirmed })
+        assertEquals(0L, cache.readChatList(scope)!!.chats.single().countUnread)
+    }
+
+    @Test
+    fun serverBaselineAfterReadByAndRejectKeepsOnlyRemainingUnreadCount() = runBlocking {
+        val chatId = "partial-read-and-reject-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 3L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L), serverMessage(12L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(11L, 12L))
+        assertEquals(3L, cache.readChatList(scope)!!.chats.single().countUnread)
+
+        cache.saveMessages(
+            scope,
+            chatId,
+            listOf(serverMessage(11L).toBuilder().addReadBy(globalParam.userId).build()),
+        )
+        val serverBaseline = unreadChat(chatId, countUnread = 2L)
+        cache.saveChatPage(
+            scope,
+            listOf(serverBaseline),
+            totalCount = 1,
+            replaceExisting = true,
+            authoritativeChatIds = setOf(chatId),
+            readSnapshotStartedAtMillis = Long.MAX_VALUE,
+        )
+        cache.rejectPendingMessageRead(scope, 12L)
+
+        assertEquals(2L, cache.readChatList(scope)!!.chats.single().countUnread)
+        assertTrue(cache.pendingReadOverlays(scope).isEmpty())
+    }
+
+    @Test
+    fun savingNextPageWithHiddenIdsDoesNotRePersistHiddenChatsOrOptimisticFlags() = runBlocking {
+        val visibleChatId = "page-visible-chat"
+        val hiddenRegularChatId = "page-hidden-regular-chat"
+        val hiddenPrivateChatId = "page-hidden-private-chat"
+        cache.saveChatPage(
+            scope,
+            listOf(
+                chat(visibleChatId),
+                chat(hiddenRegularChatId),
+                chat(hiddenPrivateChatId).copy(chatType = barkfluff.shared.Shared.ChatType.CHAT_TYPE_PRIVATE),
+            ),
+            totalCount = 3,
+        )
+        cache.saveMessages(scope, hiddenRegularChatId, listOf(serverMessage(30L)))
+        cache.enqueuePendingMessageReads(scope, hiddenRegularChatId, listOf(30L))
+
+        cache.saveChatPage(
+            scope,
+            listOf(chat(visibleChatId), chat("newly-paged-chat")),
+            totalCount = 2,
+            removedChatIds = setOf(hiddenRegularChatId, hiddenPrivateChatId),
+        )
+
+        assertEquals(
+            setOf(visibleChatId, "newly-paged-chat"),
+            cache.readChatList(scope)!!.chats.map { it.id }.toSet(),
+        )
+        assertTrue(cache.pendingReadOverlays(scope).isEmpty())
+        assertFalse(globalParam.userId in cache.cachedMessage(scope, hiddenRegularChatId, 30L)!!.readByList)
+    }
+
+    @Test
+    fun removeChatRollsBackOnlyUnconfirmedFlagsAndKeepsHistoryWhenNotWiped() = runBlocking {
+        val chatId = "remove-chat-pending-read"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 2L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L, 11L))
+        cache.acknowledgePendingMessageRead(scope, 11L)
+
+        cache.removeChat(scope, chatId, totalCount = 0, contentWiped = false)
+
+        val messages = cache.latestMessages(scope, chatId, 10).associateBy { it.id }
+        assertFalse(globalParam.userId in messages.getValue(10L).readByList)
+        assertTrue(globalParam.userId in messages.getValue(11L).readByList)
+        assertTrue(cache.pendingReadOverlays(scope).isEmpty())
+    }
+
+    @Test
+    fun acknowledgedExactReadsRemainUntilFreshListRequestStartsAfterAck() = runBlocking {
+        val chatId = "acknowledged-read-overlay-chat"
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 2L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(serverMessage(10L), serverMessage(11L)))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(10L, 11L))
+
+        cache.acknowledgePendingMessageRead(scope, 10L)
+        cache.acknowledgePendingMessageRead(scope, 11L)
+        val acknowledgedRows = cache.pendingReadOverlays(scope)
+        val latestAcknowledgedAt = acknowledgedRows.maxOf { it.serverAcknowledgedAtMillis }
+        assertTrue(acknowledgedRows.all { it.serverAcknowledgedAtMillis > 0L })
+        assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
+        cache.rejectPendingMessageRead(scope, 10L)
+        assertTrue(cache.pendingReadOverlays(scope).any { it.messageId == 10L })
+        assertTrue(cache.cachedMessage(scope, chatId, 10L)!!.readByList.contains(globalParam.userId))
+
+        cache.saveChatPage(
+            scope,
+            listOf(unreadChat(chatId, countUnread = 0L).copy(firstUnreadMessageId = 0L)),
+            totalCount = 1,
+            authoritativeChatIds = setOf(chatId),
+            readSnapshotStartedAtMillis = latestAcknowledgedAt + 1L,
+        )
+        assertTrue(cache.pendingReadOverlays(scope).isEmpty())
     }
 
     @Test
@@ -335,6 +664,25 @@ class ChatCacheRepositoryClearTest {
         countUnread = 0,
         firstUnreadMessageId = 0,
     )
+
+    private fun unreadChat(chatId: String, countUnread: Long) = ChatSummary(
+        id = chatId,
+        title = chatId,
+        picture = "",
+        isGroupChat = false,
+        lastMessage = LastMessageSummary(12L, 2L, "last", 120L, listOf(2L)),
+        memberIds = listOf(globalParam.userId, 2L),
+        countUnread = countUnread,
+        firstUnreadMessageId = 10L,
+        lastActivityAt = 120L,
+    )
+
+    private fun serverMessage(id: Long) = barkfluff.shared.Shared.Message.newBuilder()
+        .setId(id)
+        .setSenderId(2L)
+        .setType(barkfluff.shared.Shared.MessageContentType.GENERIC)
+        .setContent(barkfluff.shared.Shared.MessageContent.newBuilder().setText("message-$id"))
+        .build()
 
     private fun message(id: Long) = barkfluff.shared.Shared.Message.newBuilder()
         .setId(id)

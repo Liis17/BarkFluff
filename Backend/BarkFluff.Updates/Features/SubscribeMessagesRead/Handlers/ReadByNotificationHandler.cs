@@ -1,4 +1,5 @@
 using BarkFluff.GrpcServer.Metrics;
+using BarkFluff.Updates.Features.Shared;
 
 using MediatR;
 
@@ -32,55 +33,38 @@ public class ReadByNotificationHandler : INotificationHandler<ReadByNotification
         int successfulStreams = 0;
         int failedStreams = 0;
 
-        // Собираем все задачи отправки и выполняем параллельно для ускорения
-        var sendTasks = new List<Task<bool>>();
-
-        // Отправляем уведомление всем пользователям из списка Members
-        foreach (var memberId in notification.ChatMembers)
+        var targets = notification.ChatMembers.SelectMany(memberId =>
         {
-            var streams = _subscriptionsManager.GetUserStreams(memberId);
-
+            var subscriptions = _subscriptionsManager.GetUserStreams(memberId);
             _logger.LogDebug(
                 "Отправка события прочтения пользователю {UserId}. Активных потоков: {StreamCount}",
                 memberId,
-                streams.Count()
-            );
+                subscriptions.Count());
+            return subscriptions.Select(subscription => (MemberId: memberId, Subscription: subscription));
+        });
 
-            foreach (var stream in streams)
+        var results = await StreamBroadcast.SendAsync(
+            targets,
+            target => target.Subscription,
+            target => target.Subscription.WriteAsync(new BarkFluff.Proto.Updates.MessageReadEvent
             {
-                sendTasks.Add(Task.Run(async () =>
-                {
-                    try
-                    {
-                        var newReadEvent = new BarkFluff.Proto.Updates.MessageReadEvent()
-                        {
-                            ChatId = notification.ChatId.ToString(),
-                            MessageId = notification.MessageId,
-                            NewReadBy = { notification.NewReadBy },
-                        };
-                        await stream.WriteAsync(newReadEvent, cancellationToken);
-                        _metrics.Increment("read_by_broadcast");
-                        return true;
-                    }
-                    catch (Exception ex)
-                    {
-                        _metrics.Increment("read_by_broadcast_errors");
-                        _logger.LogWarning(
-                            ex,
-                            "Ошибка при отправке события прочтения пользователю {UserId}. ChatId: {ChatId}, MessageId: {MessageId}",
-                            memberId,
-                            notification.ChatId,
-                            notification.MessageId
-                        );
-                        // Если произошла ошибка при записи в поток, игнорируем и продолжаем
-                        // Отключение подписки произойдет в gRPC сервисе при отмене запроса
-                        return false;
-                    }
-                }, cancellationToken));
-            }
-        }
+                ChatId = notification.ChatId.ToString(),
+                MessageId = notification.MessageId,
+                NewReadBy = { notification.NewReadBy },
+            }, cancellationToken),
+            _ => _metrics.Increment("read_by_broadcast"),
+            (target, exception) =>
+            {
+                _metrics.Increment("read_by_broadcast_errors");
+                _logger.LogWarning(
+                    exception,
+                    "Ошибка при отправке события прочтения пользователю {UserId}. ChatId: {ChatId}, MessageId: {MessageId}",
+                    target.MemberId,
+                    notification.ChatId,
+                    notification.MessageId);
+            },
+            cancellationToken);
 
-        var results = await Task.WhenAll(sendTasks);
         successfulStreams = results.Count(r => r);
         failedStreams = results.Count(r => !r);
 

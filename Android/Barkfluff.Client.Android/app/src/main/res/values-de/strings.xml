@@ -1543,4 +1543,15 @@
     <string name="outgoing_queue_attachment_sticker">Sticker</string>
     <string name="outgoing_queue_attachment_voice">Sprachnachricht</string>
     <string name="outgoing_queue_attachment_generic">Anhang</string>
+    <string name="search_federated_not_found_title">Benutzer nicht gefunden</string>
+    <string name="search_federated_not_found_description">Überprüfe den Benutzernamen und den Knoten in der Adresse.</string>
+    <string name="search_federated_incompatible_title">Knoten unterstützt die Suche nicht</string>
+    <string name="search_federated_incompatible_description">Der entfernte Knoten benötigt eine neuere Federation-API.</string>
+    <string name="federated_first_message_hint">Erste Nachricht</string>
+    <string name="federated_first_message_accepted">Vom eigenen Knoten angenommen</string>
+    <string name="federated_first_message_accepted_waiting">Dein Knoten hat die Nachricht angenommen, aber der Chat ist noch nicht verfügbar. Du musst sie nicht erneut senden.</string>
+    <string name="federated_first_message_rejected">Der entfernte Knoten hat die Nachricht abgelehnt.</string>
+    <string name="federated_status_unknown">Federationsstatus unbekannt</string>
+    <string name="federated_status_active">Federierter Chat ist aktiv</string>
+    <string name="federated_status_rejected">Der entfernte Knoten hat den Chat abgelehnt</string>
 </resources>

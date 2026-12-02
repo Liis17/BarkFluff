@@ -133,30 +133,26 @@ public class Program
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
         {
             o.Address = new Uri(builder.Configuration["UsersService:Host"]!);
-        }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"] ?? string.Empty))
-          .AddInterceptor(() => new ExceptionClientInterceptor());
+        }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"] ?? string.Empty));
 
         // gRPC-клиент к Messages: ImportFederatedChat/ImportFederatedMessage (этап 2.3, S2S DeliverEvents routing).
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
         {
             o.Address = new Uri(builder.Configuration["MessagesService:Host"]!);
-        }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? string.Empty))
-          .AddInterceptor(() => new ExceptionClientInterceptor());
+        }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? string.Empty));
 
         // gRPC-клиент к Files: FetchFileStream — отдача содержимого файла ноде-партнёру (этап 3.2).
         builder.Services.AddGrpcClient<FilesServerApi.FilesServerApiClient>(o =>
         {
             o.Address = new Uri(builder.Configuration["FilesService:Host"]!);
-        }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"] ?? string.Empty))
-          .AddInterceptor(() => new ExceptionClientInterceptor());
+        }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FilesService:Token"] ?? string.Empty));
 
         // gRPC-клиент к Onliner: GetLocalPresence (отдача статусов партнёру) и
         // UpsertRemoteStatus (вливание полученных), этап 4.3.
         builder.Services.AddGrpcClient<OnlinerServerApi.OnlinerServerApiClient>(o =>
         {
             o.Address = new Uri(builder.Configuration["OnlinerService:Host"]!);
-        }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["OnlinerService:Token"] ?? string.Empty))
-          .AddInterceptor(() => new ExceptionClientInterceptor());
+        }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["OnlinerService:Token"] ?? string.Empty));
 
         builder.Services.AddMassTransit(x =>
         {
@@ -172,11 +168,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint("new-messages-federation-handler", e => e.ConfigureConsumer<NewMessageFederationConsumer>(context));
                 cfg.ReceiveEndpoint("messages-edited-federation-handler", e => e.ConfigureConsumer<MessageEditedFederationConsumer>(context));
@@ -256,7 +248,7 @@ public class Program
         });
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
 
         app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);
         app.Run();

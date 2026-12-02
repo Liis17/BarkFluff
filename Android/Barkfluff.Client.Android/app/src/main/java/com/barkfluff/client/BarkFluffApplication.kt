@@ -26,6 +26,7 @@ import com.barkfluff.client.crypto.CryptoStoreScope
 import com.barkfluff.client.crypto.E2EBootstrap
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.drafts.ChatDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
@@ -82,6 +83,8 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var chatDraftRepository: ChatDraftRepository
 
+    @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
+
     @Inject lateinit var outgoingMessageQueue: OutgoingMessageQueue
 
     @Inject lateinit var realtimeService: RealtimeService
@@ -108,7 +111,7 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var serverDiscoveryGateway: ServerDiscoveryGateway
 
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var callEventsUiJob: Job? = null
     private var secretChatEventsJob: Job? = null
     private lateinit var connectivityManager: ConnectivityManager

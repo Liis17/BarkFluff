@@ -246,6 +246,8 @@ message SendMessageRequest {
     string chat_id = 1; // Идентификатор чата
     
     int64 user_id = 2; // Идентификатор пользователя (использовать, только если неизвестен id чата)
+
+    string user_uuid = 4; // UUID remote-получателя (федеративный DM)
   }
   
   OutgoingMessage message = 3; // Отправляемое сообщение
@@ -257,6 +259,7 @@ message SendMessageRequest {
 
 message SendMessageResponse {
   barkfluff.shared.Message message = 1; //Отправленное сообщение
+  string chat_id = 2; // Канонический чат, в который сохранено сообщение
 }
 
 message ListChatMembersRequest {
@@ -357,6 +360,12 @@ message ListChatsResponse {
   int32 total_count = 2; // Общее количество чатов
 }
 
+enum FederatedChatStatus {
+  FEDERATED_CHAT_STATUS_UNSPECIFIED = 0;
+  FEDERATED_CHAT_STATUS_ACTIVE = 1;
+  FEDERATED_CHAT_STATUS_REJECTED = 2;
+}
+
 message Chat {
 
   string id = 1; // Идентификатор чата
@@ -396,6 +405,10 @@ message Chat {
 
   // У текущего пользователя есть сохранённый черновик в этом обычном чате.
   bool has_draft = 17;
+
+  bool is_federated = 18;
+
+  FederatedChatStatus federated_status = 19;
 }
 
 message ChatMember {
@@ -403,6 +416,10 @@ message ChatMember {
   int64 user_id = 1; // Идетификатор пользователя
   
   google.protobuf.Timestamp joined_at = 4; // Когда присоеденился
+
+  string user_uuid = 5;
+
+  string server_name = 6;
 }
 
 message OutgoingMessage {
@@ -423,6 +440,7 @@ message OutgoingMessage {
 
 message GetPersonChatIdRequest {
   int64 user_id = 1; // Идентификатор пользователя
+  string user_uuid = 2; // UUID remote-пользователя
 }
 
 message GetPersonChatIdResponse {
@@ -464,6 +482,10 @@ message GetChatInfoResponse {
   repeated int64 members_id = 7; // Идентификаторы участников чата
   bool muted = 8; // Уведомления этого чата отключены текущим пользователем
   google.protobuf.Timestamp muted_until = 9; // До какого времени mute (пусто => навсегда, если muted=true)
+  bool is_federated = 10;
+  FederatedChatStatus federated_status = 11;
+  string federated_peer_uuid = 12;
+  string federated_peer_server_name = 13;
 }
 
 message ChatDraftInfo {

@@ -19,6 +19,8 @@ import com.barkfluff.client.domain.model.SignInResolution
 import com.barkfluff.client.domain.model.SignInRequest
 import com.barkfluff.client.domain.model.OtpEnrollment
 import com.barkfluff.client.domain.model.ChatFolder
+import com.barkfluff.client.domain.model.FederatedSendReceipt
+import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.ChatInfo
 import com.barkfluff.client.domain.model.ChatMember
 import com.barkfluff.client.domain.model.ChatPage
@@ -170,6 +172,8 @@ interface UserDirectoryGateway {
     suspend fun checkEmail(email: String): Result<Boolean>
     suspend fun checkUsername(username: String): Result<Boolean>
     suspend fun personChatId(userId: Long): Result<String>
+    suspend fun personChatId(userUuid: String): Result<String>
+    suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?>
     suspend fun peerDevices(userId: Long): Result<List<barkfluff.users.UsersApiOuterClass.PeerDeviceInfo>>
 }
 
@@ -208,6 +212,12 @@ interface MessageGateway {
         forwardedMessageIds: List<Long> = emptyList(),
         clientOperationId: String? = null,
     ): Result<Shared.Message>
+
+    suspend fun sendFirstFederatedMessage(
+        userUuid: String,
+        text: String,
+        clientOperationId: String,
+    ): Result<FederatedSendReceipt>
 
     suspend fun editMessage(messageId: Long, text: String, fileIds: List<String> = emptyList()): Result<Shared.Message>
     suspend fun deleteMessage(messageId: Long): Result<Unit>

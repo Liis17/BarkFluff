@@ -39,7 +39,7 @@ Parent: [[Clients/Android]]
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, MessageNavigator и timeline coordination |
 | adapter | MessageRowProjector, MessageAdapter и UI lists |
-| cache | SQLCipher Room v8, статус peer в cached_chat_displays, UserBadgeRepository, migrations 6→7→8, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact) |
+| cache | SQLCipher Room v10, статус peer и federation identity, UserBadgeRepository, exact read journal, migrations 6→7→8→9→10, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact) |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
 | drafts | ChatDraftRepository и ComposerAttachmentStore |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |

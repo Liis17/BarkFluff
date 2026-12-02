@@ -1542,4 +1542,15 @@
     <string name="outgoing_queue_attachment_sticker">Sticker</string>
     <string name="outgoing_queue_attachment_voice">Voice message</string>
     <string name="outgoing_queue_attachment_generic">Attachment</string>
+    <string name="search_federated_not_found_title">User not found</string>
+    <string name="search_federated_not_found_description">Check the username and node in the address.</string>
+    <string name="search_federated_incompatible_title">Node does not support lookup</string>
+    <string name="search_federated_incompatible_description">The remote node needs a newer Federation API.</string>
+    <string name="federated_first_message_hint">First message</string>
+    <string name="federated_first_message_accepted">Accepted by your node</string>
+    <string name="federated_first_message_accepted_waiting">Your node accepted the message, but the chat is not available yet. You will not need to send it again.</string>
+    <string name="federated_first_message_rejected">The remote node rejected the message.</string>
+    <string name="federated_status_unknown">Federation status unknown</string>
+    <string name="federated_status_active">Federated chat is active</string>
+    <string name="federated_status_rejected">The remote node rejected the chat</string>
 </resources>

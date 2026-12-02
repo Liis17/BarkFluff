@@ -216,6 +216,27 @@ Vault: `Obsidian/BarkFluffVault/` — актуальное описание ус
 - В UI избегай ненужных перерисовок, постоянных анимаций и полной переработки списков при небольших изменениях.
 - Не оптимизируй без доказанной причины: сначала установи проблему.
 
+<!-- anti-slop_md:start -->
+## anti-slop_md
+
+When designing or changing UI, do not:
+
+- Use Inter.
+- Use Instrument Serif.
+- Use Geist.
+- Use monospace fonts.
+- Use em dashes in UI copy.
+- Add pills.
+- Add borders to most elements.
+- Add animations.
+- Create complex line art.
+- Add tiny text below UI components.
+- Use font weights other than Regular and Bold.
+- Use more than four font sizes.
+- Use more than two colors and three shades.
+- Use dividers.
+<!-- anti-slop_md:end -->
+
 <!-- behavior:start -->
 ## Поведенческие правила
 

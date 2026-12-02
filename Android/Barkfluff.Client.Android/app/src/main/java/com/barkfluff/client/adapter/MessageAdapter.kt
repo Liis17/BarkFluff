@@ -40,6 +40,7 @@ import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
@@ -361,7 +362,7 @@ class MessageAdapter(
             MessageType.DATE_SEPARATOR -> VIEW_TYPE_DATE_SEPARATOR
             MessageType.UNREAD_SEPARATOR -> VIEW_TYPE_UNREAD_SEPARATOR
             MessageType.SYSTEM -> VIEW_TYPE_SYSTEM
-            MessageType.MESSAGE -> if (item.senderId == currentUserId) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
+            MessageType.MESSAGE -> if (item.isOwnMessage(currentUserId)) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
         }
     }
 

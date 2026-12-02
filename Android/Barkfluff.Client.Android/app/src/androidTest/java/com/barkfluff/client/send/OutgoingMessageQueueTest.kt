@@ -15,14 +15,14 @@ import com.barkfluff.client.grpc.TokenValidity
 import com.barkfluff.client.repository.ChatRepository
 import barkfluff.shared.Shared
 import com.google.protobuf.Timestamp
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.security.MessageDigest
 import io.grpc.Metadata
 import io.grpc.Status
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -209,6 +209,94 @@ class OutgoingMessageQueueTest {
         assertEquals(100L, pending.upToMessageId)
         assertTrue(pending.attemptCount > 0)
         assertTrue(pending.nextAttemptAtMillis > System.currentTimeMillis())
+    }
+
+    @Test
+    fun exactReadsDeduplicateBatchByChatAndRespectPerActivationBudget() = runBlocking {
+        val cache = application.chatCacheRepository
+        val scope = scope()
+        assertEquals(listOf(101L, 102L), cache.enqueuePendingMessageReads(scope, "chat-a", listOf(101L, 101L, 102L)).messageIds)
+        cache.enqueuePendingMessageReads(scope, "chat-b", listOf(201L))
+        val batches = mutableListOf<List<Long>>()
+
+        val firstCalls = queueWith(TokenValidity.VALID).drainPendingReads(
+            scope,
+            nowMillis = Long.MAX_VALUE,
+            maxCalls = 1,
+            markRead = { ids -> batches += ids; Result.success(Unit) },
+        )
+
+        assertEquals(1, firstCalls)
+        assertEquals(listOf(listOf(101L, 102L)), batches)
+        assertEquals(listOf(201L), cache.readyPendingReads(scope, Long.MAX_VALUE).map { it.messageId })
+
+        val secondCalls = queueWith(TokenValidity.VALID).drainPendingReads(
+            scope,
+            nowMillis = Long.MAX_VALUE,
+            maxCalls = 1,
+            markRead = { ids -> batches += ids; Result.success(Unit) },
+        )
+        assertEquals(1, secondCalls)
+        assertEquals(listOf(listOf(101L, 102L), listOf(201L)), batches)
+        assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
+    }
+
+    @Test
+    fun removedExactReadIsRecheckedAfterAuthorizationWaitBeforeRpc() = runBlocking {
+        val cache = application.chatCacheRepository
+        val scope = scope()
+        cache.enqueuePendingMessageReads(scope, "chat", listOf(401L, 402L))
+        val authorizationStarted = CompletableDeferred<Unit>()
+        val allowAuthorization = CompletableDeferred<Unit>()
+        val calls = mutableListOf<List<Long>>()
+        val queue = queueWith(
+            TokenValidity.VALID,
+            validityCall = {
+                authorizationStarted.complete(Unit)
+                allowAuthorization.await()
+            },
+            markExactReadCall = { ids -> calls += ids; Result.success(Unit) },
+        )
+
+        val drain = async { queue.drainPendingReads(scope, Long.MAX_VALUE) }
+        authorizationStarted.await()
+        cache.removeChat(scope, "chat", totalCount = 0, contentWiped = false)
+        allowAuthorization.complete(Unit)
+
+        assertEquals(0, drain.await())
+        assertTrue(calls.isEmpty())
+        assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
+    }
+
+    @Test
+    fun exactReadTransientFailureRetriesAndNoAccessFinishesWholeChatBatch() = runBlocking {
+        val cache = application.chatCacheRepository
+        val scope = scope()
+        cache.enqueuePendingMessageReads(scope, "chat", listOf(301L, 302L))
+
+        queueWith(TokenValidity.VALID).drainPendingReads(
+            scope,
+            nowMillis = System.currentTimeMillis(),
+            markRead = { Result.failure(IOException("temporary network failure")) },
+        )
+
+        val retried = cache.readyPendingReads(scope, Long.MAX_VALUE)
+        assertEquals(listOf(301L, 302L), retried.map { it.messageId })
+        assertTrue(retried.all { it.attemptCount == 1 && it.nextAttemptAtMillis > System.currentTimeMillis() })
+
+        val calls = mutableListOf<List<Long>>()
+        val used = queueWith(TokenValidity.VALID).drainPendingReads(
+            scope,
+            nowMillis = Long.MAX_VALUE,
+            markRead = { ids ->
+                calls += ids
+                Result.failure(permanentRangeError("604DD334-0484-4C6B-8113-354B9D2FDF2A"))
+            },
+        )
+
+        assertEquals(1, used)
+        assertEquals(listOf(listOf(301L, 302L)), calls)
+        assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
     }
 
     @Test
@@ -753,10 +841,16 @@ class OutgoingMessageQueueTest {
             { _, _ -> Result.failure(IOException("read callback not configured")) },
         notificationReplyStatusCall: ((String, String, String, String, String) -> Unit)? = null,
         removeNotificationReplyCall: ((String, String, String) -> Unit)? = null,
+        validityCall: (suspend () -> Unit)? = null,
+        markExactReadCall: suspend (List<Long>) -> Result<Unit> =
+            { Result.failure(IOException("exact read callback not configured")) },
     ): OutgoingMessageQueue {
         val context = application.applicationContext
         val coordinator = object : TokenCoordinator {
-            override suspend fun validity(forceRefresh: Boolean) = validity
+            override suspend fun validity(forceRefresh: Boolean): TokenValidity {
+                validityCall?.invoke()
+                return validity
+            }
         }
         return OutgoingMessageQueue(
             context, application.chatCacheRepository, ChatRepository(context, GrpcApiTransport(context)), coordinator,
@@ -764,6 +858,7 @@ class OutgoingMessageQueueTest {
             markChatReadRangeCall = markChatReadRangeCall,
             notificationReplyStatusCall = notificationReplyStatusCall,
             removeNotificationReplyCall = removeNotificationReplyCall,
+            markExactReadCall = markExactReadCall,
         )
     }
 
