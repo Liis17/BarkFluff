@@ -13,15 +13,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.files.FilesApiOuterClass.StickerInfo
-import coil.load
-import coil.request.ErrorResult
-import coil.request.SuccessResult
 import com.barkfluff.client.R
-import com.barkfluff.client.utils.AvatarLoader
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.barkfluff.client.utils.ImageLoadHelper
 
 class StickerPanelAdapter(
     private val getFileUrl: suspend (String) -> String?,
@@ -86,7 +79,7 @@ class StickerPanelAdapter(
      * Загружает изображение в ImageView, пробуя URL-ы по приоритету:
      * 1. directUrl (если не пустой)
      * 2. gRPC GetTempDownloadUrl через getFileUrl
-     * Использует Coil напрямую с target(imageView) для максимальной надёжности.
+     * Cache keys и callbacks включают область endpoint+user.
      */
     private fun loadStickerImage(imageView: ImageView, fileId: String, directUrl: String, size: Int) {
         if (fileId.isBlank()) {
@@ -94,60 +87,15 @@ class StickerPanelAdapter(
             return
         }
 
-        val imageLoader = AvatarLoader.getImageLoader(imageView.context)
-
-        // Попробовать directUrl сначала
-        if (directUrl.isNotBlank()) {
-            Log.d(TAG, "loadStickerImage: trying directUrl for $fileId")
-            imageView.load(directUrl, imageLoader) {
-                memoryCacheKey(fileId)
-                diskCacheKey(fileId)
-                crossfade(200)
-                size(size)
-                listener(
-                    onSuccess = { _, _ ->
-                        Log.d(TAG, "loadStickerImage: SUCCESS via directUrl for $fileId")
-                    },
-                    onError = { _, result ->
-                        Log.e(TAG, "loadStickerImage: FAILED directUrl for $fileId: ${result.throwable.message}, trying gRPC...")
-                        loadViaGrpc(imageView, fileId, size)
-                    }
-                )
-            }
-        } else {
-            Log.d(TAG, "loadStickerImage: no directUrl for $fileId, going to gRPC")
-            loadViaGrpc(imageView, fileId, size)
-        }
-    }
-
-    private fun loadViaGrpc(imageView: ImageView, fileId: String, size: Int) {
-        imageView.tag = fileId
-        MainScope().launch {
-            val url = withContext(Dispatchers.IO) { getFileUrl(fileId) }
-            Log.d(TAG, "loadViaGrpc: fileId=$fileId, hasUrl=${!url.isNullOrBlank()}")
-            if (url.isNullOrBlank()) {
-                Log.e(TAG, "loadViaGrpc: gRPC returned null/blank URL for $fileId")
-                return@launch
-            }
-            withContext(Dispatchers.Main) {
-                if (imageView.tag != fileId) return@withContext
-                val imageLoader = AvatarLoader.getImageLoader(imageView.context)
-                imageView.load(url, imageLoader) {
-                    memoryCacheKey(fileId)
-                    diskCacheKey(fileId)
-                    crossfade(200)
-                    size(size)
-                    listener(
-                        onSuccess = { _, _ ->
-                            Log.d(TAG, "loadViaGrpc: SUCCESS for $fileId")
-                        },
-                        onError = { _, result ->
-                            Log.e(TAG, "loadViaGrpc: FAILED for $fileId: ${result.throwable.message}")
-                        }
-                    )
-                }
-            }
-        }
+        val direct = directUrl.takeIf(String::isNotBlank)
+        ImageLoadHelper.loadByFileId(
+            imageView = imageView,
+            fileId = fileId,
+            getUrlCallback = { direct ?: getFileUrl(fileId) },
+            size = size,
+            fallbackUrlCallback = direct?.let { { getFileUrl(fileId) } },
+            onError = { Log.e(TAG, "loadStickerImage: failed to load sticker $fileId") },
+        )
     }
 
     inner class PackHeaderViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {

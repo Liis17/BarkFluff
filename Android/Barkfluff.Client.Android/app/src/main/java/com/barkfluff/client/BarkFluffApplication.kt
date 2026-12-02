@@ -25,6 +25,7 @@ import com.barkfluff.client.crypto.BarkFluffSignalStore
 import com.barkfluff.client.crypto.CryptoStoreScope
 import com.barkfluff.client.crypto.E2EBootstrap
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.crypto.PrekeyManager
@@ -41,6 +42,8 @@ import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaStore
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.LocaleManager
 import com.barkfluff.client.utils.ServerInfoRefreshResult
 import com.barkfluff.client.utils.StickerCache
@@ -228,8 +231,11 @@ class BarkFluffApplication : Application() {
         // Инициализируем персистентный кэш URL файлов
         AvatarLoader.initializeCache(this)
 
-        // Инициализируем кэш медиафайлов
-        FileCache.init(this)
+        // Медиа кеши и offline saves используют одну область endpoint+user.
+        val mediaScope = { CacheScope.from(GlobalParam(applicationContext))?.id }
+        OfflineMediaStore.init(this, mediaScope)
+        FileCache.init(this, mediaScope)
+        OfflineMediaShareFile.initialize(this)
 
         // Инициализируем кэш стикеров
         StickerCache.init(this)

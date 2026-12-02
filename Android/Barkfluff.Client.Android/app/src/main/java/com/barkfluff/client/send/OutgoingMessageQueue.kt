@@ -807,6 +807,7 @@ class OutgoingMessageQueue(
                         isVideo = attachment.kind == OutgoingAttachmentKind.VIDEO,
                         decodePreview = attachment.kind == OutgoingAttachmentKind.VIDEO ||
                             type == UploadFileType.MESSAGE_ATTACHMENT_IMAGE,
+                        scopeId = scope.id,
                     )
                 }.onFailure { if (it is CancellationException) throw it }
                 attachment = attachment.copy(

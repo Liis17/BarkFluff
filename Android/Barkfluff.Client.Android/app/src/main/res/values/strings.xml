@@ -1290,6 +1290,20 @@
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Удалить из кеша</string>
     <string name="file_not_in_cache">Файл не найден в кеше</string>
+    <string name="offline_media_title">Сохранено офлайн</string>
+    <string name="offline_media_usage">Занято: %1$s из %2$s</string>
+    <string name="offline_media_saves_paused">Лимит ниже занятого объёма. Новые сохранения приостановлены: %1$s из %2$s</string>
+    <string name="offline_media_empty">Сохранённых файлов пока нет</string>
+    <string name="offline_media_limit">Лимит офлайн-хранения</string>
+    <string name="offline_media_limit_value">%1$d МБ</string>
+    <string name="cd_offline_media_limit">Лимит офлайн-хранения: %1$d МБ</string>
+    <string name="offline_media_limit_error">Введите значение от 64 до 4096 МБ</string>
+    <string name="offline_media_save">Сохранить офлайн</string>
+    <string name="offline_media_remove">Удалить сохранённую копию</string>
+    <string name="offline_media_saved">Файл сохранён офлайн</string>
+    <string name="offline_media_removed">Сохранённая копия удалена</string>
+    <string name="offline_media_limit_reached">Недостаточно места в лимите офлайн-хранения</string>
+    <string name="offline_media_save_failed">Не удалось сохранить файл офлайн</string>
     <string name="image_saved_to_gallery">Сохранено в галерею (Pictures/BarkFluff)</string>
     <string name="media_default_video_filename" translatable="false">BarkFluff_%1$d.mp4</string>
     <string name="main_user_search_failed">Ошибка поиска пользователя</string>

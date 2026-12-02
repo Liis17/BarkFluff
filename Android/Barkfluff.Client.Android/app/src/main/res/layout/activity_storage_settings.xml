@@ -306,6 +306,38 @@
                 android:layout_marginTop="22dp"
                 android:layout_marginHorizontal="8dp"
                 android:layout_marginBottom="8dp"
+                android:text="@string/offline_media_title"
+                android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section"
+                android:accessibilityHeading="true" />
+
+            <TextView
+                android:id="@+id/offlineMediaUsageText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="8dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/profile_settings_on_surface_variant" />
+
+            <LinearLayout
+                android:id="@+id/offlineMediaSettingsLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:id="@+id/offlineSavedFilesLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/auto_download_title"
                 android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section"
                 android:accessibilityHeading="true" />

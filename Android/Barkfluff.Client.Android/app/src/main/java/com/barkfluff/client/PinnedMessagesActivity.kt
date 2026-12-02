@@ -14,12 +14,14 @@ import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.adapter.MessageRowEventSink
 import com.barkfluff.client.adapter.MessageAttachmentAction
+import com.barkfluff.client.adapter.OfflineAttachment
 import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
 import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.adapter.ReadStatus
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.adapter.AttachmentAutoDownloadViews
@@ -34,6 +36,11 @@ import kotlinx.coroutines.withContext
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.OfflineMediaActions
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.OfflineMediaSaveOutcome
+import com.barkfluff.client.utils.OfflineMediaShareFile
 
 /**
  * Полноэкранный список всех закреплённых сообщений в чате.
@@ -121,19 +128,29 @@ class PinnedMessagesActivity : AppCompatActivity() {
                 fileNames = action.fileNames, sourceMessageIds = action.sourceMessageIds,
             ))
             is MessageAttachmentAction.OpenVideo -> startActivity(MediaViewerActivity.createIntent(
-                this, action.fileId, action.fileName, action.cachedPath,
+                this, action.fileId, action.fileName, action.openFile,
             ))
             is MessageAttachmentAction.OpenDocument -> {
-                try {
-                    val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", action.cachedFile)
-                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(action.fileName.substringAfterLast('.', "").lowercase())
-                        ?: "application/octet-stream"
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, mime)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }, getString(R.string.open_with)))
-                } catch (_: Exception) {
-                    Toast.makeText(this, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
+                val scopeId = action.openFile.sessionToken.scopeId
+                val sessionToken = action.openFile.sessionToken
+                lifecycleScope.launch {
+                    try {
+                        val shareFile = OfflineMediaShareFile.providerFile(
+                            this@PinnedMessagesActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                        )
+                        OfflineMediaShareFile.withCurrent(this@PinnedMessagesActivity, shareFile) { uri ->
+                            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(action.fileName.substringAfterLast('.', "").lowercase())
+                                ?: "application/octet-stream"
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }, getString(R.string.open_with)))
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        Toast.makeText(this@PinnedMessagesActivity, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             is MessageAttachmentAction.Save -> lifecycleScope.launch {
@@ -143,10 +160,55 @@ class PinnedMessagesActivity : AppCompatActivity() {
                 Toast.makeText(this@PinnedMessagesActivity,
                     if (saved) R.string.file_saved_to_downloads else R.string.file_save_failed, Toast.LENGTH_SHORT).show()
             }
+            is MessageAttachmentAction.SaveOffline -> saveAttachmentsOffline(action.attachments)
+            is MessageAttachmentAction.RemoveOffline -> removeOfflineAttachments(action.fileIds)
             is MessageAttachmentAction.ToastRes -> {
                 val text = action.formatArg?.let { getString(action.resId, it) } ?: getString(action.resId)
                 Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun saveAttachmentsOffline(attachments: List<OfflineAttachment>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sessionToken = MediaSessionGate.capture(scopeId) ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            val outcomes = attachments.map { attachment ->
+                OfflineMediaActions.save(
+                    this@PinnedMessagesActivity,
+                    fileMediaGateway,
+                    scopeId,
+                    attachment.fileId,
+                    attachment.fileName,
+                    sessionToken,
+                )
+            }
+            val result = when {
+                outcomes.any { it == OfflineMediaSaveOutcome.LIMIT_EXCEEDED } -> R.string.offline_media_limit_reached
+                outcomes.any { it == OfflineMediaSaveOutcome.NOT_AVAILABLE || it == OfflineMediaSaveOutcome.SCOPE_CHANGED } -> R.string.offline_media_save_failed
+                else -> R.string.offline_media_saved
+            }
+            adapter.notifyDataSetChanged()
+            Toast.makeText(this@PinnedMessagesActivity, result, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeOfflineAttachments(fileIds: List<String>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: return
+        lifecycleScope.launch {
+            val removed = OfflineMediaActions.remove(scopeId, fileIds)
+            adapter.notifyDataSetChanged()
+            Toast.makeText(
+                this@PinnedMessagesActivity,
+                if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 

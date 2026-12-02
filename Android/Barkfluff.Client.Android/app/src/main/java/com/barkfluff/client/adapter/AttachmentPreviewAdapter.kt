@@ -8,7 +8,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.messages.MessagesApiOuterClass
 import barkfluff.shared.Shared
-import coil.load
 import coil.dispose
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemAttachmentFileBinding
@@ -22,7 +21,6 @@ import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.voice.VoicePlaybackSpeed
 import com.barkfluff.client.utils.FileMediaUrl
-import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.ImageLoadHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,15 +142,11 @@ class AttachmentPreviewAdapter(
 
             if (attachment.type == Shared.MessageAttachmentType.STICKER) {
                 binding.galleryDownloadIcon.visibility = View.GONE
-                viewOperations.launch(binding.previewImageView) {
-                    val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
-                    val url = directUrl.ifBlank {
-                        withContext(Dispatchers.IO) { getFileUrl(attachment.previewFileId.ifBlank { attachment.fileId }) }.orEmpty()
-                    }
-                    if (url.isNotBlank()) {
-                        binding.previewImageView.load(url, AvatarLoader.getImageLoader(binding.root.context))
-                    }
-                }
+                val stickerId = attachment.previewFileId.ifBlank { attachment.fileId }
+                val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
+                ImageLoadHelper.loadByFileId(binding.previewImageView, stickerId, getUrlCallback = {
+                    directUrl.ifBlank { getFileUrl(stickerId) }.orEmpty()
+                })
             } else {
                 viewOperations.launch(binding.previewImageView) {
                     if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
