@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.crypto.PrivateChatCrypto
 import com.barkfluff.client.domain.gateway.ChatDraftGateway
 import com.barkfluff.client.domain.model.ChatDraftData
 import com.barkfluff.client.domain.model.ChatSummary
@@ -12,6 +13,8 @@ import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.ChatDraftSyncState
 import com.barkfluff.client.drafts.ComposerAttachmentStore
+import com.barkfluff.client.drafts.ProtectedChatDraftRepository
+import com.barkfluff.client.drafts.ProtectedChatDraftSendSnapshot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -29,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -464,6 +468,226 @@ class ChatCacheRepositoryClearTest {
         val rows = cache.latestSecretMessages(scope, "secret-chat", 10)
         assertEquals(1, rows.size)
         assertEquals(123000L, rows.single().sentAtMillis)
+    }
+
+    @Test
+    fun protectedDraftPersistsAcrossRepositoryRecreationAndIsDeviceScoped() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "private-chat", ProtectedChatDraftKind.PRIVATE)
+        val lease = cache.openProtectedChatDraft(key, "private-draft-v1")
+        val ciphertext = byteArrayOf(3, 1, 4, 1, 5)
+        val nonce = ByteArray(12) { it.toByte() }
+        assertTrue(cache.saveProtectedChatDraft(
+            lease,
+            1L,
+            ProtectedChatDraftContent(ciphertext = ciphertext, nonce = nonce),
+        ))
+        assertTrue(cache.readChatDrafts(scope).isEmpty())
+
+        val reopenedCache = ChatCacheRepository(context)
+        repositories += reopenedCache
+        val reopenedLease = reopenedCache.openProtectedChatDraft(key, "private-draft-v1")
+        val restored = reopenedCache.readProtectedChatDraft(reopenedLease)!!
+        assertTrue(ciphertext.contentEquals(restored.content.ciphertext))
+        assertTrue(nonce.contentEquals(restored.content.nonce))
+
+        val otherDevice = ProtectedChatDraftKey(scope, "device-b", "private-chat", ProtectedChatDraftKind.PRIVATE)
+        assertEquals(null, reopenedCache.readProtectedChatDraft(reopenedCache.openProtectedChatDraft(otherDevice, "private-draft-v1")))
+    }
+
+    @Test
+    fun protectedDraftSurvivesHistoryCleanupUntilTheChatIsRemoved() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "private-chat", ProtectedChatDraftKind.PRIVATE)
+        val lease = cache.openProtectedChatDraft(key, "private-draft-v1")
+        val content = ProtectedChatDraftContent(ciphertext = byteArrayOf(1, 2, 3), nonce = ByteArray(12))
+        assertTrue(cache.saveProtectedChatDraft(lease, 1L, content))
+
+        cache.clearHistoryCache()
+        assertTrue(cache.isProtectedDraftLeaseCurrent(lease))
+        assertTrue(content.ciphertext!!.contentEquals(cache.readProtectedChatDraft(lease)?.content?.ciphertext))
+
+        val beforeRemoval = cache.protectedDraftInvalidations.value
+        cache.saveChatPage(scope, emptyList(), 0, removedChatIds = listOf(key.chatId))
+        assertTrue(cache.protectedDraftInvalidations.value > beforeRemoval)
+        assertFalse(cache.isProtectedDraftLeaseCurrent(lease))
+        assertFalse(cache.saveProtectedChatDraft(lease, 2L, content))
+        assertEquals(null, cache.readProtectedChatDraft(cache.openProtectedChatDraft(key, "private-draft-v1")))
+    }
+
+    @Test
+    fun staleSendCannotClearNewerTextAndCleanupFencesLateWrites() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat", ProtectedChatDraftKind.SECRET)
+        val lease = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device")
+        assertTrue(cache.saveProtectedChatDraft(lease, 1L, ProtectedChatDraftContent(plaintext = "sent")))
+        assertTrue(cache.saveProtectedChatDraft(lease, 2L, ProtectedChatDraftContent(plaintext = "newer")))
+
+        assertFalse(cache.clearProtectedChatDraftAfterSend(lease, 1L))
+        assertEquals("newer", cache.readProtectedChatDraft(lease)?.content?.plaintext)
+
+        cache.clearProtectedChatDrafts(
+            scope = scope,
+            deviceId = key.deviceId,
+            chatId = key.chatId,
+            kind = key.kind,
+        )
+        assertFalse(cache.saveProtectedChatDraft(lease, 3L, ProtectedChatDraftContent(plaintext = "late write")))
+        val fresh = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device")
+        assertEquals(null, cache.readProtectedChatDraft(fresh))
+    }
+
+    @Test
+    fun alreadySavedPrivateDraftCanBeSentWithoutReplacingItsCiphertext() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "private-send", ProtectedChatDraftKind.PRIVATE)
+        val binding = "private-draft-v1"
+        val lease = cache.openProtectedChatDraft(key, binding)
+        val chatKey = ByteArray(32) { it.toByte() }
+        val aad = PrivateChatCrypto.privateChatDraftAad(scope.id, key.deviceId, key.chatId)
+        val text = "saved private draft"
+        val (ciphertext, nonce) = PrivateChatCrypto.encrypt(text.toByteArray(), chatKey, aad)
+        assertTrue(cache.saveProtectedChatDraft(lease, 1L, ProtectedChatDraftContent(ciphertext = ciphertext, nonce = nonce)))
+        val drafts = ProtectedChatDraftRepository(cache)
+        val send = checkNotNull(drafts.beginSend(
+            ProtectedChatDraftSendSnapshot(text, text, 1L, binding, lease),
+            matchesExisting = { content ->
+                PrivateChatCrypto.decrypt(checkNotNull(content.ciphertext), checkNotNull(content.nonce), chatKey, aad)
+                    .toString(Charsets.UTF_8) == text
+            },
+        ) { error("already persisted plaintext should not be encrypted again") })
+
+        assertTrue(send.prepared.await())
+        assertTrue(ciphertext.contentEquals(cache.readProtectedChatDraft(lease)?.content?.ciphertext))
+        assertTrue(drafts.acknowledgeSend(send))
+        assertEquals(null, cache.readProtectedChatDraft(lease))
+    }
+
+    @Test
+    fun sendingGenerationRemainsDurableUntilAckEvenAfterRepositoryRecreation() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat", ProtectedChatDraftKind.SECRET)
+        val binding = "secret-v1:secret-chat:42:peer-device"
+        val lease = cache.openProtectedChatDraft(key, binding)
+        val drafts = ProtectedChatDraftRepository(cache)
+        val sending = ProtectedChatDraftSendSnapshot("sending", "sending", 1L, binding, lease)
+        val send = checkNotNull(drafts.beginSend(sending) { ProtectedChatDraftContent(plaintext = "sending") })
+        assertTrue(send.prepared.await())
+
+        val reopenedCache = ChatCacheRepository(context)
+        repositories += reopenedCache
+        val afterProcessRestart = ProtectedChatDraftRepository(reopenedCache)
+        val reopenedLease = afterProcessRestart.open(key, binding)
+        val restored = afterProcessRestart.read(reopenedLease)
+        assertEquals("sending", restored?.content?.plaintext)
+        assertEquals(1L, restored?.generation)
+
+        // Simulate the old process disappearing without an ACK: creating a fresh repository does
+        // not inherit its in-memory marker and the durable source generation is still available.
+    }
+
+    @Test
+    fun reopenWaitsForDelayedAckAndDoesNotRestoreTheAcknowledgedGeneration() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat-ack-reopen", ProtectedChatDraftKind.SECRET)
+        val binding = "secret-v1:secret-chat-ack-reopen:42:peer-device"
+        val lease = cache.openProtectedChatDraft(key, binding)
+        val drafts = ProtectedChatDraftRepository(cache)
+        val send = checkNotNull(
+            drafts.beginSend(ProtectedChatDraftSendSnapshot("source", "source", 1L, binding, lease)) {
+                ProtectedChatDraftContent(plaintext = "source")
+            },
+        )
+        assertTrue(send.prepared.await())
+
+        val reopened = async(start = CoroutineStart.UNDISPATCHED) {
+            val freshLease = drafts.open(key, binding)
+            drafts.read(freshLease)?.content?.plaintext
+        }
+        assertFalse(reopened.isCompleted)
+        assertTrue(drafts.acknowledgeSend(send))
+        assertEquals(null, reopened.await())
+    }
+
+    @Test
+    fun ackClearsOnlyTheSentGenerationAndCleanupDuringRpcFencesTheAck() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat-ack", ProtectedChatDraftKind.SECRET)
+        val binding = "secret-v1:secret-chat-ack:42:peer-device"
+        val lease = cache.openProtectedChatDraft(key, binding)
+        val drafts = ProtectedChatDraftRepository(cache)
+        val send = checkNotNull(
+            drafts.beginSend(ProtectedChatDraftSendSnapshot("sent", "sent", 1L, binding, lease)) {
+                ProtectedChatDraftContent(plaintext = "sent")
+            },
+        )
+        assertTrue(send.prepared.await())
+        val reopened = async(start = CoroutineStart.UNDISPATCHED) {
+            val freshLease = drafts.open(key, binding)
+            drafts.read(freshLease)?.content?.plaintext
+        }
+        assertFalse(reopened.isCompleted)
+        drafts.enqueueSave(lease, 2L) { ProtectedChatDraftContent(plaintext = "newer") }
+        assertFalse(drafts.acknowledgeSend(send))
+        assertEquals("newer", reopened.await())
+
+        val cleanupKey = key.copy(chatId = "secret-chat-cleanup")
+        val cleanupBinding = "secret-v1:secret-chat-cleanup:42:peer-device"
+        val cleanupLease = cache.openProtectedChatDraft(cleanupKey, cleanupBinding)
+        val cleanupSend = checkNotNull(
+            drafts.beginSend(ProtectedChatDraftSendSnapshot("cleanup source", "cleanup source", 1L, cleanupBinding, cleanupLease)) {
+                ProtectedChatDraftContent(plaintext = "cleanup source")
+            },
+        )
+        assertTrue(cleanupSend.prepared.await())
+        cache.clearProtectedChatDrafts(scope, cleanupKey.deviceId, cleanupKey.chatId, cleanupKey.kind)
+        assertFalse(drafts.acknowledgeSend(cleanupSend))
+        drafts.enqueueSave(cleanupLease, 2L) { ProtectedChatDraftContent(plaintext = "late old snapshot") }
+        val cleanLease = drafts.open(cleanupKey, cleanupBinding)
+        assertEquals(null, drafts.read(cleanLease))
+    }
+
+    @Test
+    fun cleanupFencesFirstWriteBeforeAnyDraftRowExists() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat", ProtectedChatDraftKind.SECRET)
+        val lease = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device")
+
+        cache.clearProtectedChatDrafts(scope, key.deviceId, key.chatId, key.kind)
+
+        assertFalse(cache.saveProtectedChatDraft(lease, 1L, ProtectedChatDraftContent(plaintext = "late")))
+        assertEquals(null, cache.readProtectedChatDraft(cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device")))
+    }
+
+    @Test
+    fun rolledBackDraftCleanupLeavesTheExistingLeaseUsable() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat", ProtectedChatDraftKind.SECRET)
+        val lease = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device")
+        val first = ProtectedChatDraftContent(plaintext = "before cleanup")
+        val second = ProtectedChatDraftContent(plaintext = "after rollback")
+        assertTrue(cache.saveProtectedChatDraft(lease, 1L, first))
+
+        val databaseField = ChatCacheRepository::class.java.getDeclaredField("database").apply { isAccessible = true }
+        val database = databaseField.get(cache) as ChatCacheDatabase
+        val sqlite = database.openHelper.writableDatabase
+        sqlite.execSQL(
+            "CREATE TRIGGER fail_protected_draft_delete BEFORE DELETE ON protected_chat_drafts " +
+                "BEGIN SELECT RAISE(ABORT, 'forced rollback'); END",
+        )
+        try {
+            assertThrows(Exception::class.java) {
+                runBlocking { cache.clearProtectedChatDrafts(scope, key.deviceId, key.chatId, key.kind) }
+            }
+        } finally {
+            sqlite.execSQL("DROP TRIGGER fail_protected_draft_delete")
+        }
+
+        assertTrue(cache.saveProtectedChatDraft(lease, 2L, second))
+        assertEquals("after rollback", cache.readProtectedChatDraft(lease)?.content?.plaintext)
+    }
+
+    @Test
+    fun secretDraftBindingChangeCannotReusePriorSessionText() = runBlocking {
+        val key = ProtectedChatDraftKey(scope, "device-a", "secret-chat", ProtectedChatDraftKind.SECRET)
+        val oldSession = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device:session-a")
+        assertTrue(cache.saveProtectedChatDraft(oldSession, 1L, ProtectedChatDraftContent(plaintext = "old session")))
+
+        val newSession = cache.openProtectedChatDraft(key, "secret-v1:secret-chat:42:peer-device:session-b")
+
+        assertEquals(null, cache.readProtectedChatDraft(newSession))
+        assertFalse(cache.saveProtectedChatDraft(oldSession, 2L, ProtectedChatDraftContent(plaintext = "late old session")))
     }
 
     @Test

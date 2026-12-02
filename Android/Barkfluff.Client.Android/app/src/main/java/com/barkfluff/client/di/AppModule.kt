@@ -7,6 +7,7 @@ import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.ProtectedChatDraftKind
 import com.barkfluff.client.cache.RoomUserBadgeCache
 import com.barkfluff.client.cache.UserBadgeCache
 import com.barkfluff.client.cache.UserBadgeRepository
@@ -348,15 +349,52 @@ object AppModule {
     @Singleton
     fun providePrivateChatRepository(
         @ApplicationContext context: Context,
-        transport: GrpcApiTransport
-    ): PrivateChatRepository = PrivateChatRepository(context, transport)
+        transport: GrpcApiTransport,
+        cache: ChatCacheRepository,
+    ): PrivateChatRepository = PrivateChatRepository(
+        context,
+        transport,
+        clearDraftForChat = { chatId ->
+            val globalParam = GlobalParam(context)
+            CacheScope.from(globalParam)?.let { scope ->
+                cache.clearProtectedChatDrafts(
+                    scope = scope,
+                    deviceId = globalParam.deviceId,
+                    chatId = chatId,
+                    kind = ProtectedChatDraftKind.PRIVATE,
+                )
+            }
+        },
+        clearAllPrivateDrafts = {
+            cache.clearProtectedChatDrafts(kind = ProtectedChatDraftKind.PRIVATE)
+        },
+    )
 
     @Provides
     @Singleton
     fun provideSecretChatRepository(
+        @ApplicationContext context: Context,
         transport: GrpcApiTransport,
-        signalStore: BarkFluffSignalStore
-    ): SecretChatRepository = SecretChatRepository(transport, signalStore)
+        signalStore: BarkFluffSignalStore,
+        cache: dagger.Lazy<ChatCacheRepository>,
+    ): SecretChatRepository = SecretChatRepository(
+        transport,
+        signalStore,
+        clearSecretDrafts = {
+            cache.get().clearProtectedChatDrafts(kind = ProtectedChatDraftKind.SECRET)
+        },
+        clearSecretDraft = { chatId ->
+            val globalParam = GlobalParam(context)
+            CacheScope.from(globalParam)?.let { scope ->
+                cache.get().clearProtectedChatDrafts(
+                    scope = scope,
+                    deviceId = globalParam.deviceId,
+                    chatId = chatId,
+                    kind = ProtectedChatDraftKind.SECRET,
+                )
+            }
+        },
+    )
 
     @Provides
     @Singleton

@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import barkfluff.shared.Shared
 import com.barkfluff.client.adapter.MessageAdapter
@@ -13,8 +14,12 @@ import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.ProtectedChatDraftKey
+import com.barkfluff.client.cache.ProtectedChatDraftKind
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityChatBinding
+import com.barkfluff.client.drafts.ProtectedChatComposerDraft
+import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.repository.PrivateChatRepository
@@ -26,7 +31,11 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Контроллер приватного чата (E2E через passphrase). Рендерит в общий shell ChatActivity
@@ -40,6 +49,7 @@ class PrivateChatController(
     private val adapter: MessageAdapter,
     private val repo: PrivateChatRepository,
     private val chatCacheRepository: ChatCacheRepository,
+    private val protectedChatDraftRepository: ProtectedChatDraftRepository,
     private val realtimeService: RealtimeService,
     private val globalParam: GlobalParam,
     private val chatId: String,
@@ -49,14 +59,20 @@ class PrivateChatController(
     private val cacheScope: CacheScope? = CacheScope.from(globalParam)
     private val networkAvailability = (activity.application as BarkFluffApplication).networkAvailability
     private var historyUnlocked = false
+    private var unlockedComposerStarted = false
+    private var draftComposer: ProtectedChatComposerDraft? = null
+    private var unlockedDraftKeyEpoch: Long? = null
 
     companion object {
         private const val TAG = "PrivateChatController"
     }
 
     fun start(inviteState: Int, inviterUserId: Long) {
+        setInputEnabled(false)
         binding.messageEditText.setHint(R.string.hint_encrypted_message)
         binding.sendButton.setOnClickListener { onSendClicked() }
+        setupDraftComposer()
+        observeDraftKeyEpoch()
         binding.e2eInviteAcceptButton.setOnClickListener { promptPassphraseAndAccept() }
         binding.e2eInviteDeclineButton.setOnClickListener { declineInvite() }
         resolveModeAndStart(inviteState, inviterUserId)
@@ -164,8 +180,7 @@ class PrivateChatController(
                         remember.isChecked
                     ).onSuccess {
                         binding.e2eInviteContainer.visibility = View.GONE
-                        setInputEnabled(true)
-                        loadHistory()
+                        startUnlockedComposer()
                     }.onFailure { error ->
                         Log.w(TAG, "Failed to accept private chat invite", error)
                         if (activity.exitToLoginIfAccountRestricted(error)) return@onFailure
@@ -207,7 +222,6 @@ class PrivateChatController(
                 .collect { event ->
                     if (event.accepted) {
                         binding.e2eBanner.visibility = View.GONE
-                        setInputEnabled(true)
                         ensureUnlockedThenLoad()
                     } else {
                         showRejectedMode()
@@ -229,7 +243,7 @@ class PrivateChatController(
 
     private fun ensureUnlockedThenLoad() {
         if (repo.hasKey(chatId)) {
-            loadHistory(includeCache = true)
+            startUnlockedComposer()
             return
         }
         promptPassphraseAndUnlock()
@@ -280,7 +294,7 @@ class PrivateChatController(
                         rememberKey = remember.isChecked,
                     )
                     if (ok) {
-                        loadHistory(includeCache = true)
+                        startUnlockedComposer()
                     } else {
                         Toast.makeText(activity, R.string.invalid_passphrase, Toast.LENGTH_LONG).show()
                         activity.finish()
@@ -289,6 +303,80 @@ class PrivateChatController(
             }
             .setNegativeButton(R.string.btn_cancel) { _, _ -> activity.finish() }
             .showImeAware()
+    }
+
+    private fun setupDraftComposer() {
+        val scope = cacheScope ?: return
+        val deviceId = globalParam.deviceId
+        val userId = globalParam.userId
+        draftComposer = ProtectedChatComposerDraft.privateChat(
+            activity = activity,
+            editText = binding.messageEditText,
+            drafts = protectedChatDraftRepository,
+            key = ProtectedChatDraftKey(scope, deviceId, chatId, ProtectedChatDraftKind.PRIVATE),
+            scopeId = scope.id,
+            deviceId = deviceId,
+            chatId = chatId,
+            canAccess = { bindingId ->
+                val epoch = unlockedDraftKeyEpoch
+                bindingId == "private-draft-v1" && epoch != null && isCurrentScope(scope, userId, deviceId) &&
+                    withContext(Dispatchers.IO) { repo.isDraftKeyCurrent(chatId, epoch) }
+            },
+            encodePrivateText = { text -> repo.encryptDraft(chatId, scope.id, deviceId, text) },
+            decodePrivateText = { encrypted -> repo.decryptDraft(chatId, scope.id, deviceId, encrypted) },
+        )
+    }
+
+    private fun observeDraftKeyEpoch() {
+        activity.lifecycleScope.launch {
+            repo.observeDraftKeyEpoch(chatId).collect { epoch ->
+                val expected = unlockedDraftKeyEpoch ?: return@collect
+                if (epoch != expected) {
+                    unlockedDraftKeyEpoch = null
+                    unlockedComposerStarted = false
+                    draftComposer?.revoke()
+                    setInputEnabled(false)
+                }
+            }
+        }
+    }
+
+    private fun isCurrentScope(scope: CacheScope, userId: Long, deviceId: String): Boolean {
+        val current = GlobalParam(activity.applicationContext)
+        return CacheScope.from(current) == scope && current.userId == userId && current.deviceId == deviceId
+    }
+
+    private fun startUnlockedComposer() {
+        if (unlockedComposerStarted) {
+            loadHistory(includeCache = true)
+            return
+        }
+        activity.lifecycleScope.launch {
+            val scope = cacheScope
+            val userId = globalParam.userId
+            val deviceId = globalParam.deviceId
+            val epoch = withContext(Dispatchers.IO) { repo.activeDraftKeyEpoch(chatId) }
+            if (scope == null || epoch == null) {
+                unlockedDraftKeyEpoch = null
+                setInputEnabled(false)
+                return@launch
+            }
+            unlockedDraftKeyEpoch = epoch
+            val activation = runCatching { draftComposer?.activate() }
+            activation.onFailure { Log.w(TAG, "Could not restore private chat draft", it) }
+            val accessible = activation.isSuccess && draftComposer?.isActivated == true &&
+                isCurrentScope(scope, userId, deviceId) &&
+                withContext(Dispatchers.IO) { repo.isDraftKeyCurrent(chatId, epoch) }
+            if (!accessible) {
+                unlockedDraftKeyEpoch = null
+                draftComposer?.revoke()
+                setInputEnabled(false)
+                return@launch
+            }
+            unlockedComposerStarted = true
+            setInputEnabled(true)
+            loadHistory(includeCache = true)
+        }
     }
 
     private suspend fun loadCachedHistory() {
@@ -333,33 +421,91 @@ class PrivateChatController(
     }
 
     private fun onSendClicked() {
-        val text = binding.messageEditText.text?.toString()?.trim().orEmpty()
+        val snapshot = draftComposer?.captureForSend()
+        val text = snapshot?.text ?: binding.messageEditText.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
-        binding.messageEditText.setText("")
-        activity.lifecycleScope.launch {
-            repo.sendText(chatId, text)
-                .onSuccess { sent ->
-                    cacheScope?.let { scope ->
-                        activity.lifecycleScope.launch {
-                            runCatching { chatCacheRepository.savePrivateMessages(scope, chatId, listOf(sent.raw)) }
+        val expectedScope = cacheScope ?: return
+        val expectedUserId = globalParam.userId
+        val expectedDeviceId = globalParam.deviceId
+        val expectedKeyEpoch = unlockedDraftKeyEpoch ?: return
+        val composer = draftComposer
+        val send = snapshot?.let { composer?.beginSend(it) }
+        if (snapshot != null && send == null) return
+        if (snapshot == null) binding.messageEditText.setText("")
+        val protectedSend = snapshot != null
+        val pendingText = AtomicReference(text)
+        val fallbackText = if (protectedSend) null else text
+        protectedChatDraftRepository.launchInApplication {
+            var requestText: String? = null
+            var restoreText = fallbackText
+            var serverAccepted = false
+            try {
+                val prepared = send?.prepared?.await() ?: true
+                val result = when {
+                    !prepared -> Result.failure(IllegalStateException("Private chat draft could not be saved before sending."))
+                    !isCurrentScope(expectedScope, expectedUserId, expectedDeviceId) ||
+                        !repo.isDraftKeyCurrent(chatId, expectedKeyEpoch) ||
+                        (send != null && !protectedChatDraftRepository.isCurrent(send.lease)) ->
+                        Result.failure(IllegalStateException("Private chat access changed before sending."))
+                    else -> {
+                        requestText = pendingText.getAndSet(null)
+                        repo.sendText(chatId, checkNotNull(requestText))
+                    }
+                }
+                pendingText.set(null)
+                requestText = null
+                val sent = result.getOrNull()
+                if (sent != null) {
+                    serverAccepted = true
+                    if (protectedSend && send != null) {
+                        withContext(NonCancellable) { composer?.sendSucceeded(send) }
+                    }
+                    restoreText = null
+                    if (isCurrentScope(expectedScope, expectedUserId, expectedDeviceId)) {
+                        runCatching { chatCacheRepository.savePrivateMessages(expectedScope, chatId, listOf(sent.raw)) }
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!isUiActive()) return@withContext
+                        val newList = adapter.currentList + sent.toItem()
+                        adapter.submitList(newList) {
+                            binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
                         }
                     }
-                    val newList = adapter.currentList + sent.toItem()
-                    adapter.submitList(newList) {
-                        binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
+                } else {
+                    val error = result.exceptionOrNull() ?: IllegalStateException("Private message send failed")
+                    if (!protectedSend) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (isUiActive() && binding.messageEditText.text.isNullOrEmpty()) {
+                                restoreText?.let { text ->
+                                    binding.messageEditText.setText(text)
+                                    binding.messageEditText.setSelection(text.length)
+                                }
+                            }
+                        }
+                    }
+                    restoreText = null
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!isUiActive()) return@withContext
+                        if (activity.exitToLoginIfAccountRestricted(error)) return@withContext
+                        Toast.makeText(
+                            activity,
+                            activity.accountRestrictionRpcMessage(error)
+                                ?: activity.getString(R.string.private_chat_message_send_failed, error.message.orEmpty()),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
-                .onFailure { error ->
-                    if (activity.exitToLoginIfAccountRestricted(error)) return@onFailure
-                    Toast.makeText(
-                        activity,
-                        activity.accountRestrictionRpcMessage(error)
-                            ?: activity.getString(R.string.private_chat_message_send_failed, error.message.orEmpty()),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+            } finally {
+                requestText = null
+                restoreText = null
+                pendingText.set(null)
+                if (!serverAccepted && send != null) composer?.sendFailed(send)
+            }
         }
     }
+
+    private fun isUiActive(): Boolean = !activity.isFinishing && !activity.isDestroyed &&
+        activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private fun observeRealtime() {
         activity.lifecycleScope.launch {

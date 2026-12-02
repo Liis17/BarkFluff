@@ -48,8 +48,12 @@ object LogoutHelper {
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
                 val scope = CacheScope.from(GlobalParam(context))
-                if (scope != null) app.federatedFirstMessageDraftRepository.invalidateScope(scope)
+                if (scope != null) {
+                    runCatching { app.federatedFirstMessageDraftRepository.invalidateScope(scope) }
+                        .onFailure { Log.e(TAG, "Не удалось закрыть федеративные черновики", it) }
+                }
                 app.secretChatRepository.awaitHistoryIdle()
+                forgetPrivateKeys(app.privateChatRepository::forgetAll)
                 app.chatCacheRepository.clearAll()
             },
             finalizeCredentials = {
@@ -66,7 +70,11 @@ object LogoutHelper {
      */
     suspend fun exitRejectedSession(context: Context, prekeyManager: PrekeyManager): Boolean = runCryptoExit(
         cryptoExit = { prepareCryptoExit(context, prekeyManager) },
-        localCleanup = {},
+        localCleanup = {
+            val app = context.applicationContext as BarkFluffApplication
+            forgetPrivateKeys(app.privateChatRepository::forgetAll)
+            app.chatCacheRepository.clearProtectedChatDrafts()
+        },
         finalizeCredentials = {
             withContext(Dispatchers.IO) { GlobalParam(context).deviceId = UUID.randomUUID().toString() }
         },
@@ -133,7 +141,7 @@ object LogoutHelper {
         callEventsShutdown: () -> Unit,
         cancelOutgoing: suspend () -> Unit,
         clearChatCache: suspend () -> Unit,
-        forgetPrivateChats: () -> Unit,
+        forgetPrivateChats: suspend () -> Unit,
         prekeyManager: PrekeyManager,
     ) {
         val notificationScopeId = CacheScope.from(GlobalParam(context))?.id
@@ -148,7 +156,7 @@ object LogoutHelper {
         val completed = runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
-                clearLocalData(context, cancelOutgoing, clearChatCache) {
+                clearLocalData(context, cancelOutgoing, clearChatCache, forgetPrivateChats) {
                     val scope = CacheScope.from(GlobalParam(context))
                     if (scope != null) federatedDraftRepository?.invalidateScope(scope)
                 }
@@ -174,7 +182,6 @@ object LogoutHelper {
             finalizeCredentials = {
                 notificationScopeId?.let { NotificationHelper.dismissAllForScope(context, it) }
                 withContext(Dispatchers.IO) {
-                    forgetPrivateChats()
                     GlobalParam(context).clearUserData()
                 }
                 Log.i(TAG, "Настройки аккаунта очищены (device_id сброшен)")
@@ -194,13 +201,19 @@ object LogoutHelper {
         context: Context,
         cancelOutgoing: suspend () -> Unit,
         clearChatCache: suspend () -> Unit,
+        forgetPrivateChats: suspend () -> Unit,
         invalidateFederatedDrafts: suspend () -> Unit,
     ) {
         // WorkManager inputs contain no payload; cancel jobs before removing the scoped DB
         // rows and no-backup media so an old account can never resume after a switch.
-        cancelOutgoing()
+        try {
+            cancelOutgoing()
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка отмены исходящих сообщений", e)
+        }
         Log.i(TAG, "Realtime-стримы остановлены")
-        invalidateFederatedDrafts()
+        runCatching { invalidateFederatedDrafts() }
+            .onFailure { Log.e(TAG, "Не удалось закрыть федеративные черновики", it) }
 
         // 2. Очистка кешей приложения — до очистки настроек, пока контекст ещё валиден
         try {
@@ -227,11 +240,20 @@ object LogoutHelper {
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка очистки кеша медиафайлов", e)
         }
+        forgetPrivateKeys(forgetPrivateChats)
         try {
             clearChatCache()
             Log.i(TAG, "Кеш чатов очищен")
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка очистки кеша чатов", e)
+        }
+    }
+
+    private suspend fun forgetPrivateKeys(forget: suspend () -> Unit) {
+        try {
+            forget()
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка очистки ключей приватных чатов", e)
         }
     }
 }

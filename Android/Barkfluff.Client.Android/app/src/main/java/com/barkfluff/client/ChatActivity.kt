@@ -66,6 +66,7 @@ import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.drafts.FederatedFirstMessageSession
+import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
@@ -164,6 +165,7 @@ class ChatActivity : AppCompatActivity() {
     @Inject lateinit var secretChatRepository: SecretChatRepository
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
     @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
+    @Inject lateinit var protectedChatDraftRepository: ProtectedChatDraftRepository
 
     @Inject lateinit var messageGateway: MessageGateway
     @Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
@@ -1058,6 +1060,7 @@ class ChatActivity : AppCompatActivity() {
         binding.chatAvatarPlaceholder.text = chatTitle.trim().firstOrNull()?.uppercase() ?: "?"
 
         // Ввод: только текст.
+        binding.messageEditText.isSaveEnabled = false
         binding.attachButton.visibility = View.GONE
         binding.stickerButton.visibility = View.GONE
         binding.stickerPanelContainer.visibility = View.GONE
@@ -1103,6 +1106,7 @@ class ChatActivity : AppCompatActivity() {
                     adapter = e2eAdapter,
                     repo = privateChatRepository,
                     chatCacheRepository = chatCacheRepository,
+                    protectedChatDraftRepository = protectedChatDraftRepository,
                     realtimeService = realtimeService,
                     globalParam = globalParam,
                     chatId = chatId,
@@ -1134,6 +1138,7 @@ class ChatActivity : AppCompatActivity() {
                     adapter = e2eAdapter,
                     repo = secretChatRepository,
                     chatCacheRepository = chatCacheRepository,
+                    protectedChatDraftRepository = protectedChatDraftRepository,
                     realtimeService = realtimeService,
                     globalParam = globalParam,
                     chat = chat,
