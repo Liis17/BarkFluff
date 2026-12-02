@@ -2,50 +2,78 @@ package com.barkfluff.client.utils
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.widget.ImageView
 import android.graphics.drawable.BitmapDrawable
+import android.widget.ImageView
 import barkfluff.shared.Shared
+import coil.ImageLoader
 import coil.annotation.ExperimentalCoilApi
 import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
-import coil.ImageLoader
 import coil.imageLoader
-import coil.load
 import coil.memory.MemoryCache
-import coil.request.SuccessResult
 import coil.request.ImageRequest
+import coil.request.SuccessResult
 import coil.size.Size
-import kotlinx.coroutines.Dispatchers
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
-/**
- * Утилита для загрузки изображений без круглой обрезки.
- * Переиспользует OkHttp-клиент, ImageLoader и URL-кэш из AvatarLoader.
- */
+/** Media image requests use endpoint+user-scoped Coil keys and reject stale bind callbacks. */
 object ImageLoadHelper {
+    private const val SESSION_REQUEST_PARAMETER = "barkfluff.attachment_session_generation"
+    private val attachmentUrlCache = ScopedAttachmentUrlCache()
 
-    fun loadLocal(imageView: ImageView, attachment: Shared.MessageAttachment, file: File) {
-        imageView.tag = "local:${attachment.fileId}"
-        imageView.load(file, AvatarLoader.getImageLoader(imageView.context)) {
-            memoryCacheKey("attachment:${attachment.fileId}")
-            // Текущая картинка остаётся на месте, пока файл декодируется: без пустого кадра.
-            placeholder(imageView.drawable)
-            size(maxOf(imageView.width, imageView.height, 256).coerceAtMost(1024))
-            when (attachment.type) {
-                Shared.MessageAttachmentType.VIDEO -> decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
-                Shared.MessageAttachmentType.GIF -> decoderFactory(ImageDecoderDecoder.Factory())
-                else -> Unit
+    internal suspend fun refreshExpiredAttachmentUrl(
+        cacheKey: String,
+        sessionGeneration: Long,
+        expiredUrl: String,
+    ): String? = attachmentUrlCache.refresh(cacheKey, sessionGeneration, expiredUrl)
+
+    fun loadLocal(
+        imageView: ImageView,
+        attachment: Shared.MessageAttachment,
+        file: File,
+        scopeId: String? = FileCache.currentScopeId(),
+        cacheFileId: String = attachment.fileId,
+        expectedSessionToken: MediaSessionToken? = null,
+    ) {
+        val scope = scopeId?.takeIf(String::isNotBlank) ?: return
+        val token = expectedSessionToken ?: MediaSessionGate.capture(scope) ?: return
+        if (token.scopeId != scope || !MediaSessionGate.isCurrent(token)) return
+        val key = MediaSessionGate.attachmentCacheKey(scope, cacheFileId)
+        imageView.tag = key
+        val request = ImageRequest.Builder(imageView.context)
+            .data(file)
+            .memoryCacheKey(key)
+            .diskCacheKey(key)
+            .placeholder(imageView.drawable)
+            .target(
+                onSuccess = { drawable ->
+                    if (isBound(imageView, scope, token, key)) imageView.setImageDrawable(drawable)
+                },
+                onError = { if (isBound(imageView, scope, token, key)) Unit },
+            )
+            .size(maxOf(imageView.width, imageView.height, 256).coerceAtMost(1024))
+            .apply {
+                when (attachment.type) {
+                    Shared.MessageAttachmentType.VIDEO -> decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
+                    Shared.MessageAttachmentType.GIF -> decoderFactory(ImageDecoderDecoder.Factory())
+                    else -> Unit
+                }
             }
-        }
+            .build()
+        AvatarLoader.getImageLoader(imageView.context).enqueue(request)
     }
 
-    /** Синхронно отдаёт уже декодированное превью вложения из памяти, если оно там есть. */
-    fun peekMemory(context: Context, fileId: String): Bitmap? =
-        if (fileId.isBlank()) null else peekMemory(AvatarLoader.getImageLoader(context), "attachment:$fileId")
+    /** Synchronously returns an already decoded attachment bitmap from the current scope. */
+    fun peekMemory(context: Context, fileId: String, scopeId: String? = FileCache.currentScopeId()): Bitmap? {
+        val scope = scopeId?.takeIf(String::isNotBlank) ?: return null
+        if (!MediaSessionGate.isOpen(scope) || fileId.isBlank()) return null
+        return peekMemory(AvatarLoader.getImageLoader(context), MediaSessionGate.attachmentCacheKey(scope, fileId))
+    }
 
     fun peekMemory(loader: ImageLoader, key: String): Bitmap? {
         val memory = loader.memoryCache ?: return null
@@ -53,94 +81,112 @@ object ImageLoadHelper {
         return memory[memoryKey]?.bitmap
     }
 
-    /**
-     * Кладёт только что загруженный на сервер файл в файловый кеш и память под его fileId:
-     * подтверждённое сообщение показывает его сразу, без повторного скачивания и мигания.
-     */
-    suspend fun seedSentAttachment(context: Context, fileId: String, file: File, isVideo: Boolean, decodePreview: Boolean) {
-        val cached = FileCache.adopt(fileId, file) ?: return
-        if (!decodePreview) return
+    /** Caches a just-sent attachment under the active endpoint+user key. */
+    suspend fun seedSentAttachment(
+        context: Context,
+        fileId: String,
+        file: File,
+        isVideo: Boolean,
+        decodePreview: Boolean,
+        scopeId: String? = FileCache.currentScopeId(),
+    ) {
+        val scope = scopeId?.takeIf(String::isNotBlank) ?: return
+        val token = MediaSessionGate.capture(scope) ?: return
+        val cached = FileCache.adopt(fileId, file, scope) ?: return
+        if (!decodePreview || !MediaSessionGate.isCurrent(token)) return
+        val key = MediaSessionGate.attachmentCacheKey(scope, fileId)
         AvatarLoader.getImageLoader(context).execute(
             ImageRequest.Builder(context)
                 .data(cached)
-                .memoryCacheKey("attachment:$fileId")
+                .memoryCacheKey(key)
+                .diskCacheKey(key)
                 .size(1024)
                 .apply { if (isVideo) decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) } }
                 .build()
         )
     }
 
-    /** Historical preview caches remain usable without resolving a URL or issuing HTTP. */
+    /** Loads scoped memory/disk content without consulting the shared avatar URL cache. */
     @OptIn(ExperimentalCoilApi::class)
     suspend fun loadCached(imageView: ImageView, attachment: Shared.MessageAttachment): Boolean {
-        val tag = "cached:${attachment.fileId}"
-        imageView.tag = tag
-        val ids = listOf(attachment.fileId, attachment.previewFileId).filter(String::isNotBlank)
-        val keys = (ids + "attachment:${attachment.fileId}" + FileMediaUrl.rewrite(imageView.context, attachment.previewUrl) +
-            ids.mapNotNull { AvatarLoader.urlCache[it] ?: AvatarLoader.getUrlFromCache(it) }).filter(String::isNotBlank).distinct()
+        val scope = FileCache.currentScopeId() ?: return false
+        val token = MediaSessionGate.capture(scope) ?: return false
+        val fileIds = listOf(attachment.fileId, attachment.previewFileId).filter(String::isNotBlank).distinct()
+        val key = MediaSessionGate.attachmentCacheKey(scope, attachment.fileId)
+        imageView.tag = key
+
+        for (fileId in fileIds) {
+            val file = FileCache.getFile(fileId, scope) ?: continue
+            loadLocal(imageView, attachment, file, scope, fileId, token)
+            return true
+        }
+
+        val keys = fileIds.map { MediaSessionGate.attachmentCacheKey(scope, it) }
         val loaders = listOf(AvatarLoader.getImageLoader(imageView.context), imageView.context.imageLoader).distinct()
-        val drawable = try { withContext(Dispatchers.IO) {
-            for (loader in loaders) {
-                for (key in keys) {
-                    val memory = loader.memoryCache
-                    val memoryKey = memory?.keys?.firstOrNull { it.key == key } ?: MemoryCache.Key(key)
-                    memory?.get(memoryKey)?.bitmap?.let { return@withContext BitmapDrawable(imageView.resources, it) }
-                    val snapshot = loader.diskCache?.openSnapshot(key) ?: continue
-                    snapshot.use {
-                        val result = loader.execute(ImageRequest.Builder(imageView.context)
-                            .data(it.data.toFile())
-                            .size(1024)
-                            .build())
-                        if (result is SuccessResult) return@withContext result.drawable
+        val drawable = try {
+            withContext(Dispatchers.IO) {
+                for (loader in loaders) {
+                    for (cacheKey in keys) {
+                        val memory = loader.memoryCache
+                        val memoryKey = memory?.keys?.firstOrNull { it.key == cacheKey } ?: MemoryCache.Key(cacheKey)
+                        memory?.get(memoryKey)?.bitmap?.let {
+                            return@withContext BitmapDrawable(imageView.resources, it)
+                        }
+                        val snapshot = loader.diskCache?.openSnapshot(cacheKey) ?: continue
+                        snapshot.use {
+                            val result = loader.execute(
+                                ImageRequest.Builder(imageView.context)
+                                    .data(it.data.toFile())
+                                    .memoryCacheKey(cacheKey)
+                                    .diskCacheKey(cacheKey)
+                                    .size(1024)
+                                    .build()
+                            )
+                            if (result is SuccessResult) return@withContext result.drawable
+                        }
                     }
                 }
+                null
             }
-            null
-        } } catch (e: CancellationException) {
-            throw e
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
-        if (imageView.tag != tag || drawable == null) return false
+        if (!isBound(imageView, scope, token, key) || drawable == null) return false
         imageView.setImageDrawable(drawable)
         return true
     }
 
-    /**
-     * Загружает изображение по fileId в ImageView.
-     * Использует URL-кэш и Coil (memory/disk cache внутри Coil).
-     * Без CircleCropTransformation (для превью вложений и полноэкранного просмотра).
-     * Использует lambda target вместо target(imageView) для защиты от race condition при recycling.
-     * @param size Размер изображения (0 = без ограничения, >0 = фиксированный размер)
-     */
     fun loadByFileId(
         imageView: ImageView,
         fileId: String,
         getUrlCallback: suspend () -> String?,
         onSuccess: (() -> Unit)? = null,
         onError: (() -> Unit)? = null,
-        size: Int = 0
+        size: Int = 0,
+        isVideo: Boolean = false,
+        fallbackUrlCallback: (suspend () -> String?)? = null,
+        expectedSessionToken: MediaSessionToken? = null,
     ) {
-        // Привязываем fileId к ImageView для защиты от race condition при recycling
-        imageView.tag = fileId
+        val scope = FileCache.currentScopeId() ?: return
+        val token = expectedSessionToken ?: MediaSessionGate.capture(scope) ?: return
+        if (token.scopeId != scope || !MediaSessionGate.isCurrent(token)) return
+        val key = MediaSessionGate.attachmentCacheKey(scope, fileId)
+        imageView.tag = key
 
-        // 1. Проверяем runtime кэш (ConcurrentHashMap из AvatarLoader)
-        val cachedUrl = AvatarLoader.urlCache[fileId]
-        if (cachedUrl != null) {
-            loadFromUrl(imageView, cachedUrl, fileId, onSuccess, onError, size)
+        FileCache.getFile(fileId, scope)?.let { file ->
+            loadFromFile(imageView, file, key, scope, token, onSuccess, onError, size, isVideo)
             return
         }
 
-        // 2. Проверяем персистентный кэш
-        val persistentUrl = AvatarLoader.getUrlFromCache(fileId)
-        if (persistentUrl != null) {
-            // Сохраняем в runtime кэш для будущих запросов
-            AvatarLoader.urlCache[fileId] = persistentUrl
-            loadFromUrl(imageView, persistentUrl, fileId, onSuccess, onError, size)
-            return
+        if (fallbackUrlCallback == null) {
+            attachmentUrlCache.get(key, scope, token.generation)?.let { url ->
+                loadFromUrl(imageView, url, key, scope, token, onSuccess, onError, size)
+                return
+            }
         }
 
-        // 3. Fetch URL via callback (gRPC или preview_url)
         MainScope().launch {
             val url = try {
                 withContext(Dispatchers.IO) { getUrlCallback() }
@@ -149,57 +195,131 @@ object ImageLoadHelper {
             } catch (_: Exception) {
                 null
             }
+            if (!isBound(imageView, scope, token, key)) return@launch
             if (url.isNullOrBlank()) {
-                withContext(Dispatchers.Main) { if (imageView.tag == fileId) onError?.invoke() }
+                withContext(Dispatchers.Main) {
+                    if (isBound(imageView, scope, token, key)) onError?.invoke()
+                }
                 return@launch
             }
-            // Сохраняем URL в оба кэша
-            AvatarLoader.urlCache[fileId] = url
-            AvatarLoader.putUrlInCache(fileId, url)
-            
+            if (fallbackUrlCallback == null) {
+                attachmentUrlCache.put(
+                    cacheKey = key,
+                    scopeId = scope,
+                    sessionGeneration = token.generation,
+                    url = url,
+                    isCurrent = { FileCache.currentScopeId() == scope && MediaSessionGate.isCurrent(token) },
+                    fetchFreshUrl = getUrlCallback,
+                )
+            }
+            val requestOnError = errorHandler(
+                imageView, fallbackUrlCallback, scope, token, key, onError,
+            )
             withContext(Dispatchers.Main) {
-                if (imageView.tag != fileId) return@withContext // View recycled
-                loadFromUrl(imageView, url, fileId, onSuccess, onError, size)
+                if (isBound(imageView, scope, token, key)) {
+                    loadFromUrl(imageView, url, key, scope, token, onSuccess, requestOnError, size)
+                }
             }
         }
+    }
+
+    private fun loadFromFile(
+        imageView: ImageView,
+        file: File,
+        cacheKey: String,
+        scope: String,
+        token: MediaSessionToken,
+        onSuccess: (() -> Unit)?,
+        onError: (() -> Unit)?,
+        size: Int,
+        isVideo: Boolean,
+    ) {
+        val request = ImageRequest.Builder(imageView.context)
+            .data(file)
+            .memoryCacheKey(cacheKey)
+            .diskCacheKey(cacheKey)
+            .crossfade(200)
+            .placeholder(imageView.drawable)
+            .target(
+                onSuccess = { drawable ->
+                    if (isBound(imageView, scope, token, cacheKey)) {
+                        imageView.setImageDrawable(drawable)
+                        onSuccess?.invoke()
+                    }
+                },
+                onError = { if (isBound(imageView, scope, token, cacheKey)) onError?.invoke() },
+            )
+            .apply {
+                if (isVideo) decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
+                else decoderFactory(ImageDecoderDecoder.Factory())
+                if (size > 0) size(size) else size(Size.ORIGINAL)
+            }
+            .build()
+        AvatarLoader.getImageLoader(imageView.context).enqueue(request)
     }
 
     private fun loadFromUrl(
         imageView: ImageView,
         url: String,
         cacheKey: String,
+        scope: String,
+        token: MediaSessionToken,
         onSuccess: (() -> Unit)?,
         onError: (() -> Unit)?,
-        size: Int
+        size: Int,
     ) {
-        val imageLoader = AvatarLoader.getImageLoader(imageView.context)
-        val requestBuilder = ImageRequest.Builder(imageView.context)
+        val request = ImageRequest.Builder(imageView.context)
             .data(url)
             .memoryCacheKey(cacheKey)
             .diskCacheKey(cacheKey)
+            .setParameter(SESSION_REQUEST_PARAMETER, token.generation)
             .crossfade(200)
             .target(
                 onSuccess = { drawable ->
-                    if (imageView.tag == cacheKey) {
+                    if (isBound(imageView, scope, token, cacheKey)) {
                         imageView.setImageDrawable(drawable)
                         onSuccess?.invoke()
                     }
                 },
-                onError = { _ ->
-                    if (imageView.tag == cacheKey) {
-                        onError?.invoke()
+                onError = { if (isBound(imageView, scope, token, cacheKey)) onError?.invoke() },
+            )
+            .apply { if (size > 0) size(size) else size(Size.ORIGINAL) }
+            .build()
+        AvatarLoader.getImageLoader(imageView.context).enqueue(request)
+    }
+
+    private fun isBound(imageView: ImageView, scope: String, token: MediaSessionToken, key: String): Boolean =
+        imageView.tag == key && FileCache.currentScopeId() == scope && MediaSessionGate.isCurrent(token)
+
+    private fun errorHandler(
+        imageView: ImageView,
+        fallbackUrlCallback: (suspend () -> String?)?,
+        scope: String,
+        token: MediaSessionToken,
+        key: String,
+        onError: (() -> Unit)?,
+    ): (() -> Unit)? {
+        if (fallbackUrlCallback == null) return onError
+        return {
+            MainScope().launch {
+                val fallback = try {
+                    withContext(Dispatchers.IO) { fallbackUrlCallback() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (!isBound(imageView, scope, token, key)) return@launch
+                if (fallback.isNullOrBlank()) {
+                    withContext(Dispatchers.Main) { if (isBound(imageView, scope, token, key)) onError?.invoke() }
+                    return@launch
+                }
+                withContext(Dispatchers.Main) {
+                    if (isBound(imageView, scope, token, key)) {
+                        loadFromUrl(imageView, fallback, key, scope, token, null, onError, 0)
                     }
                 }
-            )
-        
-        // Устанавливаем размер: если size > 0, используем его, иначе ORIGINAL
-        if (size > 0) {
-            requestBuilder.size(size)
-        } else {
-            requestBuilder.size(Size.ORIGINAL)
+            }
         }
-        
-        val request = requestBuilder.build()
-        imageLoader.enqueue(request)
     }
 }

@@ -53,6 +53,7 @@ import com.barkfluff.client.domain.model.splitUserBadges
 import coil.load
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.OnlineTimeFormatter
 import com.barkfluff.client.utils.accountStatusLabel
@@ -678,7 +679,7 @@ class UserProfileActivity : AppCompatActivity() {
                 }
             },
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
-            onAttachmentClick = { attachmentInfo ->
+            onAttachmentClick = attachmentClick@{ attachmentInfo ->
                 val att = attachmentInfo.attachment
                 when (att.type) {
                     barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
@@ -700,38 +701,41 @@ class UserProfileActivity : AppCompatActivity() {
                         )
                     }
                     barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> {
-                        val cachedPath = FileCache.getFile(att.fileId)?.absolutePath
                         startActivity(
                             MediaViewerActivity.createIntent(
                                 this,
                                 att.fileId,
                                 att.fileName.ifBlank { getString(R.string.attachment_video) },
-                                cachedPath
+                                com.barkfluff.client.utils.AttachmentOpenFile.capture(att.fileId)
                             )
                         )
                     }
                     else -> {
+                        val scopeId = FileCache.currentScopeId() ?: return@attachmentClick
+                        val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@attachmentClick
                         lifecycleScope.launch {
                             try {
                                 val file = withContext(Dispatchers.IO) {
-                                    FileCache.getFile(att.fileId)
+                                    FileCache.getFile(att.fileId, scopeId)
                                         ?: fileMediaGateway.download(att.fileId)
                                 }
                                 if (file != null) {
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                                        this@UserProfileActivity,
-                                        "${packageName}.fileprovider",
-                                        file
+                                    val shareFile = OfflineMediaShareFile.providerFile(
+                                        this@UserProfileActivity, file, att.fileId, att.fileName, scopeId, sessionToken,
                                     )
-                                    val mimeType = getMimeType(att.fileName) ?: "*/*"
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(uri, mimeType)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    OfflineMediaShareFile.withCurrent(this@UserProfileActivity, shareFile) { uri ->
+                                        val mimeType = getMimeType(att.fileName) ?: "*/*"
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                                     }
-                                    startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                                 } else {
                                     Toast.makeText(this@UserProfileActivity, R.string.profile_download_failed, Toast.LENGTH_SHORT).show()
                                 }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error opening file", e)
                                 Toast.makeText(this@UserProfileActivity, R.string.profile_file_open_error, Toast.LENGTH_SHORT).show()

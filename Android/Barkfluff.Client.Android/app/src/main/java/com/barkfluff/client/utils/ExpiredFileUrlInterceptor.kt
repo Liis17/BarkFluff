@@ -22,7 +22,14 @@ internal class ExpiredFileUrlInterceptor(
         val result = chain.proceed(chain.request)
         if (result !is ErrorResult || !result.throwable.isHttpNotFound()) return result
         val expiredUrl = chain.request.data as? String ?: return result
-        val freshUrl = refresher.refresh(expiredUrl) ?: return result
+        val cacheKey = chain.request.memoryCacheKey?.key
+        val freshUrl = if (cacheKey?.startsWith("attachment:") == true) {
+            val generation = chain.request.parameters.value<Long>("barkfluff.attachment_session_generation")
+                ?: return result
+            ImageLoadHelper.refreshExpiredAttachmentUrl(cacheKey, generation, expiredUrl)
+        } else {
+            refresher.refresh(expiredUrl)
+        } ?: return result
         val request = chain.request.newBuilder().data(freshUrl).apply {
             chain.request.diskCacheKey?.takeIf { it.endsWith(":$expiredUrl") }?.let {
                 diskCacheKey(it.removeSuffix(expiredUrl) + freshUrl)

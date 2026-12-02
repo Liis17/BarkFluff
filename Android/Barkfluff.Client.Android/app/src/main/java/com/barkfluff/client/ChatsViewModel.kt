@@ -27,6 +27,8 @@ import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.matchesStoredMediaSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -809,16 +811,33 @@ class ChatsViewModel @Inject constructor(
             }
             if (!applyTokenValidity()) return@launch
 
-            if (globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()) {
-                Log.d(TAG, "checkTokenAndLoadChats: Аватар не загружен, загружаем данные пользователя")
+            val expectedUserId = globalParam.userId
+            val expectedScopeId = CacheScope.from(globalParam)?.id
+            val needsSessionActivation = expectedScopeId == null || !MediaSessionGate.isOpen(expectedScopeId)
+            val needsProfileRefresh = globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()
+            if (needsSessionActivation || needsProfileRefresh) {
+                val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
                 val userDataResult = userProfileGateway.currentUser()
                 if (userDataResult.isSuccess) {
                     val userData = userDataResult.getOrNull()
                     if (userData != null) {
-                        globalParam.pictureFileId = userData.profilePictureFileId
-                        globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
-                        globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
-                        globalParam.profilePictureUrl = userData.profilePictureUrl
+                        val currentScopeId = CacheScope.from(globalParam)?.id
+                        if (matchesStoredMediaSession(
+                                expectedScopeId,
+                                currentScopeId,
+                                expectedUserId,
+                                userData.userId,
+                            )
+                        ) {
+                            val activated = !needsSessionActivation ||
+                                MediaSessionGate.activate(expectedScopeId, mediaActivationAttempt) != null
+                            if (activated) {
+                                globalParam.pictureFileId = userData.profilePictureFileId
+                                globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
+                                globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
+                                globalParam.profilePictureUrl = userData.profilePictureUrl
+                            }
+                        }
                     }
                 }
             }
