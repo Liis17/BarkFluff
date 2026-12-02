@@ -211,6 +211,8 @@ class SearchViewModel @Inject constructor(
         val displayUsername = if (restricted) "" else user.username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
         val avatarFileId = if (restricted) null else user.profilePicturePreviewFileId
             .ifBlank { user.profilePictureFileId }
+            .ifBlank { user.profilePicturePreviewUrl }
+            .ifBlank { user.profilePictureUrl }
             .ifBlank { null }
 
         return SearchUser(

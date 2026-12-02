@@ -113,6 +113,30 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun searchAvatarFallsBackToProfileUrlsWhenFileIdsAreMissing() = runTest(dispatcher) {
+        val previewUrl = "https://files.example.test/preview.png"
+        val gateway = FakeSearchUsersGateway {
+            Result.success(
+                listOf(
+                    user(
+                        id = 8,
+                        username = "alice",
+                        firstName = "Alice",
+                        lastName = "Smith",
+                        previewUrl = previewUrl,
+                    )
+                )
+            )
+        }
+        val viewModel = SearchViewModel(gateway)
+
+        viewModel.onQueryChanged("alice")
+        advanceUntilIdle()
+
+        assertEquals(previewUrl, viewModel.uiState.value.users.single().displayAvatarFileId)
+    }
+
+    @Test
     fun completeFederatedAddressUsesOnlineResolver() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
         gateway.federatedResponse = {
@@ -254,15 +278,17 @@ class SearchViewModelTest {
             firstName: String,
             lastName: String,
             previewFileId: String = "",
-            fullFileId: String = ""
+            fullFileId: String = "",
+            previewUrl: String = "",
+            fullUrl: String = "",
         ) = UserProfile(
             userId = id,
             username = username,
             firstName = firstName,
             lastName = lastName,
             bio = "",
-            profilePictureUrl = "",
-            profilePicturePreviewUrl = "",
+            profilePictureUrl = fullUrl,
+            profilePicturePreviewUrl = previewUrl,
             profilePictureFileId = fullFileId,
             profilePicturePreviewFileId = previewFileId,
             registrationDate = 0L
