@@ -3,22 +3,29 @@ package com.barkfluff.client.search
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.barkfluff.client.NetworkAvailability
+import com.barkfluff.client.cache.CacheScope
 import barkfluff.shared.Shared
 import com.barkfluff.client.domain.gateway.MessageSearchGateway
 import com.barkfluff.client.domain.model.MessageSearchAuthor
 import com.barkfluff.client.domain.model.MessageSearchCursor
 import com.barkfluff.client.domain.model.MessageSearchHit
 import com.barkfluff.client.domain.model.MessageSearchQuery
-import com.barkfluff.client.domain.model.MessageSearchUnavailableException
 import com.barkfluff.client.domain.model.SearchAttachmentPresence
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.jvm.JvmSuppressWildcards
 import javax.inject.Inject
 
 enum class SearchTab { Chats, Messages }
@@ -51,12 +58,18 @@ data class MessageSearchUiState(
     val isLoadingMore: Boolean = false,
     val moreFailed: Boolean = false,
     val isUnavailable: Boolean = false,
+    val isLocalScope: Boolean = false,
+    val isIndexing: Boolean = false,
 )
+
+data class PrivateSearchNavigationAccess(val scopeId: String, val keyEpoch: Long)
 
 @HiltViewModel
 class MessageSearchViewModel @Inject constructor(
     private val gateway: MessageSearchGateway,
     private val savedState: SavedStateHandle,
+    private val localSearch: MessageSearchLocalGateway,
+    private val networkAvailability: @JvmSuppressWildcards StateFlow<NetworkAvailability>,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MessageSearchUiState(
         query = savedState["message_query"] ?: "",
@@ -74,9 +87,55 @@ class MessageSearchViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
     private var searchJob: Job? = null
     private var pageJob: Job? = null
+    private var indexJob: Job? = null
+    private var indexScope: CacheScope? = null
     private var revision = 0L
+    private var activeScope = localSearch.currentScope()
+    private var publishedLocalResult: LocalMessageSearchResult? = null
 
-    init { search() }
+    init {
+        viewModelScope.launch {
+            localSearch.observeScopeChanges().collect { scope ->
+                if (scope != activeScope) onScopeChanged(scope)
+            }
+        }
+        viewModelScope.launch {
+            var previous = networkAvailability.value
+            networkAvailability.collect { availability ->
+                if (availability != previous) {
+                    previous = availability
+                    search()
+                }
+            }
+        }
+        viewModelScope.launch {
+            localSearch.privateKeyChanges.collect {
+                refreshAfterPrivateKeyChange()
+            }
+        }
+        viewModelScope.launch {
+            localSearch.messageChanges.collect { changedScope ->
+                if (_uiState.value.isLocalScope && activeScope == changedScope) search()
+            }
+        }
+        search()
+    }
+
+    private fun onScopeChanged(scope: CacheScope?) {
+        activeScope = scope
+        searchJob?.cancel()
+        pageJob?.cancel()
+        indexJob?.cancel()
+        indexScope = null
+        publishedLocalResult = null
+        revision++
+        _uiState.value = _uiState.value.copy(
+            phase = SearchPhase.Idle,
+            hits = emptyList(), nextCursor = null, isLoadingMore = false, moreFailed = false,
+            isUnavailable = false, isLocalScope = false, isIndexing = false,
+        )
+        if (scope != null) search()
+    }
 
     fun onTabChanged(tab: SearchTab) {
         if (_uiState.value.tab == tab) return
@@ -126,26 +185,164 @@ class MessageSearchViewModel @Inject constructor(
         pageJob?.cancel()
         val requestRevision = ++revision
         val state = _uiState.value
+        val scope = localSearch.currentScope()
+        if (scope != activeScope) {
+            onScopeChanged(scope)
+            return
+        }
         val active = state.tab == SearchTab.Messages && (state.query.isNotBlank() || state.filters.isActive)
+        val isOffline = networkAvailability.value == NetworkAvailability.NONE
         _uiState.value = state.copy(
-            phase = if (active) SearchPhase.Loading else SearchPhase.Idle,
+            phase = if (active && scope != null) SearchPhase.Loading else SearchPhase.Idle,
             hits = emptyList(), nextCursor = null, isLoadingMore = false, moreFailed = false, isUnavailable = false,
+            isLocalScope = active && isOffline, isIndexing = false,
         )
-        if (!active) return
+        publishedLocalResult = null
+        if (!active || scope == null) return
         val query = state.filters.query(state.query)
         searchJob = viewModelScope.launch {
             if (debounce) delay(300)
-            val result = gateway.search(query)
-            if (revision != requestRevision) return@launch
+            if (networkAvailability.value == NetworkAvailability.NONE) {
+                loadLocal(scope, query, requestRevision)
+                return@launch
+            }
+            val result = try {
+                gateway.search(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (!isCurrent(requestRevision, scope)) return@launch
             result.fold(
                 onSuccess = { page ->
+                    publishedLocalResult = null
                     _uiState.value = _uiState.value.copy(
                         hits = page.hits.distinctBy { it.messageId }, nextCursor = page.nextCursor,
                         phase = if (page.hits.isEmpty()) SearchPhase.Empty else SearchPhase.Results,
+                        isLocalScope = false, isIndexing = false,
                     )
                 },
-                onFailure = { _uiState.value = _uiState.value.copy(phase = SearchPhase.Error, isUnavailable = it is MessageSearchUnavailableException) },
+                onFailure = {
+                    _uiState.value = _uiState.value.copy(
+                        phase = SearchPhase.Loading,
+                        hits = emptyList(),
+                        nextCursor = null,
+                        isLoadingMore = false,
+                        moreFailed = false,
+                        isUnavailable = false,
+                        isLocalScope = true,
+                        isIndexing = false,
+                    )
+                    loadLocal(scope, query, requestRevision)
+                },
             )
+        }
+    }
+
+    private suspend fun loadLocal(scope: CacheScope, query: MessageSearchQuery, requestRevision: Long) {
+        if (!isCurrent(requestRevision, scope)) return
+        try {
+            val result = localSearch.search(scope, query.copy(pageSize = LOCAL_PAGE_SIZE))
+            if (!isCurrent(requestRevision, scope)) return
+            val currentResult = localSearch.currentResult(scope, result) ?: return
+            if (!isCurrent(requestRevision, scope) || !localSearch.isCurrent(scope, currentResult)) return
+            publishedLocalResult = currentResult
+            _uiState.value = _uiState.value.copy(
+                hits = currentResult.page.hits,
+                nextCursor = currentResult.page.nextCursor,
+                phase = when {
+                    currentResult.page.hits.isNotEmpty() -> SearchPhase.Results
+                    currentResult.isIndexing -> SearchPhase.Loading
+                    else -> SearchPhase.Empty
+                },
+                isLoadingMore = false,
+                moreFailed = false,
+                isUnavailable = false,
+                isLocalScope = true,
+                isIndexing = currentResult.isIndexing,
+            )
+            if (!localSearch.isCurrent(scope, currentResult)) {
+                search()
+                return
+            }
+            if (currentResult.isIndexing) continueIndexing(scope)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (!isCurrent(requestRevision, scope)) return
+            _uiState.value = _uiState.value.copy(
+                phase = SearchPhase.Error,
+                isLocalScope = true,
+                isIndexing = false,
+                isUnavailable = false,
+            )
+        }
+    }
+
+    private fun continueIndexing(scope: CacheScope) {
+        if (indexScope == scope && indexJob?.isActive == true) return
+        indexJob?.cancel()
+        indexScope = scope
+        indexJob = viewModelScope.launch {
+            while (isActive && localSearch.currentScope() == scope) {
+                if (localSearch.backfill(scope) == 0) break
+                yield()
+            }
+            if (localSearch.currentScope() != scope || activeScope != scope || !_uiState.value.isLocalScope) return@launch
+            val state = _uiState.value
+            val requestRevision = revision
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch {
+                loadLocal(scope, state.filters.query(state.query), requestRevision)
+            }
+        }
+    }
+
+    private fun isCurrent(requestRevision: Long, scope: CacheScope): Boolean =
+        revision == requestRevision && activeScope == scope && localSearch.currentScope() == scope
+
+    fun isSearchHitCurrent(hit: MessageSearchHit): Boolean {
+        val state = _uiState.value
+        if (state.hits.none { it.isPrivateChat == hit.isPrivateChat && it.chatId == hit.chatId && it.messageId == hit.messageId }) {
+            return false
+        }
+        if (!state.isLocalScope) return !hit.isPrivateChat
+        val scope = activeScope ?: return false
+        if (publishedLocalResult?.let { localSearch.isCurrent(scope, it) } != true) return false
+        return !hit.isPrivateChat || localSearch.isPrivateHitCurrent(scope, hit)
+    }
+
+    fun privateNavigationAccess(hit: MessageSearchHit): PrivateSearchNavigationAccess? {
+        if (!hit.isPrivateChat || !isSearchHitCurrent(hit)) return null
+        val scope = activeScope ?: return null
+        val epoch = hit.privateKeyEpoch ?: return null
+        return PrivateSearchNavigationAccess(scope.id, epoch)
+    }
+
+    private fun refreshAfterPrivateKeyChange() {
+        val state = _uiState.value
+        val scope = activeScope
+        if (!state.isLocalScope || scope == null || state.tab != SearchTab.Messages) return
+        val visibleHits = state.hits.filter { hit ->
+            !hit.isPrivateChat || localSearch.isPrivateHitCurrent(scope, hit)
+        }
+        val removedPrivateHits = visibleHits.size != state.hits.size
+        revision++
+        val requestRevision = revision
+        searchJob?.cancel()
+        pageJob?.cancel()
+        publishedLocalResult = null
+        _uiState.value = state.copy(
+            hits = visibleHits,
+            nextCursor = if (removedPrivateHits) null else state.nextCursor,
+            phase = if (visibleHits.isEmpty()) SearchPhase.Loading else SearchPhase.Results,
+            isLoadingMore = false,
+            moreFailed = false,
+            isLocalScope = true,
+        )
+        searchJob = viewModelScope.launch {
+            loadLocal(scope, state.filters.query(state.query), requestRevision)
         }
     }
 
@@ -154,10 +351,51 @@ class MessageSearchViewModel @Inject constructor(
         val cursor = state.nextCursor ?: return
         if (state.isLoadingMore || state.phase != SearchPhase.Results) return
         val requestRevision = revision
+        val scope = activeScope
         _uiState.value = state.copy(isLoadingMore = true, moreFailed = false)
         pageJob = viewModelScope.launch {
-            val result = gateway.search(state.filters.query(state.query).copy(cursor = cursor))
-            if (revision != requestRevision) return@launch
+            if (state.isLocalScope) {
+                if (scope == null) return@launch
+                if (publishedLocalResult?.let { localSearch.isCurrent(scope, it) } != true) {
+                    search()
+                    return@launch
+                }
+                val result = try {
+                    localSearch.search(scope, state.filters.query(state.query).copy(cursor = cursor, pageSize = LOCAL_PAGE_SIZE))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (isCurrent(requestRevision, scope)) _uiState.value = _uiState.value.copy(isLoadingMore = false, moreFailed = true)
+                    return@launch
+                }
+                if (!isCurrent(requestRevision, scope)) return@launch
+                val currentResult = localSearch.currentResult(scope, result) ?: return@launch
+                if (!isCurrent(requestRevision, scope) || !localSearch.isCurrent(scope, currentResult)) return@launch
+                publishedLocalResult = currentResult
+                val hits = (_uiState.value.hits + currentResult.page.hits)
+                    .distinctBy { Triple(it.isPrivateChat, it.chatId, it.messageId) }
+                _uiState.value = _uiState.value.copy(
+                    hits = hits,
+                    nextCursor = currentResult.page.nextCursor,
+                    isLoadingMore = false,
+                    isLocalScope = true,
+                    isIndexing = currentResult.isIndexing,
+                )
+                if (!localSearch.isCurrent(scope, currentResult)) {
+                    search()
+                    return@launch
+                }
+                if (currentResult.isIndexing) continueIndexing(scope)
+                return@launch
+            }
+            val result = try {
+                gateway.search(state.filters.query(state.query).copy(cursor = cursor))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (revision != requestRevision || scope == null || localSearch.currentScope() != scope) return@launch
             result.fold(
                 onSuccess = { page -> _uiState.value = _uiState.value.copy(
                     hits = (state.hits + page.hits).distinctBy { it.messageId }, nextCursor = page.nextCursor, isLoadingMore = false,
@@ -165,5 +403,15 @@ class MessageSearchViewModel @Inject constructor(
                 onFailure = { _uiState.value = _uiState.value.copy(isLoadingMore = false, moreFailed = true) },
             )
         }
+    }
+
+    override fun onCleared() {
+        indexJob?.cancel()
+        localSearch.release()
+        super.onCleared()
+    }
+
+    private companion object {
+        const val LOCAL_PAGE_SIZE = 30
     }
 }

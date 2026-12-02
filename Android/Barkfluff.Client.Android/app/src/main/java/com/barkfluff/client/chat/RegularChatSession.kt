@@ -37,8 +37,8 @@ class RegularChatSession(
         { scope, chatId, afterMessageId, limit ->
             cache?.messagesAfter(scope, chatId, afterMessageId, limit).orEmpty()
         },
-    private val saveMessages: suspend (CacheScope, String, List<Shared.Message>) -> Unit =
-        { scope, chatId, page -> cache?.saveMessages(scope, chatId, page) ?: Unit },
+    private val saveMessages: suspend (CacheScope, String, List<Shared.Message>) -> List<Shared.Message> =
+        { scope, chatId, page -> cache?.saveMessages(scope, chatId, page) ?: page },
 ) {
     data class Page(
         val messages: List<Shared.Message>,
@@ -67,9 +67,9 @@ class RegularChatSession(
             offsetAfter = if (firstUnreadMessageId > 0L) pageSize else 0,
             count = if (firstUnreadMessageId > 0L) pageSize else pageSize,
         ).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
             Page(
-                messages = loaded,
+                messages = accepted,
                 hasMoreBefore = loaded.size >= if (firstUnreadMessageId > 0L) 15 else pageSize,
                 hasMoreAfter = firstUnreadMessageId > 0L,
             )
@@ -92,8 +92,8 @@ class RegularChatSession(
             return Result.success(Page(cached, cached.size >= pageSize, hasMoreAfter = true, fromCache = true))
         }
         return messages.loadMessages(chatId, beforeMessageId, offsetBefore = pageSize, offsetAfter = 0).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
-            Page(loaded, loaded.size >= pageSize, hasMoreAfter = true)
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
+            Page(accepted, loaded.size >= pageSize, hasMoreAfter = true)
         }
     }
 
@@ -113,8 +113,8 @@ class RegularChatSession(
             return Result.success(Page(cached, hasMoreBefore = true, hasMoreAfter = cached.size >= pageSize, fromCache = true))
         }
         return messages.loadMessages(chatId, afterMessageId, offsetBefore = 0, offsetAfter = pageSize).map { loaded ->
-            scope?.let { saveMessages(it, chatId, loaded) }
-            Page(loaded, hasMoreBefore = true, hasMoreAfter = loaded.size >= pageSize)
+            val accepted = scope?.let { saveMessages(it, chatId, loaded) } ?: loaded
+            Page(accepted, hasMoreBefore = true, hasMoreAfter = loaded.size >= pageSize)
         }
     }
 

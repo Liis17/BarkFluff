@@ -90,6 +90,15 @@ fun MessageSearchContent(
                 leadingIcon = { Icon(painterResource(R.drawable.icon_close), null, Modifier.size(FilterChipDefaults.IconSize)) },
             )
         }
+        if (state.isLocalScope) Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(stringResource(R.string.search_only_saved_messages), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.isIndexing) Text(stringResource(R.string.search_indexing_saved_messages),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Box(Modifier.fillMaxSize()) {
             SearchPhaseTransition(state.phase) { phase ->
                 when (phase) {
@@ -104,10 +113,10 @@ fun MessageSearchContent(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        itemsIndexed(state.hits, key = { _, hit -> hit.messageId }) { index, hit ->
+                        itemsIndexed(state.hits, key = { _, hit -> "${hit.isPrivateChat}:${hit.chatId}:${hit.messageId}" }) { index, hit ->
                             MessageSearchResult(hit, state.query, index, state.hits.size, Modifier.animateItem()) { onMessageClick(hit) }
                         }
-                        if (state.nextCursor != null) item {
+                        if (state.nextCursor != null && !state.isIndexing) item {
                             Box(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                                 if (state.isLoadingMore) MorphLoadingIndicator(size = 40.dp) else TextButton(onClick = onLoadMore) {
                                     Text(stringResource(if (state.moreFailed) R.string.search_retry else R.string.search_load_more))

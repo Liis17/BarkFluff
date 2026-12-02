@@ -1400,6 +1400,8 @@
     <string name="search_messages_unavailable">Nachrichtensuche nicht verfügbar</string>
     <string name="search_messages_unavailable_description">Dieser Knoten unterstützt die Nachrichtensuche noch nicht.</string>
     <string name="search_load_more">Mehr laden</string>
+    <string name="search_only_saved_messages">Nur gespeicherte Nachrichten</string>
+    <string name="search_indexing_saved_messages">Gespeicherter Nachrichtenindex wird aktualisiert</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">Unbekannter Autor</string>
     <string name="search_author_me">Ich</string>

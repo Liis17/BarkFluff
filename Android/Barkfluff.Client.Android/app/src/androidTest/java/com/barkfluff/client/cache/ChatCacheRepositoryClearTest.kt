@@ -9,6 +9,7 @@ import com.barkfluff.client.domain.gateway.ChatDraftGateway
 import com.barkfluff.client.domain.model.ChatDraftData
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.LastMessageSummary
+import com.barkfluff.client.domain.model.MessageSearchQuery
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.ChatDraftSyncState
@@ -108,6 +109,31 @@ class ChatCacheRepositoryClearTest {
     }
 
     @Test
+    fun staleChatSnapshotCannotUnhideMessageFromBeforeSearchBackfill() = runBlocking {
+        val cachedMessage = message(42L).toBuilder()
+            .setSentAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(123L).setNanos(42))
+            .setContent(barkfluff.shared.Shared.MessageContent.newBuilder().setText("cached text"))
+            .build()
+        val snapshot = chat("chat").copy(
+            lastMessage = LastMessageSummary(cachedMessage.id, cachedMessage.senderId, "cached text", 123000L, emptyList()),
+        )
+        cache.saveChatPage(scope, listOf(snapshot), totalCount = 1)
+        cache.saveMessages(scope, snapshot.id, listOf(cachedMessage))
+        val databaseField = ChatCacheRepository::class.java.getDeclaredField("database").apply { isAccessible = true }
+        val database = databaseField.get(cache) as ChatCacheDatabase
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE cached_messages SET searchText = NULL, sentAtSeconds = 0, sentAtNanos = 0 " +
+                "WHERE scopeId = ? AND chatId = ? AND messageId = ?",
+            arrayOf<Any>(scope.id, snapshot.id, cachedMessage.id),
+        )
+
+        cache.markChatSearchHidden(scope, snapshot.id)
+        cache.saveChatPage(scope, listOf(snapshot), totalCount = 1)
+        assertEquals(1, cache.backfillSearchIndex(scope))
+        assertTrue(cache.searchRegularMessages(scope, MessageSearchQuery(text = "cached"), 30).isEmpty())
+    }
+
+    @Test
     fun pushedMessageFillsOnlyMissingRowAndServerCopyReplacesIt() = runBlocking {
         val server = message(1).toBuilder()
             .setContent(barkfluff.shared.Shared.MessageContent.newBuilder().setText("server"))
@@ -172,6 +198,21 @@ class ChatCacheRepositoryClearTest {
         assertTrue(cache.readyPendingReads(scope, Long.MAX_VALUE).isEmpty())
         val cachedReads = cache.latestMessages(scope, chatId, 10).associateBy { it.id }
         assertTrue(cachedReads.values.none { globalParam.userId in it.readByList })
+    }
+
+    @Test
+    fun mergingUnacknowledgedHistoryKeepsOptimisticReadPending() = runBlocking {
+        val chatId = "pending-read-during-history-merge"
+        val message = serverMessage(10L)
+        cache.saveChatPage(scope, listOf(unreadChat(chatId, countUnread = 1L)), totalCount = 1)
+        cache.saveMessages(scope, chatId, listOf(message))
+        cache.enqueuePendingMessageReads(scope, chatId, listOf(message.id))
+
+        val merged = cache.saveMessages(scope, chatId, listOf(message)).single()
+
+        assertTrue(globalParam.userId in merged.readByList)
+        assertEquals(0L, cache.pendingReadOverlays(scope).single().serverAcknowledgedAtMillis)
+        assertEquals(listOf(message.id), cache.readyPendingReads(scope, Long.MAX_VALUE).map { it.messageId })
     }
 
     @Test

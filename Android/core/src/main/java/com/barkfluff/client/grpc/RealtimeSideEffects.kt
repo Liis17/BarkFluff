@@ -1,15 +1,25 @@
 package com.barkfluff.client.grpc
 
 import barkfluff.updates.UpdatesApiOuterClass
+import barkfluff.shared.Shared
 
 /**
- * App-слойные побочные эффекты [RealtimeService]: уведомления и обновление виджетов.
+ * App-слойные эффекты [RealtimeService]: durable cache mutations, уведомления и виджеты.
  *
  * Модуль :core не зависит от UI/Notification/Widget, поэтому всё, что требует
  * Activity/NotificationManager/AppWidget или загрузку bitmap (Coil), вынесено сюда.
  * Каждый app-модуль предоставляет свою реализацию; V2 на этапе MVP передаёт null.
  */
 interface RealtimeSideEffects {
+
+    /** Persist mutation and return the accepted cache version before realtime publishes it to UI. */
+    suspend fun cacheRegularMessage(event: UpdatesApiOuterClass.NewMessageEvent): Shared.Message? = event.message
+    suspend fun editRegularMessage(event: UpdatesApiOuterClass.MessageEditedEvent): Shared.Message? = event.message
+    suspend fun deleteRegularMessage(event: UpdatesApiOuterClass.MessageDeletedEvent) {}
+    suspend fun cachePrivateMessage(event: UpdatesApiOuterClass.NewEncryptedMessageEvent): Shared.EncryptedMessage? = event.message
+    suspend fun editPrivateMessage(event: UpdatesApiOuterClass.EncryptedMessageEditedEvent): Shared.EncryptedMessage? = event.message
+    suspend fun deletePrivateMessage(event: UpdatesApiOuterClass.EncryptedMessageDeletedEvent) {}
+    suspend fun markChatHidden(event: UpdatesApiOuterClass.ChatHiddenEvent) {}
 
     /** Чат изменился (новое/изменённое/удалённое сообщение) — обновить превью виджетов. */
     fun onChatChanged(chatId: String)

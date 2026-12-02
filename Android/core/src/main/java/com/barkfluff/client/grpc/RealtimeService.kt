@@ -416,6 +416,18 @@ class RealtimeService(
 
     // --- Stream collectors ---
 
+    private suspend fun <T> applyRealtimeCacheUpdate(update: suspend RealtimeSideEffects.() -> T): Result<T>? {
+        val effects = sideEffects ?: return null
+        try {
+            return Result.success(effects.update())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Failed to apply realtime cache update")
+            return Result.failure(error)
+        }
+    }
+
     private suspend fun collectNewMessages() {
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeNewMessagesRequest.getDefaultInstance()
@@ -436,7 +448,16 @@ class RealtimeService(
                 }
             }
             Log.v(TAG, "New message: id=$msgId, chatId=${event.chatId}")
-            _newMessages.emit(event)
+            val cached = applyRealtimeCacheUpdate { cacheRegularMessage(event) }
+            val message = when {
+                cached == null || cached.isFailure -> event.message
+                cached.getOrNull() != null -> cached.getOrThrow()
+                else -> {
+                    sideEffects?.onChatChanged(event.chatId)
+                    return@collect
+                }
+            }
+            _newMessages.emit(event.toBuilder().setMessage(message).build())
             sideEffects?.onChatChanged(event.chatId)
         }
     }
@@ -462,7 +483,13 @@ class RealtimeService(
         Log.d(TAG, "Subscribing to MessagesEdited stream")
         client.subscribeMessagesEdited(request).collect { event ->
             Log.d(TAG, "Message edited received: chatId=${event.chatId}, msgId=${event.message.id}")
-            _messageEdited.emit(event)
+            val cached = applyRealtimeCacheUpdate { editRegularMessage(event) }
+            val message = when {
+                cached == null || cached.isFailure -> event.message
+                cached.getOrNull() != null -> cached.getOrThrow()
+                else -> return@collect
+            }
+            _messageEdited.emit(event.toBuilder().setMessage(message).build())
             sideEffects?.onChatChanged(event.chatId)
         }
     }
@@ -473,6 +500,7 @@ class RealtimeService(
         Log.d(TAG, "Subscribing to MessagesDeleted stream")
         client.subscribeMessagesDeleted(request).collect { event ->
             Log.d(TAG, "Message deleted received: chatId=${event.chatId}, msgId=${event.messageId}")
+            applyRealtimeCacheUpdate { deleteRegularMessage(event) }
             _messageDeleted.emit(event)
             sideEffects?.onChatChanged(event.chatId)
         }
@@ -513,6 +541,7 @@ class RealtimeService(
         val request = UpdatesApiOuterClass.SubscribeChatHiddenRequest.getDefaultInstance()
         client.subscribeChatHidden(request).collect { event ->
             Log.d(TAG, "Chat hidden: chatId=${event.chatId}, contentWiped=${event.contentWiped}")
+            applyRealtimeCacheUpdate { markChatHidden(event) }
             _chatHidden.emit(event)
             sideEffects?.onChatChanged(event.chatId)
         }
@@ -533,7 +562,13 @@ class RealtimeService(
         Log.d(TAG, "Subscribing to PrivateMessages stream")
         client.subscribePrivateMessages(request).collect { event ->
             Log.v(TAG, "Private encrypted msg received: chatId=${event.chatId}, msgId=${event.message.id}")
-            _privateMessages.emit(event)
+            val cached = applyRealtimeCacheUpdate { cachePrivateMessage(event) }
+            val message = when {
+                cached == null || cached.isFailure -> event.message
+                cached.getOrNull() != null -> cached.getOrThrow()
+                else -> return@collect
+            }
+            _privateMessages.emit(event.toBuilder().setMessage(message).build())
             try {
                 sideEffects?.showPrivateMessageNotification(event.chatId, event.message.id, event.message.senderId)
             } catch (e: CancellationException) {
@@ -549,7 +584,13 @@ class RealtimeService(
         val request = UpdatesApiOuterClass.SubscribePrivateMessageEditsRequest.getDefaultInstance()
         client.subscribePrivateMessageEdits(request).collect { event ->
             Log.v(TAG, "Private msg edited: chatId=${event.chatId}, msgId=${event.message.id}")
-            _privateMessageEdits.emit(event)
+            val cached = applyRealtimeCacheUpdate { editPrivateMessage(event) }
+            val message = when {
+                cached == null || cached.isFailure -> event.message
+                cached.getOrNull() != null -> cached.getOrThrow()
+                else -> return@collect
+            }
+            _privateMessageEdits.emit(event.toBuilder().setMessage(message).build())
         }
     }
 
@@ -558,6 +599,7 @@ class RealtimeService(
         val request = UpdatesApiOuterClass.SubscribePrivateMessageDeletesRequest.getDefaultInstance()
         client.subscribePrivateMessageDeletes(request).collect { event ->
             Log.v(TAG, "Private msg deleted: chatId=${event.chatId}, msgId=${event.messageId}")
+            applyRealtimeCacheUpdate { deletePrivateMessage(event) }
             _privateMessageDeletes.emit(event)
         }
     }

@@ -319,6 +319,9 @@ class ChatActivity : AppCompatActivity() {
         private const val EXTRA_INITIAL_MESSAGE = "initial_message"
         private const val EXTRA_INITIAL_MESSAGE_SENDER_ID = "initial_message_sender_id"
         const val EXTRA_TARGET_MESSAGE_ID = "target_message_id"
+        const val EXTRA_TARGET_FROM_LOCAL_CACHE = "target_from_local_cache"
+        const val EXTRA_PRIVATE_SEARCH_SCOPE_ID = "private_search_scope_id"
+        const val EXTRA_PRIVATE_SEARCH_KEY_EPOCH = "private_search_key_epoch"
         /** Метка ClipData — техническая, пользователю не показывается. */
         private const val CLIP_LABEL = "BarkFluff message"
         private const val CLIP_LABEL_MULTIPLE = "BarkFluff messages"
@@ -361,6 +364,9 @@ class ChatActivity : AppCompatActivity() {
             inviterUserId: Long = 0L,
             otherUserId: Long = 0L,
             accountStatus: AccountStatus = AccountStatus.ACTIVE,
+            targetMessageId: Long = 0L,
+            privateSearchScopeId: String? = null,
+            privateSearchKeyEpoch: Long? = null,
         ): Intent = Intent(context, ChatActivity::class.java).apply {
             putExtra(EXTRA_CHAT_KIND, KIND_PRIVATE)
             putExtra(EXTRA_CHAT_ID, chatId)
@@ -369,6 +375,9 @@ class ChatActivity : AppCompatActivity() {
             putExtra(EXTRA_INVITER_USER_ID, inviterUserId)
             putExtra(EXTRA_OTHER_USER_ID, otherUserId)
             putExtra(EXTRA_ACCOUNT_STATUS, accountStatus.ordinal)
+            if (targetMessageId > 0L) putExtra(EXTRA_TARGET_MESSAGE_ID, targetMessageId)
+            privateSearchScopeId?.let { putExtra(EXTRA_PRIVATE_SEARCH_SCOPE_ID, it) }
+            privateSearchKeyEpoch?.let { putExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH, it) }
         }
 
         /** Intent для секретного E2E-чата в общем ChatActivity. */
@@ -543,6 +552,7 @@ class ChatActivity : AppCompatActivity() {
             otherUserId = otherUserId,
             supportsDrafts = supportsDrafts,
             targetMessageId = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L),
+            targetFromLocalCache = intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false),
             firstUnreadMessageId = intent.getLongExtra("first_unread_message_id", 0L),
             isFederated = isFederatedChat,
             remotePeerUuid = federatedPeerUuid,
@@ -1112,7 +1122,14 @@ class ChatActivity : AppCompatActivity() {
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
                 )
-                    .start(inviteState, inviterUserId)
+                    .start(
+                        inviteState,
+                        inviterUserId,
+                        intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L),
+                        intent.getStringExtra(EXTRA_PRIVATE_SEARCH_SCOPE_ID),
+                        intent.takeIf { it.hasExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH) }
+                            ?.getLongExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH, 0L),
+                    )
             }
             KIND_SECRET -> lifecycleScope.launch {
                 val chat = try {

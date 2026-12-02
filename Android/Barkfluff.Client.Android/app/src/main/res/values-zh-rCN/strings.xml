@@ -1389,6 +1389,8 @@
     <string name="search_messages_unavailable">消息搜索不可用</string>
     <string name="search_messages_unavailable_description">此节点尚不支持消息搜索。</string>
     <string name="search_load_more">加载更多</string>
+    <string name="search_only_saved_messages">仅显示已保存的消息</string>
+    <string name="search_indexing_saved_messages">正在更新已保存消息索引</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">未知作者</string>
     <string name="search_author_me">我</string>
