@@ -560,6 +560,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             var previous = networkAvailability.value
             networkAvailability.collect { availability ->
+                updateQueuedOutgoingNetworkStatus(availability)
                 val restored = availability.isRestoredFrom(previous)
                 previous = availability
                 if (availability == NetworkAvailability.NONE) {
@@ -1411,30 +1412,59 @@ class ChatViewModel @Inject constructor(
             emitEffect(ChatEffect.ToastRes(R.string.message_empty))
             return
         }
-
         viewModelScope.launch {
+            if (messageActionRequiresNetwork(networkAvailability.value)) {
+                emitMessageActionNetworkRequired()
+                return@launch
+            }
             val result = messageGateway.editMessage(messageId, text, fileIds)
             if (result.isSuccess) {
                 clearPendingEdit()
                 applyEditedMessage(result.getOrNull()!!)
             } else {
-                emitEffect(
-                    ChatEffect.ToastRes(R.string.message_edit_error, result.exceptionOrNull()?.message.orEmpty())
-                )
+                val error = result.exceptionOrNull()
+                if (messageActionRequiresNetwork(networkAvailability.value, error)) {
+                    emitMessageActionNetworkRequired()
+                } else {
+                    emitEffect(ChatEffect.ToastRes(R.string.message_edit_error, error?.message.orEmpty()))
+                }
             }
         }
     }
 
     fun deleteMessage(messageId: Long) {
         viewModelScope.launch {
+            if (messageActionRequiresNetwork(networkAvailability.value)) {
+                emitMessageActionNetworkRequired()
+                return@launch
+            }
             val result = messageGateway.deleteMessage(messageId)
             if (result.isSuccess) {
-                removeMessageById(messageId)
+                applyConfirmedMessageDeletion(messageId)
             } else {
-                emitEffect(
-                    ChatEffect.ToastRes(R.string.message_delete_error, result.exceptionOrNull()?.message.orEmpty())
-                )
+                val error = result.exceptionOrNull()
+                if (messageActionRequiresNetwork(networkAvailability.value, error)) {
+                    emitMessageActionNetworkRequired()
+                } else {
+                    emitEffect(ChatEffect.ToastRes(R.string.message_delete_error, error?.message.orEmpty()))
+                }
             }
+        }
+    }
+
+    private fun emitMessageActionNetworkRequired() {
+        emitEffect(ChatEffect.ToastRes(R.string.message_action_requires_network))
+    }
+
+    suspend fun applyConfirmedMessageDeletion(messageId: Long) {
+        removeMessageById(messageId)
+        val scope = cacheScope ?: return
+        try {
+            chatCacheRepository.deleteMessage(scope, chatId, messageId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not remove a deleted message from cache", error)
         }
     }
 
@@ -1830,6 +1860,16 @@ class ChatViewModel @Inject constructor(
                         item.localId !in retainedIds
                 }
                 active.forEach { snapshot -> upsertOutgoingBubble(current, snapshot) }
+                for (index in current.indices) {
+                    val row = current[index]
+                    if (row.isWaitingForNetwork && row.localId != null && row.localId in sentIdsAwaitingEcho) {
+                        current[index] = row.copy(
+                            isWaitingForNetwork = false,
+                            readStatus = ReadStatus.SENT,
+                            outgoingState = OutgoingMessageState.SENT,
+                        )
+                    }
+                }
                 observedOutgoingOperationIds = retainedIds
                 submitItems(current)
 
@@ -1851,6 +1891,24 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun updateQueuedOutgoingNetworkStatus(availability: NetworkAvailability) {
+        val waitingForNetwork = availability != NetworkAvailability.INTERNET
+        var changed = false
+        val current = _uiState.value.items.map { item ->
+            if (item.type == MessageType.MESSAGE &&
+                !item.localId.isNullOrBlank() &&
+                item.outgoingState == OutgoingMessageState.QUEUED &&
+                item.isWaitingForNetwork != waitingForNetwork
+            ) {
+                changed = true
+                item.copy(isWaitingForNetwork = waitingForNetwork)
+            } else {
+                item
+            }
+        }
+        if (changed) submitItems(current)
+    }
+
     private fun upsertOutgoingBubble(target: MutableList<MessageItem>, snapshot: OutgoingMessageSnapshot) {
         val item = MessageItem(
             messageId = -10_000_000_000L - (snapshot.operationId.hashCode().toLong() and 0x7fff_ffffL),
@@ -1862,6 +1920,8 @@ class ChatViewModel @Inject constructor(
             type = MessageType.MESSAGE,
             localId = snapshot.operationId,
             outgoingState = snapshot.state,
+            isWaitingForNetwork = snapshot.state == OutgoingMessageState.QUEUED &&
+                networkAvailability.value != NetworkAvailability.INTERNET,
             uploadProgress = snapshot.progress.takeIf { snapshot.state != OutgoingMessageState.FAILED },
             localPreviewUris = snapshot.attachments.mapNotNull { it.previewPath }
                 .map { android.net.Uri.fromFile(java.io.File(it)) },
@@ -2235,22 +2295,30 @@ class ChatViewModel @Inject constructor(
     fun togglePinForMessage(item: MessageItem) {
         val isPinned = pinnedById.containsKey(item.messageId)
         viewModelScope.launch {
+            if (messageActionRequiresNetwork(networkAvailability.value)) {
+                emitMessageActionNetworkRequired()
+                return@launch
+            }
             if (isPinned) {
                 val result = messageGateway.unpinMessage(chatId, item.messageId)
                 if (result.isFailure) {
-                    emitEffect(ChatEffect.ToastRes(R.string.message_unpin_failed))
+                    if (messageActionRequiresNetwork(networkAvailability.value, result.exceptionOrNull())) {
+                        emitMessageActionNetworkRequired()
+                    } else {
+                        emitEffect(ChatEffect.ToastRes(R.string.message_unpin_failed))
+                    }
                 }
             } else {
                 val result = messageGateway.pinMessage(chatId, item.messageId)
                 if (result.isFailure) {
                     val cause = result.exceptionOrNull()
-                    emitEffect(
-                        if (cause is PinErrorException && cause.isTooManyPinned) {
-                            ChatEffect.ToastRes(R.string.pin_limit_reached)
-                        } else {
-                            ChatEffect.ToastRes(R.string.message_pin_failed)
-                        }
-                    )
+                    when {
+                        cause is PinErrorException && cause.isTooManyPinned ->
+                            emitEffect(ChatEffect.ToastRes(R.string.pin_limit_reached))
+                        messageActionRequiresNetwork(networkAvailability.value, cause) ->
+                            emitMessageActionNetworkRequired()
+                        else -> emitEffect(ChatEffect.ToastRes(R.string.message_pin_failed))
+                    }
                 } else {
                     val pinned = result.getOrNull() ?: return@launch
                     if (!pinnedById.containsKey(pinned.message.id)) {

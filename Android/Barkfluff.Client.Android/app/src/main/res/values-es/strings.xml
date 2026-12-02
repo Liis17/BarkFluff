@@ -1005,6 +1005,7 @@
     <string name="message_send_error">Error al enviar: %1$s</string>
     <string name="message_empty">El mensaje no puede estar vacío</string>
     <string name="message_edit_error">Error al editar: %1$s</string>
+    <string name="message_action_requires_network">Para esta acción se necesita conexión con el nodo.</string>
     <string name="reply_to_author">Respuesta a %1$s</string>
     <string name="delete_message_title">¿Eliminar mensaje?</string>
     <string name="delete_message_message">Esta acción no se puede deshacer.</string>
@@ -1042,6 +1043,7 @@
     <string name="chat_folder_empty_short">Vacía</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Esperando la red</string>
     <string name="message_deleted">Mensaje eliminado</string>
     <string name="message_placeholder">Mensaje</string>
     <string name="forwarded_message">Mensaje reenviado</string>
