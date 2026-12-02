@@ -81,4 +81,49 @@ class ChatCacheSearchIndexMigrationTest {
             }
         }
     }
+
+    @Test
+    fun migrationCreatesScopedEditVersionMetadataWithSeparateMessageKinds() {
+        val name = "chat-cache-edit-version-migration-from-11-test"
+        helper.createDatabase(name, 11).close()
+
+        helper.runMigrationsAndValidate(name, 12, true, ChatCacheRepository.MIGRATION_11_12).use { db ->
+            val editVersionColumns = mutableSetOf<String>()
+            db.query("PRAGMA table_info(cached_message_edit_versions)").use { cursor ->
+                while (cursor.moveToNext()) editVersionColumns += cursor.getString(1)
+            }
+            assertEquals(
+                setOf("scopeId", "chatId", "isPrivateChat", "messageId", "editedAtSeconds", "editedAtNanos"),
+                editVersionColumns,
+            )
+            db.execSQL(
+                "INSERT INTO cached_message_edit_versions " +
+                    "(scopeId, chatId, isPrivateChat, messageId, editedAtSeconds, editedAtNanos) " +
+                    "VALUES ('scope', 'same-chat', 0, 17, 100, 7), " +
+                    "('scope', 'same-chat', 1, 17, 200, 8), " +
+                    "('other-scope', 'same-chat', 0, 17, 300, 9)"
+            )
+        }
+
+        helper.runMigrationsAndValidate(name, 12, true).use { reopened ->
+            reopened.query("SELECT COUNT(*) FROM cached_message_edit_versions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(3, cursor.getInt(0))
+            }
+            reopened.query(
+                "SELECT legacyPayloadBackfillPending FROM cached_message_edit_version_backfill WHERE id = 1"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            reopened.query(
+                "SELECT editedAtSeconds, editedAtNanos FROM cached_message_edit_versions " +
+                    "WHERE scopeId = 'scope' AND chatId = 'same-chat' AND isPrivateChat = 1 AND messageId = 17"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(200L, cursor.getLong(0))
+                assertEquals(8, cursor.getInt(1))
+            }
+        }
+    }
 }

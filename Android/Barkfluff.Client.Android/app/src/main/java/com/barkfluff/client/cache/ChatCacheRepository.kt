@@ -245,6 +245,25 @@ data class CachedMessageMutationTombstoneEntity(
     val messageId: Long,
 )
 
+@Entity(
+    tableName = "cached_message_edit_versions",
+    primaryKeys = ["scopeId", "chatId", "isPrivateChat", "messageId"],
+)
+data class CachedMessageEditVersionEntity(
+    val scopeId: String,
+    val chatId: String,
+    val isPrivateChat: Boolean,
+    val messageId: Long,
+    val editedAtSeconds: Long?,
+    val editedAtNanos: Int?,
+)
+
+@Entity(tableName = "cached_message_edit_version_backfill")
+data class CachedMessageEditVersionBackfillEntity(
+    @PrimaryKey val id: Int,
+    val legacyPayloadBackfillPending: Boolean,
+)
+
 @Entity(tableName = "cached_chats", primaryKeys = ["scopeId", "chatId"])
 data class CachedChatEntity(
     val scopeId: String,
@@ -497,6 +516,22 @@ internal fun mergeCachedMessageVersions(
         .build()
 }
 
+internal fun mergeCachedMessageVersionsWithKnownEdit(
+    existing: Shared.Message?,
+    incoming: Shared.Message,
+    knownEdit: CachedMessageEditVersionEntity?,
+): Shared.Message? {
+    val frontier = laterEditedAt(knownEdit?.editedAt(), existing?.editTimestamp())
+    val hasPriorEdit = knownEdit != null || existing?.isEdited == true
+    if (!hasPriorEdit) return existing?.let { mergeCachedMessageVersions(it, incoming) } ?: incoming
+    val incomingTimestamp = incoming.editTimestamp()
+    val incomingIsStale = !incoming.isEdited ||
+        (frontier != null && (incomingTimestamp == null || incomingTimestamp.isBefore(frontier)))
+    if (incomingIsStale) return existing?.takeIf { it.isCurrentEdit(frontier) }
+        ?.let { mergeCachedMessageVersions(it, incoming) }
+    return existing?.let { mergeCachedMessageVersions(it, incoming) } ?: incoming
+}
+
 internal fun mergeCachedEncryptedMessageVersions(
     existing: Shared.EncryptedMessage,
     incoming: Shared.EncryptedMessage,
@@ -511,6 +546,95 @@ internal fun mergeCachedEncryptedMessageVersions(
     }
     return if (useIncoming) incoming else existing
 }
+
+internal fun mergeCachedEncryptedMessageVersionsWithKnownEdit(
+    existing: Shared.EncryptedMessage?,
+    incoming: Shared.EncryptedMessage,
+    knownEdit: CachedMessageEditVersionEntity?,
+): Shared.EncryptedMessage? {
+    val frontier = laterEditedAt(knownEdit?.editedAt(), existing?.editTimestamp())
+    val hasPriorEdit = knownEdit != null || existing?.isEdited == true
+    if (!hasPriorEdit) return existing?.let { mergeCachedEncryptedMessageVersions(it, incoming) } ?: incoming
+    val incomingTimestamp = incoming.editTimestamp()
+    val incomingIsStale = !incoming.isEdited ||
+        (frontier != null && (incomingTimestamp == null || incomingTimestamp.isBefore(frontier)))
+    if (incomingIsStale) return existing?.takeIf { it.isCurrentEdit(frontier) }
+        ?.let { mergeCachedEncryptedMessageVersions(it, incoming) }
+    return existing?.let { mergeCachedEncryptedMessageVersions(it, incoming) } ?: incoming
+}
+
+private data class CachedEditedAt(val seconds: Long, val nanos: Int)
+
+private fun CachedMessageEditVersionEntity.editedAt(): CachedEditedAt? =
+    editedAtSeconds?.let { seconds -> editedAtNanos?.let { nanos -> CachedEditedAt(seconds, nanos) } }
+
+private fun Shared.Message.editTimestamp(): CachedEditedAt? =
+    takeIf { isEdited && hasEditedAt() }?.let { CachedEditedAt(editedAt.seconds, editedAt.nanos) }
+
+private fun Shared.EncryptedMessage.editTimestamp(): CachedEditedAt? =
+    takeIf { isEdited && hasEditedAt() }?.let { CachedEditedAt(editedAt.seconds, editedAt.nanos) }
+
+private fun laterEditedAt(left: CachedEditedAt?, right: CachedEditedAt?): CachedEditedAt? = when {
+    left == null -> right
+    right == null -> left
+    left.isBefore(right) -> right
+    else -> left
+}
+
+private fun CachedEditedAt.isBefore(other: CachedEditedAt?): Boolean =
+    other != null && compareEditedAt(seconds, nanos, other.seconds, other.nanos) < 0
+
+private fun Shared.Message.isCurrentEdit(frontier: CachedEditedAt?): Boolean =
+    isEdited && (frontier == null || editTimestamp()?.isBefore(frontier) == false)
+
+private fun Shared.EncryptedMessage.isCurrentEdit(frontier: CachedEditedAt?): Boolean =
+    isEdited && (frontier == null || editTimestamp()?.isBefore(frontier) == false)
+
+private fun Shared.Message.toEditVersion(
+    scopeId: String,
+    chatId: String,
+    isPrivateChat: Boolean,
+): CachedMessageEditVersionEntity? = if (!isEdited) null else CachedMessageEditVersionEntity(
+    scopeId = scopeId,
+    chatId = chatId,
+    isPrivateChat = isPrivateChat,
+    messageId = id,
+    editedAtSeconds = editedAt.takeIf { hasEditedAt() }?.seconds,
+    editedAtNanos = editedAt.takeIf { hasEditedAt() }?.nanos,
+)
+
+private fun Shared.EncryptedMessage.toEditVersion(
+    scopeId: String,
+    chatId: String,
+    isPrivateChat: Boolean,
+): CachedMessageEditVersionEntity? = if (!isEdited) null else CachedMessageEditVersionEntity(
+    scopeId = scopeId,
+    chatId = chatId,
+    isPrivateChat = isPrivateChat,
+    messageId = id,
+    editedAtSeconds = editedAt.takeIf { hasEditedAt() }?.seconds,
+    editedAtNanos = editedAt.takeIf { hasEditedAt() }?.nanos,
+)
+
+private fun newerCachedMessageEditVersion(
+    current: CachedMessageEditVersionEntity?,
+    candidate: CachedMessageEditVersionEntity?,
+): CachedMessageEditVersionEntity? {
+    if (current == null) return candidate
+    if (candidate == null) return current
+    val currentSeconds = current.editedAtSeconds
+    val currentNanos = current.editedAtNanos
+    val candidateSeconds = candidate.editedAtSeconds
+    val candidateNanos = candidate.editedAtNanos
+    if (currentSeconds == null || currentNanos == null) {
+        return if (candidateSeconds != null && candidateNanos != null) candidate else current
+    }
+    if (candidateSeconds == null || candidateNanos == null) return current
+    return if (compareEditedAt(candidateSeconds, candidateNanos, currentSeconds, currentNanos) > 0) candidate else current
+}
+
+private fun compareEditedAt(leftSeconds: Long, leftNanos: Int, rightSeconds: Long, rightNanos: Int): Int =
+    compareValues(leftSeconds, rightSeconds).takeIf { it != 0 } ?: compareValues(leftNanos, rightNanos)
 
 private fun compareTimestamps(
     left: Timestamp,
@@ -879,6 +1003,26 @@ interface ChatCacheDao {
         messageIds: List<Long>,
     ): List<Long>
 
+    @Query("SELECT * FROM cached_message_edit_versions WHERE scopeId = :scopeId AND chatId = :chatId AND isPrivateChat = :isPrivateChat AND messageId IN (:messageIds)")
+    suspend fun messageEditVersions(
+        scopeId: String,
+        chatId: String,
+        isPrivateChat: Boolean,
+        messageIds: List<Long>,
+    ): List<CachedMessageEditVersionEntity>
+
+    @Query("SELECT * FROM cached_message_edit_versions")
+    suspend fun allMessageEditVersions(): List<CachedMessageEditVersionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMessageEditVersions(versions: List<CachedMessageEditVersionEntity>)
+
+    @Query("SELECT * FROM cached_message_edit_version_backfill WHERE id = 1")
+    suspend fun legacyMessageEditVersionBackfill(): CachedMessageEditVersionBackfillEntity?
+
+    @Query("UPDATE cached_message_edit_version_backfill SET legacyPayloadBackfillPending = 0 WHERE id = 1")
+    suspend fun markLegacyMessageEditVersionBackfillComplete()
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessageTombstone(tombstone: CachedMessageMutationTombstoneEntity)
 
@@ -907,7 +1051,7 @@ interface ChatCacheDao {
     suspend fun upsertMessages(messages: List<CachedMessageEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertMessageIfAbsent(message: CachedMessageEntity)
+    suspend fun insertMessageIfAbsent(message: CachedMessageEntity): Long
 
     @Query("DELETE FROM cached_messages WHERE scopeId = :scopeId AND chatId = :chatId AND messageId = :messageId")
     suspend fun deleteMessage(scopeId: String, chatId: String, messageId: Long)
@@ -969,6 +1113,8 @@ interface ChatCacheDao {
         CachedMessageSearchProgressEntity::class,
         CachedChatSearchVisibilityEntity::class,
         CachedMessageMutationTombstoneEntity::class,
+        CachedMessageEditVersionEntity::class,
+        CachedMessageEditVersionBackfillEntity::class,
         CachedChatEntity::class,
         CachedChatFolderEntity::class,
         CachedChatDisplayEntity::class,
@@ -1255,8 +1401,11 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     dao.chatsByIds(scope.id, incompleteDisplayIds).associate { it.chatId to it.toChatData() }
                 }
                 val mergedChats = chats.map { chat -> mergeCachedChatDisplay(existingChats[chat.id], chat) }.toMutableList()
-                if (replaceExisting) dao.deleteChats(scope.id)
                 removedChatIds.forEach { chatId ->
+                    val isPrivateChat = isPrivateChatCached(scope.id, chatId, dao)
+                    if (dao.searchVisibility(scope.id, chatId, isPrivateChat)?.isHidden != true) {
+                        dao.upsertSearchVisibility(hiddenSearchVisibility(scope.id, chatId, dao, isPrivateChat))
+                    }
                     rollbackPendingReadFlags(
                         scope.id,
                         chatId,
@@ -1268,6 +1417,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     pendingReadDao.clearChat(scope.id, chatId)
                     invalidated += invalidateProtectedDraftsUnlocked(dao, scope.id, null, chatId, null)
                 }
+                if (replaceExisting) dao.deleteChats(scope.id)
                 val authoritativeIds = if (readSnapshotStartedAtMillis != null) authoritativeChatIds.toSet() else emptySet()
                 if (authoritativeIds.isNotEmpty()) {
                     val ownersByMessageId = localReadBadgeOwners
@@ -2004,6 +2154,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         db.withTransaction {
             if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction emptyList()
             val dao = db.cacheDao()
+            val chat = dao.chat(scope.id, chatId) ?: return@withTransaction emptyList()
+            if (chat.chatTypeNumber != Shared.ChatType.CHAT_TYPE_PRIVATE_VALUE ||
+                chat.privateInviteStateNumber != Shared.PrivateChatInviteState.PRIVATE_CHAT_INVITE_STATE_ACCEPTED_VALUE
+            ) return@withTransaction emptyList()
             val visibility = dao.searchVisibility(scope.id, chatId, isPrivateChat = true)
             if (visibility?.isHidden == true) return@withTransaction emptyList()
             val target = dao.privateMessage(scope.id, chatId, messageId)?.payload
@@ -2090,16 +2244,32 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             val existing = dao.messagesByIds(scope.id, chatId, messageIds)
                 .mapNotNull { row -> parseMessage(row.payload)?.let { row.messageId to it } }
                 .toMap()
+                .toMutableMap()
+            val editVersions = dao.messageEditVersions(scope.id, chatId, false, messageIds)
+                .associateBy { it.messageId }
+                .toMutableMap()
+            val versionsToPersist = linkedMapOf<Long, CachedMessageEditVersionEntity>()
             val accepted = mutableListOf<Shared.Message>()
             incoming.forEach { message ->
                 if (message.id in tombstones) return@forEach
-                val value = existing[message.id]?.let { mergeCachedMessageVersions(it, message) } ?: message
                 if (message.senderId != currentUserId && currentUserId in message.readByList) {
                     pendingReadDao.acknowledge(scope.id, message.id, System.currentTimeMillis())
                 }
+                val value = mergeCachedMessageVersionsWithKnownEdit(
+                    existing[message.id],
+                    message,
+                    editVersions[message.id],
+                ) ?: return@forEach
+                existing[message.id] = value
                 accepted += value
+                value.toEditVersion(scope.id, chatId, false)?.let { observed ->
+                    val newest = newerCachedMessageEditVersion(editVersions[message.id], observed)!!
+                    editVersions[message.id] = newest
+                    versionsToPersist[message.id] = newest
+                }
             }
             if (accepted.isNotEmpty()) dao.upsertMessages(accepted.map { it.toCachedMessageEntity(scope.id, chatId) })
+            if (versionsToPersist.isNotEmpty()) dao.upsertMessageEditVersions(versionsToPersist.values.toList())
             if (realtimeWitness) {
                 accepted.forEach { value ->
                     val visibility = dao.searchVisibility(scope.id, chatId, isPrivateChat = false)
@@ -2130,7 +2300,15 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 if (CacheScope.from(GlobalParam(appContext)) != scope ||
                     db.cacheDao().hasMessageTombstone(scope.id, chatId, false, message.id)
                 ) return@withTransaction
-                db.cacheDao().insertMessageIfAbsent(message.toCachedMessageEntity(scope.id, chatId))
+                val dao = db.cacheDao()
+                val knownEdit = dao.messageEditVersions(scope.id, chatId, false, listOf(message.id)).firstOrNull()
+                if (mergeCachedMessageVersionsWithKnownEdit(null, message, knownEdit) == null) {
+                    return@withTransaction
+                }
+                val insertedId = dao.insertMessageIfAbsent(message.toCachedMessageEntity(scope.id, chatId))
+                if (insertedId != -1L) message.toEditVersion(scope.id, chatId, false)?.let { observed ->
+                    dao.upsertMessageEditVersions(listOf(newerCachedMessageEditVersion(knownEdit, observed)!!))
+                }
             }
             invalidateMessageSearch(scope)
         }
@@ -2360,16 +2538,32 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             val existing = dao.privateMessagesByIds(scope.id, chatId, messageIds)
                 .mapNotNull { row -> parsePrivateMessage(row.payload)?.let { row.messageId to it } }
                 .toMap()
+                .toMutableMap()
+            val editVersions = dao.messageEditVersions(scope.id, chatId, true, messageIds)
+                .associateBy { it.messageId }
+                .toMutableMap()
+            val versionsToPersist = linkedMapOf<Long, CachedMessageEditVersionEntity>()
             val accepted = mutableListOf<Shared.EncryptedMessage>()
             incoming.forEach { message ->
                 if (message.id in tombstones) return@forEach
                 if (message.isDeleted) {
                     applyPrivateMessageDeletion(scope.id, chatId, message.id, dao)
                     tombstones += message.id
+                    existing.remove(message.id)
                     return@forEach
                 }
-                val value = existing[message.id]?.let { mergeCachedEncryptedMessageVersions(it, message) } ?: message
+                val value = mergeCachedEncryptedMessageVersionsWithKnownEdit(
+                    existing[message.id],
+                    message,
+                    editVersions[message.id],
+                ) ?: return@forEach
+                existing[message.id] = value
                 accepted += value
+                value.toEditVersion(scope.id, chatId, true)?.let { observed ->
+                    val newest = newerCachedMessageEditVersion(editVersions[message.id], observed)!!
+                    editVersions[message.id] = newest
+                    versionsToPersist[message.id] = newest
+                }
             }
             if (accepted.isNotEmpty()) {
                 dao.upsertPrivateMessages(
@@ -2384,6 +2578,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     }
                 )
             }
+            if (versionsToPersist.isNotEmpty()) dao.upsertMessageEditVersions(versionsToPersist.values.toList())
             if (realtimeWitness) {
                 accepted.forEach { value ->
                     val visibility = dao.searchVisibility(scope.id, chatId, isPrivateChat = true)
@@ -2933,6 +3128,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val db = database()
         db.withTransaction {
             val dao = db.cacheDao()
+            if (dao.legacyMessageEditVersionBackfill()?.legacyPayloadBackfillPending == true) {
+                preserveEditVersionsBeforeHistoryClear(db, dao)
+                dao.markLegacyMessageEditVersionBackfillComplete()
+            }
             dao.deleteAllMeta()
             dao.deleteAllChats()
             dao.deleteAllFolders()
@@ -2946,6 +3145,59 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             // deleted history. A full cache clear/logout removes both with the database file.
         }
         scope?.let(::invalidateMessageSearch)
+    }
+
+    private suspend fun preserveEditVersionsBeforeHistoryClear(db: ChatCacheDatabase, dao: ChatCacheDao) {
+        data class Key(val scopeId: String, val chatId: String, val isPrivateChat: Boolean, val messageId: Long)
+
+        val versions = dao.allMessageEditVersions().associateBy {
+            Key(it.scopeId, it.chatId, it.isPrivateChat, it.messageId)
+        }.toMutableMap()
+        val updates = linkedMapOf<Key, CachedMessageEditVersionEntity>()
+
+        fun record(version: CachedMessageEditVersionEntity?) {
+            if (version == null) return
+            val key = Key(version.scopeId, version.chatId, version.isPrivateChat, version.messageId)
+            val newest = newerCachedMessageEditVersion(versions[key], version)!!
+            if (versions[key] != newest) {
+                versions[key] = newest
+                updates[key] = newest
+            }
+        }
+
+        db.openHelper.writableDatabase.query(
+            "SELECT scopeId, chatId, messageId, payload FROM cached_messages"
+        ).use { cursor ->
+            val scopeIndex = cursor.getColumnIndexOrThrow("scopeId")
+            val chatIndex = cursor.getColumnIndexOrThrow("chatId")
+            val messageIndex = cursor.getColumnIndexOrThrow("messageId")
+            val payloadIndex = cursor.getColumnIndexOrThrow("payload")
+            while (cursor.moveToNext()) {
+                val scopeId = cursor.getString(scopeIndex)
+                val chatId = cursor.getString(chatIndex)
+                val messageId = cursor.getLong(messageIndex)
+                parseMessage(cursor.getBlob(payloadIndex))?.toEditVersion(scopeId, chatId, false)
+                    ?.copy(messageId = messageId)
+                    ?.let(::record)
+            }
+        }
+        db.openHelper.writableDatabase.query(
+            "SELECT scopeId, chatId, messageId, payload FROM cached_private_messages"
+        ).use { cursor ->
+            val scopeIndex = cursor.getColumnIndexOrThrow("scopeId")
+            val chatIndex = cursor.getColumnIndexOrThrow("chatId")
+            val messageIndex = cursor.getColumnIndexOrThrow("messageId")
+            val payloadIndex = cursor.getColumnIndexOrThrow("payload")
+            while (cursor.moveToNext()) {
+                val scopeId = cursor.getString(scopeIndex)
+                val chatId = cursor.getString(chatIndex)
+                val messageId = cursor.getLong(messageIndex)
+                parsePrivateMessage(cursor.getBlob(payloadIndex))?.toEditVersion(scopeId, chatId, true)
+                    ?.copy(messageId = messageId)
+                    ?.let(::record)
+            }
+        }
+        updates.values.toList().chunked(100).forEach { dao.upsertMessageEditVersions(it) }
     }
 
     suspend fun clearSecretHistory() {
@@ -3528,6 +3780,20 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     "CREATE TABLE IF NOT EXISTS cached_message_mutation_tombstones (" +
                         "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, isPrivateChat INTEGER NOT NULL, " +
                         "messageId INTEGER NOT NULL, PRIMARY KEY(scopeId, chatId, isPrivateChat, messageId))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_message_edit_versions (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, isPrivateChat INTEGER NOT NULL, " +
+                        "messageId INTEGER NOT NULL, editedAtSeconds INTEGER, editedAtNanos INTEGER, " +
+                        "PRIMARY KEY(scopeId, chatId, isPrivateChat, messageId))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_message_edit_version_backfill (" +
+                        "id INTEGER NOT NULL PRIMARY KEY, legacyPayloadBackfillPending INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO cached_message_edit_version_backfill (id, legacyPayloadBackfillPending) " +
+                        "VALUES (1, 1)"
                 )
             }
         }

@@ -53,6 +53,58 @@ class CachedMessageMutationMergeTest {
         assertEquals(listOf<Byte>(2), merged.ciphertext.toByteArray().toList())
     }
 
+    @Test
+    fun durableEditVersionRejectsOldPayloadAndKeepsNewestDuplicateInBatch() {
+        val original = regularMessage(8, "original")
+        val knownEdit = CachedMessageEditVersionEntity(
+            scopeId = "scope",
+            chatId = "chat",
+            isPrivateChat = false,
+            messageId = original.id,
+            editedAtSeconds = 30,
+            editedAtNanos = 7,
+        )
+        val staleEdit = original.toBuilder()
+            .setContent(Shared.MessageContent.newBuilder().setText("stale edit"))
+            .setIsEdited(true)
+            .setEditedAt(timestamp(30, 6))
+            .build()
+        val equalEdit = original.toBuilder()
+            .setContent(Shared.MessageContent.newBuilder().setText("equal edit"))
+            .setIsEdited(true)
+            .setEditedAt(timestamp(30, 7))
+            .build()
+        val newerEdit = original.toBuilder()
+            .setContent(Shared.MessageContent.newBuilder().setText("newer edit"))
+            .setIsEdited(true)
+            .setEditedAt(timestamp(30, 8))
+            .build()
+
+        assertEquals(null, mergeCachedMessageVersionsWithKnownEdit(null, original, knownEdit))
+        assertEquals(null, mergeCachedMessageVersionsWithKnownEdit(null, staleEdit, knownEdit))
+        val equalRestored = mergeCachedMessageVersionsWithKnownEdit(null, equalEdit, knownEdit)!!
+        val newest = mergeCachedMessageVersionsWithKnownEdit(equalRestored, newerEdit, knownEdit)!!
+        val repeatedOlder = mergeCachedMessageVersionsWithKnownEdit(newest, equalEdit, knownEdit.copy(
+            editedAtSeconds = 30,
+            editedAtNanos = 8,
+        ))!!
+
+        assertEquals("newer edit", repeatedOlder.content.text)
+    }
+
+    @Test
+    fun regularAndPrivateEditVersionsUseIndependentKindsForSameId() {
+        val regular = regularMessage(9, "regular")
+        val private = privateMessage(9, byteArrayOf(1))
+        val regularVersion = CachedMessageEditVersionEntity("scope", "chat", false, 9, 30, 1)
+        val privateVersion = CachedMessageEditVersionEntity("scope", "chat", true, 9, 40, 1)
+        val regularEdit = regular.toBuilder().setIsEdited(true).setEditedAt(timestamp(30, 1)).build()
+        val privateEdit = private.toBuilder().setIsEdited(true).setEditedAt(timestamp(30, 1)).build()
+
+        assertEquals("regular", mergeCachedMessageVersionsWithKnownEdit(null, regularEdit, regularVersion)!!.content.text)
+        assertEquals(null, mergeCachedEncryptedMessageVersionsWithKnownEdit(null, privateEdit, privateVersion))
+    }
+
     private fun regularMessage(id: Long, text: String) = Shared.Message.newBuilder()
         .setId(id)
         .setSenderId(1)

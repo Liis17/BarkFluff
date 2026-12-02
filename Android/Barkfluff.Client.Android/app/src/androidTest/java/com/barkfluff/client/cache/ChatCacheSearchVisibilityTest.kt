@@ -114,6 +114,7 @@ class ChatCacheSearchVisibilityTest {
         assertTrue(cache.cachedPrivateMessagesPage(scope, PRIVATE_CHAT_ID, null).messages.isEmpty())
         val restored = encryptedMessage(12, 20)
         cache.saveRealtimePrivateMessage(scope, PRIVATE_CHAT_ID, restored)
+        cache.saveChatPage(scope, listOf(privateChat(restored)), totalCount = 1)
         assertEquals(listOf(12L), cache.cachedPrivateMessagesPage(scope, PRIVATE_CHAT_ID, null).messages.map { it.id })
         assertTrue(cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, old.id).isEmpty())
         assertEquals(listOf(12L), cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, restored.id).map { it.id })
@@ -129,6 +130,24 @@ class ChatCacheSearchVisibilityTest {
         cache.deletePrivateMessage(scope, PRIVATE_CHAT_ID, restored.id)
         assertTrue(cache.cachedPrivateMessagesPage(scope, PRIVATE_CHAT_ID, null).messages.isEmpty())
         assertTrue(cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, old.id).isEmpty())
+    }
+
+    @Test
+    fun completeSnapshotRemovalHidesPrivateWindowEvenWithoutRealtimeEvent() = runBlocking {
+        val old = encryptedMessage(11, 10)
+        val snapshot = privateChat(old)
+        cache.saveChatPage(scope, listOf(snapshot), totalCount = 1)
+        cache.savePrivateMessages(scope, PRIVATE_CHAT_ID, listOf(old))
+        assertEquals(listOf(old.id), cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, old.id).map { it.id })
+
+        cache.saveChatPage(
+            scope, emptyList(), totalCount = 0, replaceExisting = true, removedChatIds = setOf(PRIVATE_CHAT_ID),
+        )
+        assertTrue(cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, old.id).isEmpty())
+
+        cache.saveChatPage(scope, listOf(snapshot), totalCount = 1)
+        assertTrue(cache.cachedPrivateMessagesAround(scope, PRIVATE_CHAT_ID, old.id).isEmpty())
+        assertTrue(cache.cachedPrivateMessagesPage(scope, PRIVATE_CHAT_ID, null).messages.isEmpty())
     }
 
     @Test

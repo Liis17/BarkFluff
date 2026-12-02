@@ -34,6 +34,7 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -471,13 +472,18 @@ class PrivateChatController(
         historyLoadJob = activity.lifecycleScope.launch {
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
             if (includeCache || fromLocalSearch) {
-                val cached = if (fromLocalSearch) {
-                    chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
-                } else {
-                    chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
+                val cached = try {
+                    if (fromLocalSearch) chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
+                    else chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Failed to load cached private history", error)
+                    emptyList()
                 }
                 if (!isCurrentHistory(scope, epoch, generation)) return@launch
                 if (fromLocalSearch && cached.none { it.id == targetMessageId }) {
+                    submitPrivateHistory(emptyList(), scope, epoch, generation, scrollToTarget = false)
                     Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
                     return@launch
                 }
@@ -625,6 +631,10 @@ class PrivateChatController(
                 .collect { event ->
                     val scope = cacheScope ?: return@collect
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
+                    if (searchTargetKeyEpoch != null) {
+                        loadHistory()
+                        return@collect
+                    }
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     val decrypted = repo.decryptIncoming(chatId, event.message) ?: return@collect
@@ -642,6 +652,7 @@ class PrivateChatController(
                 .collect { event ->
                     val scope = cacheScope ?: return@collect
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
+                    if (searchTargetKeyEpoch != null) loadHistory()
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     val updated = adapter.currentList.filterNot {

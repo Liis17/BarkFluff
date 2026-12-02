@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "81507b5fd4006b489d641829698b9edd",
+    "identityHash": "5fa0eeaeda44e1eb715d207be0d739c8",
     "entities": [
       {
         "tableName": "chat_cache_meta",
@@ -160,6 +160,79 @@
             "chatId",
             "isPrivateChat",
             "messageId"
+          ]
+        }
+      },
+      {
+        "tableName": "cached_message_edit_versions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `isPrivateChat` INTEGER NOT NULL, `messageId` INTEGER NOT NULL, `editedAtSeconds` INTEGER, `editedAtNanos` INTEGER, PRIMARY KEY(`scopeId`, `chatId`, `isPrivateChat`, `messageId`))",
+        "fields": [
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scopeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chatId",
+            "columnName": "chatId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isPrivateChat",
+            "columnName": "isPrivateChat",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "messageId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "editedAtSeconds",
+            "columnName": "editedAtSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "editedAtNanos",
+            "columnName": "editedAtNanos",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "scopeId",
+            "chatId",
+            "isPrivateChat",
+            "messageId"
+          ]
+        }
+      },
+      {
+        "tableName": "cached_message_edit_version_backfill",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `legacyPayloadBackfillPending` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legacyPayloadBackfillPending",
+            "columnName": "legacyPayloadBackfillPending",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
           ]
         }
       },
@@ -1407,7 +1480,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '81507b5fd4006b489d641829698b9edd')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5fa0eeaeda44e1eb715d207be0d739c8')"
     ]
   }
 }
