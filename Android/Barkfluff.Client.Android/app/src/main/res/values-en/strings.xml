@@ -1039,7 +1039,6 @@
     <string name="chat_local_network_status">Internet unavailable · the local node may still be reachable</string>
     <string name="chat_local_no_saved_messages">No messages are saved on this device. The local node may still be reachable.</string>
     <string name="chat_folder_empty_short">Empty</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Waiting for network</string>
     <string name="message_deleted">Message deleted</string>

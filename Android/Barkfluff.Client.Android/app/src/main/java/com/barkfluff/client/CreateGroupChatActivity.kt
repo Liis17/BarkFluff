@@ -19,7 +19,9 @@ import com.barkfluff.client.databinding.ActivityCreateGroupChatBinding
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
+import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.applyImeInsetsToBottomPadding
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
@@ -43,6 +45,10 @@ class CreateGroupChatActivity : AppCompatActivity() {
     private var searchResults: List<UserProfile> = emptyList()
     private var searchJob: Job? = null
     private var avatarUri: Uri? = null
+    private var uploadedAvatarId: String? = null
+    private var pendingAvatarUri: Uri? = null
+    private var isSearching = false
+    private var isCreating = false
 
     private val pickAvatar = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(::startUCrop)
@@ -74,16 +80,36 @@ class CreateGroupChatActivity : AppCompatActivity() {
         binding.avatarButton.setOnClickListener { pickAvatar.launch("image/*") }
         binding.createButton.setOnClickListener { createGroup() }
         binding.searchEditText.doAfterTextChanged { query -> scheduleSearch(query?.toString().orEmpty()) }
+        savedInstanceState?.getParcelableArrayList<Bundle>(STATE_SELECTED_USERS)
+            ?.mapNotNull(::userProfileFromState)
+            ?.forEach { selectedUsers[it.userId] = it }
+        avatarUri = savedInstanceState?.getString(STATE_AVATAR_URI)?.let(Uri::parse)
+        uploadedAvatarId = savedInstanceState?.getString(STATE_UPLOADED_AVATAR_ID)
+        pendingAvatarUri = savedInstanceState?.getString(STATE_PENDING_AVATAR_URI)?.let(Uri::parse)
         binding.titleEditText.doAfterTextChanged { value ->
             val hasTitle = !value?.toString().isNullOrBlank()
-            binding.createButton.isEnabled = hasTitle
+            binding.createButton.isEnabled = hasTitle && !isCreating
             if (hasTitle) binding.titleLayout.error = null
         }
+        renderSelectedUsers()
+        avatarUri?.let(::showAvatarPreview) ?: uploadedAvatarId?.let(::showUploadedAvatarPreview)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putParcelableArrayList(
+            STATE_SELECTED_USERS,
+            ArrayList(selectedUsers.values.map { it.toStateBundle() }),
+        )
+        outState.putString(STATE_AVATAR_URI, avatarUri?.toString())
+        outState.putString(STATE_UPLOADED_AVATAR_ID, uploadedAvatarId)
+        outState.putString(STATE_PENDING_AVATAR_URI, pendingAvatarUri?.toString())
+        super.onSaveInstanceState(outState)
     }
 
     private fun scheduleSearch(rawQuery: String) {
         searchJob?.cancel()
-        binding.loadingIndicator.visibility = View.GONE
+        isSearching = false
+        updateLoadingIndicator()
         val query = rawQuery.trim()
         if (query.length < 3) {
             searchResults = emptyList()
@@ -92,16 +118,25 @@ class CreateGroupChatActivity : AppCompatActivity() {
         }
         searchJob = lifecycleScope.launch {
             delay(300)
-            binding.loadingIndicator.visibility = View.VISIBLE
-            val users = userDirectoryGateway.search(query).getOrDefault(emptyList())
-            searchResults = users.filter { it.userId != com.barkfluff.client.data.GlobalParam(this@CreateGroupChatActivity).userId }
-            adapter.submit(searchResults, selectedUsers.keys)
-            binding.loadingIndicator.visibility = View.GONE
+            isSearching = true
+            updateLoadingIndicator()
+            try {
+                val users = userDirectoryGateway.search(query).getOrDefault(emptyList())
+                searchResults = users.filter { it.userId != com.barkfluff.client.data.GlobalParam(this@CreateGroupChatActivity).userId }
+                adapter.submit(searchResults, selectedUsers.keys)
+            } finally {
+                isSearching = false
+                updateLoadingIndicator()
+            }
         }
     }
 
     private fun toggleUser(user: UserProfile) {
         if (selectedUsers.remove(user.userId) == null) selectedUsers[user.userId] = user
+        renderSelectedUsers()
+    }
+
+    private fun renderSelectedUsers() {
         adapter.submit(searchResults, selectedUsers.keys)
         val hasSelection = selectedUsers.isNotEmpty()
         binding.selectedHeading.visibility = if (hasSelection) View.VISIBLE else View.GONE
@@ -110,7 +145,9 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     private fun startUCrop(uri: Uri) {
+        pendingAvatarUri?.let(::deleteCroppedAvatar)
         val destinationUri = Uri.fromFile(File(cacheDir, "cropped_group_avatar_${System.currentTimeMillis()}.jpg"))
+        pendingAvatarUri = destinationUri
         val options = UCrop.Options().apply {
             setCompressionFormat(Bitmap.CompressFormat.JPEG)
             setCompressionQuality(80)
@@ -129,17 +166,22 @@ class CreateGroupChatActivity : AppCompatActivity() {
     private fun handleCropResult(result: ActivityResult) {
         if (result.resultCode == RESULT_OK && result.data != null) {
             UCrop.getOutput(result.data!!)?.let { uri ->
+                avatarUri?.takeIf { it != uri }?.let(::deleteCroppedAvatar)
                 avatarUri = uri
-                binding.groupAvatarPreview.setImageURI(uri)
-                binding.groupAvatarPreview.visibility = View.VISIBLE
-                binding.avatarPlaceholder.visibility = View.GONE
+                uploadedAvatarId = null
+                pendingAvatarUri = null
+                showAvatarPreview(uri)
+                return
             }
         } else if (result.resultCode == UCrop.RESULT_ERROR && result.data != null) {
             Toast.makeText(this, UCrop.getError(result.data!!)?.message ?: getString(R.string.create_group_avatar_failed), Toast.LENGTH_LONG).show()
         }
+        pendingAvatarUri?.let(::deleteCroppedAvatar)
+        pendingAvatarUri = null
     }
 
     private fun createGroup() {
+        if (isCreating) return
         val title = binding.titleEditText.text?.toString()?.trim().orEmpty()
         if (title.isEmpty()) {
             binding.titleLayout.error = getString(R.string.create_group_name_required)
@@ -149,29 +191,111 @@ class CreateGroupChatActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.create_group_members_required, Toast.LENGTH_SHORT).show()
             return
         }
+        isCreating = true
+        binding.createButton.isEnabled = false
+        updateLoadingIndicator()
         lifecycleScope.launch {
-            binding.createButton.isEnabled = false
-            binding.loadingIndicator.visibility = View.VISIBLE
-            val pictureId = avatarUri?.let { uploadAvatar(it) }
-            if (avatarUri != null && pictureId == null) {
-                binding.createButton.isEnabled = true
-                binding.loadingIndicator.visibility = View.GONE
-                return@launch
+            try {
+                val hasAvatar = avatarUri != null || uploadedAvatarId != null
+                val pictureId = uploadedAvatarId ?: avatarUri?.let { uri ->
+                    uploadAvatar(uri)?.also { fileId ->
+                        uploadedAvatarId = fileId
+                        deleteCroppedAvatar(uri)
+                        avatarUri = null
+                        showUploadedAvatarPreview(fileId)
+                    }
+                }
+                if (hasAvatar && pictureId == null) return@launch
+                val result = chatDirectoryGateway.createGroup(selectedUsers.keys.toList(), title, pictureId)
+                result.onSuccess { chat ->
+                    cleanupCroppedAvatarFiles()
+                    avatarUri = null
+                    uploadedAvatarId = null
+                    pendingAvatarUri = null
+                    startActivity(Intent(this@CreateGroupChatActivity, ChatActivity::class.java).apply {
+                        putExtra("chat_id", chat.id)
+                        putExtra("chat_title", chat.title)
+                        putExtra("is_group_chat", true)
+                    })
+                    finish()
+                }.onFailure {
+                    Toast.makeText(this@CreateGroupChatActivity, getString(R.string.create_group_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                isCreating = false
+                binding.createButton.isEnabled = !binding.titleEditText.text.isNullOrBlank()
+                updateLoadingIndicator()
             }
-            val result = chatDirectoryGateway.createGroup(selectedUsers.keys.toList(), title, pictureId)
-            result.onSuccess { chat ->
-                startActivity(Intent(this@CreateGroupChatActivity, ChatActivity::class.java).apply {
-                    putExtra("chat_id", chat.id)
-                    putExtra("chat_title", chat.title)
-                    putExtra("is_group_chat", true)
-                })
-                finish()
-            }.onFailure {
-                Toast.makeText(this@CreateGroupChatActivity, getString(R.string.create_group_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show()
-            }
-            binding.createButton.isEnabled = true
-            binding.loadingIndicator.visibility = View.GONE
         }
+    }
+
+    private fun updateLoadingIndicator() {
+        binding.loadingIndicator.visibility = if (isCreating || isSearching) View.VISIBLE else View.GONE
+    }
+
+    private fun showAvatarPreview(uri: Uri) {
+        binding.groupAvatarPreview.setImageURI(uri)
+        binding.groupAvatarPreview.visibility = View.VISIBLE
+        binding.avatarPlaceholder.visibility = View.GONE
+    }
+
+    private fun showUploadedAvatarPreview(fileId: String) {
+        binding.groupAvatarPreview.visibility = View.VISIBLE
+        AvatarLoader.loadByFileId(
+            imageView = binding.groupAvatarPreview,
+            placeholderView = binding.avatarPlaceholder,
+            fileId = fileId,
+            displayName = binding.titleEditText.text?.toString().orEmpty(),
+            size = 512,
+        ) {
+            fileMediaGateway.downloadUrl(fileId).getOrNull()
+        }
+    }
+
+    private fun deleteCroppedAvatar(uri: Uri) {
+        if (uri.scheme == "file") {
+            File(uri.path.orEmpty()).takeIf { it.name.startsWith(CROPPED_AVATAR_PREFIX) }?.delete()
+        }
+    }
+
+    private fun cleanupCroppedAvatarFiles() {
+        cacheDir.listFiles()?.filter { it.name.startsWith(CROPPED_AVATAR_PREFIX) }?.forEach(File::delete)
+    }
+
+    private fun UserProfile.toStateBundle() = Bundle().apply {
+        putLong("userId", userId)
+        putString("username", username)
+        putString("firstName", firstName)
+        putString("lastName", lastName)
+        putString("bio", bio)
+        putString("profilePictureUrl", profilePictureUrl)
+        putString("profilePicturePreviewUrl", profilePicturePreviewUrl)
+        putString("profilePictureFileId", profilePictureFileId)
+        putString("profilePicturePreviewFileId", profilePicturePreviewFileId)
+        putString("profilePosterFileId", profilePosterFileId)
+        putLong("registrationDate", registrationDate)
+        putString("accountStatus", accountStatus.name)
+    }
+
+    private fun userProfileFromState(state: Bundle): UserProfile? {
+        if (!state.containsKey("userId")) return null
+        val accountStatus = AccountStatus.entries.firstOrNull {
+            it.name == state.getString("accountStatus")
+        } ?: AccountStatus.UNKNOWN
+        return UserProfile(
+            userId = state.getLong("userId"),
+            username = state.getString("username").orEmpty(),
+            firstName = state.getString("firstName").orEmpty(),
+            lastName = state.getString("lastName").orEmpty(),
+            bio = state.getString("bio").orEmpty(),
+            profilePictureUrl = state.getString("profilePictureUrl").orEmpty(),
+            profilePicturePreviewUrl = state.getString("profilePicturePreviewUrl").orEmpty(),
+            profilePictureFileId = state.getString("profilePictureFileId").orEmpty(),
+            profilePicturePreviewFileId = state.getString("profilePicturePreviewFileId").orEmpty(),
+            profilePosterFileId = state.getString("profilePosterFileId").orEmpty(),
+            registrationDate = state.getLong("registrationDate"),
+            accountStatus = accountStatus,
+        )
     }
 
     private suspend fun uploadAvatar(uri: Uri): String? {
@@ -184,6 +308,15 @@ class CreateGroupChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         searchJob?.cancel()
+        if (isFinishing) cleanupCroppedAvatarFiles()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val STATE_SELECTED_USERS = "selectedUsers"
+        private const val STATE_AVATAR_URI = "avatarUri"
+        private const val STATE_UPLOADED_AVATAR_ID = "uploadedAvatarId"
+        private const val STATE_PENDING_AVATAR_URI = "pendingAvatarUri"
+        private const val CROPPED_AVATAR_PREFIX = "cropped_group_avatar_"
     }
 }

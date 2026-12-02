@@ -1031,7 +1031,6 @@
     <string name="chat_local_network_status">无法连接互联网 · 仍可能访问本地节点</string>
     <string name="chat_local_no_saved_messages">此设备没有保存此聊天的消息。仍可能访问本地节点。</string>
     <string name="chat_folder_empty_short">空</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">等待网络</string>
     <string name="message_deleted">消息已删除</string>

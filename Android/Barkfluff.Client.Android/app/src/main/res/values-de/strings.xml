@@ -1040,7 +1040,6 @@
     <string name="chat_local_network_status">Kein Internet · die lokale Node ist möglicherweise erreichbar</string>
     <string name="chat_local_no_saved_messages">Für diesen Chat sind keine Nachrichten gespeichert. Die lokale Node ist möglicherweise erreichbar.</string>
     <string name="chat_folder_empty_short">Leer</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Warten auf Netzwerk</string>
     <string name="message_deleted">Nachricht gelöscht</string>

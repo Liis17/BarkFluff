@@ -1043,7 +1043,6 @@
     <string name="chat_local_network_status">Sin Internet · el nodo local podría seguir disponible</string>
     <string name="chat_local_no_saved_messages">No hay mensajes guardados en este dispositivo. El nodo local podría seguir disponible.</string>
     <string name="chat_folder_empty_short">Vacía</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Esperando la red</string>
     <string name="message_deleted">Mensaje eliminado</string>
