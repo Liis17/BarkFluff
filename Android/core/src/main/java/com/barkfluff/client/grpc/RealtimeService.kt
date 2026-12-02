@@ -22,6 +22,10 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
@@ -32,6 +36,20 @@ import kotlin.random.Random
  */
 internal fun UpdatesApiOuterClass.NewMessageEvent.isHeartbeat(): Boolean =
     chatId.isBlank() || !hasMessage() || message.id <= 0L
+
+/** A subscription is ready only after its first response, which may be an empty heartbeat. */
+internal fun Flow<UpdatesApiOuterClass.NewMessageEvent>.reportFirstMessagesResponse(
+    onConnected: () -> Unit,
+): Flow<UpdatesApiOuterClass.NewMessageEvent> = flow {
+    var firstResponse = true
+    collect { event ->
+        if (firstResponse) {
+            firstResponse = false
+            onConnected()
+        }
+        emit(event)
+    }
+}
 
 /** Каналы, созданные процессом (FCM, воркер) дольше этого до открытия UI, могли быть тихо закрыты NAT. */
 internal const val STALE_CHANNELS_MS = 60_000L
@@ -165,6 +183,8 @@ class RealtimeService(
 
     private val _connectionState = MutableStateFlow(ConnectionState.IDLE)
     val connectionState: StateFlow<ConnectionState> = _connectionState
+    private val _messagesConnectionEpoch = MutableStateFlow(0L)
+    val messagesConnectionEpoch: StateFlow<Long> = _messagesConnectionEpoch
 
     // Internal state
     private val globalParam = GlobalParam(context)
@@ -431,9 +451,11 @@ class RealtimeService(
     private suspend fun collectNewMessages() {
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeNewMessagesRequest.getDefaultInstance()
-        hasEstablishedMessagesConnection = true
-        _connectionState.value = ConnectionState.CONNECTED
-        client.subscribeNewMessages(request).collect { event ->
+        client.subscribeNewMessages(request).reportFirstMessagesResponse {
+            hasEstablishedMessagesConnection = true
+            _connectionState.value = ConnectionState.CONNECTED
+            _messagesConnectionEpoch.update { it + 1 }
+        }.collect { event ->
             if (event.isHeartbeat()) return@collect
             val msgId = event.message.id
             // Dedup

@@ -161,9 +161,12 @@ class ChatActivity : AppCompatActivity() {
     private val viewModel: ChatViewModel by viewModels()
     private var submittedItemsVersion = 0L
     private var committedItemsVersion = 0L
+    private var committedScrollAnchorRevision = 0L
     private var chatOpenTracePending = false
     private var chatOpenTraceEnded = false
     private var scrollToBottomJob: Job? = null
+    private var renderedOfflineBanner: ChatOfflineBannerPresentation? = null
+    private var renderedEmptyChat: ChatEmptyPresentation? = null
 
     private lateinit var globalParam: GlobalParam
     @Inject lateinit var realtimeService: RealtimeService
@@ -193,6 +196,9 @@ class ChatActivity : AppCompatActivity() {
     private var isChatMuted: Boolean = false
     private var chatAvatarFileId: String? = null
     private var isGroupChat: Boolean = false
+    private var isRegularChat: Boolean = false
+    private var regularChatInitialized: Boolean = false
+    private var regularChatStarted: Boolean = false
     private var otherUserId: Long = 0L
     private var peerAccountStatus: AccountStatus = AccountStatus.ACTIVE
     private var peerStatusLookupUserId: Long = 0L
@@ -537,6 +543,7 @@ class ChatActivity : AppCompatActivity() {
             setupFederatedFirstMessage()
             return
         }
+        isRegularChat = true
         supportsDrafts = true
 
         Log.d(TAG, "ChatActivity created: chatId=$chatId, title=$chatTitle, isGroupChat=$isGroupChat, otherUserId=$otherUserId")
@@ -564,6 +571,7 @@ class ChatActivity : AppCompatActivity() {
             remotePeerUuid = federatedPeerUuid,
             remotePeerServerName = federatedPeerServerName,
         ))
+        regularChatInitialized = true
         observeViewModel()
 
         // Устанавливаем этот чат как открытый
@@ -799,6 +807,10 @@ class ChatActivity : AppCompatActivity() {
             var previousPresence: PresenceState? = null
             var observedOnlineUserId = 0L
             viewModel.state.collect { state ->
+                renderChatOfflinePresentation(
+                    state,
+                    (application as BarkFluffApplication).networkAvailability.value,
+                )
                 if (state.timeline.target != null) {
                     scrollToBottomJob?.cancel()
                     binding.messagesRecyclerView.stopScroll()
@@ -885,6 +897,8 @@ class ChatActivity : AppCompatActivity() {
                         next = state.items,
                         currentUserId = currentUserId,
                         wasAtBottom = wasAtBottom,
+                        preserveScrollAnchor = messageAdapter.currentList.isNotEmpty() &&
+                            state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
                     )
                     val version = ++submittedItemsVersion
                     messageAdapter.submitList(messageRowProjector.project(state.items)) {
@@ -894,6 +908,7 @@ class ChatActivity : AppCompatActivity() {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        committedScrollAnchorRevision = state.timeline.scrollAnchorRevision
                         if (applyMessageNavigation(listIsCommitted = true)) {
                             // A target has priority while its window is loading or committing.
                         } else if (decision.unreadAppeared) {
@@ -1268,7 +1283,50 @@ class ChatActivity : AppCompatActivity() {
             (application as BarkFluffApplication).networkAvailability.collect { availability ->
                 binding.offlineBanner.visibility =
                     if (availability == NetworkAvailability.INTERNET) View.GONE else View.VISIBLE
+                if (availability == NetworkAvailability.LOCAL) {
+                    binding.offlineBanner.setText(R.string.chat_local_network_status)
+                } else if (availability == NetworkAvailability.NONE && !isRegularChat) {
+                    binding.offlineBanner.setText(R.string.chats_sync_offline)
+                }
+                if (isRegularChat && regularChatInitialized) {
+                    renderChatOfflinePresentation(viewModel.state.value, availability)
+                }
                 updateTimelinePadding()
+            }
+        }
+    }
+
+    private fun renderChatOfflinePresentation(state: ChatUiState, availability: NetworkAvailability) {
+        val hasMessageRows = state.items.any { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
+        val hasSavedMessages = state.items.any {
+            (it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM) && it.messageId > 0L
+        }
+        val banner = chatOfflineBannerPresentation(availability, hasSavedMessages)
+        if (banner != renderedOfflineBanner) {
+            renderedOfflineBanner = banner
+            binding.offlineBanner.visibility = if (banner == ChatOfflineBannerPresentation.HIDDEN) View.GONE else View.VISIBLE
+            when (banner) {
+                ChatOfflineBannerPresentation.HIDDEN -> Unit
+                ChatOfflineBannerPresentation.NO_NETWORK -> binding.offlineBanner.setText(R.string.chat_offline_no_network)
+                ChatOfflineBannerPresentation.SAVED_MESSAGES -> binding.offlineBanner.setText(R.string.chat_offline_saved_messages)
+                ChatOfflineBannerPresentation.LOCAL_NETWORK -> binding.offlineBanner.setText(R.string.chat_local_network_status)
+            }
+        }
+
+        val empty = chatEmptyPresentation(
+            availability = availability,
+            isLoading = state.isLoading,
+            hasVisibleMessages = hasMessageRows,
+            hasConfirmedEmptyHistory = state.timeline.hasConfirmedEmptyHistory,
+        )
+        if (empty != renderedEmptyChat) {
+            renderedEmptyChat = empty
+            binding.emptyMessagesText.visibility = if (empty == ChatEmptyPresentation.HIDDEN) View.GONE else View.VISIBLE
+            when (empty) {
+                ChatEmptyPresentation.HIDDEN -> Unit
+                ChatEmptyPresentation.EMPTY_HISTORY -> binding.emptyMessagesText.setText(R.string.messages_empty)
+                ChatEmptyPresentation.NO_LOCAL_MESSAGES -> binding.emptyMessagesText.setText(R.string.chat_offline_no_saved_messages)
+                ChatEmptyPresentation.LOCAL_NO_MESSAGES -> binding.emptyMessagesText.setText(R.string.chat_local_no_saved_messages)
             }
         }
     }
@@ -4078,7 +4136,10 @@ class ChatActivity : AppCompatActivity() {
         voicePreview?.resumeUpdates()
         // При возврате из фона — подгружаем пропущенное и синхронизируем edit/delete
         // (токен, ожидание переподключения стримов и догрузка — в ChatViewModel).
-        if (!isFederatedFirstMessage) viewModel.dispatch(ChatIntent.StartCatchUp)
+        if (regularChatInitialized) {
+            if (regularChatStarted) viewModel.dispatch(ChatIntent.StartCatchUp)
+            regularChatStarted = true
+        }
     }
 
     override fun onResume() {

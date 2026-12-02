@@ -73,6 +73,21 @@
         app:layout_constraintEnd_toEndOf="parent"
         tools:listitem="@layout/item_message_sent" />
 
+    <TextView
+        android:id="@+id/emptyMessagesText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="32dp"
+        android:gravity="center"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/messagesRecyclerView"
+        app:layout_constraintEnd_toEndOf="@id/messagesRecyclerView"
+        app:layout_constraintStart_toStartOf="@id/messagesRecyclerView"
+        app:layout_constraintTop_toTopOf="@id/messagesRecyclerView"
+        app:layout_constraintVertical_bias="0.46" />
+
     <!-- ═══════════════════════════════════════════
          ВЕРХНЯЯ ПАНЕЛЬ: [←] [Аватар + имя | статус] [☎] [⋯]
          Имя уменьшается, а статус скрывается при прокрутке в историю сообщений.
