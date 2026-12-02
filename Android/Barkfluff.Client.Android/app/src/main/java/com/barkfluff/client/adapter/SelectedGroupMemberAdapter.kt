@@ -5,8 +5,9 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemSelectedGroupMemberBinding
-import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.utils.avatarSource
+import com.barkfluff.client.utils.isAvatarUrl
 
 class SelectedGroupMemberAdapter(
     private val getFileUrl: suspend (String) -> String?,
@@ -31,22 +32,14 @@ class SelectedGroupMemberAdapter(
     inner class ViewHolder(private val binding: ItemSelectedGroupMemberBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(user: UserProfile) {
             val name = "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
-            val avatarFileId = if (user.accountStatus == AccountStatus.ACTIVE) {
-                user.profilePicturePreviewFileId
-                    .ifBlank { user.profilePictureFileId }
-                    .ifBlank { user.profilePicturePreviewUrl }
-                    .ifBlank { user.profilePictureUrl }
-                    .ifBlank { null }
-            } else {
-                null
-            }
+            val avatarFileId = user.avatarSource()
             binding.selectedUserAvatar.loadAvatarByFileId(
                 fileId = avatarFileId,
                 displayName = name,
                 userId = user.userId,
                 size = 96,
                 getUrlCallback = {
-                    avatarFileId?.takeUnless { it.startsWith("http://") || it.startsWith("https://") }
+                    avatarFileId?.takeUnless { it.isAvatarUrl() }
                         ?.let { getFileUrl(it) }
                 },
             )

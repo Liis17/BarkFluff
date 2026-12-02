@@ -6,8 +6,9 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemGroupMemberPickerBinding
-import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.utils.avatarSource
+import com.barkfluff.client.utils.isAvatarUrl
 
 class GroupMemberPickerAdapter(
     private val getFileUrl: suspend (String) -> String?,
@@ -39,22 +40,14 @@ class GroupMemberPickerAdapter(
                 ?.let { binding.root.context.getString(R.string.create_group_username, it) }.orEmpty()
             binding.userUsername.visibility = if (binding.userUsername.text.isNullOrBlank()) View.GONE else View.VISIBLE
 
-            val avatarFileId = if (user.accountStatus == AccountStatus.ACTIVE) {
-                user.profilePicturePreviewFileId
-                    .ifBlank { user.profilePictureFileId }
-                    .ifBlank { user.profilePicturePreviewUrl }
-                    .ifBlank { user.profilePictureUrl }
-                    .ifBlank { null }
-            } else {
-                null
-            }
+            val avatarFileId = user.avatarSource()
             binding.userAvatar.loadAvatarByFileId(
                 fileId = avatarFileId,
                 displayName = name,
                 userId = user.userId,
                 size = 96,
                 getUrlCallback = {
-                    avatarFileId?.takeUnless { it.startsWith("http://") || it.startsWith("https://") }
+                    avatarFileId?.takeUnless { it.isAvatarUrl() }
                         ?.let { getFileUrl(it) }
                 },
             )

@@ -79,6 +79,7 @@ import com.barkfluff.client.R
 import com.barkfluff.client.badges.PrimaryBadgeIcon
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.FederatedUserProfile
+import com.barkfluff.client.utils.isAvatarUrl
 import com.barkfluff.client.view.AvatarView
 
 @Composable
@@ -580,7 +581,7 @@ internal fun SearchAvatar(
                 userId = userId,
                 size = 96,
                 getUrlCallback = {
-                    if (fileId == null) null else getAvatarUrl(fileId)
+                    if (fileId == null || fileId.isAvatarUrl()) null else getAvatarUrl(fileId)
                 }
             )
         }

@@ -6,6 +6,7 @@ import com.barkfluff.client.ChatActivity
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.utils.avatarSource
 import com.barkfluff.client.utils.accountStatusLabel
 
 internal suspend fun createSearchUserChatIntent(
@@ -13,11 +14,7 @@ internal suspend fun createSearchUserChatIntent(
     gateway: UserDirectoryGateway,
     user: UserProfile,
 ): Result<Intent> = gateway.personChatId(user.userId).map { chatId ->
-    val avatarSource = if (user.accountStatus != AccountStatus.ACTIVE) null else user.profilePicturePreviewFileId
-        .ifBlank { user.profilePicturePreviewUrl }
-        .ifBlank { user.profilePictureFileId }
-        .ifBlank { user.profilePictureUrl }
-        .ifBlank { null }
+    val avatarSource = user.avatarSource()
     Intent(context, ChatActivity::class.java).apply {
         putExtra("chat_id", chatId)
         putExtra("chat_title", searchUserDisplayName(context, user))

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.utils.avatarSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -209,11 +210,7 @@ class SearchViewModel @Inject constructor(
         val restricted = user.accountStatus != AccountStatus.ACTIVE
         val displayName = "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
         val displayUsername = if (restricted) "" else user.username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
-        val avatarFileId = if (restricted) null else user.profilePicturePreviewFileId
-            .ifBlank { user.profilePictureFileId }
-            .ifBlank { user.profilePicturePreviewUrl }
-            .ifBlank { user.profilePictureUrl }
-            .ifBlank { null }
+        val avatarFileId = if (restricted) null else user.avatarSource()
 
         return SearchUser(
             userData = user,

@@ -137,6 +137,32 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun searchAvatarUsesMediaRewrittenUrlWhenTransportCannotExtractGuid() = runTest(dispatcher) {
+        val rawFileUrl = "https://files.example.test/web/download/avatar.png?size=96"
+        val mediaUrl = "https://media.example.test/web/download/avatar.png?size=96"
+        val gateway = FakeSearchUsersGateway {
+            Result.success(
+                listOf(
+                    user(
+                        id = 8,
+                        username = "alice",
+                        firstName = "Alice",
+                        lastName = "Smith",
+                        previewFileId = rawFileUrl,
+                        previewUrl = mediaUrl,
+                    )
+                )
+            )
+        }
+        val viewModel = SearchViewModel(gateway)
+
+        viewModel.onQueryChanged("alice")
+        advanceUntilIdle()
+
+        assertEquals(mediaUrl, viewModel.uiState.value.users.single().displayAvatarFileId)
+    }
+
+    @Test
     fun completeFederatedAddressUsesOnlineResolver() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
         gateway.federatedResponse = {
