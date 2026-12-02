@@ -176,6 +176,7 @@
                 android:paddingEnd="8dp"
                 android:text="@string/outgoing_queue_title"
                 android:textSize="12sp"
+                android:visibility="gone"
                 app:icon="@drawable/icon_send"
                 app:iconPadding="4dp"
                 app:iconSize="18dp"
