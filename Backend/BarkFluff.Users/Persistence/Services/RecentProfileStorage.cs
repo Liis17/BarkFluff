@@ -3,6 +3,8 @@ using BarkFluff.Users.Persistence.Contexts;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace BarkFluff.Users.Persistence.Services;
 
 public class RecentProfileStorage
@@ -17,6 +19,21 @@ public class RecentProfileStorage
     }
 
     public async Task AddOrUpdateAsync(long ownerUserId, long targetUserId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await TryAddOrUpdateAsync(ownerUserId, targetUserId, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
+            || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Параллельное открытие того же профиля с другого устройства: повторяем по актуальному состоянию.
+            _usersContext.ChangeTracker.Clear();
+            await TryAddOrUpdateAsync(ownerUserId, targetUserId, cancellationToken);
+        }
+    }
+
+    private async Task TryAddOrUpdateAsync(long ownerUserId, long targetUserId, CancellationToken cancellationToken)
     {
         var targetExists = await _usersContext.Users.AnyAsync(
             user => user.Id == targetUserId
