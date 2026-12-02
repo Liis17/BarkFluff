@@ -25,6 +25,7 @@ public class TestHelper
     public PersonalizationStorage PersonalizationStorage { get; }
     public UserSettingsStorage UserSettingsStorage { get; }
     public ChatFolderStorage ChatFolderStorage { get; }
+    public RecentProfileStorage RecentProfileStorage { get; }
     public PrekeyStorage PrekeyStorage { get; }
     public RemoteUsersStorage RemoteUsersStorage { get; }
     public Mock<IPublishEndpoint> PublishEndpointMock { get; }
@@ -44,6 +45,7 @@ public class TestHelper
         PersonalizationStorage = new PersonalizationStorage(DbContext);
         UserSettingsStorage = new UserSettingsStorage(DbContext);
         ChatFolderStorage = new ChatFolderStorage(DbContext);
+        RecentProfileStorage = new RecentProfileStorage(DbContext);
         PrekeyStorage = new PrekeyStorage(DbContext);
         RemoteUsersStorage = new RemoteUsersStorage(DbContext, CreateLogger<RemoteUsersStorage>());
         PublishEndpointMock = new Mock<IPublishEndpoint>();
