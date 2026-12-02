@@ -50,6 +50,19 @@ class ChatSearchViewModelTest {
         assertFalse(vm.uiState.value.isRefreshing)
     }
 
+    @Test fun oneCharacterChatMatchDoesNotShowShortQueryPrompt() = runTest(dispatcher) {
+        val vm = ChatSearchViewModel(
+            FakeGateway(emptyList(), cached = listOf(chat(1, "Работа")), offline = true),
+            SavedStateHandle(),
+        )
+
+        vm.onQueryChanged("р")
+        advanceUntilIdle()
+
+        assertEquals(SearchPhase.Results, vm.uiState.value.phase)
+        assertFalse(shouldShowChatSearchPrompt(vm.uiState.value.phase))
+    }
+
     @Test fun restoresQueryAndRemovesStaleCachedChatAfterFullRefresh() = runTest(dispatcher) {
         val gateway = FakeGateway(listOf(chat(2, "Работа новая")), cached = listOf(chat(1, "Работа старая")))
         val vm = ChatSearchViewModel(gateway, SavedStateHandle(mapOf("query" to "РАБОТА")))

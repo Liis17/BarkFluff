@@ -23,8 +23,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -120,16 +125,26 @@ fun ChatSearchScreen(
                     userSearch.query.trim() == state.query.trim()
                 ) userSearch.users else emptyList()
                 val sections = buildChatSearchResultSections(matchingUsers, state.chats)
+                val listState = rememberLazyListState()
+                var hadUserSection by remember { mutableStateOf(false) }
+                SideEffect {
+                    val hasUserSection = matchingUsers.isNotEmpty()
+                    if (!hadUserSection && hasUserSection && listState.firstVisibleItemIndex == 0) {
+                        listState.requestScrollToItem(0)
+                    }
+                    hadUserSection = hasUserSection
+                }
                 Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
                     SearchPhaseTransition(state.phase) { phase ->
                         when {
-                            state.query.trim().length < SearchViewModel.MIN_SEARCH_LENGTH -> SearchMessageState(
+                            shouldShowChatSearchPrompt(phase) -> SearchMessageState(
                                 R.drawable.icon_search,
                                 stringResource(R.string.search_chats_prompt),
                                 stringResource(R.string.search_chats_description),
                             )
                             sections.isNotEmpty() -> LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
+                                state = listState,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {

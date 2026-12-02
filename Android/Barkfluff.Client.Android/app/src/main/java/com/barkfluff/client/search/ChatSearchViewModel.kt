@@ -38,6 +38,8 @@ internal fun buildChatSearchResultSections(
         ?.let { add(ChatSearchResultSection.Chats(it)) }
 }
 
+internal fun shouldShowChatSearchPrompt(phase: SearchPhase): Boolean = phase == SearchPhase.Idle
+
 @HiltViewModel
 class ChatSearchViewModel @Inject constructor(
     private val gateway: SearchChatsGateway,

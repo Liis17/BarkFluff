@@ -67,7 +67,7 @@ class ChatSearchActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (messages.uiState.value.query.isEmpty()) messages.onQueryChanged(viewModel.uiState.value.query)
         if (messages.uiState.value.tab == SearchTab.Chats) {
-            userSearchViewModel.onQueryChanged(viewModel.uiState.value.query)
+            updateUserSearchQuery(viewModel.uiState.value.query)
         }
         setContent {
             val state by viewModel.uiState.collectAsState()
@@ -84,12 +84,12 @@ class ChatSearchActivity : AppCompatActivity() {
                         val currentQuery = messages.uiState.value.query
                         viewModel.onQueryChanged(currentQuery)
                         if (messages.uiState.value.tab == SearchTab.Chats) {
-                            userSearchViewModel.onQueryChanged(currentQuery)
+                            updateUserSearchQuery(currentQuery)
                         }
                     },
                     onTabChanged = { tab ->
                         messages.onTabChanged(tab)
-                        userSearchViewModel.onQueryChanged(
+                        updateUserSearchQuery(
                             if (tab == SearchTab.Chats) messages.uiState.value.query else "",
                         )
                     },
@@ -118,6 +118,12 @@ class ChatSearchActivity : AppCompatActivity() {
             if (messages.uiState.value.tab == SearchTab.Messages) messages.retry()
         }
         hasResumed = true
+    }
+
+    private fun updateUserSearchQuery(query: String) {
+        if (userSearchViewModel.uiState.value.query != query) {
+            userSearchViewModel.onQueryChanged(query)
+        }
     }
 
     private fun showAuthorFilter() {
