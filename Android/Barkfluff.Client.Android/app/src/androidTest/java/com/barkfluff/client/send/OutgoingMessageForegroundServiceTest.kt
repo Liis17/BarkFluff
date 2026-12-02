@@ -51,4 +51,46 @@ class OutgoingMessageForegroundServiceTest {
             buildOutgoingMessageForegroundInfo(context, snapshot).foregroundServiceType,
         )
     }
+
+    @Test
+    fun sendingNotificationOffersLocalCancelWhileTheOperationIsSending() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val snapshot = OutgoingMessageSnapshot(
+            operationId = "operation",
+            chatId = "chat",
+            text = "text",
+            replyToMessageId = 0L,
+            createdAtMillis = 0L,
+            draftGeneration = null,
+            state = OutgoingMessageState.SENDING,
+            progress = 100,
+            previewPaths = emptyList(),
+            attachments = emptyList(),
+            failureCategory = null,
+            serverMessageId = 0L,
+        )
+
+        assertEquals(1, buildOutgoingMessageForegroundInfo(context, snapshot).notification.actions?.size ?: 0)
+    }
+
+    @Test
+    fun uploadingNotificationKeepsLocalCancelAction() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val snapshot = OutgoingMessageSnapshot(
+            operationId = "operation",
+            chatId = "chat",
+            text = "text",
+            replyToMessageId = 0L,
+            createdAtMillis = 0L,
+            draftGeneration = null,
+            state = OutgoingMessageState.UPLOADING,
+            progress = 25,
+            previewPaths = emptyList(),
+            attachments = emptyList(),
+            failureCategory = null,
+            serverMessageId = 0L,
+        )
+
+        assertEquals(1, buildOutgoingMessageForegroundInfo(context, snapshot).notification.actions?.size ?: 0)
+    }
 }

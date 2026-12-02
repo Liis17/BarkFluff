@@ -162,6 +162,12 @@
             android:launchMode="singleTop" />
 
         <activity
+            android:name=".OutgoingMessagesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ChatSearchActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
