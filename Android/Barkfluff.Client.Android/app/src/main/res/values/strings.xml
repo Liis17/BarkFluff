@@ -1020,6 +1020,7 @@
     <string name="message_send_error">Ошибка отправки: %1$s</string>
     <string name="message_empty">Сообщение не может быть пустым</string>
     <string name="message_edit_error">Ошибка редактирования: %1$s</string>
+    <string name="message_action_requires_network">Для этого действия нужно подключение к ноде.</string>
     <string name="reply_to_author">Ответ %1$s</string>
     <string name="delete_message_title">Удалить сообщение?</string>
     <string name="delete_message_message">Это действие нельзя отменить.</string>

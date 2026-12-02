@@ -993,6 +993,7 @@
     <string name="message_send_error">发送错误：%1$s</string>
     <string name="message_empty">消息不能为空</string>
     <string name="message_edit_error">编辑错误：%1$s</string>
+    <string name="message_action_requires_network">此操作需要连接到节点。</string>
     <string name="reply_to_author">回复 %1$s</string>
     <string name="delete_message_title">删除消息？</string>
     <string name="delete_message_message">此操作无法撤销。</string>
