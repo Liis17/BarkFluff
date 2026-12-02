@@ -872,6 +872,9 @@ public class UsersStorage
         await _usersContext.UserPersonalizations.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
         await _usersContext.UserChatSettings.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
         await _usersContext.ChatFolders.Where(x => incompleteIds.Contains(x.OwnerUserId)).ExecuteDeleteAsync(cancellationToken);
+        await _usersContext.RecentProfiles
+            .Where(x => incompleteIds.Contains(x.OwnerUserId) || incompleteIds.Contains(x.TargetUserId))
+            .ExecuteDeleteAsync(cancellationToken);
         await _usersContext.ChatMutes.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
         await _usersContext.UserBadges.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
         await _usersContext.UserDevices.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);

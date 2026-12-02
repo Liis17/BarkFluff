@@ -59,6 +59,7 @@ public class Program
         builder.Services.AddTransient<PersonalizationStorage>();
         builder.Services.AddTransient<UserSettingsStorage>();
         builder.Services.AddTransient<ChatFolderStorage>();
+        builder.Services.AddTransient<RecentProfileStorage>();
         builder.Services.AddTransient<ChatMuteStorage>();
         builder.Services.AddTransient<PrekeyStorage>();
         builder.Services.AddTransient<RemoteUsersStorage>();
