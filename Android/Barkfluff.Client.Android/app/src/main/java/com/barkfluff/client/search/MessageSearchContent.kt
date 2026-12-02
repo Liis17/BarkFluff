@@ -2,6 +2,7 @@ package com.barkfluff.client.search
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,7 @@ fun MessageSearchContent(
                 icon = R.drawable.icon_close,
                 label = stringResource(R.string.search_reset_filters),
                 onClick = onClearFilters,
+                stateful = false,
             )
         }
         if (state.isLocalScope) Column(
@@ -132,12 +134,23 @@ fun MessageSearchContent(
 }
 
 @Composable
-private fun SearchFilterButton(selected: Boolean, icon: Int, label: String, onClick: () -> Unit) {
+private fun SearchFilterButton(
+    selected: Boolean,
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    stateful: Boolean = true,
+) {
     val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val clickModifier = if (stateful) {
+        Modifier.selectable(selected = selected, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    }
     Row(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
