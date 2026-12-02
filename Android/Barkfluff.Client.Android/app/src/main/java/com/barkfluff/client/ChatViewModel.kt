@@ -560,6 +560,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             var previous = networkAvailability.value
             networkAvailability.collect { availability ->
+                updateQueuedOutgoingNetworkStatus(availability)
                 val restored = availability.isRestoredFrom(previous)
                 previous = availability
                 if (availability == NetworkAvailability.NONE) {
@@ -1859,6 +1860,16 @@ class ChatViewModel @Inject constructor(
                         item.localId !in retainedIds
                 }
                 active.forEach { snapshot -> upsertOutgoingBubble(current, snapshot) }
+                for (index in current.indices) {
+                    val row = current[index]
+                    if (row.isWaitingForNetwork && row.localId != null && row.localId in sentIdsAwaitingEcho) {
+                        current[index] = row.copy(
+                            isWaitingForNetwork = false,
+                            readStatus = ReadStatus.SENT,
+                            outgoingState = OutgoingMessageState.SENT,
+                        )
+                    }
+                }
                 observedOutgoingOperationIds = retainedIds
                 submitItems(current)
 
@@ -1880,6 +1891,24 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun updateQueuedOutgoingNetworkStatus(availability: NetworkAvailability) {
+        val waitingForNetwork = availability != NetworkAvailability.INTERNET
+        var changed = false
+        val current = _uiState.value.items.map { item ->
+            if (item.type == MessageType.MESSAGE &&
+                !item.localId.isNullOrBlank() &&
+                item.outgoingState == OutgoingMessageState.QUEUED &&
+                item.isWaitingForNetwork != waitingForNetwork
+            ) {
+                changed = true
+                item.copy(isWaitingForNetwork = waitingForNetwork)
+            } else {
+                item
+            }
+        }
+        if (changed) submitItems(current)
+    }
+
     private fun upsertOutgoingBubble(target: MutableList<MessageItem>, snapshot: OutgoingMessageSnapshot) {
         val item = MessageItem(
             messageId = -10_000_000_000L - (snapshot.operationId.hashCode().toLong() and 0x7fff_ffffL),
@@ -1891,6 +1920,8 @@ class ChatViewModel @Inject constructor(
             type = MessageType.MESSAGE,
             localId = snapshot.operationId,
             outgoingState = snapshot.state,
+            isWaitingForNetwork = snapshot.state == OutgoingMessageState.QUEUED &&
+                networkAvailability.value != NetworkAvailability.INTERNET,
             uploadProgress = snapshot.progress.takeIf { snapshot.state != OutgoingMessageState.FAILED },
             localPreviewUris = snapshot.attachments.mapNotNull { it.previewPath }
                 .map { android.net.Uri.fromFile(java.io.File(it)) },

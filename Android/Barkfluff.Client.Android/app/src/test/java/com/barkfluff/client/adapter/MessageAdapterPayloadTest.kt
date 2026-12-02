@@ -26,6 +26,22 @@ class MessageAdapterPayloadTest {
     }
 
     @Test
+    fun `queued network status returns to normal on progress using the partial payload`() {
+        val pending = optimistic()
+        val waiting = pending.copy(isWaitingForNetwork = true)
+        val progressing = waiting.copy(
+            outgoingState = OutgoingMessageState.PREPARING,
+            isWaitingForNetwork = false,
+        )
+        val diff = MessageAdapter.MessageDiffCallback()
+
+        assertEquals(false, diff.areContentsTheSame(pending, waiting))
+        assertEquals(false, diff.areContentsTheSame(waiting, progressing))
+        assertEquals(MessageAdapter.PAYLOAD_OUTGOING_PROGRESS, diff.getChangePayload(pending, waiting))
+        assertEquals(MessageAdapter.PAYLOAD_OUTGOING_PROGRESS, diff.getChangePayload(waiting, progressing))
+    }
+
+    @Test
     fun `selection changes use the selection payload without changing progress`() {
         val old = optimistic()
         val new = old.copy(selectionEnabled = true, isSelected = true)

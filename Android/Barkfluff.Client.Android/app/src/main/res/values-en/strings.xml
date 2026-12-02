@@ -1039,6 +1039,7 @@
     <string name="chat_folder_empty_short">Empty</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Waiting for network</string>
     <string name="message_deleted">Message deleted</string>
     <string name="message_placeholder">Message</string>
     <string name="forwarded_message">Forwarded message</string>
