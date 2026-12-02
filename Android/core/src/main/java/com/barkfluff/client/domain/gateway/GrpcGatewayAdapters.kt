@@ -405,6 +405,12 @@ class GrpcUserDirectoryGateway(private val grpc: GrpcApiTransport) : UserDirecto
     override suspend fun search(query: String, offset: Int, size: Int): Result<List<UserProfile>> =
         grpc.searchUsers(query, offset, size).map { users -> users.map { it.toDomain() } }
 
+    override suspend fun addRecentProfile(userId: Long): Result<Unit> = grpc.addRecentProfile(userId)
+    override suspend fun getRecentProfiles(limit: Int): Result<List<UserProfile>> =
+        grpc.getRecentProfiles(limit).map { users -> users.map { it.toDomain() } }
+    override suspend fun removeRecentProfile(userId: Long): Result<Unit> = grpc.removeRecentProfile(userId)
+    override suspend fun clearRecentProfiles(): Result<Unit> = grpc.clearRecentProfiles()
+
     override suspend fun checkEmail(email: String): Result<Boolean> = grpc.checkEmail(email)
     override suspend fun checkUsername(username: String): Result<Boolean> = grpc.checkUsername(username)
     override suspend fun personChatId(userId: Long): Result<String> = grpc.getPersonChatId(userId)

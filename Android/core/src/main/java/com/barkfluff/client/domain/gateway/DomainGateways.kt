@@ -169,6 +169,10 @@ interface UserSettingsGateway {
 
 interface UserDirectoryGateway {
     suspend fun search(query: String, offset: Int = 0, size: Int = 50): Result<List<UserProfile>>
+    suspend fun addRecentProfile(userId: Long): Result<Unit>
+    suspend fun getRecentProfiles(limit: Int = 20): Result<List<UserProfile>>
+    suspend fun removeRecentProfile(userId: Long): Result<Unit>
+    suspend fun clearRecentProfiles(): Result<Unit>
     suspend fun checkEmail(email: String): Result<Boolean>
     suspend fun checkUsername(username: String): Result<Boolean>
     suspend fun personChatId(userId: Long): Result<String>
