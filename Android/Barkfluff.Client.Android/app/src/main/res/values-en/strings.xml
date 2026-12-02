@@ -1001,6 +1001,7 @@
     <string name="message_send_error">Send error: %1$s</string>
      <string name="message_empty">Message can\'t be empty</string>
     <string name="message_edit_error">Edit error: %1$s</string>
+    <string name="message_action_requires_network">This action requires a connection to the node.</string>
     <string name="reply_to_author">Reply to %1$s</string>
     <string name="delete_message_title">Delete message?</string>
      <string name="delete_message_message">This action can\'t be undone.</string>
@@ -1038,6 +1039,7 @@
     <string name="chat_folder_empty_short">Empty</string>
     <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Waiting for network</string>
     <string name="message_deleted">Message deleted</string>
     <string name="message_placeholder">Message</string>
     <string name="forwarded_message">Forwarded message</string>

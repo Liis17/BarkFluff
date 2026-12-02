@@ -3094,6 +3094,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun confirmAndDelete(item: MessageItem) {
+        if (!hasNetworkForMessageAction()) return
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete_message_title)
             .setMessage(R.string.delete_message_message)
@@ -3102,6 +3103,17 @@ class ChatActivity : AppCompatActivity() {
                 viewModel.dispatch(ChatIntent.Delete(item.messageId))
             }
             .show()
+    }
+
+    private fun hasNetworkForMessageAction(): Boolean {
+        val availability = (application as BarkFluffApplication).networkAvailability.value
+        if (!messageActionRequiresNetwork(availability)) return true
+        showMessageActionNetworkRequired()
+        return false
+    }
+
+    private fun showMessageActionNetworkRequired() {
+        Toast.makeText(this, R.string.message_action_requires_network, Toast.LENGTH_SHORT).show()
     }
 
     /** Краткое описание вложений для reply preview (когда текста нет). */
@@ -3865,19 +3877,46 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun confirmAndDeleteSelected() {
+        val selectedIds = viewModel.state.value.selection.selectedMessageIds
         val ownIds = selectedMessagesInOrder().filter { it.isOwnMessage(currentUserId) }.map { it.messageId }
-        exitSelectionMode()
-        if (ownIds.isEmpty()) return
+        if (ownIds.isEmpty()) {
+            exitSelectionMode()
+            return
+        }
+        if (!hasNetworkForMessageAction()) return
+        val networkAvailability = (application as BarkFluffApplication).networkAvailability
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete_message_title)
             .setMessage(R.string.delete_message_message)
-            .setNegativeButton(R.string.btn_cancel, null)
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> exitSelectionMode() }
             .setPositiveButton(R.string.btn_delete) { _, _ ->
                 lifecycleScope.launch {
+                    if (!hasNetworkForMessageAction()) return@launch
+                    exitSelectionMode()
                     var failed = 0
+                    var networkInterrupted = false
+                    val deletedIds = mutableSetOf<Long>()
                     for (id in ownIds) {
+                        if (messageActionRequiresNetwork(networkAvailability.value)) {
+                            networkInterrupted = true
+                            break
+                        }
                         val result = messageGateway.deleteMessage(id)
-                        if (result.isSuccess) viewModel.removeMessageById(id) else failed++
+                        if (result.isSuccess) {
+                            viewModel.applyConfirmedMessageDeletion(id)
+                            deletedIds += id
+                        } else if (messageActionRequiresNetwork(networkAvailability.value, result.exceptionOrNull())) {
+                            networkInterrupted = true
+                            break
+                        } else {
+                            failed++
+                        }
+                    }
+                    if (networkInterrupted) {
+                        showMessageActionNetworkRequired()
+                        if (!viewModel.state.value.selection.isActive) {
+                            viewModel.dispatch(ChatIntent.SetSelection(selectedIds - deletedIds))
+                        }
                     }
                     if (failed > 0) {
                         Toast.makeText(
@@ -3888,6 +3927,7 @@ class ChatActivity : AppCompatActivity() {
                     }
                 }
             }
+            .setOnCancelListener { exitSelectionMode() }
             .show()
     }
 
