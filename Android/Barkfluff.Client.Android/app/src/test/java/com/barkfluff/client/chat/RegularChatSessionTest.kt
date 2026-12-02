@@ -71,7 +71,10 @@ class RegularChatSessionTest {
                 cacheReads++
                 shortCachedTail.filter { it.id > cursor }.take(limit)
             },
-            saveMessages = { _, _, page -> savedPages += page.map { it.id } },
+            saveMessages = { _, _, page ->
+                savedPages += page.map { it.id }
+                page
+            },
         )
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2).getOrThrow()
@@ -89,7 +92,7 @@ class RegularChatSessionTest {
         val gateway = RecordingMessageGateway { cursor, limit ->
             serverMessages.filter { it.id > cursor }.take(limit)
         }
-        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, _ -> })
+        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, page -> page })
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2, maxPages = 2)
             .getOrThrow()

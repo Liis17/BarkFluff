@@ -64,6 +64,47 @@ class PrivateChatRepository(
         keyEpochLocked(chatId).asStateFlow()
     }
 
+    /** Loads a remembered key, if present, and returns the generation used to guard local search. */
+    fun activeSearchKeyEpoch(chatId: String): Long? = synchronized(keyLock) {
+        if (loadKeyLocked(chatId) == null) null else keyEpochLocked(chatId).value
+    }
+
+    fun isSearchKeyCurrent(chatId: String, expectedEpoch: Long): Boolean = synchronized(keyLock) {
+        keyEpochLocked(chatId).value == expectedEpoch && loadKeyLocked(chatId) != null
+    }
+
+    /** Decrypts one cached message without persisting or logging its plaintext. */
+    fun decryptSearchMessage(
+        chatId: String,
+        message: Shared.EncryptedMessage,
+        expectedEpoch: Long,
+    ): String? {
+        if (message.isDeleted) return null
+        val key = synchronized(keyLock) {
+            if (keyEpochLocked(chatId).value != expectedEpoch) return@synchronized null
+            loadKeyLocked(chatId)?.copyOf()
+        } ?: return null
+        val plaintext = try {
+            val aad = if (message.associatedData.isEmpty) PrivateChatCrypto.privateChatAad(chatId)
+                else message.associatedData.toByteArray()
+            val plaintextBytes = PrivateChatCrypto.decrypt(
+                message.ciphertext.toByteArray(), message.nonce.toByteArray(), key, aad,
+            )
+            try {
+                String(plaintextBytes, Charsets.UTF_8)
+            } finally {
+                plaintextBytes.fill(0)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            key.fill(0)
+        } ?: return null
+        return synchronized(keyLock) {
+            if (keyEpochLocked(chatId).value == expectedEpoch && loadKeyLocked(chatId) != null) plaintext else null
+        }
+    }
+
     /** Забыть сохранённый ключ (например, при logout или Forget). */
     suspend fun forgetKey(chatId: String) {
         synchronized(keyLock) {

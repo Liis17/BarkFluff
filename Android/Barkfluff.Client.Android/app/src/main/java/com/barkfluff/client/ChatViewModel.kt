@@ -208,6 +208,7 @@ sealed interface ChatIntent {
         val otherUserId: Long,
         val supportsDrafts: Boolean,
         val targetMessageId: Long = 0L,
+        val targetFromLocalCache: Boolean = false,
         val firstUnreadMessageId: Long = 0L,
         val isFederated: Boolean = false,
         val remotePeerUuid: String = "",
@@ -368,13 +369,11 @@ class ChatViewModel @Inject constructor(
     private val networkAvailability = (appContext as BarkFluffApplication).networkAvailability
     private val hasNetwork: Boolean get() = networkAvailability.value != NetworkAvailability.NONE
     private val confirmedTimeline = ConfirmedMessageTimeline()
+    private var targetFromLocalCache = false
     private val messageNavigator = MessageNavigator { id, before, after ->
         val scope = cacheScope
-        if (!hasNetwork && scope != null) {
-            val message = chatCacheRepository.cachedMessage(scope, chatId, id)
-            Result.success(if (message == null) emptyList() else
-                chatCacheRepository.messagesBefore(scope, chatId, id, before) + message +
-                    chatCacheRepository.messagesAfter(scope, chatId, id, after))
+        if ((targetFromLocalCache || !hasNetwork) && scope != null) {
+            Result.success(chatCacheRepository.cachedRegularMessageWindow(scope, chatId, id, before, after).orEmpty())
         } else if (hasNetwork) {
             messageGateway.loadMessages(chatId, fromMessageId = id, offsetBefore = before, offsetAfter = after)
         } else {
@@ -398,6 +397,7 @@ class ChatViewModel @Inject constructor(
                 otherUserId = intent.otherUserId,
                 supportsDrafts = intent.supportsDrafts,
                 targetMessageId = intent.targetMessageId,
+                targetFromLocalCache = intent.targetFromLocalCache,
                 initialFirstUnreadMessageId = intent.firstUnreadMessageId,
                 isFederated = intent.isFederated,
                 remotePeerUuid = intent.remotePeerUuid,
@@ -489,6 +489,7 @@ class ChatViewModel @Inject constructor(
         otherUserId: Long,
         supportsDrafts: Boolean,
         targetMessageId: Long = 0L,
+        targetFromLocalCache: Boolean = false,
         initialFirstUnreadMessageId: Long = 0L,
         isFederated: Boolean = false,
         remotePeerUuid: String = "",
@@ -504,6 +505,7 @@ class ChatViewModel @Inject constructor(
         initialized = true
         this.chatId = chatId
         this.supportsDrafts = supportsDrafts
+        this.targetFromLocalCache = targetFromLocalCache
         firstUnreadMessageId = initialFirstUnreadMessageId.takeIf { it > 0L } ?: 0L
         cacheScope = CacheScope.from(globalParam)
         savedStateHandle[KEY_CHAT_ID] = chatId
@@ -806,6 +808,10 @@ class ChatViewModel @Inject constructor(
         initialLoadJob = viewModelScope.launch {
             if (messageNavigator.pending == null) loadCachedMessages(version)
             if (version != timelineLoadVersion) return@launch
+            if (targetFromLocalCache && messageNavigator.pending != null) {
+                loadMessages()
+                return@launch
+            }
             if (!hasNetwork) {
                 if (messageNavigator.pending != null) loadMessages() else setLoading(false)
                 return@launch
@@ -867,6 +873,7 @@ class ChatViewModel @Inject constructor(
         loadMessagesJob?.cancel()
         val version = ++timelineLoadVersion
         val target = messageNavigator.pending
+        val isCachedWindow = target != null && (targetFromLocalCache || !hasNetwork)
         val tailVersion = messageNavigator.liveTailVersion
         setLoading(true)
         loadMessagesJob = viewModelScope.launch {
@@ -885,11 +892,12 @@ class ChatViewModel @Inject constructor(
                 }
                 if (version != timelineLoadVersion) return@launch
                 if (result.isSuccess) {
-                    val messages = result.getOrThrow()
-                    cacheScope?.let { scope ->
-                        runCatching { chatCacheRepository.saveMessages(scope, chatId, messages) }
+                    val loadedMessages = result.getOrThrow()
+                    val messages = cacheScope?.takeUnless { isCachedWindow }?.let { scope ->
+                        runCatching { chatCacheRepository.saveMessages(scope, chatId, loadedMessages) }
                             .onFailure { Log.w(TAG, "Не удалось сохранить сообщения в кеш", it) }
-                    }
+                            .getOrNull()
+                    } ?: loadedMessages
                     if (version != timelineLoadVersion) return@launch
                     displayMessages(messages)
                     reconcileSelection(messages.map { it.id }.toSet())
@@ -930,6 +938,7 @@ class ChatViewModel @Inject constructor(
 
     private fun navigateToMessage(messageId: Long) {
         if (messageId <= 0L) return
+        targetFromLocalCache = false
         val target = messageNavigator.request(messageId)
         isAnchoredTimeline = true
         savedStateHandle[KEY_TARGET_MESSAGE] = messageId
@@ -946,6 +955,7 @@ class ChatViewModel @Inject constructor(
 
     private fun acknowledgeMessageNavigation(requestId: Long) {
         if (!messageNavigator.acknowledge(requestId)) return
+        targetFromLocalCache = false
         savedStateHandle[KEY_TARGET_MESSAGE] = null
         _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(target = null))
     }
@@ -1625,7 +1635,6 @@ class ChatViewModel @Inject constructor(
             realtimeGateway.newMessages.collect { event ->
                 if (event.chatId == chatId) {
                     val msg = event.message
-                    regularChatSession.cacheMessage(cacheScope, chatId, msg)
                     addNewMessage(msg)
                 }
             }
@@ -1646,7 +1655,6 @@ class ChatViewModel @Inject constructor(
             realtimeGateway.messageEdited.collect { event ->
                 if (event.chatId.equals(chatId, ignoreCase = true)) {
                     applyEditedMessage(event.message)
-                    regularChatSession.cacheMessage(cacheScope, chatId, event.message)
                 }
             }
         }
@@ -1655,9 +1663,6 @@ class ChatViewModel @Inject constructor(
             realtimeGateway.messageDeleted.collect { event ->
                 if (event.chatId.equals(chatId, ignoreCase = true)) {
                     removeMessageById(event.messageId)
-                    cacheScope?.let { scope ->
-                        chatCacheRepository.deleteMessage(scope, chatId, event.messageId)
-                    }
                 }
             }
         }

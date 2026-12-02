@@ -1,6 +1,7 @@
 package com.barkfluff.client.di
 
 import com.barkfluff.client.BarkFluffApplication
+import com.barkfluff.client.NetworkAvailability
 import android.content.Context
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.data.GlobalParam
@@ -72,6 +73,8 @@ import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.search.GrpcSearchUsersGateway
+import com.barkfluff.client.search.MessageSearchLocalGateway
+import com.barkfluff.client.search.RoomMessageSearchLocalGateway
 import com.barkfluff.client.search.SearchUsersGateway
 import com.barkfluff.client.search.SearchChatsGateway
 import com.barkfluff.client.search.GrpcSearchChatsGateway
@@ -82,6 +85,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Composition root: one typed client registry, transport policy, domain gateways, realtime,
@@ -196,6 +200,19 @@ object AppModule {
     @Singleton
     fun provideMessageSearchGateway(transport: GrpcApiTransport): MessageSearchGateway =
         GrpcMessageSearchGateway(transport)
+
+    @Provides
+    fun provideMessageSearchLocalGateway(
+        @ApplicationContext context: Context,
+        cache: ChatCacheRepository,
+        privateChats: PrivateChatRepository,
+        applicationScope: CoroutineScope,
+    ): MessageSearchLocalGateway = RoomMessageSearchLocalGateway(context, cache, privateChats, applicationScope)
+
+    @Provides
+    @Singleton
+    fun provideNetworkAvailability(@ApplicationContext context: Context): StateFlow<NetworkAvailability> =
+        (context.applicationContext as BarkFluffApplication).networkAvailability
 
     @Provides
     @Singleton

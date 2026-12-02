@@ -1412,6 +1412,8 @@
     <string name="search_messages_description">Enter text or choose filters. Search is available in regular conversations and groups.</string>
     <string name="search_messages_unavailable">Message search unavailable</string>
     <string name="search_messages_unavailable_description">This node does not support message search yet.</string>
+    <string name="search_only_saved_messages">Only saved messages</string>
+    <string name="search_indexing_saved_messages">Updating saved message index</string>
     <string name="search_load_more">Load more</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">Unknown author</string>

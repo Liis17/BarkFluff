@@ -1417,6 +1417,8 @@
     <string name="search_messages_unavailable">Búsqueda de mensajes no disponible</string>
     <string name="search_messages_unavailable_description">Este nodo todavía no admite la búsqueda de mensajes.</string>
     <string name="search_load_more">Cargar más</string>
+    <string name="search_only_saved_messages">Solo mensajes guardados</string>
+    <string name="search_indexing_saved_messages">Actualizando el índice de mensajes guardados</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">Autor desconocido</string>
     <string name="search_author_me">Yo</string>

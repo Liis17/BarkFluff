@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,14 +156,43 @@ class ChatSearchActivity : AppCompatActivity() {
     }
 
     private fun openMessage(hit: MessageSearchHit) {
-        startActivity(Intent(this, ChatActivity::class.java).apply {
-            putExtra("chat_id", hit.chatId)
-            putExtra("chat_title", hit.chatTitle.ifBlank { getString(R.string.chat_title_default) })
-            putExtra("chat_avatar_file_id", hit.chatPictureFileId.ifBlank { null })
-            putExtra("is_group_chat", hit.isGroupChat)
-            putExtra("other_user_id", hit.otherUserId)
-            putExtra(ChatActivity.EXTRA_TARGET_MESSAGE_ID, hit.messageId)
-        })
+        if (!messages.isSearchHitCurrent(hit)) {
+            messages.retry()
+            Toast.makeText(this, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        val title = hit.chatTitle.ifBlank { getString(R.string.chat_title_default) }
+        val intent = if (hit.isPrivateChat) {
+            val access = messages.privateNavigationAccess(hit) ?: run {
+                messages.retry()
+                Toast.makeText(this, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+                return
+            }
+            ChatActivity.privateChatIntent(
+                context = this,
+                chatId = hit.chatId,
+                title = title,
+                inviteState = hit.privateInviteStateNumber,
+                inviterUserId = hit.privateInviterUserId,
+                otherUserId = hit.otherUserId,
+                targetMessageId = hit.messageId,
+                privateSearchScopeId = access.scopeId,
+                privateSearchKeyEpoch = access.keyEpoch,
+            )
+        } else {
+            Intent(this, ChatActivity::class.java).apply {
+                putExtra("chat_id", hit.chatId)
+                putExtra("chat_title", title)
+                putExtra("chat_avatar_file_id", hit.chatPictureFileId.ifBlank { null })
+                putExtra("is_group_chat", hit.isGroupChat)
+                putExtra("other_user_id", hit.otherUserId)
+                putExtra(ChatActivity.EXTRA_TARGET_MESSAGE_ID, hit.messageId)
+                if (messages.uiState.value.isLocalScope) {
+                    putExtra(ChatActivity.EXTRA_TARGET_FROM_LOCAL_CACHE, true)
+                }
+            }
+        }
+        startActivity(intent)
     }
 
     private fun openChat(result: SearchChat) {
