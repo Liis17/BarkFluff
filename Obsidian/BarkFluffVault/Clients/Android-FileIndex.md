@@ -38,14 +38,14 @@ Parent: [[Clients/Android]]
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, MessageNavigator и timeline coordination |
-| adapter | MessageRowProjector, MessageAdapter и UI lists |
+| adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
 | cache | SQLCipher Room v11, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact) |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
 | drafts | ChatDraftRepository и ComposerAttachmentStore |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
-| search | Compose user/chat/message search и view models; ограниченные профили локально маскируются |
+| search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
 | notifications | FCM service, NotificationHelper, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
@@ -60,7 +60,7 @@ Parent: [[Clients/Android]]
 | :core unit | Android/core/src/test | ClientSlotRegistry, BFT routing/reconnect/Exit interop, token refresh, endpoint/hostname/pin checks, auth challenge, download bounds |
 | :core variant unit | Android/core/src/testDebug, Android/core/src/testRelease | TLS cleartext and variant policy |
 | :core instrumentation | Android/core/src/androidTest | Registry/settings storage and production BFT tunnel transports |
-| :app unit | Android/Barkfluff.Client.Android/app/src/test | ChatStateModules, ChatDraftJournal, MessageRowProjector, MessageNavigator, search, retry, outgoing-list scope/action policy, notification policies |
+| :app unit | Android/Barkfluff.Client.Android/app/src/test | ChatStateModules, ChatDraftJournal, MessageRowProjector, MessageNavigator, search/section ordering/avatar fallback, outgoing-list scope/action policy, notification policies |
 | :app instrumentation | Android/Barkfluff.Client.Android/app/src/androidTest | SQLCipher migration/outbox, notification actions, voice, media, Compose UI, Markdown |
 
 Representative test files:
