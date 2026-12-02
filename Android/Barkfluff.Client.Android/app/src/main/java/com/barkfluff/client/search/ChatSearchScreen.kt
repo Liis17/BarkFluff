@@ -110,7 +110,9 @@ fun ChatSearchScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (!state.isRefreshing) TextButton(onClick = onRetry) { Text(stringResource(R.string.search_retry)) }
+                    if (!state.isRefreshing) TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.search_retry), fontWeight = FontWeight.Normal)
+                    }
                 }
             }
             if (messages.tab == SearchTab.Chats) {
@@ -187,7 +189,7 @@ fun ChatSearchScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         TextButton(onClick = onRetry) {
-                                            Text(stringResource(R.string.search_retry))
+                                            Text(stringResource(R.string.search_retry), fontWeight = FontWeight.Normal)
                                         }
                                     }
                                 }

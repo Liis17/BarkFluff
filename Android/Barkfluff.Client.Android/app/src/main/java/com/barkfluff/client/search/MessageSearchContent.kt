@@ -117,7 +117,10 @@ fun MessageSearchContent(
                         if (state.nextCursor != null && !state.isIndexing) item {
                             Box(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                                 if (state.isLoadingMore) MorphLoadingIndicator(size = 40.dp) else TextButton(onClick = onLoadMore) {
-                                    Text(stringResource(if (state.moreFailed) R.string.search_retry else R.string.search_load_more))
+                                    Text(
+                                        stringResource(if (state.moreFailed) R.string.search_retry else R.string.search_load_more),
+                                        fontWeight = FontWeight.Normal,
+                                    )
                                 }
                             }
                         }

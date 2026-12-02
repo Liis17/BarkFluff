@@ -328,7 +328,13 @@ private fun FederatedSearchResult(
     SearchGroupedItem(index = 0, count = 1, onClick = onClick, enabled = enabled) {
         ListItem(
             headlineContent = {
-                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
             supportingContent = {
                 Text(
@@ -701,10 +707,10 @@ internal fun SearchErrorState(onRetry: () -> Unit) {
                         contentDescription = retryLabel
                         role = Role.Button
                     },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors()
             ) {
-                Text(text = retryLabel)
+                Text(text = retryLabel, fontWeight = FontWeight.Bold)
             }
         }
     }
