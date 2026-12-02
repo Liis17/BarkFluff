@@ -9,6 +9,7 @@ using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Onliner;
 using BarkFluff.Proto.Users;
+using BarkFluff.Shared.Exceptions.Messages;
 
 using Grpc.Core;
 
@@ -524,6 +525,24 @@ public class DeliverEventsTests
     }
 
     [Fact]
+    public async Task DeliverEvents_TypedFederatedDmRejected_IsRejectedWithCanonicalCode()
+    {
+        var (context, service, messagesMock) = CreateWithMessagesMock(new FakeChatCreatedQuotaLimiter { AlwaysReject = false });
+        messagesMock
+            .Setup(c => c.ImportFederatedChatAsync(It.IsAny<ImportFederatedChatRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Throws(new FederatedDmRejectedException());
+
+        var key = await SeedOriginKeyAsync(context);
+        var evt = SignedChatCreated(key);
+
+        var result = await DeliverOneAsync(service, evt);
+
+        result.Status.Should().Be(EventStatus.Rejected);
+        result.ErrorCode.Should().Be("FederatedDmRejected",
+            "the typed gRPC client interceptor exception carries the canonical privacy code without trailers");
+    }
+
+    [Fact]
     public async Task DeliverEvents_UnclassifiedStatusCode_RetryNotThrown()
     {
         // Баг #2: StatusCode.Unknown (например, из общего ServerExceptionInterceptor Messages) не подпадает
@@ -539,6 +558,24 @@ public class DeliverEventsTests
         var result = await DeliverOneAsync(service, evt);
 
         result.Status.Should().Be(EventStatus.Retry);
+    }
+
+    [Fact]
+    public async Task DeliverEvents_ChatUnknownPreservesTheMessagesWireErrorCodeOnRetry()
+    {
+        var (context, service, messagesMock) = CreateWithMessagesMock();
+        messagesMock
+            .Setup(c => c.ImportFederatedMessageAsync(It.IsAny<ImportFederatedMessageRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Throws(new ChatUnknownException());
+
+        var key = await SeedOriginKeyAsync(context);
+        var evt = SignedNewMessage(key);
+
+        var result = await DeliverOneAsync(service, evt);
+
+        result.Status.Should().Be(EventStatus.Retry);
+        result.ErrorCode.Should().Be("D4B6F9A3-2C8E-4F7D-BD3A-4C9E2F6A3D04");
+        (await context.ProcessedEvents.CountAsync()).Should().Be(0);
     }
 
     [Fact]

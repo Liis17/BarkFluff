@@ -10,6 +10,10 @@ object AccountRestrictionErrorCodes {
     const val USER_UNAVAILABLE = "6BC0E7A1-5117-4910-9717-1784E6921F6F"
 }
 
+object MessageErrorCodes {
+    const val MESSAGE_NOT_FOUND = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
+}
+
 fun Throwable.grpcErrorCode(): String? {
     val key = Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER)
     return generateSequence(this) { it.cause }.firstNotNullOfOrNull { error ->

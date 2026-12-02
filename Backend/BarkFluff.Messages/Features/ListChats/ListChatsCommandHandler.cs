@@ -67,6 +67,7 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
         // Имена/аватары личных чатов берём из Redis-кэша; недостающие добираем
         // ОДНИМ батч-запросом в Users (ListByIds) вместо GetById на каждый чат (N+1).
         var missing = new List<(Chat Chat, long MemberId)>();
+        var missingFederated = new List<(Chat Chat, Guid PeerUuid, string? ServerName)>();
 
         foreach (var chat in chats.Where(x => !x.IsGroupChat))
         {
@@ -74,12 +75,17 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
 
             if (chatName is null)
             {
+                var remotePeer = chat.Members?.FirstOrDefault(member => member.UserId is null && member.UserUuid.HasValue);
+                if (chat.IsFederated && remotePeer?.UserUuid is { } peerUuid)
+                {
+                    missingFederated.Add((chat, peerUuid, remotePeer.ServerName));
+                    continue;
+                }
+
                 var memberId = chat.Members![0].UserId == _userContext.UserId
                     ? chat.Members[1].UserId
                     : chat.Members[0].UserId;
 
-                // fed-DM с remote-собеседником (UserId = NULL) — Users.ListByIds не разрешит,
-                // профиль remote-стороны тянут отдельно (Фаза 5). Кеш-мисс оставляем пустым.
                 if (memberId is { } peerId)
                     missing.Add((chat, peerId));
             }
@@ -112,6 +118,40 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
 
                 await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture);
                 await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title);
+            }
+        }
+
+        if (missingFederated.Count > 0)
+        {
+            var peerUuids = missingFederated.Select(item => item.PeerUuid.ToString()).Distinct().ToList();
+            var usersByUuid = new Dictionary<Guid, BarkFluff.Proto.Users.UserProfileByUuid>();
+            try
+            {
+                var usersResponse = await _usersServerApiClient.GetUsersByUuidAsync(
+                    new GetUsersByUuidRequest { Uuids = { peerUuids } },
+                    cancellationToken: cancellationToken);
+                usersByUuid = usersResponse.Users
+                    .Where(user => user.Found && Guid.TryParse(user.Uuid, out _))
+                    .ToDictionary(user => Guid.Parse(user.Uuid));
+            }
+            catch (RpcException ex)
+            {
+                _logger.LogWarning(ex, "Не удалось получить профили участников федеративных чатов");
+            }
+
+            foreach (var (chat, peerUuid, serverName) in missingFederated)
+            {
+                usersByUuid.TryGetValue(peerUuid, out var user);
+                var title = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
+                if (string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(user?.Username))
+                    title = $"@{user.Username}";
+                if (string.IsNullOrWhiteSpace(title))
+                    title = $"{peerUuid}@{serverName}";
+
+                chat.Title = title;
+                chat.Picture = string.Empty;
+                await _chatCache.SetChatName(chat.Id, _userContext.UserId, title);
+                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, string.Empty);
             }
         }
 

@@ -6,9 +6,13 @@ import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.model.ChatInfo
+import com.barkfluff.client.domain.model.FederatedSendReceipt
 import com.barkfluff.client.domain.model.PinnedMessagePage
+import com.barkfluff.client.grpc.MessageErrorCodes
 import com.barkfluff.client.insertMessageInChronologicalOrder
 import com.google.protobuf.Timestamp
+import io.grpc.Metadata
+import io.grpc.Status
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -70,7 +74,10 @@ class RegularChatSessionTest {
                 cacheReads++
                 shortCachedTail.filter { it.id > cursor }.take(limit)
             },
-            saveMessages = { _, _, page -> savedPages += page.map { it.id } },
+            saveMessages = { _, _, page ->
+                savedPages += page.map { it.id }
+                page
+            },
         )
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2).getOrThrow()
@@ -83,12 +90,67 @@ class RegularChatSessionTest {
     }
 
     @Test
+    fun catchUpWithConfirmedEmptyHistoryProbesTheLatestPage() = runTest {
+        val serverMessages = listOf(message(1), message(2))
+        val gateway = RecordingMessageGateway { cursor, limit ->
+            serverMessages.filter { it.id > cursor }.take(limit)
+        }
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 0, pageSize = 30).getOrThrow()
+
+        assertEquals(listOf(1L, 2L), loaded.messages.map { it.id })
+        assertEquals(listOf(0L), gateway.cursors)
+    }
+
+    @Test
+    fun catchUpSkipsRejectedMessagesAndAdvancesThroughTheServerPage() = runTest {
+        val serverMessages = (11L..13L).map { message(it) }
+        val gateway = RecordingMessageGateway { cursor, limit ->
+            serverMessages.filter { it.id > cursor }.take(limit)
+        }
+        val scope = CacheScope("test")
+        val session = RegularChatSession(
+            messages = gateway,
+            cache = null,
+            saveMessages = { _, _, page -> page.filterNot { it.id == 12L } },
+        )
+
+        val catchUp = session.catchUpAfter(scope, "chat", afterMessageId = 10, pageSize = 2).getOrThrow()
+        val latest = session.catchUpAfter(scope, "chat", afterMessageId = 0).getOrThrow()
+
+        assertEquals(listOf(11L, 13L), catchUp.messages.map { it.id })
+        assertEquals(listOf(11L, 13L), latest.messages.map { it.id })
+        assertEquals(listOf(10L, 12L, 0L), gateway.cursors)
+    }
+
+    @Test
+    fun catchUpUsesServerChronologyWhenNewerMessagesHaveLowerIds() = runTest {
+        val messages = listOf(
+            message(100, seconds = 100),
+            message(90, seconds = 101),
+            message(120, seconds = 102),
+            message(80, seconds = 103),
+        )
+        val gateway = RecordingMessageGateway { cursor, limit ->
+            messages.dropWhile { it.id != cursor }.take(limit + 1)
+        }
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val page = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 100, pageSize = 2).getOrThrow()
+
+        assertEquals(listOf(90L, 120L, 80L), page.messages.map { it.id })
+        assertEquals(listOf(100L, 120L), gateway.cursors)
+        assertFalse(page.hasMoreAfter)
+    }
+
+    @Test
     fun catchUpStopsAtPageLimitAndReportsRemainingTail() = runTest {
         val serverMessages = (11L..20L).map { message(it) }
         val gateway = RecordingMessageGateway { cursor, limit ->
             serverMessages.filter { it.id > cursor }.take(limit)
         }
-        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, _ -> })
+        val session = RegularChatSession(messages = gateway, cache = null, saveMessages = { _, _, page -> page })
 
         val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 10, pageSize = 2, maxPages = 2)
             .getOrThrow()
@@ -96,6 +158,91 @@ class RegularChatSessionTest {
         assertEquals(listOf(11L, 12L, 13L, 14L), loaded.messages.map { it.id })
         assertTrue(loaded.hasMoreAfter)
         assertEquals(listOf(10L, 12L), gateway.cursors)
+    }
+
+    @Test
+    fun catchUpRetriesDeletedCursorFromOlderConfirmedCursor() = runTest {
+        val serverMessages = (101L..105L).map { message(it) }
+        val gateway = RecordingMessageGateway(
+            loadPage = { cursor, limit -> serverMessages.filter { it.id > cursor }.take(limit) },
+            failure = { cursor -> if (cursor == 100L) messageNotFound() else null },
+        )
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val loaded = session.catchUpAfter(
+            CacheScope("test"), "chat", afterMessageId = 100, pageSize = 2, fallbackAfterMessageId = 99,
+        ).getOrThrow()
+
+        assertEquals(listOf(101L, 102L, 103L, 104L, 105L), loaded.messages.map { it.id })
+        assertEquals(listOf(100L, 99L, 102L, 104L), gateway.cursors)
+    }
+
+    @Test
+    fun missingCursorWithoutOlderAnchorFallsBackToLatestPage() = runTest {
+        val serverMessages = (101L..105L).map { message(it) }
+        val gateway = RecordingMessageGateway(
+            loadPage = { cursor, limit -> serverMessages.filter { it.id > cursor }.take(limit) },
+            failure = { cursor -> if (cursor == 100L) messageNotFound() else null },
+        )
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val loaded = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 100, pageSize = 2).getOrThrow()
+
+        assertEquals(listOf(101L, 102L), loaded.messages.map { it.id })
+        assertEquals(listOf(100L, 0L), gateway.cursors)
+    }
+
+    @Test
+    fun missingOlderFallbackCursorUsesLatestPageOnce() = runTest {
+        val serverMessages = (101L..105L).map { message(it) }
+        val gateway = RecordingMessageGateway(
+            loadPage = { cursor, limit -> serverMessages.filter { it.id > cursor }.take(limit) },
+            failure = { cursor -> if (cursor == 100L || cursor == 99L) messageNotFound() else null },
+        )
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val loaded = session.catchUpAfter(
+            CacheScope("test"), "chat", afterMessageId = 100, pageSize = 2, fallbackAfterMessageId = 99,
+        ).getOrThrow()
+
+        assertEquals(listOf(101L, 102L), loaded.messages.map { it.id })
+        assertEquals(listOf(100L, 99L, 0L), gateway.cursors)
+    }
+
+    @Test
+    fun anotherDeletedCursorKeepsTheVerifiedPrefixInsteadOfJumpingToTheLatestPage() = runTest {
+        val gateway = RecordingMessageGateway(
+            loadPage = { cursor, _ ->
+                if (cursor == 99L) listOf(message(99), message(101), message(102))
+                else listOf(message(200))
+            },
+            failure = { cursor -> if (cursor == 100L || cursor == 102L) messageNotFound() else null },
+        )
+        val session = RegularChatSession(messages = gateway, cache = null)
+
+        val page = session.catchUpAfter(
+            CacheScope("test"), "chat", afterMessageId = 100, pageSize = 2, fallbackAfterMessageId = 99,
+        ).getOrThrow()
+
+        assertEquals(listOf(101L), page.messages.map { it.id })
+        assertTrue(page.hasMoreAfter)
+        assertEquals(listOf(100L, 99L, 102L), gateway.cursors)
+    }
+
+    @Test
+    fun catchUpDoesNotFallbackForAccessOrTransientFailures() = runTest {
+        listOf(Status.PERMISSION_DENIED, Status.UNAVAILABLE).forEach { status ->
+            val gateway = RecordingMessageGateway(
+                loadPage = { _, _ -> emptyList() },
+                failure = { cursor -> if (cursor == 100L) status.asRuntimeException() else null },
+            )
+            val session = RegularChatSession(messages = gateway, cache = null)
+
+            val result = session.catchUpAfter(CacheScope("test"), "chat", afterMessageId = 100, fallbackAfterMessageId = 99)
+
+            assertTrue(result.isFailure)
+            assertEquals(listOf(100L), gateway.cursors)
+        }
     }
 
     @Test
@@ -140,6 +287,13 @@ class RegularChatSessionTest {
             .setSentAt(Timestamp.newBuilder().setSeconds(seconds).setNanos(nanos).build())
             .build()
 
+    private fun messageNotFound(): Throwable {
+        val trailers = Metadata().apply {
+            put(Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER), MessageErrorCodes.MESSAGE_NOT_FOUND)
+        }
+        return Status.NOT_FOUND.asRuntimeException(trailers)
+    }
+
     private fun addConfirmedMessage(
         timeline: ConfirmedMessageTimeline,
         rows: MutableList<MessageItem>,
@@ -166,6 +320,7 @@ class RegularChatSessionTest {
         item.type == MessageType.MESSAGE || item.type == MessageType.SYSTEM
 
     private class RecordingMessageGateway(
+        private val failure: (Long) -> Throwable? = { null },
         private val loadPage: (Long, Int) -> List<Shared.Message>,
     ) : MessageGateway {
         val cursors = mutableListOf<Long>()
@@ -178,7 +333,8 @@ class RegularChatSessionTest {
             count: Int,
         ): Result<List<Shared.Message>> {
             cursors += fromMessageId
-            return Result.success(loadPage(fromMessageId, offsetAfter))
+            failure(fromMessageId)?.let { return Result.failure(it) }
+            return Result.success(loadPage(fromMessageId, if (fromMessageId > 0L) offsetAfter else count))
         }
 
         override suspend fun sendMessage(
@@ -189,6 +345,12 @@ class RegularChatSessionTest {
             forwardedMessageIds: List<Long>,
             clientOperationId: String?,
         ): Result<Shared.Message> = unused()
+
+        override suspend fun sendFirstFederatedMessage(
+            userUuid: String,
+            text: String,
+            clientOperationId: String,
+        ): Result<FederatedSendReceipt> = unused()
 
         override suspend fun editMessage(messageId: Long, text: String, fileIds: List<String>): Result<Shared.Message> = unused()
         override suspend fun deleteMessage(messageId: Long): Result<Unit> = unused()

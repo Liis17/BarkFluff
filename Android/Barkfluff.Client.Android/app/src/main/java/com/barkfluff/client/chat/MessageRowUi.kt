@@ -11,6 +11,7 @@ enum class MessageType { MESSAGE, DATE_SEPARATOR, UNREAD_SEPARATOR, FOOTER, SYST
 data class MessageRowUi(
     val messageId: Long,
     val senderId: Long,
+    val senderUuid: String = "",
     val senderName: String? = null,
     val senderAvatarFileId: String? = null,
     val text: String,
@@ -62,6 +63,12 @@ data class MessageRowUi(
         )
     }
 }
+
+fun MessageRowUi.isOwnMessage(currentUserId: Long): Boolean =
+    senderId > 0L && currentUserId > 0L && senderId == currentUserId
+
+fun isLocalSender(senderId: Long, currentUserId: Long): Boolean =
+    senderId > 0L && currentUserId > 0L && senderId == currentUserId
 
 /** Source-compatible name retained for E2E and pinned consumers during the row migration. */
 typealias MessageItem = MessageRowUi

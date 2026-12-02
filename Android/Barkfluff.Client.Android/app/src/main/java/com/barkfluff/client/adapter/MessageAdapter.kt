@@ -40,6 +40,7 @@ import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
@@ -75,6 +76,7 @@ class MessageAdapter(
     /** Единственная граница событий строки; adapter не знает о навигации и domain side effects. */
     private val eventSink: MessageRowEventSink? = null,
     private val autoDownloadViews: AttachmentAutoDownloadViews? = null,
+    private val allowOfflineActions: Boolean = true,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     private val audioPlaybackController = AudioPlaybackController(playback)
@@ -370,7 +372,7 @@ class MessageAdapter(
             MessageType.DATE_SEPARATOR -> VIEW_TYPE_DATE_SEPARATOR
             MessageType.UNREAD_SEPARATOR -> VIEW_TYPE_UNREAD_SEPARATOR
             MessageType.SYSTEM -> VIEW_TYPE_SYSTEM
-            MessageType.MESSAGE -> if (item.senderId == currentUserId) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
+            MessageType.MESSAGE -> if (item.isOwnMessage(currentUserId)) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
         }
     }
 
@@ -743,6 +745,7 @@ class MessageAdapter(
                         displayedAttachments,
                         mediaWidthPx,
                         isSentByMe = true,
+                        allowOfflineActions = allowOfflineActions && item.outgoingState == null,
                         sourceMessageId = item.messageId,
                         mediaCorners = bubbleCorners,
                         roundMediaTop = roundMediaTop,
@@ -1218,6 +1221,7 @@ class MessageAdapter(
         mediaWidthPx: Int = 0,
         isSentByMe: Boolean = false,
         sourceMessageId: Long? = null,
+        allowOfflineActions: Boolean = this.allowOfflineActions,
         mediaCorners: FloatArray = ZERO_CORNERS,
         roundMediaTop: Boolean = false,
         roundMediaBottom: Boolean = false
@@ -1289,7 +1293,7 @@ class MessageAdapter(
 
         // Document rows
         for (doc in docs) {
-            val docView = inflateDocRow(container, doc, isSentByMe)
+            val docView = inflateDocRow(container, doc, isSentByMe, allowOfflineActions)
             wrapper.addView(docView)
         }
 
@@ -1786,12 +1790,11 @@ class MessageAdapter(
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
         if (isVideo) {
             cellView.setOnClickListener {
-                val cachedPath = attachmentLoader.cached(attachment.fileId)?.absolutePath
                 eventSink?.onAttachmentAction(
                     MessageAttachmentAction.OpenVideo(
                         fileId = attachment.fileId,
                         fileName = attachment.fileName.ifBlank { "video" },
-                        cachedPath = cachedPath,
+                        openFile = attachmentLoader.openable(attachment.fileId),
                     )
                 )
             }
@@ -2287,12 +2290,11 @@ class MessageAdapter(
 
         // Play button
         binding.videoPlayButton.setOnClickListener {
-            val cachedPath = attachmentLoader.cached(fileId)?.absolutePath
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenVideo(
                     fileId = fileId,
                     fileName = fileName,
-                    cachedPath = cachedPath,
+                    openFile = attachmentLoader.openable(fileId),
                 )
             )
         }
@@ -2302,7 +2304,12 @@ class MessageAdapter(
 
     // ─── Document Row ─────────────────────────────────────────────────────────
 
-    private fun inflateDocRow(container: ViewGroup, attachment: Shared.MessageAttachment, isSentByMe: Boolean = false): View {
+    private fun inflateDocRow(
+        container: ViewGroup,
+        attachment: Shared.MessageAttachment,
+        isSentByMe: Boolean = false,
+        allowOfflineActions: Boolean = this.allowOfflineActions,
+    ): View {
         val binding = ItemAttachmentDocumentBinding.inflate(
             LayoutInflater.from(container.context), container, false
         )
@@ -2329,7 +2336,7 @@ class MessageAdapter(
             binding.docDownloadButton.visibility = View.VISIBLE
             binding.docOpenButton.visibility = View.GONE
             binding.docDownloadProgress.visibility = View.GONE
-            binding.docMenuButton.visibility = View.GONE
+            binding.docMenuButton.visibility = if (allowOfflineActions) View.VISIBLE else View.GONE
             binding.docDownloadButton.isEnabled = true
         }
 
@@ -2385,19 +2392,20 @@ class MessageAdapter(
 
         // Open button
         binding.docOpenButton.setOnClickListener {
-            val cachedFile = attachmentLoader.cached(fileId) ?: return@setOnClickListener
+            val openFile = attachmentLoader.openable(fileId) ?: return@setOnClickListener
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
                     fileId = fileId,
                     fileName = fileName,
-                    cachedFile = cachedFile,
+                    cachedFile = openFile.file,
+                    openFile = openFile,
                     previewUrl = previewUrl,
                 )
             )
         }
 
         binding.docMenuButton.setOnClickListener { view ->
-            showDocumentContextMenu(view, context, fileId, fileName, binding)
+            showDocumentContextMenu(view, context, fileId, fileName, binding, allowOfflineActions)
         }
 
         return binding.root
@@ -2426,31 +2434,53 @@ class MessageAdapter(
         context: Context,
         fileId: String,
         fileName: String,
-        binding: ItemAttachmentDocumentBinding
+        binding: ItemAttachmentDocumentBinding,
+        allowOfflineActions: Boolean,
     ) {
-        val isCached = attachmentLoader.hasCached(fileId)
-        if (!isCached) {
-            // Меню сводилось к одному пункту "Удалить из кеша" — для нескачанного файла нет смысла показывать
-            return
-        }
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(M3ContextMenu.Item(
+        val isCached = attachmentLoader.hasOrdinaryCached(fileId)
+        val isOfflineSaved = attachmentLoader.isOfflineSaved(fileId)
+        val items = buildList {
+            if (allowOfflineActions) {
+                if (isOfflineSaved) add(M3ContextMenu.Item(
+                    id = R.id.action_remove_doc_offline,
+                    title = context.getString(R.string.offline_media_remove),
+                    icon = R.drawable.icon_delete,
+                    danger = true,
+                )) else add(M3ContextMenu.Item(
+                    id = R.id.action_save_doc_offline,
+                    title = context.getString(R.string.offline_media_save),
+                    icon = R.drawable.icon_save,
+                ))
+            }
+            if (isCached) add(M3ContextMenu.Item(
                 id = R.id.action_delete_doc_from_cache,
                 title = context.getString(R.string.file_remove_from_cache),
                 icon = R.drawable.icon_delete,
                 danger = true,
-            )),
+            ))
+        }
+        if (items.isEmpty()) return
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
             onItemSelected = { menuItem ->
             when (menuItem.id) {
+                R.id.action_save_doc_offline -> {
+                    eventSink?.onAttachmentAction(MessageAttachmentAction.SaveOffline(listOf(OfflineAttachment(fileId, fileName))))
+                    true
+                }
+                R.id.action_remove_doc_offline -> {
+                    eventSink?.onAttachmentAction(MessageAttachmentAction.RemoveOffline(listOf(fileId)))
+                    true
+                }
                 R.id.action_delete_doc_from_cache -> {
                     attachmentLoader.deleteCached(fileId)
                     binding.docDownloadButton.visibility = View.VISIBLE
                     binding.docDownloadButton.isEnabled = true
                     binding.docOpenButton.visibility = View.GONE
                     binding.docDownloadProgress.visibility = View.GONE
-                    binding.docMenuButton.visibility = View.GONE
+                    binding.docMenuButton.visibility = if (allowOfflineActions) View.VISIBLE else View.GONE
                     eventSink?.onAttachmentAction(
                         MessageAttachmentAction.ToastRes(R.string.file_removed_from_cache)
                     )

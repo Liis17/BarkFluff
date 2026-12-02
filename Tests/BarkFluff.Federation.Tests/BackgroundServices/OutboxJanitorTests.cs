@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BarkFluff.Federation.Tests.BackgroundServices;
@@ -70,26 +71,60 @@ public class OutboxJanitorTests
         }
     }
 
-    private static OutboxJanitor CreateJanitor(SqliteFixture fixture, FakeSingleRunner? singleRunner = null)
+    private sealed class CompletionLogger : ILogger<OutboxJanitor>
+    {
+        private readonly TaskCompletionSource<bool> _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Completion => _completed.Task;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information
+                && formatter(state, exception).StartsWith("Outbox janitor:", StringComparison.Ordinal))
+                _completed.TrySetResult(true);
+        }
+    }
+
+    private static OutboxJanitor CreateJanitor(
+        SqliteFixture fixture,
+        FakeSingleRunner? singleRunner = null,
+        ILogger<OutboxJanitor>? logger = null)
         => new(
             fixture.Provider.GetRequiredService<IServiceScopeFactory>(),
             singleRunner ?? new FakeSingleRunner(),
-            NullLogger<OutboxJanitor>.Instance);
+            logger ?? NullLogger<OutboxJanitor>.Instance);
 
-    private static async Task SeedOutboxAsync(SqliteFixture fixture, OutboxStatus status, DateTime createdAt)
+    private static async Task<FederationOutbox> SeedOutboxAsync(
+        SqliteFixture fixture,
+        OutboxStatus status,
+        DateTime createdAt,
+        string eventType = "NewMessage",
+        Guid? chatId = null)
     {
         await using var context = fixture.CreateContext();
-        context.Outbox.Add(new FederationOutbox
+        var row = new FederationOutbox
         {
             Destination = "peer.test",
+            ChatId = chatId,
             EventId = Guid.NewGuid(),
-            EventType = "NewMessage",
+            EventType = eventType,
             PayloadBytes = [1],
             CreatedAt = createdAt,
             NextAttemptAt = createdAt,
             Status = status,
-        });
+        };
+        context.Outbox.Add(row);
         await context.SaveChangesAsync();
+        return row;
     }
 
     private static async Task SeedProcessedAsync(SqliteFixture fixture, DateTime receivedAt)
@@ -127,6 +162,32 @@ public class OutboxJanitorTests
         await using var verify = fixture.CreateContext();
         (await verify.Outbox.CountAsync(r => r.Status == OutboxStatus.Delivered)).Should().Be(1);
         (await verify.Outbox.CountAsync(r => r.Status == OutboxStatus.Pending)).Should().Be(1, "Pending не трогаем независимо от возраста");
+    }
+
+    [Fact]
+    public async Task Cleanup_CompactsPayloadOfLegacyDeliveredChatCreatedMarker()
+    {
+        using var fixture = new SqliteFixture();
+        var completionLogger = new CompletionLogger();
+        var janitor = CreateJanitor(fixture, logger: completionLogger);
+        var creation = await SeedOutboxAsync(
+            fixture,
+            OutboxStatus.Delivered,
+            DateTime.UtcNow.AddDays(-8),
+            eventType: "ChatCreated",
+            chatId: Guid.NewGuid());
+        var oldDelivery = await SeedOutboxAsync(fixture, OutboxStatus.Delivered, DateTime.UtcNow.AddDays(-8));
+
+        await janitor.StartAsync(CancellationToken.None);
+        await completionLogger.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await janitor.StopAsync(CancellationToken.None);
+
+        await using var verify = fixture.CreateContext();
+        var retained = await verify.Outbox.SingleAsync(value => value.Id == creation.Id);
+        retained.Status.Should().Be(OutboxStatus.Delivered);
+        retained.ChatId.Should().Be(creation.ChatId);
+        retained.PayloadBytes.Should().BeEmpty();
+        (await verify.Outbox.FindAsync(oldDelivery.Id)).Should().BeNull();
     }
 
     [Fact]

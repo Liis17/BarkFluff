@@ -82,6 +82,7 @@ import androidx.core.view.WindowCompat
 import com.barkfluff.client.R
 import com.barkfluff.client.badges.PrimaryBadgeIcon
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.view.AvatarView
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,7 +97,8 @@ fun SearchScreen(
     onClear: () -> Unit,
     onBack: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
-    getAvatarUrl: suspend (String) -> String?
+    getAvatarUrl: suspend (String) -> String?,
+    onFederatedUserClick: (FederatedUserProfile) -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -142,6 +144,7 @@ fun SearchScreen(
                         isActionInProgress = isActionInProgress,
                         onRetry = onRetry,
                         onUserClick = onUserClick,
+                        onFederatedUserClick = onFederatedUserClick,
                         getAvatarUrl = getAvatarUrl
                     )
                 }
@@ -254,8 +257,32 @@ private fun SearchPhaseContent(
     isActionInProgress: Boolean,
     onRetry: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onFederatedUserClick: (FederatedUserProfile) -> Unit,
     getAvatarUrl: suspend (String) -> String?
 ) {
+    uiState.federatedState?.let { state ->
+        when (state) {
+            FederatedSearchState.Loading -> LoadingState()
+            is FederatedSearchState.Found -> FederatedSearchResult(
+                user = state.user,
+                enabled = !isActionInProgress,
+                onClick = { onFederatedUserClick(state.user) },
+            )
+            FederatedSearchState.NotFound -> SearchMessageState(
+                icon = R.drawable.icon_search,
+                title = stringResourceCompat(R.string.search_federated_not_found_title),
+                description = stringResourceCompat(R.string.search_federated_not_found_description),
+            )
+            FederatedSearchState.TemporarilyUnavailable -> SearchErrorState(onRetry)
+            FederatedSearchState.Incompatible -> SearchMessageState(
+                icon = R.drawable.icon_info,
+                title = stringResourceCompat(R.string.search_federated_incompatible_title),
+                description = stringResourceCompat(R.string.search_federated_incompatible_description),
+            )
+        }
+        return
+    }
+
     when (phase) {
         SearchPhase.Idle -> SearchMessageState(
             icon = R.drawable.icon_search,
@@ -293,6 +320,42 @@ private fun SearchPhaseContent(
         )
 
         SearchPhase.Error -> SearchErrorState(onRetry = onRetry)
+    }
+}
+
+@Composable
+private fun FederatedSearchResult(
+    user: FederatedUserProfile,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val name = user.displayName
+    SearchGroupedItem(index = 0, count = 1, onClick = onClick, enabled = enabled) {
+        ListItem(
+            headlineContent = {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            supportingContent = {
+                Text(
+                    text = "@${user.username}:${user.serverName}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingContent = {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(name.trim().firstOrNull()?.uppercase() ?: "?", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
     }
 }
 

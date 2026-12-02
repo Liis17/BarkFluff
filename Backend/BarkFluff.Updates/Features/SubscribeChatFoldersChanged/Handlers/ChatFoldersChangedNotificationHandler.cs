@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeChatFoldersChanged.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 
 using MediatR;
 
@@ -33,22 +34,17 @@ public class ChatFoldersChangedNotificationHandler : INotificationHandler<ChatFo
 
     public async Task Handle(ChatFoldersChangedNotification notification, CancellationToken cancellationToken)
     {
-        var sendTasks = _subscriptionsManager.GetUserStreams(notification.UserId)
-            .Select(async stream =>
+        await StreamBroadcast.SendAsync(
+            _subscriptionsManager.GetUserStreams(notification.UserId),
+            subscription => subscription,
+            subscription => subscription.WriteAsync(Signal, cancellationToken),
+            _ => _metrics.Increment("chat_folders_changed_broadcast"),
+            (_, exception) =>
             {
-                try
-                {
-                    await stream.WriteAsync(Signal, cancellationToken);
-                    _metrics.Increment("chat_folders_changed_broadcast");
-                }
-                catch (Exception ex)
-                {
-                    _metrics.Increment("chat_folders_changed_broadcast_errors");
-                    _logger.LogWarning(ex, "Failed to send chat-folders-changed to user {UserId} stream",
-                        notification.UserId);
-                }
-            });
-
-        await Task.WhenAll(sendTasks);
+                _metrics.Increment("chat_folders_changed_broadcast_errors");
+                _logger.LogWarning(exception, "Failed to send chat-folders-changed to user {UserId} stream",
+                    notification.UserId);
+            },
+            cancellationToken);
     }
 }

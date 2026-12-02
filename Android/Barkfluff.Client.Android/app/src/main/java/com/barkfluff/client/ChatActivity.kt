@@ -43,6 +43,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -51,6 +52,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.adapter.MessageAttachmentAction
+import com.barkfluff.client.adapter.OfflineAttachment
 import com.barkfluff.client.adapter.MessageRowEventSink
 import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
@@ -59,13 +61,21 @@ import com.barkfluff.client.adapter.ReadStatus
 import com.barkfluff.client.calls.CallActivity
 import com.barkfluff.client.calls.CallExtras
 import com.barkfluff.client.chat.ChatScrollDecision
+import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageSession
+import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.adapter.AttachmentAutoDownloadViews
 import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityChatBinding
+import com.barkfluff.client.drafts.hasFirstMessageEditDuringAckClear
+import com.barkfluff.client.drafts.resolveFederatedChatIdForOpen
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.CallGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
@@ -73,8 +83,11 @@ import com.barkfluff.client.domain.gateway.MessageGateway
 import com.barkfluff.client.domain.gateway.StickerGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.domain.gateway.UserSettingsGateway
+import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.domain.model.FederatedChatStatus
+import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.grpc.MediaHttpTransport
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.repository.PrivateChatRepository
@@ -86,6 +99,11 @@ import com.barkfluff.client.picker.ImagePickerResult
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.OfflineMediaActions
+import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.utils.OfflineMediaSaveOutcome
+import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.KeyboardHeightTracker
 import com.barkfluff.client.utils.StickerCache
@@ -143,15 +161,20 @@ class ChatActivity : AppCompatActivity() {
     private val viewModel: ChatViewModel by viewModels()
     private var submittedItemsVersion = 0L
     private var committedItemsVersion = 0L
+    private var committedScrollAnchorRevision = 0L
     private var chatOpenTracePending = false
     private var chatOpenTraceEnded = false
     private var scrollToBottomJob: Job? = null
+    private var renderedOfflineBanner: ChatOfflineBannerPresentation? = null
+    private var renderedEmptyChat: ChatEmptyPresentation? = null
 
     private lateinit var globalParam: GlobalParam
     @Inject lateinit var realtimeService: RealtimeService
     @Inject lateinit var privateChatRepository: PrivateChatRepository
     @Inject lateinit var secretChatRepository: SecretChatRepository
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
+    @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
+    @Inject lateinit var protectedChatDraftRepository: ProtectedChatDraftRepository
 
     @Inject lateinit var messageGateway: MessageGateway
     @Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
@@ -162,6 +185,7 @@ class ChatActivity : AppCompatActivity() {
     @Inject lateinit var mediaHttpTransport: MediaHttpTransport
     @Inject lateinit var stickerGateway: StickerGateway
     @Inject lateinit var userProfileGateway: UserProfileGateway
+    @Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @Inject lateinit var userSettingsGateway: UserSettingsGateway
     private lateinit var messageAdapter: MessageAdapter
     private val messageRowProjector = MessageRowProjector()
@@ -172,12 +196,25 @@ class ChatActivity : AppCompatActivity() {
     private var isChatMuted: Boolean = false
     private var chatAvatarFileId: String? = null
     private var isGroupChat: Boolean = false
+    private var isRegularChat: Boolean = false
+    private var regularChatInitialized: Boolean = false
+    private var regularChatStarted: Boolean = false
     private var otherUserId: Long = 0L
     private var peerAccountStatus: AccountStatus = AccountStatus.ACTIVE
     private var peerStatusLookupUserId: Long = 0L
     private var currentUserId: Long = 0L
     private var supportsDrafts: Boolean = false
     private var chatBackgroundLoadVersion = 0
+    private var isFederatedFirstMessage = false
+    private var isFederatedChat = false
+    private var federatedPeerUuid = ""
+    private var federatedPeerServerName = ""
+    private var federatedScope: CacheScope? = null
+    private var federatedFirstMessageSession: FederatedFirstMessageSession? = null
+    private var firstMessageSendJob: Job? = null
+    private var suppressFirstMessageSave = false
+    private var firstMessageOperationId = ""
+    private var firstMessageEditVersion = 0L
 
     // Кэш информации об участниках группы для рендера аватарок/имён чужих сообщений: senderId -> (имя, URL/fileId аватара)
     private val groupMemberInfoCache = HashMap<Long, Pair<String?, String?>>()
@@ -285,9 +322,18 @@ class ChatActivity : AppCompatActivity() {
         private const val EXTRA_CHAT_KIND = "chat_kind"
         private const val EXTRA_INVITE_STATE = "invite_state"
         private const val EXTRA_INVITER_USER_ID = "inviter_user_id"
+        private const val EXTRA_FEDERATED_FIRST_MESSAGE = "federated_first_message"
+        private const val EXTRA_FEDERATED_PEER_UUID = "federated_peer_uuid"
+        private const val EXTRA_FEDERATED_PEER_SERVER = "federated_peer_server"
+        private const val EXTRA_FEDERATED_SCOPE_ID = "federated_scope_id"
+        private const val EXTRA_FEDERATED_DEVICE_ID = "federated_device_id"
+        private const val EXTRA_IS_FEDERATED = "is_federated"
         private const val EXTRA_INITIAL_MESSAGE = "initial_message"
         private const val EXTRA_INITIAL_MESSAGE_SENDER_ID = "initial_message_sender_id"
         const val EXTRA_TARGET_MESSAGE_ID = "target_message_id"
+        const val EXTRA_TARGET_FROM_LOCAL_CACHE = "target_from_local_cache"
+        const val EXTRA_PRIVATE_SEARCH_SCOPE_ID = "private_search_scope_id"
+        const val EXTRA_PRIVATE_SEARCH_KEY_EPOCH = "private_search_key_epoch"
         /** Метка ClipData — техническая, пользователю не показывается. */
         private const val CLIP_LABEL = "BarkFluff message"
         private const val CLIP_LABEL_MULTIPLE = "BarkFluff messages"
@@ -330,6 +376,9 @@ class ChatActivity : AppCompatActivity() {
             inviterUserId: Long = 0L,
             otherUserId: Long = 0L,
             accountStatus: AccountStatus = AccountStatus.ACTIVE,
+            targetMessageId: Long = 0L,
+            privateSearchScopeId: String? = null,
+            privateSearchKeyEpoch: Long? = null,
         ): Intent = Intent(context, ChatActivity::class.java).apply {
             putExtra(EXTRA_CHAT_KIND, KIND_PRIVATE)
             putExtra(EXTRA_CHAT_ID, chatId)
@@ -338,6 +387,9 @@ class ChatActivity : AppCompatActivity() {
             putExtra(EXTRA_INVITER_USER_ID, inviterUserId)
             putExtra(EXTRA_OTHER_USER_ID, otherUserId)
             putExtra(EXTRA_ACCOUNT_STATUS, accountStatus.ordinal)
+            if (targetMessageId > 0L) putExtra(EXTRA_TARGET_MESSAGE_ID, targetMessageId)
+            privateSearchScopeId?.let { putExtra(EXTRA_PRIVATE_SEARCH_SCOPE_ID, it) }
+            privateSearchKeyEpoch?.let { putExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH, it) }
         }
 
         /** Intent для секретного E2E-чата в общем ChatActivity. */
@@ -351,6 +403,60 @@ class ChatActivity : AppCompatActivity() {
             putExtra(EXTRA_CHAT_ID, secretChatId)
             putExtra(EXTRA_INITIAL_MESSAGE, initialMessage)
             initialMessageSenderUserId?.let { putExtra(EXTRA_INITIAL_MESSAGE_SENDER_ID, it) }
+        }
+
+        internal fun federatedChatIntent(
+            context: Context,
+            chatId: String,
+            title: String,
+            peerUuid: String,
+            serverName: String,
+            scopeId: String,
+            deviceId: String,
+            avatarUrl: String = "",
+        ): Intent = Intent(context, ChatActivity::class.java).apply {
+            if (chatId.isNotBlank()) putExtra(EXTRA_CHAT_ID, chatId)
+            putExtra(EXTRA_CHAT_TITLE, title)
+            putExtra(EXTRA_CHAT_AVATAR_FILE_ID, avatarUrl.takeIf { it.startsWith("https://") })
+            putExtra(EXTRA_IS_GROUP_CHAT, false)
+            putExtra(EXTRA_OTHER_USER_ID, 0L)
+            putExtra(EXTRA_IS_FEDERATED, true)
+            putExtra(EXTRA_FEDERATED_FIRST_MESSAGE, chatId.isBlank())
+            putExtra(EXTRA_FEDERATED_PEER_UUID, peerUuid)
+            putExtra(EXTRA_FEDERATED_PEER_SERVER, serverName)
+            putExtra(EXTRA_FEDERATED_SCOPE_ID, scopeId)
+            putExtra(EXTRA_FEDERATED_DEVICE_ID, deviceId)
+        }
+
+        internal suspend fun federatedChatIntentForOpen(
+            context: Context,
+            drafts: FederatedFirstMessageDraftRepository,
+            chatId: String,
+            title: String,
+            peerUuid: String,
+            serverName: String,
+            session: FederatedFirstMessageSession,
+            avatarUrl: String = "",
+        ): Intent? {
+            if (!drafts.isCurrent(session) || CacheScope.from(GlobalParam(context)) != session.cacheScope) return null
+            val firstMessage = if (chatId.isNotBlank() && peerUuid.isNotBlank()) {
+                drafts.load(session, peerUuid)
+            } else {
+                null
+            }
+            if (!drafts.isCurrent(session) || CacheScope.from(GlobalParam(context)) != session.cacheScope) return null
+            // The chat may already exist even if this device never received the first send's ACK.
+            val chatIdToOpen = resolveFederatedChatIdForOpen(chatId, firstMessage)
+            return federatedChatIntent(
+                context,
+                chatIdToOpen,
+                title,
+                peerUuid,
+                serverName,
+                session.cacheScope.id,
+                session.deviceId,
+                avatarUrl,
+            )
         }
     }
 
@@ -381,10 +487,38 @@ class ChatActivity : AppCompatActivity() {
         messageActionsOverlay = MessageActionsOverlay(binding.chatRootLayout)
 
         globalParam = GlobalParam(this)
-        // Получаем данные из intent
-        chatId = intent.getStringExtra(EXTRA_CHAT_ID) ?: run {
+        isFederatedFirstMessage = intent.getBooleanExtra(EXTRA_FEDERATED_FIRST_MESSAGE, false)
+        isFederatedChat = intent.getBooleanExtra(EXTRA_IS_FEDERATED, false)
+        federatedPeerUuid = intent.getStringExtra(EXTRA_FEDERATED_PEER_UUID).orEmpty()
+        federatedPeerServerName = intent.getStringExtra(EXTRA_FEDERATED_PEER_SERVER).orEmpty()
+        val expectedScopeId = intent.getStringExtra(EXTRA_FEDERATED_SCOPE_ID)
+        federatedScope = expectedScopeId?.takeIf { it.isNotBlank() }?.let(::CacheScope)
+            ?: CacheScope.from(globalParam)
+        if (expectedScopeId != null && CacheScope.from(globalParam)?.id != expectedScopeId) {
             finish()
             return
+        }
+
+        chatId = intent.getStringExtra(EXTRA_CHAT_ID).orEmpty()
+        if (chatId.isBlank() && !isFederatedFirstMessage) {
+            finish()
+            return
+        }
+        if (isFederatedFirstMessage && (
+                !isFederatedChat || federatedScope == null || federatedPeerUuid.isBlank() ||
+                    runCatching { java.util.UUID.fromString(federatedPeerUuid) }.isFailure
+                )) {
+            finish()
+            return
+        }
+        if (isFederatedChat) {
+            val expectedDeviceId = intent.getStringExtra(EXTRA_FEDERATED_DEVICE_ID).orEmpty()
+            federatedFirstMessageSession = federatedScope?.let(federatedFirstMessageDraftRepository::captureSession)
+            if (expectedScopeId.isNullOrBlank() || expectedDeviceId.isBlank()
+                || federatedFirstMessageSession?.deviceId != expectedDeviceId) {
+                finish()
+                return
+            }
         }
         chatTitle = intent.getStringExtra(EXTRA_CHAT_TITLE) ?: ""
         chatAvatarFileId = intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
@@ -401,6 +535,15 @@ class ChatActivity : AppCompatActivity() {
             setupE2eShell(chatKind)
             return
         }
+
+        if (isFederatedFirstMessage) {
+            setupWindowInsets()
+            setupToolbar()
+            setupMessagesRecyclerView()
+            setupFederatedFirstMessage()
+            return
+        }
+        isRegularChat = true
         supportsDrafts = true
 
         Log.d(TAG, "ChatActivity created: chatId=$chatId, title=$chatTitle, isGroupChat=$isGroupChat, otherUserId=$otherUserId")
@@ -422,8 +565,13 @@ class ChatActivity : AppCompatActivity() {
             otherUserId = otherUserId,
             supportsDrafts = supportsDrafts,
             targetMessageId = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L),
+            targetFromLocalCache = intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false),
             firstUnreadMessageId = intent.getLongExtra("first_unread_message_id", 0L),
+            isFederated = isFederatedChat,
+            remotePeerUuid = federatedPeerUuid,
+            remotePeerServerName = federatedPeerServerName,
         ))
+        regularChatInitialized = true
         observeViewModel()
 
         // Устанавливаем этот чат как открытый
@@ -433,6 +581,213 @@ class ChatActivity : AppCompatActivity() {
         NotificationHelper.dismissForChat(applicationContext, chatId)
 
         // ViewModel владеет подпиской на typing; Activity только рендерит immutable state.
+    }
+
+    private fun setupFederatedFirstMessage() {
+        val session = federatedFirstMessageSession ?: return
+        val scope = session.cacheScope
+        binding.chatInfoCard.isClickable = false
+        binding.btnMore.visibility = View.GONE
+        binding.btnAudioCall.visibility = View.GONE
+        binding.onlineIndicator.visibility = View.GONE
+        binding.onlineStatusTextView.text = getString(R.string.federated_status_unknown)
+        binding.onlineStatusTextView.visibility = View.VISIBLE
+        binding.attachButton.visibility = View.GONE
+        binding.stickerButton.visibility = View.GONE
+        binding.voiceRecordBar.visibility = View.GONE
+        binding.attachmentPreviewBar.visibility = View.GONE
+        binding.replyPreviewBar.visibility = View.GONE
+        binding.editPreviewBar.visibility = View.GONE
+        binding.sendButton.setOnTouchListener(null)
+        binding.sendButton.setImageResource(R.drawable.icon_send)
+        binding.sendButton.contentDescription = getString(R.string.cd_send)
+        binding.messageEditText.hint = getString(R.string.federated_first_message_hint)
+        // Room owns the first message and its operation ID, including across recreate().
+        binding.messageEditText.isSaveFromParentEnabled = false
+        binding.messageEditText.isEnabled = false
+        binding.sendButton.isEnabled = false
+        binding.sendButton.setOnClickListener { sendFederatedFirstMessage() }
+        binding.messageEditText.setOnEditorActionListener { _, _, _ ->
+            sendFederatedFirstMessage()
+            true
+        }
+        binding.messageEditText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (suppressFirstMessageSave) return
+                firstMessageEditVersion++
+                val text = s?.toString().orEmpty()
+                lifecycleScope.launch {
+                    val record = federatedFirstMessageDraftRepository.saveText(
+                        session,
+                        federatedPeerUuid,
+                        text,
+                    ) ?: return@launch
+                    if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                    firstMessageOperationId = record.clientOperationId
+                    binding.onlineStatusTextView.text = when {
+                        record.rejected -> getString(R.string.federated_first_message_rejected)
+                        record.accepted -> getString(R.string.federated_first_message_accepted)
+                        else -> getString(R.string.federated_status_unknown)
+                    }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        val currentScopeId = CacheScope.from(globalParam)?.id
+        if (currentScopeId != scope.id) {
+            finish()
+            return
+        }
+        lifecycleScope.launch {
+            val saved = federatedFirstMessageDraftRepository.load(session, federatedPeerUuid)
+            if (isFinishing || !federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+            if (saved != null) {
+                firstMessageOperationId = saved.clientOperationId
+                suppressFirstMessageSave = true
+                binding.messageEditText.setText(saved.text)
+                binding.messageEditText.setSelection(binding.messageEditText.text?.length ?: 0)
+                suppressFirstMessageSave = false
+                binding.onlineStatusTextView.text = when {
+                    saved.rejected -> getString(R.string.federated_first_message_rejected)
+                    saved.accepted -> getString(R.string.federated_first_message_accepted)
+                    else -> getString(R.string.federated_status_unknown)
+                }
+                if (saved.accepted) resolveAcceptedFederatedFirstMessage(saved.clientOperationId, saved.chatId)
+            }
+            binding.messageEditText.isEnabled = true
+            binding.sendButton.isEnabled = true
+        }
+    }
+
+    private fun sendFederatedFirstMessage() {
+        if (!binding.sendButton.isEnabled || firstMessageSendJob?.isActive == true) return
+        val text = binding.messageEditText.text?.toString().orEmpty()
+        if (text.isBlank()) return
+        val session = federatedFirstMessageSession ?: return
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) {
+            finish()
+            return
+        }
+        firstMessageSendJob = lifecycleScope.launch {
+            val record = federatedFirstMessageDraftRepository.prepareSend(session, federatedPeerUuid, text)
+                ?: return@launch
+
+            firstMessageOperationId = record.clientOperationId
+            if (record.text.isBlank()) return@launch
+            if (!federatedFirstMessageDraftRepository.isCurrent(session)) {
+                finish()
+                return@launch
+            }
+            binding.sendButton.isEnabled = false
+            try {
+                if (record.accepted) {
+                    resolveAcceptedFederatedFirstMessage(record.clientOperationId, record.chatId)
+                    return@launch
+                }
+
+                val result = messageGateway.sendFirstFederatedMessage(
+                    userUuid = federatedPeerUuid,
+                    text = record.text,
+                    clientOperationId = record.clientOperationId,
+                )
+                val receipt = result.getOrNull()
+                if (receipt == null) {
+                    val error = result.exceptionOrNull()
+                    if (error?.grpcErrorCode() == "FederatedDmRejected") {
+                        federatedFirstMessageDraftRepository.markRejected(
+                            session,
+                            federatedPeerUuid,
+                            record.clientOperationId,
+                        )
+                        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                        binding.onlineStatusTextView.text = getString(R.string.federated_first_message_rejected)
+                        Toast.makeText(this@ChatActivity, R.string.federated_first_message_rejected, Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(
+                            this@ChatActivity,
+                            getString(R.string.message_send_error, error?.message.orEmpty()),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    return@launch
+                }
+
+                val acceptedCurrentOperation = federatedFirstMessageDraftRepository.markAccepted(
+                    session,
+                    federatedPeerUuid,
+                    record.clientOperationId,
+                    receipt.chatId,
+                )
+                if (!acceptedCurrentOperation) return@launch
+                if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                binding.onlineStatusTextView.text = getString(R.string.federated_first_message_accepted)
+                Toast.makeText(this@ChatActivity, R.string.federated_first_message_accepted, Toast.LENGTH_SHORT).show()
+                resolveAcceptedFederatedFirstMessage(record.clientOperationId, receipt.chatId)
+            } finally {
+                binding.sendButton.isEnabled = true
+            }
+        }
+    }
+
+    private suspend fun resolveAcceptedFederatedFirstMessage(operationId: String, responseChatId: String) {
+        val session = federatedFirstMessageSession ?: return
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return
+        val chatId = responseChatId.ifBlank {
+            userDirectoryGateway.personChatId(federatedPeerUuid).getOrNull().orEmpty()
+        }
+        if (!federatedFirstMessageDraftRepository.isCurrent(session)) return
+        if (chatId.isBlank()) {
+            binding.onlineStatusTextView.text = getString(R.string.federated_first_message_accepted)
+            Toast.makeText(this@ChatActivity, R.string.federated_first_message_accepted_waiting, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val editVersionBeforeClear = firstMessageEditVersion
+        val cleared = federatedFirstMessageDraftRepository.clearAcceptedOperation(
+            session,
+            federatedPeerUuid,
+            operationId,
+        )
+        if (!cleared || isFinishing || !federatedFirstMessageDraftRepository.isCurrent(session)) return
+        if (hasFirstMessageEditDuringAckClear(editVersionBeforeClear, firstMessageEditVersion)) {
+            // A text edit queued behind the delete may have created a new operation while Room
+            // was suspended. Read through the same writer and keep this composer open for it.
+            val editVersionBeforeLoad = firstMessageEditVersion
+            val latest = federatedFirstMessageDraftRepository.load(session, federatedPeerUuid)
+            if (!federatedFirstMessageDraftRepository.isCurrent(session)
+                || hasFirstMessageEditDuringAckClear(editVersionBeforeLoad, firstMessageEditVersion)) return
+            if (latest != null) {
+                firstMessageOperationId = latest.clientOperationId
+                if (binding.messageEditText.text?.toString() != latest.text) {
+                    suppressFirstMessageSave = true
+                    binding.messageEditText.setText(latest.text)
+                    binding.messageEditText.setSelection(binding.messageEditText.text?.length ?: 0)
+                    suppressFirstMessageSave = false
+                }
+                binding.onlineStatusTextView.text = when {
+                    latest.rejected -> getString(R.string.federated_first_message_rejected)
+                    latest.accepted -> getString(R.string.federated_first_message_accepted)
+                    else -> getString(R.string.federated_status_unknown)
+                }
+            }
+            return
+        }
+        setIntent(
+            federatedChatIntent(
+                context = this@ChatActivity,
+                chatId = chatId,
+                title = chatTitle,
+                peerUuid = federatedPeerUuid,
+                serverName = federatedPeerServerName,
+                scopeId = session.cacheScope.id,
+                deviceId = session.deviceId,
+                avatarUrl = chatAvatarFileId.orEmpty(),
+            )
+        )
+        viewModelStore.clear()
+        recreate()
     }
 
     /**
@@ -452,6 +807,10 @@ class ChatActivity : AppCompatActivity() {
             var previousPresence: PresenceState? = null
             var observedOnlineUserId = 0L
             viewModel.state.collect { state ->
+                renderChatOfflinePresentation(
+                    state,
+                    (application as BarkFluffApplication).networkAvailability.value,
+                )
                 if (state.timeline.target != null) {
                     scrollToBottomJob?.cancel()
                     binding.messagesRecyclerView.stopScroll()
@@ -462,7 +821,10 @@ class ChatActivity : AppCompatActivity() {
                 isGroupChat = state.isGroupChat
                 isChatMuted = state.isChatMuted
                 otherUserId = state.otherUserId
-                if (!state.isGroupChat && state.otherUserId > 0L) {
+                isFederatedChat = state.session.isFederated
+                federatedPeerUuid = state.session.remotePeerUuid.ifBlank { federatedPeerUuid }
+                federatedPeerServerName = state.session.remotePeerServerName.ifBlank { federatedPeerServerName }
+                if (!state.session.isFederated && !state.isGroupChat && state.otherUserId > 0L) {
                     resolvePeerAccountStatus(state.otherUserId)
                 }
 
@@ -504,7 +866,20 @@ class ChatActivity : AppCompatActivity() {
                 }
 
                 // otherUserId выяснился из chatInfo — подписываемся на онлайн-статус
-                if (!state.isGroupChat && state.otherUserId > 0 && state.otherUserId != observedOnlineUserId) {
+                if (state.session.isFederated) {
+                    binding.chatInfoCard.setOnClickListener(null)
+                    binding.chatInfoCard.isClickable = false
+                    binding.btnAudioCall.visibility = View.GONE
+                    binding.onlineStatusTextView.text = getString(
+                        when (state.session.federatedStatus) {
+                            FederatedChatStatus.ACTIVE -> R.string.federated_status_active
+                            FederatedChatStatus.REJECTED -> R.string.federated_status_rejected
+                            FederatedChatStatus.UNSPECIFIED -> R.string.federated_status_unknown
+                        }
+                    )
+                    binding.onlineStatusTextView.visibility = View.VISIBLE
+                    binding.onlineIndicator.visibility = View.GONE
+                } else if (!state.isGroupChat && state.otherUserId > 0 && state.otherUserId != observedOnlineUserId) {
                     observedOnlineUserId = state.otherUserId
                     binding.onlineStatusTextView.visibility =
                         if (peerAccountStatus == AccountStatus.ACTIVE) View.VISIBLE else View.GONE
@@ -522,6 +897,8 @@ class ChatActivity : AppCompatActivity() {
                         next = state.items,
                         currentUserId = currentUserId,
                         wasAtBottom = wasAtBottom,
+                        preserveScrollAnchor = messageAdapter.currentList.isNotEmpty() &&
+                            state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
                     )
                     val version = ++submittedItemsVersion
                     messageAdapter.submitList(messageRowProjector.project(state.items)) {
@@ -531,6 +908,7 @@ class ChatActivity : AppCompatActivity() {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        committedScrollAnchorRevision = state.timeline.scrollAnchorRevision
                         if (applyMessageNavigation(listIsCommitted = true)) {
                             // A target has priority while its window is loading or committing.
                         } else if (decision.unreadAppeared) {
@@ -544,6 +922,9 @@ class ChatActivity : AppCompatActivity() {
                             if (lastIdx >= 0) binding.messagesRecyclerView.scrollToPosition(lastIdx)
                         }
                         updateScrollToBottomButton()
+                        binding.messagesRecyclerView.doOnLayout {
+                            if (version == submittedItemsVersion) markVisibleMessagesAsRead()
+                        }
                     }
                     previousItems = state.items
                 } else {
@@ -646,7 +1027,7 @@ class ChatActivity : AppCompatActivity() {
             binding.replyPreviewBar.visibility = View.GONE
         } else {
             val author = reply.senderName?.takeIf { it.isNotBlank() }
-                ?: if (reply.senderId == currentUserId) getString(R.string.current_user) else getString(R.string.message_placeholder)
+                ?: if (isLocalSender(reply.senderId, currentUserId)) getString(R.string.current_user) else getString(R.string.message_placeholder)
             val preview = if (reply.text.isNotBlank()) {
                 reply.text
             } else {
@@ -710,6 +1091,7 @@ class ChatActivity : AppCompatActivity() {
         binding.chatAvatarPlaceholder.text = chatTitle.trim().firstOrNull()?.uppercase() ?: "?"
 
         // Ввод: только текст.
+        binding.messageEditText.isSaveEnabled = false
         binding.attachButton.visibility = View.GONE
         binding.stickerButton.visibility = View.GONE
         binding.stickerPanelContainer.visibility = View.GONE
@@ -723,7 +1105,8 @@ class ChatActivity : AppCompatActivity() {
             currentUserId = currentUserId,
             isGroupChat = false,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
-            stickerSizeDp = globalParam.chatStickerSizeDp
+            stickerSizeDp = globalParam.chatStickerSizeDp,
+            allowOfflineActions = false,
         )
         messageAdapter = e2eAdapter
         binding.messagesRecyclerView.apply {
@@ -755,12 +1138,20 @@ class ChatActivity : AppCompatActivity() {
                     adapter = e2eAdapter,
                     repo = privateChatRepository,
                     chatCacheRepository = chatCacheRepository,
+                    protectedChatDraftRepository = protectedChatDraftRepository,
                     realtimeService = realtimeService,
                     globalParam = globalParam,
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
                 )
-                    .start(inviteState, inviterUserId)
+                    .start(
+                        inviteState,
+                        inviterUserId,
+                        intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L),
+                        intent.getStringExtra(EXTRA_PRIVATE_SEARCH_SCOPE_ID),
+                        intent.takeIf { it.hasExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH) }
+                            ?.getLongExtra(EXTRA_PRIVATE_SEARCH_KEY_EPOCH, 0L),
+                    )
             }
             KIND_SECRET -> lifecycleScope.launch {
                 val chat = try {
@@ -786,6 +1177,7 @@ class ChatActivity : AppCompatActivity() {
                     adapter = e2eAdapter,
                     repo = secretChatRepository,
                     chatCacheRepository = chatCacheRepository,
+                    protectedChatDraftRepository = protectedChatDraftRepository,
                     realtimeService = realtimeService,
                     globalParam = globalParam,
                     chat = chat,
@@ -891,7 +1283,50 @@ class ChatActivity : AppCompatActivity() {
             (application as BarkFluffApplication).networkAvailability.collect { availability ->
                 binding.offlineBanner.visibility =
                     if (availability == NetworkAvailability.INTERNET) View.GONE else View.VISIBLE
+                if (availability == NetworkAvailability.LOCAL) {
+                    binding.offlineBanner.setText(R.string.chat_local_network_status)
+                } else if (availability == NetworkAvailability.NONE && !isRegularChat) {
+                    binding.offlineBanner.setText(R.string.chats_sync_offline)
+                }
+                if (isRegularChat && regularChatInitialized) {
+                    renderChatOfflinePresentation(viewModel.state.value, availability)
+                }
                 updateTimelinePadding()
+            }
+        }
+    }
+
+    private fun renderChatOfflinePresentation(state: ChatUiState, availability: NetworkAvailability) {
+        val hasMessageRows = state.items.any { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
+        val hasSavedMessages = state.items.any {
+            (it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM) && it.messageId > 0L
+        }
+        val banner = chatOfflineBannerPresentation(availability, hasSavedMessages)
+        if (banner != renderedOfflineBanner) {
+            renderedOfflineBanner = banner
+            binding.offlineBanner.visibility = if (banner == ChatOfflineBannerPresentation.HIDDEN) View.GONE else View.VISIBLE
+            when (banner) {
+                ChatOfflineBannerPresentation.HIDDEN -> Unit
+                ChatOfflineBannerPresentation.NO_NETWORK -> binding.offlineBanner.setText(R.string.chat_offline_no_network)
+                ChatOfflineBannerPresentation.SAVED_MESSAGES -> binding.offlineBanner.setText(R.string.chat_offline_saved_messages)
+                ChatOfflineBannerPresentation.LOCAL_NETWORK -> binding.offlineBanner.setText(R.string.chat_local_network_status)
+            }
+        }
+
+        val empty = chatEmptyPresentation(
+            availability = availability,
+            isLoading = state.isLoading,
+            hasVisibleMessages = hasMessageRows,
+            hasConfirmedEmptyHistory = state.timeline.hasConfirmedEmptyHistory,
+        )
+        if (empty != renderedEmptyChat) {
+            renderedEmptyChat = empty
+            binding.emptyMessagesText.visibility = if (empty == ChatEmptyPresentation.HIDDEN) View.GONE else View.VISIBLE
+            when (empty) {
+                ChatEmptyPresentation.HIDDEN -> Unit
+                ChatEmptyPresentation.EMPTY_HISTORY -> binding.emptyMessagesText.setText(R.string.messages_empty)
+                ChatEmptyPresentation.NO_LOCAL_MESSAGES -> binding.emptyMessagesText.setText(R.string.chat_offline_no_saved_messages)
+                ChatEmptyPresentation.LOCAL_NO_MESSAGES -> binding.emptyMessagesText.setText(R.string.chat_local_no_saved_messages)
             }
         }
     }
@@ -921,6 +1356,7 @@ class ChatActivity : AppCompatActivity() {
     private fun setupToolbar() {
         binding.chatNameTextView.text = if (isSavedMessages) getString(R.string.saved_messages_title) else chatTitle.ifBlank { getString(R.string.chat_default_title) }
         bindHeaderBadge()
+        if (isFederatedChat) binding.btnAudioCall.visibility = View.GONE
 
         // Показываем статус онлайна только для личных чатов
         if (!isGroupChat && otherUserId > 0) {
@@ -1207,10 +1643,12 @@ class ChatActivity : AppCompatActivity() {
         binding.headerActionsCluster.background = headerChipDrawable(chipColor)
         binding.chatHeaderBlurImage.visibility = View.VISIBLE
         val applyBlur = globalParam.chatBackgroundBlur
+        val mediaScopeId = FileCache.currentScopeId()
+        val writeToken = FileCache.captureWriteToken(fileId, mediaScopeId)
 
         lifecycleScope.launch {
             // Сначала пробуем из дискового кэша
-            val cachedFile = withContext(Dispatchers.IO) { FileCache.getFile(fileId) }
+            val cachedFile = withContext(Dispatchers.IO) { FileCache.getFile(fileId, mediaScopeId) }
             if (cachedFile != null && cachedFile.exists()) {
                 if (loadVersion == chatBackgroundLoadVersion) {
                     applyBackgroundFromFile(cachedFile, applyBlur, loadVersion)
@@ -1224,6 +1662,7 @@ class ChatActivity : AppCompatActivity() {
             } ?: return@launch
 
             if (loadVersion != chatBackgroundLoadVersion) return@launch
+            if (mediaScopeId == null || FileCache.currentScopeId() != mediaScopeId) return@launch
 
             applyHeaderBlur(url, loadVersion)
 
@@ -1251,11 +1690,16 @@ class ChatActivity : AppCompatActivity() {
             // Кешируем в дисковый кэш приложения
             withContext(Dispatchers.IO) {
                 try {
+                    if (FileCache.currentScopeId() != mediaScopeId) return@withContext
                     val connection = mediaHttpTransport.openConnection(url)
-                    connection.connect()
-                    val bytes = connection.inputStream.readBytes()
-                    connection.disconnect()
-                    FileCache.saveFile(fileId, bytes)
+                    try {
+                        connection.connect()
+                        connection.inputStream.use { input ->
+                            FileCache.saveFile(fileId, input, scopeId = mediaScopeId, writeToken = writeToken)
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
                 } catch (_: Exception) { }
             }
         }
@@ -1448,11 +1892,7 @@ class ChatActivity : AppCompatActivity() {
 
                     // Шапка сжимается при уходе в историю сообщений
                     updateHeaderCompact(dy)
-
-                    // Safety-net: долистали до самого низа и подгружать больше нечего —
-                    // помечаем прочитанными все загруженные чужие сообщения (страхует от
-                    // случаев, когда прогрессивная пометка при пагинации что-то не зацепила).
-                    viewModel.dispatch(ChatIntent.ReachedBottom)
+                    markVisibleMessagesAsRead()
                 }
             })
         }
@@ -1461,6 +1901,23 @@ class ChatActivity : AppCompatActivity() {
         binding.scrollToBottomButton.setOnClickListener {
             scrollToLatestMessages()
         }
+    }
+
+    /** Queues reads for confirmed message rows that occupy the visible RecyclerView positions. */
+    private fun markVisibleMessagesAsRead() {
+        val recycler = binding.messagesRecyclerView
+        if (committedItemsVersion != submittedItemsVersion || recycler.hasPendingAdapterUpdates()) return
+        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
+        val messageIds = visibleMessageIdsWithinViewport(
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+            layoutManager.findFirstVisibleItemPosition(),
+            layoutManager.findLastVisibleItemPosition(),
+        ) { position ->
+            messageAdapter.currentList.getOrNull(position)
+                ?.takeIf { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
+                ?.messageId
+        }
+        viewModel.markVisibleMessagesAsRead(messageIds)
     }
 
     /** Executes system-facing attachment actions outside the stateless message adapter. */
@@ -1484,7 +1941,7 @@ class ChatActivity : AppCompatActivity() {
                         this,
                         action.fileId,
                         action.fileName,
-                        action.cachedPath,
+                        action.openFile,
                     )
                 )
             }
@@ -1501,10 +1958,55 @@ class ChatActivity : AppCompatActivity() {
                     ).show()
                 }
             }
+            is MessageAttachmentAction.SaveOffline -> saveAttachmentsOffline(action.attachments)
+            is MessageAttachmentAction.RemoveOffline -> removeOfflineAttachments(action.fileIds)
             is MessageAttachmentAction.ToastRes -> {
                 val text = action.formatArg?.let { getString(action.resId, it) } ?: getString(action.resId)
                 Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun saveAttachmentsOffline(attachments: List<OfflineAttachment>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sessionToken = MediaSessionGate.capture(scopeId) ?: run {
+            Toast.makeText(this, R.string.offline_media_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            val outcomes = attachments.map { attachment ->
+                OfflineMediaActions.save(
+                    this@ChatActivity,
+                    fileMediaGateway,
+                    scopeId,
+                    attachment.fileId,
+                    attachment.fileName,
+                    sessionToken,
+                )
+            }
+            val result = when {
+                outcomes.any { it == OfflineMediaSaveOutcome.LIMIT_EXCEEDED } -> R.string.offline_media_limit_reached
+                outcomes.any { it == OfflineMediaSaveOutcome.NOT_AVAILABLE || it == OfflineMediaSaveOutcome.SCOPE_CHANGED } -> R.string.offline_media_save_failed
+                else -> R.string.offline_media_saved
+            }
+            messageAdapter.notifyDataSetChanged()
+            Toast.makeText(this@ChatActivity, result, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeOfflineAttachments(fileIds: List<String>) {
+        val scopeId = CacheScope.from(GlobalParam(this))?.id ?: return
+        lifecycleScope.launch {
+            val removed = OfflineMediaActions.remove(scopeId, fileIds)
+            messageAdapter.notifyDataSetChanged()
+            Toast.makeText(
+                this@ChatActivity,
+                if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -1526,24 +2028,34 @@ class ChatActivity : AppCompatActivity() {
                         this,
                         action.fileId,
                         action.fileName,
-                        action.cachedFile.absolutePath,
+                        action.openFile,
                     )
                 )
                 else -> {
-                    val uri = FileProvider.getUriForFile(
-                        this,
-                        "${packageName}.fileprovider",
-                        action.cachedFile,
-                    )
-                    startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, mimeType)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            },
-                            getString(R.string.open_with),
-                        )
-                    )
+                    val scopeId = action.openFile.sessionToken.scopeId
+                    val sessionToken = action.openFile.sessionToken
+                    lifecycleScope.launch {
+                        try {
+                            val shareFile = OfflineMediaShareFile.providerFile(
+                                this@ChatActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                            )
+                            OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
+                                startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                        getString(R.string.open_with),
+                                    )
+                                )
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            Toast.makeText(this@ChatActivity, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -2280,6 +2792,8 @@ class ChatActivity : AppCompatActivity() {
     private fun showStickerPreview(sticker: barkfluff.files.FilesApiOuterClass.StickerInfo) {
         val fileId = sticker.fileId
         if (fileId.isBlank()) return
+        val scopeId = FileCache.currentScopeId() ?: return
+        val sessionToken = MediaSessionGate.capture(scopeId) ?: return
         binding.stickerPreviewOverlay.visibility = View.VISIBLE
         backCallback.isEnabled = true
         val imageView = binding.stickerPreviewImage
@@ -2293,13 +2807,10 @@ class ChatActivity : AppCompatActivity() {
                 Log.e(TAG, "Error loading sticker preview url", e)
                 null
             }
-            if (url.isNullOrBlank()) return@launch
-            val imageLoader = AvatarLoader.getImageLoader(this@ChatActivity)
-            imageView.load(url, imageLoader) {
-                memoryCacheKey(fileId)
-                diskCacheKey(fileId)
-                crossfade(200)
-            }
+            if (url.isNullOrBlank() || !MediaSessionGate.isCurrent(sessionToken)) return@launch
+            ImageLoadHelper.loadByFileId(
+                imageView, fileId, { url }, expectedSessionToken = sessionToken,
+            )
         }
     }
 
@@ -2583,6 +3094,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun confirmAndDelete(item: MessageItem) {
+        if (!hasNetworkForMessageAction()) return
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete_message_title)
             .setMessage(R.string.delete_message_message)
@@ -2591,6 +3103,17 @@ class ChatActivity : AppCompatActivity() {
                 viewModel.dispatch(ChatIntent.Delete(item.messageId))
             }
             .show()
+    }
+
+    private fun hasNetworkForMessageAction(): Boolean {
+        val availability = (application as BarkFluffApplication).networkAvailability.value
+        if (!messageActionRequiresNetwork(availability)) return true
+        showMessageActionNetworkRequired()
+        return false
+    }
+
+    private fun showMessageActionNetworkRequired() {
+        Toast.makeText(this, R.string.message_action_requires_network, Toast.LENGTH_SHORT).show()
     }
 
     /** Краткое описание вложений для reply preview (когда текста нет). */
@@ -2701,6 +3224,8 @@ class ChatActivity : AppCompatActivity() {
         const val OUTGOING_CANCEL = 14
         const val SAVE_AUDIO = 15
         const val REMOVE_AUDIO_CACHE = 16
+        const val SAVE_OFFLINE = 17
+        const val REMOVE_OFFLINE = 18
     }
 
     private fun showMessageActionMenu(bubble: View, item: MessageItem) {
@@ -2738,7 +3263,7 @@ class ChatActivity : AppCompatActivity() {
             backCallback.isEnabled = true
             return
         }
-        val isOwnMessage = item.senderId == currentUserId
+        val isOwnMessage = item.isOwnMessage(currentUserId)
         val imageAtts = item.attachments.filter {
             it.type == barkfluff.shared.Shared.MessageAttachmentType.IMAGE ||
             it.type == barkfluff.shared.Shared.MessageAttachmentType.GIF
@@ -2751,6 +3276,18 @@ class ChatActivity : AppCompatActivity() {
             it.type == barkfluff.shared.Shared.MessageAttachmentType.AUDIO
         }
         val cachedAudioAtts = audioAtts.filter { messageAdapter.isAttachmentCached(it.fileId) }
+        val offlineAttachments = item.attachments.filter { attachment ->
+            attachment.type in setOf(
+                barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
+                barkfluff.shared.Shared.MessageAttachmentType.GIF,
+                barkfluff.shared.Shared.MessageAttachmentType.VIDEO,
+                barkfluff.shared.Shared.MessageAttachmentType.AUDIO,
+                barkfluff.shared.Shared.MessageAttachmentType.VOICE,
+                barkfluff.shared.Shared.MessageAttachmentType.DOCUMENT,
+            )
+        }.distinctBy { it.fileId }
+        val unsavedOfflineAttachments = offlineAttachments.filterNot { FileCache.isOfflineSaved(it.fileId) }
+        val savedOfflineAttachments = offlineAttachments.filter { FileCache.isOfflineSaved(it.fileId) }
         val hasText = item.text.isNotBlank()
         val isPinned = viewModel.isMessagePinned(item.messageId)
 
@@ -2783,6 +3320,12 @@ class ChatActivity : AppCompatActivity() {
             }
             if (audioAtts.isNotEmpty()) {
                 add(MessageActionsOverlay.Action(MessageActionId.SAVE_AUDIO, R.drawable.icon_save, getString(R.string.audio_save)))
+            }
+            if (unsavedOfflineAttachments.isNotEmpty()) {
+                add(MessageActionsOverlay.Action(MessageActionId.SAVE_OFFLINE, R.drawable.icon_save, getString(R.string.offline_media_save)))
+            }
+            if (savedOfflineAttachments.isNotEmpty()) {
+                add(MessageActionsOverlay.Action(MessageActionId.REMOVE_OFFLINE, R.drawable.icon_delete, getString(R.string.offline_media_remove), danger = true))
             }
             if (cachedAudioAtts.isNotEmpty()) {
                 add(MessageActionsOverlay.Action(
@@ -2829,6 +3372,10 @@ class ChatActivity : AppCompatActivity() {
                         else "audio_${att.fileId.take(8)}"
                     ).build()
                 })
+                MessageActionId.SAVE_OFFLINE -> saveAttachmentsOffline(unsavedOfflineAttachments.map {
+                    OfflineAttachment(it.fileId, it.fileName)
+                })
+                MessageActionId.REMOVE_OFFLINE -> removeOfflineAttachments(savedOfflineAttachments.map { it.fileId })
                 MessageActionId.REMOVE_AUDIO_CACHE -> {
                     cachedAudioAtts.forEach { att ->
                         messageAdapter.removeCachedAudio(
@@ -2888,7 +3435,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun showMessageProperties(item: MessageItem) {
-        val isOwnMessage = item.senderId == currentUserId
+        val isOwnMessage = item.isOwnMessage(currentUserId)
         val senderLabel = if (isOwnMessage) getString(R.string.current_user) else (item.senderName ?: chatTitle)
         val sentAt = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date(item.timestamp))
 
@@ -3330,19 +3877,46 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun confirmAndDeleteSelected() {
-        val ownIds = selectedMessagesInOrder().filter { it.senderId == currentUserId }.map { it.messageId }
-        exitSelectionMode()
-        if (ownIds.isEmpty()) return
+        val selectedIds = viewModel.state.value.selection.selectedMessageIds
+        val ownIds = selectedMessagesInOrder().filter { it.isOwnMessage(currentUserId) }.map { it.messageId }
+        if (ownIds.isEmpty()) {
+            exitSelectionMode()
+            return
+        }
+        if (!hasNetworkForMessageAction()) return
+        val networkAvailability = (application as BarkFluffApplication).networkAvailability
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete_message_title)
             .setMessage(R.string.delete_message_message)
-            .setNegativeButton(R.string.btn_cancel, null)
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> exitSelectionMode() }
             .setPositiveButton(R.string.btn_delete) { _, _ ->
                 lifecycleScope.launch {
+                    if (!hasNetworkForMessageAction()) return@launch
+                    exitSelectionMode()
                     var failed = 0
+                    var networkInterrupted = false
+                    val deletedIds = mutableSetOf<Long>()
                     for (id in ownIds) {
+                        if (messageActionRequiresNetwork(networkAvailability.value)) {
+                            networkInterrupted = true
+                            break
+                        }
                         val result = messageGateway.deleteMessage(id)
-                        if (result.isSuccess) viewModel.removeMessageById(id) else failed++
+                        if (result.isSuccess) {
+                            viewModel.applyConfirmedMessageDeletion(id)
+                            deletedIds += id
+                        } else if (messageActionRequiresNetwork(networkAvailability.value, result.exceptionOrNull())) {
+                            networkInterrupted = true
+                            break
+                        } else {
+                            failed++
+                        }
+                    }
+                    if (networkInterrupted) {
+                        showMessageActionNetworkRequired()
+                        if (!viewModel.state.value.selection.isActive) {
+                            viewModel.dispatch(ChatIntent.SetSelection(selectedIds - deletedIds))
+                        }
                     }
                     if (failed > 0) {
                         Toast.makeText(
@@ -3353,40 +3927,40 @@ class ChatActivity : AppCompatActivity() {
                     }
                 }
             }
+            .setOnCancelListener { exitSelectionMode() }
             .show()
     }
 
     private fun copyMessageImage(att: barkfluff.shared.Shared.MessageAttachment) {
         lifecycleScope.launch {
-            val srcFile = FileCache.getFile(att.fileId) ?: fileMediaGateway.download(att.fileId)
-            if (srcFile == null) {
-                Toast.makeText(this@ChatActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
+            val scopeId = FileCache.currentScopeId() ?: return@launch
+            val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@launch
             try {
-                // FileCache хранит файл без расширения → FileProvider не может определить MIME.
-                // Копируем во временный файл с расширением, чтобы ContentResolver вернул image/* MIME.
-                val ext = att.fileName.substringAfterLast('.', "").lowercase().ifBlank { "jpg" }
-                val resolvedMime = FileSaveUtils.getMimeType("dummy.$ext")
-                val mime = if (resolvedMime.startsWith("image/")) resolvedMime else "image/jpeg"
-                val tempFile = withContext(Dispatchers.IO) {
-                    val tempDir = File(cacheDir, "clipboard").apply { if (!exists()) mkdirs() }
-                    val out = File(tempDir, "img_${System.currentTimeMillis()}.$ext")
-                    srcFile.inputStream().use { input ->
-                        out.outputStream().use { input.copyTo(it) }
-                    }
-                    out
+                val srcFile = withContext(Dispatchers.IO) {
+                    FileCache.getFile(att.fileId, scopeId) ?: fileMediaGateway.download(att.fileId)
+                } ?: run {
+                    Toast.makeText(this@ChatActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
+                    return@launch
                 }
-                val uri = FileProvider.getUriForFile(
-                    this@ChatActivity, "${packageName}.fileprovider", tempFile
+                val ext = att.fileName.substringAfterLast('.', "").lowercase()
+                    .takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) }.orEmpty()
+                val resolvedMime = if (ext.isBlank()) "" else FileSaveUtils.getMimeType("dummy.$ext")
+                val mime = if (resolvedMime.startsWith("image/")) resolvedMime else "image/jpeg"
+                val shareFile = OfflineMediaShareFile.providerFile(
+                    this@ChatActivity, srcFile, att.fileId, att.fileName,
+                    scopeId, sessionToken, forceCopy = true,
                 )
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData(
-                    ClipDescription("BarkFluff image", arrayOf(mime)),
-                    ClipData.Item(uri)
-                )
-                cm.setPrimaryClip(clip)
-                Toast.makeText(this@ChatActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData(
+                        ClipDescription("BarkFluff image", arrayOf(mime)),
+                        ClipData.Item(uri)
+                    )
+                    cm.setPrimaryClip(clip)
+                    Toast.makeText(this@ChatActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Toast.makeText(this@ChatActivity, R.string.message_copy_failed, Toast.LENGTH_SHORT).show()
             }
@@ -3595,14 +4169,26 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (federatedScope != null && CacheScope.from(GlobalParam(this)) != federatedScope) {
+            finish()
+            return
+        }
         voicePreview?.resumeUpdates()
         // При возврате из фона — подгружаем пропущенное и синхронизируем edit/delete
         // (токен, ожидание переподключения стримов и догрузка — в ChatViewModel).
-        viewModel.dispatch(ChatIntent.StartCatchUp)
+        if (regularChatInitialized) {
+            if (regularChatStarted) viewModel.dispatch(ChatIntent.StartCatchUp)
+            regularChatStarted = true
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        if (federatedScope != null && CacheScope.from(GlobalParam(this)) != federatedScope) {
+            finish()
+            return
+        }
+        if (isFederatedFirstMessage) return
         setupChatBackground()
         refreshChatBackgroundSettings()
         // Обновляем список, чтобы отразить изменения кэша (например, после удаления видео из кэша)
@@ -3617,6 +4203,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun refreshChatBackgroundSettings() {
+        if (isFederatedFirstMessage) return
         if ((application as BarkFluffApplication).networkAvailability.value == NetworkAvailability.NONE) return
         lifecycleScope.launch {
             userSettingsGateway.syncedChatBackgrounds().onSuccess { settings ->
@@ -3630,11 +4217,13 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        scheduleDraftSave(immediate = true)
-        voiceRecording.cancel()
-        audioPlayback.setRecordingActive(false)
-        voicePreview?.pause()
-        stopTypingHeartbeat(sendCancel = true)
+        if (!isFederatedFirstMessage) {
+            scheduleDraftSave(immediate = true)
+            voiceRecording.cancel()
+            audioPlayback.setRecordingActive(false)
+            voicePreview?.pause()
+            stopTypingHeartbeat(sendCancel = true)
+        }
         if (messageActionsOverlay.isShowing) messageActionsOverlay.dismiss(animate = false)
         super.onStop()
     }
@@ -3652,8 +4241,10 @@ class ChatActivity : AppCompatActivity() {
         binding.messagesRecyclerView.adapter = null
         super.onDestroy()
         // Сбрасываем открытый чат
-        OpenChatManager.closeChat()
-        stopTypingHeartbeat(sendCancel = true)
+        if (!isFederatedFirstMessage) {
+            OpenChatManager.closeChat()
+            stopTypingHeartbeat(sendCancel = true)
+        }
         sendButtonMorphAnimator?.cancel()
         voiceTimerJob?.cancel()
         voiceDotAnimator?.cancel()

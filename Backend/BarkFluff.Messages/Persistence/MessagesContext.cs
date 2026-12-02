@@ -33,6 +33,12 @@ public class MessagesContext : DbContext
 
     public DbSet<ChatDraft> ChatDrafts { get; set; }
 
+    public DbSet<ReliableChatPushMessage> ReliableChatPushMessages { get; set; }
+
+    public DbSet<ReliableChatPushRecipient> ReliableChatPushRecipients { get; set; }
+
+    public DbSet<ReliableChatPushDevice> ReliableChatPushDevices { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("pg_trgm");
@@ -46,6 +52,9 @@ public class MessagesContext : DbContext
         modelBuilder.ApplyConfiguration(new FederatedMessageEventConfiguration());
         modelBuilder.ApplyConfiguration(new FederatedReadStateConfiguration());
         modelBuilder.ApplyConfiguration(new ChatDraftConfiguration());
+        modelBuilder.ApplyConfiguration(new ReliableChatPushMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new ReliableChatPushRecipientConfiguration());
+        modelBuilder.ApplyConfiguration(new ReliableChatPushDeviceConfiguration());
 
         base.OnModelCreating(modelBuilder);
     }

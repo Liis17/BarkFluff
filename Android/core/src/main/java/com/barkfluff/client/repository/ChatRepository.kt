@@ -8,6 +8,7 @@ import barkfluff.shared.Shared
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.MediaHttpTransport
+import com.barkfluff.client.domain.model.FederatedSendReceipt
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
@@ -148,6 +149,29 @@ class ChatRepository(
         }
     }
 
+    suspend fun sendFirstFederatedMessage(
+        userUuid: String,
+        text: String,
+        clientOperationId: String,
+    ): Result<FederatedSendReceipt> = withContext(Dispatchers.IO) {
+        try {
+            val client = transport.messagesClient
+                ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+            val request = MessagesApiOuterClass.SendMessageRequest.newBuilder()
+                .setUserUuid(userUuid)
+                .setMessage(MessagesApiOuterClass.OutgoingMessage.newBuilder().setText(text).build())
+                .setClientOperationId(clientOperationId)
+                .build()
+            val response = client.sendMessage(request)
+            Result.success(FederatedSendReceipt(response.message, response.chatId))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, "Error sending first federated message for $userUuid", error)
+            Result.failure(error)
+        }
+    }
+
     /**
      * Отмечает сообщения как прочитанные.
      */
@@ -236,7 +260,11 @@ class ChatRepository(
                     firstUnreadMessageId = response.firstUnreadMessageId,
                     countUnread = response.countUnread,
                     memberIds = response.membersIdList,
-                    muted = response.muted
+                    muted = response.muted,
+                    isFederated = response.isFederated,
+                    federatedStatus = response.federatedStatus.number,
+                    remotePeerUuid = response.federatedPeerUuid,
+                    remotePeerServerName = response.federatedPeerServerName,
                 )
             )
         } catch (e: Exception) {
@@ -616,34 +644,45 @@ class ChatRepository(
         fileId: String,
         onProgress: (Int) -> Unit = {}
     ): java.io.File? = withContext(Dispatchers.IO) {
+        val cacheScope = com.barkfluff.client.utils.FileCache.currentScopeId()
+        val writeToken = com.barkfluff.client.utils.FileCache.captureWriteToken(fileId, cacheScope)
+            ?: return@withContext null
+        com.barkfluff.client.utils.FileCache.getFile(fileId, cacheScope)?.let { return@withContext it }
         try {
             val downloadUrl = getFileDownloadUrl(fileId).getOrNull()
                 ?: return@withContext null
 
             val connection = mediaTransport.openConnection(downloadUrl)
-
-            connection.connectTimeout = 30000
-            connection.readTimeout = 60000
-            connection.connect()
-
-            val totalBytes = connection.contentLength.toLong()
-            val buffer = ByteArray(8192)
-            val outputStream = java.io.ByteArrayOutputStream()
-            var bytesRead = 0L
-
-            connection.inputStream.use { input ->
-                var n: Int
-                while (input.read(buffer).also { n = it } != -1) {
-                    outputStream.write(buffer, 0, n)
-                    bytesRead += n
-                    if (totalBytes > 0) {
-                        onProgress((bytesRead * 100L / totalBytes).toInt())
+            coroutineScope {
+                val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        connection.disconnect()
                     }
                 }
+                try {
+                    connection.connectTimeout = 30_000
+                    connection.readTimeout = 60_000
+                    connection.connect()
+                    connection.inputStream.use { input ->
+                        com.barkfluff.client.utils.FileCache.saveAuto(
+                            fileId = fileId,
+                            stream = input,
+                            maxBytes = Long.MAX_VALUE,
+                            contentLength = connection.contentLengthLong,
+                            onProgress = onProgress,
+                            scopeId = cacheScope,
+                            writeToken = writeToken,
+                        )
+                    }
+                } finally {
+                    cancellation.cancel()
+                    connection.disconnect()
+                }
             }
-
-            com.barkfluff.client.utils.FileCache.saveFile(fileId, outputStream.toByteArray())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e(TAG, "Error downloading file $fileId", e)
             null
         }
@@ -655,6 +694,10 @@ class ChatRepository(
         maxBytes: Long,
         onProgress: (Int) -> Unit = {},
     ): File? = withContext(Dispatchers.IO) {
+        val cacheScope = com.barkfluff.client.utils.FileCache.currentScopeId()
+        val writeToken = com.barkfluff.client.utils.FileCache.captureWriteToken(fileId, cacheScope)
+            ?: return@withContext null
+        com.barkfluff.client.utils.FileCache.getFile(fileId, cacheScope)?.let { return@withContext it }
         currentCoroutineContext().ensureActive()
         val url = getFileDownloadUrl(fileId).getOrNull() ?: return@withContext null
         currentCoroutineContext().ensureActive()
@@ -673,7 +716,7 @@ class ChatRepository(
                 connection.connect()
                 connection.inputStream.use { input ->
                     com.barkfluff.client.utils.FileCache.saveAuto(
-                        fileId, input, maxBytes, connection.contentLengthLong, onProgress,
+                        fileId, input, maxBytes, connection.contentLengthLong, onProgress, cacheScope, writeToken,
                     )
                 }
             } catch (e: CancellationException) {
@@ -705,7 +748,11 @@ class ChatRepository(
         val firstUnreadMessageId: Long,
         val countUnread: Long,
         val memberIds: List<Long>,
-        val muted: Boolean = false
+        val muted: Boolean = false,
+        val isFederated: Boolean = false,
+        val federatedStatus: Int = 0,
+        val remotePeerUuid: String = "",
+        val remotePeerServerName: String = "",
     )
 
     data class ChatDraft(

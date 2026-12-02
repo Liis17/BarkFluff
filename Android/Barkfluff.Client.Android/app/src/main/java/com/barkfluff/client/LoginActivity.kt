@@ -35,6 +35,8 @@ import com.barkfluff.client.domain.model.SignInRequest
 import com.barkfluff.client.grpc.GrpcClientRegistry
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.utils.applySpringPress
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import io.grpc.Status
@@ -528,6 +530,8 @@ class LoginActivity : AppCompatActivity() {
 
     private fun handleCompletedSession(session: AuthSession) {
         lifecycleScope.launch {
+                    val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
+                    var sessionValidated = false
                     // Сохраняем токены
                     globalParam.accessToken = session.accessToken
                     globalParam.refreshToken = session.refreshToken
@@ -559,6 +563,7 @@ class LoginActivity : AppCompatActivity() {
                                     globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
                                     globalParam.profilePictureUrl = userData.profilePictureUrl
                                     globalParam.registrationDate = userData.registrationDate
+                                    sessionValidated = true
 
                                     Log.d(TAG, "Login: Saved to GlobalParam - pictureFileId='${globalParam.pictureFileId}', picturePreviewFileId='${globalParam.picturePreviewFileId}'")
                                 }
@@ -574,6 +579,7 @@ class LoginActivity : AppCompatActivity() {
 
                     // Переходим в чаты. Fresh channels pick up the newly persisted token.
                     clientRegistry.recreateAllClients(globalParam, this@LoginActivity)
+                    if (sessionValidated) MediaSessionGate.activateAfterAuthentication(FileCache.currentScopeId(), mediaActivationAttempt)
                     navigateToChats()
         }
     }

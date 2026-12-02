@@ -22,10 +22,11 @@ internal data class ChatScrollDecision(
             next: List<MessageItem>,
             currentUserId: Long,
             wasAtBottom: Boolean,
+            preserveScrollAnchor: Boolean = false,
         ): ChatScrollDecision = ChatScrollDecision(
-            unreadAppeared = next.any { it.type == MessageType.UNREAD_SEPARATOR } &&
+            unreadAppeared = !preserveScrollAnchor && next.any { it.type == MessageType.UNREAD_SEPARATOR } &&
                 committed.none { it.type == MessageType.UNREAD_SEPARATOR },
-            scrollToBottom = shouldScrollToBottom(committed, next, currentUserId, wasAtBottom),
+            scrollToBottom = !preserveScrollAnchor && shouldScrollToBottom(committed, next, currentUserId, wasAtBottom),
         )
 
         /**
@@ -62,7 +63,7 @@ internal data class ChatScrollDecision(
             if (!hasNewContentBeyondOldTail) return false
 
             val newTail = next[newTailIndex]
-            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.senderId == currentUserId
+            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.isOwnMessage(currentUserId)
             return ownNewTail || wasAtBottom
         }
 

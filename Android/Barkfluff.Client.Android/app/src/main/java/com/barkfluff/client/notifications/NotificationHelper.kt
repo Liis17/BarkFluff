@@ -572,6 +572,7 @@ object NotificationHelper {
         operationId: String,
         body: String,
         status: String,
+        onlyIfPresent: Boolean = false,
     ) {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
@@ -579,6 +580,7 @@ object NotificationHelper {
         val messages = (recentMessagingHistory[identity] ?: messagingHistoryFromNotification(active.notification))
             .map(::copyMessage).toMutableList()
         val existing = messages.indexOfFirst { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
+        if (onlyIfPresent && (existing < 0 || messages[existing].extras.getString(EXTRA_REPLY_STATUS) == status)) return
         val source = if (existing >= 0) messages.removeAt(existing) else null
         val replyBody = source?.extras?.getString(EXTRA_REPLY_BODY) ?: body
         val timestamp = source?.timestamp ?: System.currentTimeMillis()
@@ -634,22 +636,29 @@ object NotificationHelper {
         operationId: String,
         body: String,
         status: String,
+        onlyIfPresent: Boolean = false,
     ) {
         val target = MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, "0")
-        addNotificationReply(context, target, operationId, body, status)
+        addNotificationReply(context, target, operationId, body, status, onlyIfPresent)
     }
 
     @Synchronized
-    internal fun dismissReadMessages(context: Context, target: MessageNotificationTarget) {
+    internal fun dismissReadMessages(
+        context: Context,
+        target: MessageNotificationTarget,
+        exactMessageIds: Set<Long>? = null,
+    ) {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId || target.kind != KIND_REGULAR) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
         val identity = scopedChatKey(target.scopeId, target.chatId)
         val messages = recentMessagingHistory[identity] ?: messagingHistoryFromNotification(active.notification)
-        val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: return
+        val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: 0L
+        if (exactMessageIds == null && cutoff <= 0) return
         val remaining = messages.filter { message ->
             val id = message.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0)
-            id <= 0 || id > cutoff
+            id <= 0 || if (exactMessageIds != null) id !in exactMessageIds else id > cutoff
         }
+        if (remaining.size == messages.size) return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (remaining.isEmpty()) {
             manager.cancel(active.tag, active.id)
@@ -1161,12 +1170,19 @@ object NotificationHelper {
     }
 
     @Synchronized
-    fun dismissForChat(context: Context, chatId: String, messageId: Long = 0) {
+    fun dismissForChat(
+        context: Context,
+        chatId: String,
+        messageId: Long = 0,
+        exactMessageIds: Set<Long>? = null,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val scopeId = CacheScope.from(GlobalParam(context))?.id
         if (scopeId == null) return
         val identity = scopedChatKey(scopeId, chatId)
-        if (messageId <= 0) {
+        if (exactMessageIds != null) {
+            dismissReadMessages(context, MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, messageId.toString()), exactMessageIds)
+        } else if (messageId <= 0) {
             manager.cancel(regularTag(scopeId, chatId), REGULAR_NOTIFICATION_ID)
             manager.activeNotifications.filter { isLegacyRegularNotification(it, scopeId, chatId) }
                 .forEach { manager.cancel(it.tag, it.id) }

@@ -15,4 +15,4 @@ Messages регистрирует общий `MetricsCollector` в режиме 
 - Федерация: импорт сообщений и применённые/устаревшие/отклонённые edit/delete/read события.
 - Secret envelopes: отправка/приглашения/принятие и общий размер envelope в байтах.
 
-Точные действующие ключи находятся в вызовах `MetricsCollector` в `Program.cs`, behavior, `BackgroundServices/MessageOutboxDispatcher.cs`, `Features/` и `Consumers/`. `MetricsCollector.Set` задаёт gauge; его значение сохраняется между flush.
+Точные действующие ключи находятся в вызовах `MetricsCollector` в `Program.cs`, behavior, `BackgroundServices/MessageOutboxDispatcher.cs`, `Features/` и `Consumers/`. Outbox export включает `message_outbox_new_message_commit_to_rabbit_ms_p50/p95`; reliable-push storage exports recipient depth and expired-recipient count. Percentiles — bounded log-scale estimates exposed as gauges. `MetricsCollector.Set` задаёт gauge; его значение сохраняется между flush.

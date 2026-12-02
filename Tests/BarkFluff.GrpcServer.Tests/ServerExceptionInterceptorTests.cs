@@ -1,5 +1,6 @@
 using BarkFluff.Shared.Exceptions;
 using BarkFluff.Shared.Exceptions.Identity;
+using BarkFluff.Shared.Exceptions.Messages;
 
 using Grpc.Core;
 
@@ -60,6 +61,22 @@ public class ServerExceptionInterceptorTests
         exception.Trailers.GetValue("x-error-code").Should().Be(expected.ErrorCode);
         logger.Levels.Should().Contain(LogLevel.Warning);
         logger.Levels.Should().NotContain(LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task UnaryServerHandler_ChatUnknown_UsesNotFoundAndStableWireErrorCode()
+    {
+        var logger = new RecordingLogger<ServerExceptionInterceptor>();
+        var interceptor = new ServerExceptionInterceptor(logger);
+        var expected = new ChatUnknownException();
+
+        var exception = await Assert.ThrowsAsync<RpcException>(() => interceptor.UnaryServerHandler<object, object>(
+            new object(),
+            Mock.Of<ServerCallContext>(),
+            (_, _) => throw expected));
+
+        exception.StatusCode.Should().Be(StatusCode.NotFound);
+        exception.Trailers.GetValue("x-error-code").Should().Be("D4B6F9A3-2C8E-4F7D-BD3A-4C9E2F6A3D04");
     }
 
     [Fact]

@@ -26,6 +26,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Username.Should().Be("localbob");
         result.FirstName.Should().Be("Local");
         result.Uuid.Should().Be(user.Uuid.ToString());
+        result.LocalUserId.Should().Be(user.Id);
         fedClient.Verify(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -45,6 +46,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Found.Should().BeTrue();
         result.Username.Should().Be("alice");
         result.Uuid.Should().Be(user.Uuid.ToString());
+        result.LocalUserId.Should().Be(user.Id);
     }
 
     [Fact]
@@ -61,6 +63,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
         result.Found.Should().BeTrue();
         result.Uuid.Should().Be(remoteUuid.ToString());
         result.Username.Should().Be("carol");
+        result.LocalUserId.Should().Be(0);
         fedClient.Verify(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -137,7 +140,7 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Handle_FederationRpcError_ReturnsNotFound()
+    public async Task Handle_FederationRpcError_PreservesUnavailableStatus()
     {
         var fedClient = new Mock<FederationInternalApi.FederationInternalApiClient>();
         fedClient
@@ -146,9 +149,26 @@ public class ResolveFederatedUserQueryHandlerTests : IAsyncDisposable
 
         var handler = new ResolveFederatedUserQueryHandler(_h.UsersStorage, _h.RemoteUsersStorage, fedClient.Object, TestHelper.EmptyConfiguration, _h.Metrics);
 
-        var result = await handler.Handle(new ResolveFederatedUserQuery { Fid = "@peerdown:node2.test" }, CancellationToken.None);
+        var act = () => handler.Handle(new ResolveFederatedUserQuery { Fid = "@peerdown:node2.test" }, CancellationToken.None);
 
-        result.Found.Should().BeFalse();
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.Unavailable);
+    }
+
+    [Fact]
+    public async Task Handle_OldFederationRpc_PreservesUnimplementedStatus()
+    {
+        var fedClient = new Mock<FederationInternalApi.FederationInternalApiClient>();
+        fedClient
+            .Setup(c => c.ResolveRemoteUserAsync(It.IsAny<ResolveRemoteUserRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Throws(new RpcException(new Status(StatusCode.Unimplemented, "old node")));
+
+        var handler = new ResolveFederatedUserQueryHandler(_h.UsersStorage, _h.RemoteUsersStorage, fedClient.Object, TestHelper.EmptyConfiguration, _h.Metrics);
+
+        var act = () => handler.Handle(new ResolveFederatedUserQuery { Fid = "@oldnode:node2.test" }, CancellationToken.None);
+
+        var error = await act.Should().ThrowAsync<RpcException>();
+        error.Which.StatusCode.Should().Be(StatusCode.Unimplemented);
     }
 
     private static AsyncUnaryCall<T> BuildAsyncUnaryCall<T>(T response)

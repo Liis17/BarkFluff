@@ -72,14 +72,12 @@ public class Program
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]));
 
         // Клиент Federation (этап 4.2): интерес к remote-presence + исходящий typing (этап 4.4).
         // Ключи живут в бакете ПОТРЕБИТЕЛЯ — ServiceId.Onliner = 9. Регистрируем только когда
@@ -90,8 +88,7 @@ public class Program
             builder.Services.AddGrpcClient<FederationInternalApi.FederationInternalApiClient>(o =>
                 {
                     o.Address = new Uri(federationHost);
-                }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["FederationService:Token"]))
-                .AddInterceptor(() => new ExceptionClientInterceptor());
+                }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["FederationService:Token"]));
         }
 
         builder.Services.AddMassTransit(x =>
@@ -102,11 +99,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-onliner-{InstanceId.Current}", e =>
                 {
@@ -138,7 +131,7 @@ public class Program
         var app = builder.Build();
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
 
         using (var scope = app.Services.CreateScope())
         {
