@@ -7,7 +7,9 @@ import com.barkfluff.client.domain.model.FederatedUserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.avatarSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,7 +117,8 @@ class SearchViewModel @Inject constructor(
     fun recordRecentProfile(user: UserProfile) {
         if (user.userId <= 0L) return
         viewModelScope.launch {
-            val result = searchUsersGateway.addRecentProfile(user.userId)
+            // Экран поиска закрывается сразу после выбора пользователя: запись не должна отменяться вместе с ViewModel.
+            val result = withContext(NonCancellable) { searchUsersGateway.addRecentProfile(user.userId) }
             if (result.isSuccess) {
                 recentProfilesModified = true
                 val searchUser = toSearchUser(user)
