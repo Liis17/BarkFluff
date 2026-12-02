@@ -2139,45 +2139,64 @@ public class OutboxDispatcherTests
             }
 
             await dispatcher.StartAsync(CancellationToken.None);
-            OutboxJanitor? janitor = null;
             try
             {
                 await TestHelpers.WaitUntilAsync(
                     async () => (await ReloadAsync(db, creation.Id)).Status == OutboxStatus.Delivered,
                     "the first ChatCreated copy should be successfully delivered");
-
-                janitor = new OutboxJanitor(
-                    provider.GetRequiredService<IServiceScopeFactory>(),
-                    new FakeSingleRunner(),
-                    NullLogger<OutboxJanitor>.Instance);
-                await janitor.StartAsync(CancellationToken.None);
-                await TestHelpers.WaitUntilAsync(
-                    async () => await ReloadMaybeAsync(db, cleanupSentinel.Id) is null,
-                    "janitor should finish its TTL cleanup pass");
-
-                (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered,
-                    "the successful marker must survive TTL cleanup");
-                await using (var context = TestHelpers.CreateContext(db))
-                {
-                    var pendingFollower = await context.Outbox.SingleAsync(row => row.Id == follower.Id);
-                    pendingFollower.NextAttemptAt = DateTime.UtcNow;
-                    await context.SaveChangesAsync();
-                }
-                await TestHelpers.WaitUntilAsync(
-                    async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.Delivered,
-                    "the durable delivered-creation marker should release the follower after cleanup");
-
-                (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered);
-                var rejectedCopy = await ReloadAsync(db, terminalDuplicate.Id);
-                rejectedCopy.Status.Should().Be(OutboxStatus.DeadLetter);
-                rejectedCopy.LastError.Should().Be("FederatedDmRejected");
             }
             finally
             {
-                if (janitor is not null)
-                    await janitor.StopAsync(CancellationToken.None);
                 await dispatcher.StopAsync(CancellationToken.None);
             }
+
+            using var janitor = new OutboxJanitor(
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                new FakeSingleRunner(),
+                NullLogger<OutboxJanitor>.Instance);
+            await janitor.StartAsync(CancellationToken.None);
+            try
+            {
+                await TestHelpers.WaitUntilAsync(
+                    async () => await ReloadMaybeAsync(db, cleanupSentinel.Id) is null,
+                    "janitor should finish its TTL cleanup pass");
+            }
+            finally
+            {
+                await janitor.StopAsync(CancellationToken.None);
+            }
+
+            (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered,
+                "the successful marker must survive TTL cleanup");
+            await using (var context = TestHelpers.CreateContext(db))
+            {
+                var pendingFollower = await context.Outbox.SingleAsync(row => row.Id == follower.Id);
+                pendingFollower.NextAttemptAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+            }
+
+            // Start the next dispatch pass after the follower is due instead of waiting for a poll tick.
+            var (_, restartedProvider, restartedDispatcher) = await CreateDispatcherAsync(testDatabase: db);
+            using (restartedProvider)
+            using (restartedDispatcher)
+            {
+                await restartedDispatcher.StartAsync(CancellationToken.None);
+                try
+                {
+                    await TestHelpers.WaitUntilAsync(
+                        async () => (await ReloadAsync(db, follower.Id)).Status == OutboxStatus.Delivered,
+                        "the durable delivered-creation marker should release the follower after cleanup");
+                }
+                finally
+                {
+                    await restartedDispatcher.StopAsync(CancellationToken.None);
+                }
+            }
+
+            (await ReloadAsync(db, creation.Id)).Status.Should().Be(OutboxStatus.Delivered);
+            var rejectedCopy = await ReloadAsync(db, terminalDuplicate.Id);
+            rejectedCopy.Status.Should().Be(OutboxStatus.DeadLetter);
+            rejectedCopy.LastError.Should().Be("FederatedDmRejected");
         }
     }
 
