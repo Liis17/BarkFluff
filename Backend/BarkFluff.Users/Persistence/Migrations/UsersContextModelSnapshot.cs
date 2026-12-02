@@ -278,6 +278,35 @@ namespace BarkFluff.Users.Persistence.Migrations
                     b.ToTable("Privacies");
                 });
 
+            modelBuilder.Entity("BarkFluff.Users.Domain.RecentProfile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("OwnerUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TargetUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetUserId");
+
+                    b.HasIndex("OwnerUserId", "OpenedAt");
+
+                    b.HasIndex("OwnerUserId", "TargetUserId")
+                        .IsUnique();
+
+                    b.ToTable("RecentProfiles");
+                });
+
             modelBuilder.Entity("BarkFluff.Users.Domain.RemoteUser", b =>
                 {
                     b.Property<Guid>("Uuid")
@@ -344,15 +373,6 @@ namespace BarkFluff.Users.Persistence.Migrations
                     b.Property<DateTime?>("DeletionScheduledAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int?>("PreDeletionAccountStatus")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("PreDeletionRestrictionReason")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("PreDeletionRestrictedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("FirstName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -365,6 +385,15 @@ namespace BarkFluff.Users.Persistence.Migrations
 
                     b.Property<string>("LastName")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PreDeletionAccountStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PreDeletionRestrictedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreDeletionRestrictionReason")
                         .HasColumnType("text");
 
                     b.Property<string>("ProfilePicture")
@@ -649,6 +678,25 @@ namespace BarkFluff.Users.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BarkFluff.Users.Domain.RecentProfile", b =>
+                {
+                    b.HasOne("BarkFluff.Users.Domain.User", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BarkFluff.Users.Domain.User", "TargetUser")
+                        .WithMany()
+                        .HasForeignKey("TargetUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OwnerUser");
+
+                    b.Navigation("TargetUser");
                 });
 
             modelBuilder.Entity("BarkFluff.Users.Domain.UserBadge", b =>

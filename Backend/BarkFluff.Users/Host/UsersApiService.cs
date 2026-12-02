@@ -41,6 +41,10 @@ using BarkFluff.Users.Features.Prekeys.RotateSignedPrekey;
 using BarkFluff.Users.Features.Privacy.GetPrivacySettings;
 using BarkFluff.Users.Features.Privacy.UpdatePrivacySettings;
 using BarkFluff.Users.Features.ResolveFederatedUser;
+using BarkFluff.Users.Features.RecentProfiles.AddRecentProfile;
+using BarkFluff.Users.Features.RecentProfiles.ClearRecentProfiles;
+using BarkFluff.Users.Features.RecentProfiles.GetRecentProfiles;
+using BarkFluff.Users.Features.RecentProfiles.RemoveRecentProfile;
 using BarkFluff.Users.Features.SearchUsers;
 using BarkFluff.Users.Features.SetProfilePicture;
 using BarkFluff.Users.Services;
@@ -187,6 +191,26 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
             _metrics.Increment("user_search_errors");
             throw;
         }
+    }
+
+    public override Task<AddRecentProfileResponse> AddRecentProfile(AddRecentProfileRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new AddRecentProfileCommand { UserId = request.UserId }, context.CancellationToken);
+    }
+
+    public override Task<GetRecentProfilesResponse> GetRecentProfiles(GetRecentProfilesRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new GetRecentProfilesQuery { Limit = request.Limit }, context.CancellationToken);
+    }
+
+    public override Task<RemoveRecentProfileResponse> RemoveRecentProfile(RemoveRecentProfileRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new RemoveRecentProfileCommand { UserId = request.UserId }, context.CancellationToken);
+    }
+
+    public override Task<ClearRecentProfilesResponse> ClearRecentProfiles(ClearRecentProfilesRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new ClearRecentProfilesCommand(), context.CancellationToken);
     }
 
     public override Task<ResolveFederatedUserResponse> ResolveFederatedUser(ResolveFederatedUserRequest request, ServerCallContext context)
