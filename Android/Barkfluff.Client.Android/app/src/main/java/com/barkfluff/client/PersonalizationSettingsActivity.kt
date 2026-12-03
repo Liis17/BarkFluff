@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -99,6 +101,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityPersonalizationSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)

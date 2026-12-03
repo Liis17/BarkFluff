@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +17,11 @@ class LanguageSettingsActivity : AppCompatActivity() {
     private lateinit var globalParam: GlobalParam
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityLanguageSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)

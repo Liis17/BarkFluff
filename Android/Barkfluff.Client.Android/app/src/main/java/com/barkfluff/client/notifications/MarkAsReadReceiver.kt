@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.barkfluff.client.di.OutgoingQueueEntryPoint
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -23,6 +25,10 @@ class MarkAsReadReceiver : BroadcastReceiver() {
 
         val target = NotificationHelper.currentTarget(context, intent) ?: return
         if (target.kind != NotificationHelper.KIND_REGULAR) return
+        if (AppLockGate.blocksSensitiveAction(context, AppLockEntryPoint.NOTIFICATION_MARK_AS_READ)) {
+            AppLockGate.openAfterBlockedAction(context)
+            return
+        }
         val chatId = target.chatId
         val messageId = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: return
 
@@ -54,6 +60,10 @@ class MarkAsReadReceiver : BroadcastReceiver() {
         val target = NotificationHelper.currentTarget(context, intent) ?: return
         if (target.kind != NotificationHelper.KIND_REGULAR ||
             (target.eventId.toLongOrNull() ?: 0) <= 0) return
+        if (AppLockGate.blocksSensitiveAction(context, AppLockEntryPoint.NOTIFICATION_MARK_AS_READ)) {
+            AppLockGate.openAfterBlockedAction(context)
+            return
+        }
         try {
             if (NotificationHelper.currentTarget(context, intent) != target) return
             enqueue(target)

@@ -60,6 +60,14 @@ BarkFluffApplication задаёт process lifecycle. RealtimeService при во
 
 Основные исходники: app/BarkFluffApplication.kt, core/grpc/RealtimeService.kt, app/notifications/RealtimeSideEffectsImpl.kt, app/notifications/NotificationHelper.kt, app/notifications/BarkFluffFirebaseMessagingService.kt, app/notifications/NotificationActionReceiver.kt, app/send/OutgoingMessageWorker.kt.
 
+### Локальная блокировка приложения
+
+BarkFluffApplication создаёт AppLockController до Activities. Lifecycle gate закрывает чувствительные экраны и маршруты уведомлений, виджета, deep link и Share до первой отрисовки; обработчики reply и mark-as-read повторно проверяют блокировку перед durable enqueue. Публичный onboarding и узкий экран активного звонка остаются доступны. AppLockActivity использует platform BiometricPrompt с strong biometric либо credential устройства; системная отмена оставляет экран закрытым.
+
+Настройки по умолчанию выключены и хранятся локально для CacheScope. Фоновые интервалы используют elapsed realtime; обычный timeout требует повторной проверки после холодного старта. Режим «до перезагрузки» сохраняет зашифрованный grant, связанный с endpoint/user scope, device ID, локальным поколением входа и системным BOOT_COUNT. Logout очищает grant и скрытые снимки уведомлений. LockedNotificationSnapshotStore позволяет обновить только ещё активные карточки при разблокировке; dismissed карточки не восстанавливаются. Виджет при блокировке показывает общий экран и не запрашивает список чатов.
+
+Опция скрытия текста уведомлений действует только пока приложение заблокировано. Android может сохранить уже опубликованный текст и снимок Recents до timer callback или следующего события/старта; точный отзыв снимка не гарантируется. API 33+ отключает снимок Recents, Android 12/12L использует FLAG_SECURE на защищённых окнах. Исходники: app/security/AppLockController.kt, AppLockPolicy.kt, AppLockStore.kt, AppLockActivity.kt, AppLockSettingsActivity.kt, app/notifications/LockedNotificationSnapshotStore.kt, app/widget/WidgetRenderer.kt.
+
 ### Другие области
 
 - Calls: CallsFragment → CallActivity → LiveKitCallEngine; CallsApi и события принадлежат core/calls и app/calls orchestration. Incoming-call service связывает FCM/realtime, Android Telecom и foreground UI.

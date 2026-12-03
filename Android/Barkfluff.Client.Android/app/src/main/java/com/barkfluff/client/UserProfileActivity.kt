@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -144,6 +146,11 @@ class UserProfileActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityUserProfileBinding.inflate(layoutInflater)
         setContentView(binding.root)

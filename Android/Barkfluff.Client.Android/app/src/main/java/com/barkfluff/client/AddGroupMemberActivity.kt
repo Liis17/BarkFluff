@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -55,6 +57,11 @@ class AddGroupMemberActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
 
         binding = ActivitySearchBinding.inflate(layoutInflater)

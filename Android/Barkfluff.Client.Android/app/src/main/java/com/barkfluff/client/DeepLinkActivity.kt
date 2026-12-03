@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.app.ActivityManager
 import android.os.Build
@@ -32,11 +34,17 @@ class DeepLinkActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         handleDeepLink(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLink(intent)

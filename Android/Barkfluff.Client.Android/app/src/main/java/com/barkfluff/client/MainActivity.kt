@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.annotation.SuppressLint
 import android.Manifest
 import android.animation.ValueAnimator
@@ -105,6 +107,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -176,6 +183,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleChatIntent(intent)
@@ -207,6 +215,8 @@ class MainActivity : AppCompatActivity() {
             showNotificationRouteError()
             return
         }
+
+        if (target != null) NotificationHelper.onNotificationOpened(this, target)
 
         val route = if (target != null) {
             NotificationRoute(

@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -72,6 +74,11 @@ class DevicesActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityDevicesBinding.inflate(layoutInflater)
         setContentView(binding.root)

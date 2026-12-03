@@ -10,6 +10,8 @@ import com.barkfluff.client.R
 import com.barkfluff.client.di.OutgoingQueueEntryPoint
 import com.barkfluff.client.send.NotificationReplyMetadata
 import com.barkfluff.client.send.SendJob
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +63,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
             NotificationHelper.ACTION_REPLY -> {
                 if (target.kind != NotificationHelper.KIND_REGULAR ||
                     (target.eventId.toLongOrNull() ?: 0) <= 0 || replyText(intent).isNullOrBlank()) return
+                if (AppLockGate.blocksSensitiveAction(context, AppLockEntryPoint.NOTIFICATION_REPLY)) {
+                    AppLockGate.openAfterBlockedAction(context)
+                    return
+                }
                 val pendingResult = goAsync()
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
@@ -85,6 +91,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
         if (target.kind != NotificationHelper.KIND_REGULAR) return
         val messageId = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: return
         val text = replyText(intent)?.takeIf(String::isNotBlank) ?: return
+        if (AppLockGate.blocksSensitiveAction(context, AppLockEntryPoint.NOTIFICATION_REPLY)) {
+            AppLockGate.openAfterBlockedAction(context)
+            return
+        }
         try {
             enqueue(SendJob(target.chatId, target.chatId, text, emptyList(),
                 replyId = 0, draftGeneration = null,

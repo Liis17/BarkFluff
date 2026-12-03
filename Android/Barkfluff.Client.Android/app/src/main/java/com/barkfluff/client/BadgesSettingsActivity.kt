@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -30,6 +32,11 @@ class BadgesSettingsActivity : AppCompatActivity() {
     private var isChangingPrimary = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityBadgesSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)

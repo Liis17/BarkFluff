@@ -1631,4 +1631,36 @@
     <string name="federated_status_unknown">Статус федерации неизвестен</string>
     <string name="federated_status_active">Федеративный чат активен</string>
     <string name="federated_status_rejected">Удалённая нода отклонила чат</string>
+    <string name="privacy_section_on_device">На этом устройстве</string>
+    <string name="app_lock_screen_title">Приложение заблокировано</string>
+    <string name="app_lock_locked_message">Разблокируйте приложение, чтобы открыть чаты и данные аккаунта.</string>
+    <string name="app_lock_unlock">Разблокировать</string>
+    <string name="app_lock_open_device_settings">Открыть настройки защиты устройства</string>
+    <string name="app_lock_exit">Закрыть приложение</string>
+    <string name="app_lock_auth_title">Разблокировка BarkFluff</string>
+    <string name="app_lock_auth_subtitle">Используйте биометрию или код разблокировки устройства</string>
+    <string name="app_lock_auth_unavailable">Чтобы включить блокировку приложения, настройте код или надёжную биометрию в Android.</string>
+    <string name="app_lock_auth_in_progress">Подтвердите личность в системном окне.</string>
+    <string name="app_lock_auth_failed">Подтверждение не прошло. Попробуйте ещё раз.</string>
+    <string name="app_lock_auth_cancelled">Подтверждение отменено. Приложение остаётся заблокированным.</string>
+    <string name="app_lock_auth_storage_error">Не удалось сохранить разрешение на вход. Приложение остаётся заблокированным.</string>
+    <string name="app_lock_device_security_title">Нужна защита устройства</string>
+    <string name="app_lock_settings_title">Блокировка приложения</string>
+    <string name="app_lock_section_title">Настройки блокировки</string>
+    <string name="app_lock_enable_title">Блокировать приложение</string>
+    <string name="app_lock_enable_summary">Запрашивать подтверждение устройства перед открытием защищённых экранов.</string>
+    <string name="app_lock_timeout_title">Блокировать через</string>
+    <string name="app_lock_timeout_immediately">Сразу</string>
+    <string name="app_lock_timeout_30_seconds">30 секунд</string>
+    <string name="app_lock_timeout_1_minute">1 минуту</string>
+    <string name="app_lock_timeout_5_minutes">5 минут</string>
+    <string name="app_lock_timeout_until_reboot">До перезагрузки телефона</string>
+    <string name="app_lock_hide_text_title">Скрывать текст сообщений</string>
+    <string name="app_lock_hide_text_summary">Скрывать текст сообщений в уведомлениях и списке недавних приложений, пока приложение заблокировано.</string>
+    <string name="app_lock_local_summary">Настройка хранится на этом устройстве. Звонки доступны, пока приложение заблокировано.</string>
+    <string name="app_lock_settings_session_required">Войдите в аккаунт, чтобы изменить блокировку приложения.</string>
+    <string name="app_lock_settings_save_error">Не удалось сохранить настройки блокировки.</string>
+
+    <string name="app_lock_notification_hidden">Сообщение скрыто, пока приложение заблокировано.</string>
+    <string name="widget_app_locked">Разблокируйте приложение, чтобы открыть чаты.</string>
 </resources>

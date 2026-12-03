@@ -1,5 +1,7 @@
 package com.barkfluff.client.editor
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -83,6 +85,11 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityMediaEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)

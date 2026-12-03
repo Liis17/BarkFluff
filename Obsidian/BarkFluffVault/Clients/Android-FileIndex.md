@@ -24,7 +24,7 @@ Parent: [[Clients/Android]]
 | domain/auth, domain/model | Challenge controller, AuthenticationChallengeModels, AccountStatus и UserBadgeInfo с маппингом серверных статусов |
 | security | TlsTransportFactory и TlsCallFactory, TlsTrustStore, TlsCertificateProbe, endpoint policy |
 | bft | BftProxyManager, BftServiceRouter, BftReconnectPolicy, BftTunnel и виртуальные сокеты |
-| data | GlobalParam, включая стабильные socket* endpoints и BFT service map |
+| data | GlobalParam, включая стабильные socket* endpoints, BFT service map и отдельные зашифрованные app-lock grants/snapshots |
 | repository | ChatRepository, PrivateChatRepository, SecretChatRepository |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
@@ -34,7 +34,7 @@ Parent: [[Clients/Android]]
 
 | Пакет / вход | Назначение |
 |---|---|
-| Корень package com.barkfluff.client | Activities/Fragments, включая OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
+| Корень package com.barkfluff.client | Activities/Fragments, включая AppLockActivity/AppLockSettingsActivity, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, MessageNavigator и timeline coordination |
@@ -45,8 +45,9 @@ Parent: [[Clients/Android]]
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
+| security | AppLockController/AppLockGate lifecycle gate, AppLockPolicy и entry-point policy, AppLockStore, platform device authenticator |
 | search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
-| notifications | FCM service, NotificationHelper, receivers, realtime side effects |
+| notifications | FCM service, NotificationHelper, receivers, encrypted LockedNotificationSnapshotStore, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
 | share | ACTION_SEND receiver and confirmation |

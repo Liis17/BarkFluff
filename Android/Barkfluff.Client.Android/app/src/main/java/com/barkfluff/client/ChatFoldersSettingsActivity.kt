@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -40,6 +42,11 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityChatFoldersSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)

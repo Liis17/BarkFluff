@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import com.barkfluff.client.badges.PrimaryBadgeView
 import barkfluff.calls.CallsApiOuterClass
 import android.Manifest
@@ -480,6 +482,11 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         chatOpenTracePending = intent.getBooleanExtra(PerfTrace.EXTRA_CHAT_OPEN, false)
         binding = ActivityChatBinding.inflate(layoutInflater)
@@ -1905,6 +1912,7 @@ class ChatActivity : AppCompatActivity() {
 
     /** Queues reads for confirmed message rows that occupy the visible RecyclerView positions. */
     private fun markVisibleMessagesAsRead() {
+        if (AppLockGate.isContentLocked(this)) return
         val recycler = binding.messagesRecyclerView
         if (committedItemsVersion != submittedItemsVersion || recycler.hasPendingAdapterUpdates()) return
         val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return

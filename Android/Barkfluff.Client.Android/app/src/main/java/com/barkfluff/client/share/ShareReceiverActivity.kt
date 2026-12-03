@@ -1,5 +1,7 @@
 package com.barkfluff.client.share
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -53,6 +55,11 @@ class ShareReceiverActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityShareReceiverBinding.inflate(layoutInflater)
         setContentView(binding.root)

@@ -1,5 +1,7 @@
 package com.barkfluff.client.widget
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -67,6 +69,11 @@ class WidgetConfigureActivity : AppCompatActivity() {
     private val selectedChatIds = ArrayList<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
 
         // По умолчанию RESULT_CANCELED — Android удаляет widget если пользователь не сохранил

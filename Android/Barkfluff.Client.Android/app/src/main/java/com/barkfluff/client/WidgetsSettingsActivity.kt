@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -29,6 +31,11 @@ class WidgetsSettingsActivity : AppCompatActivity() {
     private var placedIds: Set<Int> = emptySet()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(null)
+            AppLockGate.deferCreate(this)
+            return
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityWidgetsSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
