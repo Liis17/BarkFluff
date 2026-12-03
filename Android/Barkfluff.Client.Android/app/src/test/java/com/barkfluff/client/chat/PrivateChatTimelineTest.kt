@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,240 @@ class PrivateChatTimelineTest {
         val rows = timeline.snapshot()
         assertEquals(listOf(1L, 2L, 4L, 5L), rows.map { it.raw.id })
         assertEquals("edited", timeline.message(2)?.plaintext)
+    }
+
+    @Test
+    fun serverTombstoneRemovesCachedPlaintextEvenWhenCacheFiltersItOut() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        val cachedMessage = message(1, plaintext = "cached plaintext")
+        timeline.upsert(cachedMessage)
+
+        val serverTombstone = cachedMessage.raw.toBuilder().setIsDeleted(true).build()
+        val cacheAccepted = emptyList<PrivateChatRepository.DecryptedPrivateMessage>()
+        // The production cache merge filters tombstones from its accepted rows.
+        timeline.upsertServerPage(listOf(serverTombstone), cacheAccepted)
+
+        assertTrue(serverTombstone.isDeleted)
+        assertNull(timeline.message(1))
+        timeline.upsert(cachedMessage)
+        assertNull(timeline.message(1))
+    }
+
+    @Test
+    fun emptyDeletedTailKeepsPagingUntilOlderLiveRowsArrive() = runTest {
+        val pageSize = 50
+        val pagination = PrivateHistoryPagination(pageSize)
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        val initialTail = (101L..150L).map { message(it, isDeleted = true).raw }
+        pagination.setInitialServerTail(initialTail)
+        timeline.upsertServerPage(initialTail, emptyList())
+
+        val gates = listOf(
+            CompletableDeferred<List<Shared.EncryptedMessage>>(),
+            CompletableDeferred<List<Shared.EncryptedMessage>>(),
+        )
+        val requestedCursors = mutableListOf<Long>()
+        var requestCount = 0
+        var continuePaging = true
+        while (continuePaging) {
+            val direction = pagination.directionsAtEdges(
+                itemCount = timeline.snapshot().size,
+                firstVisiblePosition = 0,
+                lastVisiblePosition = timeline.snapshot().lastIndex,
+                edgeThreshold = 3,
+                online = true,
+            ).firstOrNull() ?: break
+            val cursor = checkNotNull(pagination.serverCursor(direction)).messageId
+            requestedCursors += cursor
+            val pageRequest = async { gates[requestCount].await() }
+            val rawPage = if (requestCount == 0) {
+                (51L..101L).map { message(it, isDeleted = true).raw }
+            } else {
+                (1L..51L).map { id -> message(id, isDeleted = id != 25L).raw }
+            }
+            gates[requestCount].complete(rawPage)
+            val received = pageRequest.await()
+            requestCount++
+
+            val anchor = checkNotNull(received.firstOrNull { it.id == cursor })
+            val knownIds = timeline.snapshot().map { it.raw.id }.toSet()
+            val advanced = pagination.advanceServer(direction, anchor, received)
+            val decrypted = received.map {
+                PrivateChatRepository.DecryptedPrivateMessage(it, if (it.isDeleted) null else "message-${it.id}")
+            }
+            val accepted = decrypted.filterNot { it.raw.isDeleted }
+            timeline.upsertServerPage(received, accepted)
+            val addedVisibleRow = accepted.any { it.raw.id !in knownIds }
+            continuePaging = pagination.shouldContinueAfterPage(
+                direction = direction,
+                online = true,
+                cursorAdvanced = advanced,
+                addedVisibleRow = addedVisibleRow,
+                stillAtEdge = true,
+            )
+        }
+
+        assertEquals(listOf(101L, 51L), requestedCursors)
+        assertEquals(listOf(25L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
+    fun initialHistoryFailureFallsBackToCachedPagesWhileOnline() = runTest {
+        val pagination = PrivateHistoryPagination(pageSize = 50)
+        pagination.setCachedTailPage(beforeMessageId = 40, afterMessageId = null)
+        val responseGate = CompletableDeferred<Result<List<Shared.EncryptedMessage>>>()
+        val request = async { responseGate.await() }
+        responseGate.complete(Result.failure(IllegalStateException("history unavailable")))
+
+        assertTrue(request.await().isFailure)
+        pagination.serverPageFailed(PrivateHistoryDirection.BEFORE)
+
+        assertEquals(PrivateHistorySource.CACHE, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        val cachePageGate = CompletableDeferred<Long?>()
+        val cachePageRequest = async { cachePageGate.await() }
+        cachePageGate.complete(20L)
+        assertTrue(pagination.advanceCache(PrivateHistoryDirection.BEFORE, cachePageRequest.await()))
+        assertEquals(20L, pagination.cacheCursor(PrivateHistoryDirection.BEFORE))
+        assertNull(pagination.serverCursor(PrivateHistoryDirection.BEFORE))
+
+        pagination.networkRestored()
+        pagination.setInitialServerTail((21L..70L).map { message(it).raw })
+        assertEquals(PrivateHistorySource.SERVER, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        assertEquals(20L, pagination.cacheCursor(PrivateHistoryDirection.BEFORE))
+    }
+
+    @Test
+    fun laterHistoryFailureFallsBackToCacheAndNetworkRestoreRetriesServerCursor() = runTest {
+        val pagination = PrivateHistoryPagination(pageSize = 50)
+        pagination.setInitialServerTail((51L..100L).map { message(it).raw })
+        pagination.setCachedTailPage(beforeMessageId = 40, afterMessageId = null)
+        assertEquals(PrivateHistorySource.SERVER, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+
+        val responseGate = CompletableDeferred<Result<List<Shared.EncryptedMessage>>>()
+        val request = async { responseGate.await() }
+        responseGate.complete(Result.failure(IllegalStateException("page unavailable")))
+        assertTrue(request.await().isFailure)
+        pagination.serverPageFailed(PrivateHistoryDirection.BEFORE)
+
+        assertEquals(PrivateHistorySource.CACHE, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        val cachePageGate = CompletableDeferred<Long?>()
+        val cachePageRequest = async { cachePageGate.await() }
+        cachePageGate.complete(20L)
+        assertTrue(pagination.advanceCache(PrivateHistoryDirection.BEFORE, cachePageRequest.await()))
+        assertEquals(20L, pagination.cacheCursor(PrivateHistoryDirection.BEFORE))
+        assertEquals(51L, pagination.serverCursor(PrivateHistoryDirection.BEFORE)?.messageId)
+
+        pagination.networkRestored()
+        assertEquals(PrivateHistorySource.SERVER, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        assertEquals(20L, pagination.cacheCursor(PrivateHistoryDirection.BEFORE))
+    }
+
+    @Test
+    fun serverCursorMustAdvanceStrictlyAndRevokeClearsMixedCursors() {
+        val pagination = PrivateHistoryPagination(pageSize = 3)
+        val initial = (7L..9L).map { message(it).raw }
+        pagination.setInitialServerTail(initial)
+        pagination.setCachedTailPage(beforeMessageId = 4, afterMessageId = 12)
+
+        assertFalse(pagination.advanceServer(PrivateHistoryDirection.BEFORE, initial.first(), listOf(initial.first())))
+        assertEquals(PrivateHistorySource.CACHE, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        assertEquals(4L, pagination.cacheCursor(PrivateHistoryDirection.BEFORE))
+
+        pagination.clear()
+        assertNull(pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        assertNull(pagination.source(PrivateHistoryDirection.AFTER, online = false))
+    }
+
+    @Test
+    fun revokedSessionRejectsLateEmptyServerPageAndMixedNoProgressStops() = runTest {
+        val pagination = PrivateHistoryPagination(pageSize = 3)
+        val initial = (7L..9L).map { message(it).raw }
+        pagination.setInitialServerTail(initial)
+        pagination.setCachedTailPage(beforeMessageId = 4, afterMessageId = 12)
+        val responseGate = CompletableDeferred<List<Shared.EncryptedMessage>>()
+        val requestEntered = CompletableDeferred<Unit>()
+        val delayedPage = async {
+            requestEntered.complete(Unit)
+            responseGate.await()
+        }
+        requestEntered.await()
+
+        pagination.clear()
+        responseGate.complete(listOf(message(6).raw, initial.first()))
+        val lateRows = delayedPage.await()
+        assertFalse(pagination.advanceServer(PrivateHistoryDirection.BEFORE, initial.first(), lateRows))
+        assertNull(pagination.serverCursor(PrivateHistoryDirection.BEFORE))
+        assertNull(pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+
+        pagination.setInitialServerTail(initial)
+        pagination.setCachedTailPage(beforeMessageId = 4, afterMessageId = 12)
+        assertFalse(pagination.advanceServer(PrivateHistoryDirection.BEFORE, initial.first(), listOf(initial.first())))
+        assertEquals(PrivateHistorySource.CACHE, pagination.source(PrivateHistoryDirection.BEFORE, online = true))
+        assertFalse(pagination.advanceCache(PrivateHistoryDirection.BEFORE, nextMessageId = 4))
+        assertFalse(
+            pagination.shouldContinueAfterPage(
+                direction = PrivateHistoryDirection.BEFORE,
+                online = true,
+                cursorAdvanced = false,
+                addedVisibleRow = false,
+                stillAtEdge = true,
+            ),
+        )
+        assertEquals(
+            listOf(PrivateHistoryDirection.AFTER),
+            pagination.directionsAtEdges(
+                itemCount = 0,
+                firstVisiblePosition = 0,
+                lastVisiblePosition = -1,
+                edgeThreshold = 3,
+                online = true,
+            ),
+        )
+        assertFalse(pagination.advanceCache(PrivateHistoryDirection.AFTER, nextMessageId = 12))
+        assertTrue(
+            pagination.directionsAtEdges(
+                itemCount = 0,
+                firstVisiblePosition = 0,
+                lastVisiblePosition = -1,
+                edgeThreshold = 3,
+                online = true,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun delayedServerPagePreservesScrollAfterUserLeavesBottom() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val intent = policy.capture(wasAtBottom = true, targetMessageId = null)
+        assertEquals(
+            PrivateHistoryScrollAction.BOTTOM,
+            policy.resolve(intent, isAtBottomNow = true, targetWasMissingBeforePage = false, pageContainsTarget = false),
+        )
+
+        val responseGate = CompletableDeferred<Unit>()
+        val delayedResult = async {
+            responseGate.await()
+            policy.resolve(intent, isAtBottomNow = false, targetWasMissingBeforePage = false, pageContainsTarget = false)
+        }
+        policy.userStartedDragging()
+        responseGate.complete(Unit)
+
+        assertEquals(PrivateHistoryScrollAction.PRESERVE, delayedResult.await())
+    }
+
+    @Test
+    fun delayedSearchPageDoesNotOverrideNewScrollIntentWithTargetJump() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val intent = policy.capture(wasAtBottom = false, targetMessageId = 77L)
+        val responseGate = CompletableDeferred<Unit>()
+        val delayedResult = async {
+            responseGate.await()
+            policy.resolve(intent, isAtBottomNow = false, targetWasMissingBeforePage = true, pageContainsTarget = true)
+        }
+        policy.userStartedDragging()
+        responseGate.complete(Unit)
+
+        assertEquals(PrivateHistoryScrollAction.PRESERVE, delayedResult.await())
     }
 
     @Test
@@ -131,11 +366,13 @@ class PrivateChatTimelineTest {
         senderId: Long = PEER_ID,
         plaintext: String? = "message-$id",
         editedAtSeconds: Long? = null,
+        isDeleted: Boolean = false,
     ): PrivateChatRepository.DecryptedPrivateMessage {
         val raw = Shared.EncryptedMessage.newBuilder()
             .setId(id)
             .setChatId(CHAT_ID)
             .setSenderId(senderId)
+            .setIsDeleted(isDeleted)
             .setSentAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(seconds).setNanos(nanos))
             .apply {
                 if (editedAtSeconds != null) {

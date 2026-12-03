@@ -71,7 +71,7 @@ BarkFluffApplication задаёт process lifecycle. RealtimeService при во
 ## Границы ответственности
 
 - ChatViewModel — внешний state/effect/intent контракт регулярного чата; ChatActivity не владеет основным timeline/composer/presence state.
-- PrivateChatTimeline владеет immutable snapshots расшифрованных строк одного приватного экрана; PrivateChatController объединяет версии, deletes и историю перед передачей снимка в MessageAdapter.
+- PrivateChatTimeline владеет immutable snapshots расшифрованных строк одного приватного экрана; PrivateChatController объединяет версии, server tombstones и историю перед передачей снимка в MessageAdapter. PrivateHistoryPagination ведёт раздельные server/cache cursors, выбор fallback источника, строгий progress страниц и bounded продолжение, когда страница не добавляет видимых строк.
 - MessageAdapter только отображает MessageRowUi и поднимает события через MessageRowEventSink. Projector определяет rows, отдельные контроллеры загружают вложения и воспроизводят audio.
 - UI/background adapters зависят от gateways, не от generated RPC stubs.
 - Room v11 владеет scoped cache, AccountStatus профиля чата и `cached_user_badges`, draft/composer metadata, outbox, точным журналом прочтений, федеративным first-message draft и protected private/secret drafts. `MIGRATION_6_7` добавляет кеш бейджей, `MIGRATION_7_8` — статус peer, `MIGRATION_8_9` — per-ID metadata прочтения, `MIGRATION_9_10` — федеративную identity чатов и first-message storage, `MIGRATION_10_11` — таблицу protected drafts; файлы composer/outbox находятся в app-private noBackup staging.

@@ -31,6 +31,16 @@ internal class PrivateChatTimeline(private val chatId: String) {
         }
     }
 
+    fun upsertServerPage(
+        serverMessages: Iterable<Shared.EncryptedMessage>,
+        cacheAcceptedMessages: Iterable<PrivateChatRepository.DecryptedPrivateMessage>,
+    ) {
+        serverMessages.forEach { message ->
+            if (message.chatId == chatId && message.isDeleted) delete(message.id)
+        }
+        upsertAll(cacheAcceptedMessages)
+    }
+
     fun delete(messageId: Long) {
         if (messageId <= 0L) return
         deletedMessageIds += messageId
