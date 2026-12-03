@@ -10,11 +10,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import barkfluff.shared.Shared
 import com.barkfluff.client.domain.gateway.FileMediaGateway
+import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.model.MessageSearchAuthor
 import com.barkfluff.client.domain.model.MessageSearchHit
@@ -23,6 +27,9 @@ import com.barkfluff.client.search.BarkFluffSearchTheme
 import com.barkfluff.client.search.ChatSearchScreen
 import com.barkfluff.client.search.ChatSearchViewModel
 import com.barkfluff.client.search.MessageSearchViewModel
+import com.barkfluff.client.search.SearchUser
+import com.barkfluff.client.search.SearchViewModel
+import com.barkfluff.client.search.createSearchUserChatIntent
 import com.barkfluff.client.search.SearchTab
 import com.barkfluff.client.search.linkAttachmentTypeChecks
 import com.barkfluff.client.search.searchAttachmentTypes
@@ -32,14 +39,20 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.datepicker.MaterialDatePicker
+import com.barkfluff.client.utils.accountRestrictionRpcMessage
+import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class ChatSearchActivity : AppCompatActivity() {
     private val viewModel: ChatSearchViewModel by viewModels()
+    private val userSearchViewModel: SearchViewModel by viewModels()
     private val messages: MessageSearchViewModel by viewModels()
     @Inject lateinit var fileMediaGateway: FileMediaGateway
+    @Inject lateinit var userDirectoryGateway: UserDirectoryGateway
+    private var isUserActionInProgress by mutableStateOf(false)
     private var hasResumed = false
     private val authorPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) result.data?.let { data ->
@@ -53,15 +66,33 @@ class ChatSearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (messages.uiState.value.query.isEmpty()) messages.onQueryChanged(viewModel.uiState.value.query)
+        if (messages.uiState.value.tab == SearchTab.Chats) {
+            updateUserSearchQuery(viewModel.uiState.value.query)
+        }
         setContent {
             val state by viewModel.uiState.collectAsState()
+            val userSearch by userSearchViewModel.uiState.collectAsState()
             val messageState by messages.uiState.collectAsState()
             BarkFluffSearchTheme {
                 ChatSearchScreen(
                     state = state,
+                    userSearch = userSearch,
+                    isUserActionInProgress = isUserActionInProgress,
                     messages = messageState,
-                    onQueryChanged = { query -> messages.onQueryChanged(query); viewModel.onQueryChanged(messages.uiState.value.query) },
-                    onTabChanged = messages::onTabChanged,
+                    onQueryChanged = { query ->
+                        messages.onQueryChanged(query)
+                        val currentQuery = messages.uiState.value.query
+                        viewModel.onQueryChanged(currentQuery)
+                        if (messages.uiState.value.tab == SearchTab.Chats) {
+                            updateUserSearchQuery(currentQuery)
+                        }
+                    },
+                    onTabChanged = { tab ->
+                        messages.onTabChanged(tab)
+                        updateUserSearchQuery(
+                            if (tab == SearchTab.Chats) messages.uiState.value.query else "",
+                        )
+                    },
                     onSubmit = messages::submitQuery,
                     onMessageRetry = messages::retry,
                     onLoadMore = messages::loadMore,
@@ -71,6 +102,8 @@ class ChatSearchActivity : AppCompatActivity() {
                     onClearFilters = messages::clearFilters,
                     onRetry = viewModel::retry,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
+                    onUserClick = ::openUserChat,
+                    onRecentUserLongClick = { userSearchViewModel.removeRecentProfile(it.userData.userId) },
                     onChatClick = ::openChat,
                     onMessageClick = ::openMessage,
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
@@ -86,6 +119,12 @@ class ChatSearchActivity : AppCompatActivity() {
             if (messages.uiState.value.tab == SearchTab.Messages) messages.retry()
         }
         hasResumed = true
+    }
+
+    private fun updateUserSearchQuery(query: String) {
+        if (userSearchViewModel.uiState.value.query != query) {
+            userSearchViewModel.onQueryChanged(query)
+        }
     }
 
     private fun showAuthorFilter() {
@@ -193,6 +232,31 @@ class ChatSearchActivity : AppCompatActivity() {
             }
         }
         startActivity(intent)
+    }
+
+    private fun openUserChat(user: SearchUser) {
+        if (isUserActionInProgress) return
+        userSearchViewModel.recordRecentProfile(user.userData)
+        lifecycleScope.launch {
+            isUserActionInProgress = true
+            try {
+                val result = createSearchUserChatIntent(this@ChatSearchActivity, userDirectoryGateway, user.userData)
+                val error = result.exceptionOrNull()
+                if (error != null) {
+                    if (exitToLoginIfAccountRestricted(error)) return@launch
+                    Toast.makeText(
+                        this@ChatSearchActivity,
+                        accountRestrictionRpcMessage(error)
+                            ?: getString(R.string.chat_open_failed_detail, error.message.orEmpty()),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+                startActivity(result.getOrThrow())
+            } finally {
+                isUserActionInProgress = false
+            }
+        }
     }
 
     private fun openChat(result: SearchChat) {

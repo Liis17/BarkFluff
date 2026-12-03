@@ -1178,21 +1178,7 @@ open class GrpcApiTransport(context: Context) {
 
             val response = usersClient!!.searchUsers(request)
 
-            val users = response.usersList.map { user ->
-                UserData(
-                    userId = user.id,
-                    username = user.username,
-                    firstName = user.firstName,
-                    lastName = user.lastName,
-                    bio = user.bio,
-                    profilePictureUrl = toMediaUrl(user.profilePicture),
-                    profilePicturePreviewUrl = toMediaUrl(user.profilePicturePreview),
-                    profilePictureFileId = extractGuidFromUrl(user.profilePicture),
-                    profilePicturePreviewFileId = extractGuidFromUrl(user.profilePicturePreview),
-                    registrationDate = user.registrationDate.seconds * 1000,
-                    accountStatus = user.accountStatus,
-                )
-            }
+            val users = response.usersList.map { it.toUserData() }
 
             Log.d(TAG, "Поиск: найдено ${users.size} пользователей")
             Result.success(users)
@@ -1201,6 +1187,80 @@ open class GrpcApiTransport(context: Context) {
             Result.failure(Exception("Ошибка поиска пользователей: ${e.message}"))
         }
     }
+
+    suspend fun addRecentProfile(userId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
+            client.addRecentProfile(
+                UsersApiOuterClass.AddRecentProfileRequest.newBuilder()
+                    .setUserId(userId)
+                    .build()
+            )
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun getRecentProfiles(limit: Int = 20): Result<List<UserData>> = withContext(Dispatchers.IO) {
+        try {
+            val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
+            val response = client.getRecentProfiles(
+                UsersApiOuterClass.GetRecentProfilesRequest.newBuilder()
+                    .setLimit(limit)
+                    .build()
+            )
+            Result.success(response.profilesList.map { it.toUserData() })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun removeRecentProfile(userId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
+            client.removeRecentProfile(
+                UsersApiOuterClass.RemoveRecentProfileRequest.newBuilder()
+                    .setUserId(userId)
+                    .build()
+            )
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun clearRecentProfiles(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
+            client.clearRecentProfiles(UsersApiOuterClass.ClearRecentProfilesRequest.getDefaultInstance())
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    private fun UsersApiOuterClass.User.toUserData() = UserData(
+        userId = id,
+        username = username,
+        firstName = firstName,
+        lastName = lastName,
+        bio = bio,
+        profilePictureUrl = toMediaUrl(profilePicture),
+        profilePicturePreviewUrl = toMediaUrl(profilePicturePreview),
+        profilePictureFileId = extractGuidFromUrl(profilePicture),
+        profilePicturePreviewFileId = extractGuidFromUrl(profilePicturePreview),
+        registrationDate = registrationDate.seconds * 1000,
+        accountStatus = accountStatus,
+    )
 
     /**
      * Получает ID личного чата с пользователем

@@ -331,6 +331,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">搜索用户</string>
+    <string name="search_recent_profiles_title">最近查看的个人资料</string>
+    <string name="search_recent_profiles_remove">从最近查看中移除</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_try_different">请尝试其他搜索词</string>
     <string name="search_users_title">搜索用户</string>
@@ -826,11 +828,13 @@
     <string name="create_group_title">新群组</string>
     <string name="create_group_name_hint">群组名称</string>
     <string name="create_group_name_required">请输入群组名称</string>
-    <string name="create_group_avatar">添加封面</string>
-    <string name="create_group_avatar_selected">已选择封面</string>
+    <string name="create_group_avatar">添加群组照片</string>
     <string name="create_group_search_members">搜索成员</string>
-    <string name="create_group_members_empty">未选择成员</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">已选择：%1$d</string>
+    <string name="create_group_selected_title">已选成员</string>
+    <string name="create_group_select_member">选择成员</string>
+    <string name="create_group_remove_selected_member">移除%1$s</string>
     <string name="create_group_members_required">请至少选择一名成员</string>
     <string name="create_group_confirm">创建</string>
     <string name="create_group_failed">无法创建群组：%1$s</string>
@@ -1029,7 +1033,6 @@
     <string name="chat_local_network_status">无法连接互联网 · 仍可能访问本地节点</string>
     <string name="chat_local_no_saved_messages">此设备没有保存此聊天的消息。仍可能访问本地节点。</string>
     <string name="chat_folder_empty_short">空</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">等待网络</string>
     <string name="message_deleted">消息已删除</string>
@@ -1400,6 +1403,7 @@
     <string name="search_chat_secret">秘密聊天</string>
     <string name="search_messages_hint">搜索消息</string>
     <string name="search_tab_chats">聊天</string>
+    <string name="search_section_users">用户</string>
     <string name="search_tab_messages">消息</string>
     <string name="search_filter_author">作者</string>
     <string name="search_filter_date">日期</string>

@@ -3,13 +3,16 @@ package com.barkfluff.client.search
 import android.app.Activity
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -34,15 +37,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.DockedSearchBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -52,19 +55,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.colorResource
@@ -74,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,9 +83,9 @@ import com.barkfluff.client.R
 import com.barkfluff.client.badges.PrimaryBadgeIcon
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.model.FederatedUserProfile
+import com.barkfluff.client.utils.isAvatarUrl
 import com.barkfluff.client.view.AvatarView
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     isPrivateMode: Boolean,
@@ -97,6 +97,7 @@ fun SearchScreen(
     onClear: () -> Unit,
     onBack: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
     onFederatedUserClick: (FederatedUserProfile) -> Unit = {},
 ) {
@@ -113,7 +114,8 @@ fun SearchScreen(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
-        color = searchBackgroundColor()
+        color = searchBackgroundColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SearchHeader(
@@ -144,6 +146,7 @@ fun SearchScreen(
                         isActionInProgress = isActionInProgress,
                         onRetry = onRetry,
                         onUserClick = onUserClick,
+                        onRecentUserLongClick = onRecentUserLongClick,
                         onFederatedUserClick = onFederatedUserClick,
                         getAvatarUrl = getAvatarUrl
                     )
@@ -153,7 +156,6 @@ fun SearchScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchHeader(
     query: String,
@@ -164,17 +166,10 @@ internal fun SearchHeader(
     onClear: () -> Unit,
     onBack: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
     val backDescription = stringResourceCompat(R.string.cd_back)
     val clearDescription = stringResourceCompat(R.string.cd_clear_search)
-    val baseContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val containerColor = if (isFocused) {
-        MaterialTheme.colorScheme.primary
-            .copy(alpha = 0.08f)
-            .compositeOver(baseContainerColor)
-    } else {
-        baseContainerColor
-    }
+    val colors = MaterialTheme.colorScheme
+    val searchShape = RoundedCornerShape(16.dp)
 
     Box(
         modifier = Modifier
@@ -182,70 +177,78 @@ internal fun SearchHeader(
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        DockedSearchBar(
-            query = query,
-            onQueryChange = onQueryChanged,
-            onSearch = {
-                onSubmit()
-            },
-            // This screen owns the results below the bar, so the M3 expansion surface is kept
-            // collapsed. The input still receives focus and IME actions normally.
-            active = false,
-            onActiveChange = {},
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .focusRequester(focusRequester)
-                .onFocusChanged { isFocused = it.isFocused },
-            enabled = true,
-            placeholder = { Text(text = placeholder) },
-            leadingIcon = {
+                .height(48.dp)
+                .clip(searchShape)
+                .background(colors.surfaceContainerHigh, searchShape),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics {
+                        contentDescription = backDescription
+                        role = Role.Button
+                    }
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.icon_back),
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChanged,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .semantics { contentDescription = placeholder },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                )
+            }
+            if (query.isNotEmpty()) {
                 IconButton(
-                    onClick = onBack,
+                    onClick = onClear,
                     modifier = Modifier
                         .size(48.dp)
                         .semantics {
-                            contentDescription = backDescription
+                            contentDescription = clearDescription
                             role = Role.Button
                         }
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.icon_back),
+                        painter = painterResource(R.drawable.icon_close),
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp)
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-            },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(
-                        onClick = onClear,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics {
-                                contentDescription = clearDescription
-                                role = Role.Button
-                            }
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.icon_close),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            shape = RoundedCornerShape(28.dp),
-            colors = SearchBarDefaults.colors(
-                containerColor = containerColor,
-                dividerColor = Color.Transparent
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            content = {}
-        )
+            }
+        }
     }
 }
 
@@ -257,6 +260,7 @@ private fun SearchPhaseContent(
     isActionInProgress: Boolean,
     onRetry: () -> Unit,
     onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     onFederatedUserClick: (FederatedUserProfile) -> Unit,
     getAvatarUrl: suspend (String) -> String?
 ) {
@@ -284,19 +288,28 @@ private fun SearchPhaseContent(
     }
 
     when (phase) {
-        SearchPhase.Idle -> SearchMessageState(
-            icon = R.drawable.icon_search,
-            title = if (isPrivateMode) {
-                stringResourceCompat(R.string.search_private_title)
-            } else {
-                stringResourceCompat(R.string.search_users_prompt_title)
-            },
-            description = if (isPrivateMode) {
-                stringResourceCompat(R.string.search_private_description)
-            } else {
-                stringResourceCompat(R.string.search_users_hint_long)
-            }
-        )
+        SearchPhase.Idle -> if (!isPrivateMode && uiState.recentProfiles.isNotEmpty()) {
+            RecentProfilesRow(
+                profiles = uiState.recentProfiles,
+                onClick = onUserClick,
+                onLongClick = onRecentUserLongClick,
+                getAvatarUrl = getAvatarUrl,
+            )
+        } else {
+            SearchMessageState(
+                icon = R.drawable.icon_search,
+                title = if (isPrivateMode) {
+                    stringResourceCompat(R.string.search_private_title)
+                } else {
+                    stringResourceCompat(R.string.search_users_prompt_title)
+                },
+                description = if (isPrivateMode) {
+                    stringResourceCompat(R.string.search_private_description)
+                } else {
+                    stringResourceCompat(R.string.search_users_hint_long)
+                }
+            )
+        }
 
         SearchPhase.TooShort -> SearchMessageState(
             icon = R.drawable.icon_search,
@@ -333,7 +346,13 @@ private fun FederatedSearchResult(
     SearchGroupedItem(index = 0, count = 1, onClick = onClick, enabled = enabled) {
         ListItem(
             headlineContent = {
-                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
             supportingContent = {
                 Text(
@@ -376,66 +395,86 @@ private fun SearchResults(
             items = users,
             key = { _, user -> user.userData.userId }
         ) { index, user ->
-            val restricted = user.userData.accountStatus != AccountStatus.ACTIVE
-            val displayName = when (user.userData.accountStatus) {
-                AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> stringResourceCompat(R.string.account_blocked_user)
-                AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> stringResourceCompat(R.string.account_deleted_user)
-                AccountStatus.ACTIVE -> user.displayFullName
-            }
-            val displayUsername = if (restricted) "" else user.displayUsername
-            val displayAvatar = if (restricted) null else user.displayAvatarFileId
-            val accessibilityText = listOf(displayName, displayUsername)
-                .filter { it.isNotBlank() }
-                .joinToString(", ")
-            SearchGroupedItem(
+            SearchUserResult(
+                user = user,
                 index = index,
                 count = users.size,
                 enabled = !isActionInProgress,
                 onClick = { onUserClick(user) },
-                modifier = Modifier
-                    .animateItem()
-                    .semantics { contentDescription = accessibilityText }
-            ) {
-                ListItem(
-                    headlineContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (!restricted) {
-                                PrimaryBadgeIcon(
-                                    userId = user.userData.userId,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
-                            }
-                        }
-                    },
-                    supportingContent = if (displayUsername.isBlank()) null else {
-                        {
-                            Text(
-                                text = displayUsername,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        SearchAvatar(
-                            fileId = displayAvatar,
-                            displayName = displayName,
-                            userId = user.userData.userId,
-                            getAvatarUrl = getAvatarUrl
-                        )
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
-            }
+                getAvatarUrl = getAvatarUrl,
+                modifier = Modifier.animateItem(),
+            )
         }
+    }
+}
+
+@Composable
+internal fun SearchUserResult(
+    user: SearchUser,
+    index: Int,
+    count: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    getAvatarUrl: suspend (String) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    val restricted = user.userData.accountStatus != AccountStatus.ACTIVE
+    val displayName = when (user.userData.accountStatus) {
+        AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> stringResourceCompat(R.string.account_blocked_user)
+        AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> stringResourceCompat(R.string.account_deleted_user)
+        AccountStatus.ACTIVE -> user.displayFullName
+    }
+    val displayUsername = if (restricted) "" else user.displayUsername
+    val displayAvatar = if (restricted) null else user.displayAvatarFileId
+    val accessibilityText = listOf(displayName, displayUsername)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+    SearchGroupedItem(
+        index = index,
+        count = count,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = accessibilityText },
+    ) {
+        ListItem(
+            headlineContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!restricted) {
+                        PrimaryBadgeIcon(
+                            userId = user.userData.userId,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+                }
+            },
+            supportingContent = if (displayUsername.isBlank()) null else {
+                {
+                    Text(
+                        text = displayUsername,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            leadingContent = {
+                SearchAvatar(
+                    fileId = displayAvatar,
+                    displayName = displayName,
+                    userId = user.userData.userId,
+                    getAvatarUrl = getAvatarUrl
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
     }
 }
 
@@ -481,12 +520,13 @@ internal fun SearchGroupedItem(
             bottomStart = if (index == count - 1) outer else inner,
             bottomEnd = if (index == count - 1) outer else inner
         ),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         content = content
     )
 }
 
-/** Переключатель «Чаты / Сообщения» в виде сегментированной пилюли. */
+/** Текстовые вкладки без фона и рамки; каждая сохраняет touch target 48dp. */
 @Composable
 internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (SearchTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -494,34 +534,22 @@ internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (Se
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHigh)
-            .padding(4.dp)
             .selectableGroup()
     ) {
         SearchTab.entries.forEachIndexed { index, tab ->
             val isSelected = tab == selected
-            val container by animateColorAsState(
-                if (isSelected) colors.primaryContainer else Color.Transparent, label = "tabContainer"
-            )
-            val content by animateColorAsState(
-                if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant, label = "tabContent"
-            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .clip(CircleShape)
-                    .background(container)
                     .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) }),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = labels[index],
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = content
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) colors.primary else colors.onSurfaceVariant
                 )
             }
         }
@@ -570,11 +598,69 @@ internal fun SearchAvatar(
                 userId = userId,
                 size = 96,
                 getUrlCallback = {
-                    if (fileId == null) null else getAvatarUrl(fileId)
+                    if (fileId == null || fileId.isAvatarUrl()) null else getAvatarUrl(fileId)
                 }
             )
         }
     )
+}
+
+@Composable
+internal fun RecentProfilesRow(
+    profiles: List<SearchUser>,
+    onClick: (SearchUser) -> Unit,
+    onLongClick: (SearchUser) -> Unit,
+    getAvatarUrl: suspend (String) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResourceCompat(R.string.search_recent_profiles_title),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LazyRow(
+            modifier = Modifier.padding(top = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(profiles, key = { it.userData.userId }) { user ->
+                val restricted = user.userData.accountStatus != AccountStatus.ACTIVE
+                val displayName = when (user.userData.accountStatus) {
+                    AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> stringResourceCompat(R.string.account_blocked_user)
+                    AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> stringResourceCompat(R.string.account_deleted_user)
+                    AccountStatus.ACTIVE -> user.displayFullName
+                }
+                Column(
+                    modifier = Modifier
+                        .width(80.dp)
+                        .combinedClickable(
+                            onClick = { onClick(user) },
+                            onLongClickLabel = stringResourceCompat(R.string.search_recent_profiles_remove),
+                            onLongClick = { onLongClick(user) },
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SearchAvatar(
+                        fileId = if (restricted) null else user.displayAvatarFileId,
+                        displayName = displayName,
+                        userId = user.userData.userId,
+                        getAvatarUrl = getAvatarUrl,
+                    )
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -611,7 +697,8 @@ internal fun SearchMessageState(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
@@ -678,7 +765,8 @@ internal fun SearchErrorState(onRetry: () -> Unit) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
@@ -695,10 +783,10 @@ internal fun SearchErrorState(onRetry: () -> Unit) {
                         contentDescription = retryLabel
                         role = Role.Button
                     },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors()
             ) {
-                Text(text = retryLabel)
+                Text(text = retryLabel, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -719,7 +807,7 @@ fun BarkFluffSearchTheme(content: @Composable () -> Unit) {
     }
     val baseTypography = Typography()
     val typography = baseTypography.copy(
-        headlineSmall = baseTypography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+        headlineSmall = baseTypography.headlineSmall.copy(fontWeight = FontWeight.Bold)
     )
 
     val view = androidx.compose.ui.platform.LocalView.current

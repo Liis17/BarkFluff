@@ -273,11 +273,13 @@
     <string name="create_group_title">Новая группа</string>
     <string name="create_group_name_hint">Название группы</string>
     <string name="create_group_name_required">Введите название группы</string>
-    <string name="create_group_avatar">Добавить обложку</string>
-    <string name="create_group_avatar_selected">Обложка выбрана</string>
+    <string name="create_group_avatar">Добавить фото</string>
     <string name="create_group_search_members">Найти участников</string>
-    <string name="create_group_members_empty">Участники не выбраны</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Выбрано: %1$d</string>
+    <string name="create_group_selected_title">Выбраны</string>
+    <string name="create_group_select_member">Выбрать участника</string>
+    <string name="create_group_remove_selected_member">Убрать %1$s</string>
     <string name="create_group_members_required">Выберите хотя бы одного участника</string>
     <string name="create_group_confirm">Создать</string>
     <string name="create_group_failed">Не удалось создать группу: %1$s</string>
@@ -385,6 +387,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">Поиск пользователей</string>
+    <string name="search_recent_profiles_title">Недавние профили</string>
+    <string name="search_recent_profiles_remove">Удалить из недавних профилей</string>
     <string name="search_nothing_found">Ничего не найдено</string>
     <string name="search_try_different">Попробуйте изменить поисковой запрос</string>
     <string name="search_users_title">Поиск пользователей</string>
@@ -1056,7 +1060,6 @@
     <string name="chat_local_network_status">Интернета нет · локальная нода может быть доступна</string>
     <string name="chat_local_no_saved_messages">В кеше нет сообщений. Локальная нода может быть доступна.</string>
     <string name="chat_folder_empty_short">Пусто</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Ожидает сети</string>
     <string name="message_deleted">Сообщение удалено</string>
@@ -1461,6 +1464,7 @@
     <string name="search_chat_secret">Секретный чат</string>
     <string name="search_messages_hint">Поиск сообщений</string>
     <string name="search_tab_chats">Чаты</string>
+    <string name="search_section_users">Пользователи</string>
     <string name="search_tab_messages">Сообщения</string>
     <string name="search_filter_author">Автор</string>
     <string name="search_filter_date">Дата</string>

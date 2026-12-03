@@ -64,7 +64,8 @@ BarkFluffApplication задаёт process lifecycle. RealtimeService при во
 
 - Calls: CallsFragment → CallActivity → LiveKitCallEngine; CallsApi и события принадлежат core/calls и app/calls orchestration. Incoming-call service связывает FCM/realtime, Android Telecom и foreground UI.
 - E2E: PrivateChatRepository обрабатывает passphrase-based private chat; SecretChatRepository содержит libsignal scaffold, но текущий handshake заблокирован отсутствующими Kyber-полями в server prekey proto.
-- Поиск: SearchActivity → SearchViewModel/SearchScreen; ограниченные результаты показываются с локальным статусным именем и без username/аватара. ChatSearchActivity → ChatSearchViewModel/MessageSearchViewModel/ChatSearchScreen.
+- Поиск: SearchActivity → SearchViewModel/SearchScreen; ограниченные результаты показываются с локальным статусным именем и без username/аватара. Первая вкладка ChatSearchActivity совмещает до пяти глобальных пользователей и локальную выдачу чатов; переход в личный чат общий через SearchUserNavigation. ChatSearchActivity → ChatSearchViewModel/MessageSearchViewModel/ChatSearchScreen.
+- Создание группы: MainActivity → CreateGroupChatActivity → GroupMemberPickerAdapter/SelectedGroupMemberAdapter; фото проходит квадратный uCrop, поиск и выбранные участники отображаются с аватарами.
 - Share: внешний ACTION_SEND → ShareReceiverActivity → ShareConfirmBottomSheet → OutgoingMessageQueue.
 
 ## Границы ответственности

@@ -46,6 +46,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -153,6 +155,26 @@ class ChatsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             app.networkAvailability.collect { updateOfflineBanner() }
         }
+        val outgoingScopeId = CacheScope.from(globalParam)?.id
+        if (outgoingScopeId == null) {
+            binding.outgoingMessagesButton.visibility = View.GONE
+        } else {
+            viewLifecycleOwner.lifecycleScope.launch {
+                combine(
+                    app.networkAvailability,
+                    viewModel.uiState,
+                    app.outgoingMessageQueue.observeAll(outgoingScopeId),
+                ) { networkAvailability, state, outgoing ->
+                    shouldShowOutgoingMessagesButton(
+                        networkAvailability = networkAvailability,
+                        syncStatus = state.syncStatus,
+                        outgoingCount = outgoing.size,
+                    )
+                }.distinctUntilChanged().collect { visible ->
+                    binding.outgoingMessagesButton.visibility = if (visible) View.VISIBLE else View.GONE
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             var previousState: ChatsUiState? = null
             var previousItems: List<ChatAdapter.ChatDisplayItem> = emptyList()
@@ -235,8 +257,7 @@ class ChatsFragment : Fragment() {
 
     private fun updateOfflineBanner() {
         val app = requireActivity().application as BarkFluffApplication
-        val offline = app.networkAvailability.value != NetworkAvailability.INTERNET ||
-            viewModel.uiState.value.syncStatus == ChatsSyncStatus.OFFLINE
+        val offline = isChatsOffline(app.networkAvailability.value, viewModel.uiState.value.syncStatus)
         binding.offlineBanner.visibility = if (offline) View.VISIBLE else View.GONE
     }
 
@@ -722,3 +743,14 @@ class ChatsFragment : Fragment() {
         _binding = null
     }
 }
+
+internal fun isChatsOffline(
+    networkAvailability: NetworkAvailability,
+    syncStatus: ChatsSyncStatus?,
+): Boolean = networkAvailability != NetworkAvailability.INTERNET || syncStatus == ChatsSyncStatus.OFFLINE
+
+internal fun shouldShowOutgoingMessagesButton(
+    networkAvailability: NetworkAvailability,
+    syncStatus: ChatsSyncStatus?,
+    outgoingCount: Int,
+): Boolean = isChatsOffline(networkAvailability, syncStatus) && outgoingCount > 0

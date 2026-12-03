@@ -331,6 +331,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">Buscar usuarios</string>
+    <string name="search_recent_profiles_title">Perfiles recientes</string>
+    <string name="search_recent_profiles_remove">Quitar de los perfiles recientes</string>
     <string name="search_nothing_found">No se encontró nada</string>
     <string name="search_try_different">Prueba con otra búsqueda</string>
     <string name="search_users_title">Buscar usuarios</string>
@@ -838,11 +840,13 @@
     <string name="create_group_title">Nuevo grupo</string>
     <string name="create_group_name_hint">Nombre del grupo</string>
     <string name="create_group_name_required">Introduce el nombre del grupo</string>
-    <string name="create_group_avatar">Añadir portada</string>
-    <string name="create_group_avatar_selected">Portada seleccionada</string>
+    <string name="create_group_avatar">Añadir foto del grupo</string>
     <string name="create_group_search_members">Buscar miembros</string>
-    <string name="create_group_members_empty">No hay miembros seleccionados</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Seleccionados: %1$d</string>
+    <string name="create_group_selected_title">Miembros seleccionados</string>
+    <string name="create_group_select_member">Seleccionar miembro</string>
+    <string name="create_group_remove_selected_member">Quitar %1$s</string>
     <string name="create_group_members_required">Selecciona al menos un miembro</string>
     <string name="create_group_confirm">Crear</string>
     <string name="create_group_failed">No se pudo crear el grupo: %1$s</string>
@@ -1041,7 +1045,6 @@
     <string name="chat_local_network_status">Sin Internet · el nodo local podría seguir disponible</string>
     <string name="chat_local_no_saved_messages">No hay mensajes guardados en este dispositivo. El nodo local podría seguir disponible.</string>
     <string name="chat_folder_empty_short">Vacía</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Esperando la red</string>
     <string name="message_deleted">Mensaje eliminado</string>
@@ -1414,6 +1417,7 @@
     <string name="search_chat_secret">Chat secreto</string>
     <string name="search_messages_hint">Buscar mensajes</string>
     <string name="search_tab_chats">Chats</string>
+    <string name="search_section_users">Usuarios</string>
     <string name="search_tab_messages">Mensajes</string>
     <string name="search_filter_author">Autor</string>
     <string name="search_filter_date">Fecha</string>

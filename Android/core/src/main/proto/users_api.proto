@@ -34,6 +34,18 @@ service UsersApi {
   // Найти пользователей по имени/фамилии/юзернейму
   rpc SearchUsers(SearchUsersRequest) returns(SearchUsersResponse);
 
+  // Добавить профиль в недавние открытые профили текущего пользователя
+  rpc AddRecentProfile(AddRecentProfileRequest) returns(AddRecentProfileResponse);
+
+  // Получить недавние открытые профили текущего пользователя
+  rpc GetRecentProfiles(GetRecentProfilesRequest) returns(GetRecentProfilesResponse);
+
+  // Удалить профиль из недавних открытых профилей текущего пользователя
+  rpc RemoveRecentProfile(RemoveRecentProfileRequest) returns(RemoveRecentProfileResponse);
+
+  // Очистить недавние открытые профили текущего пользователя
+  rpc ClearRecentProfiles(ClearRecentProfilesRequest) returns(ClearRecentProfilesResponse);
+
   // Резолв федеративного адреса @username:servername (Фаза 2; до неё — Unimplemented)
   rpc ResolveFederatedUser(ResolveFederatedUserRequest) returns (ResolveFederatedUserResponse);
 
@@ -428,6 +440,29 @@ message SearchUsersResponse {
   int32 total_count = 2; // Общее количество чатов
 }
 
+message AddRecentProfileRequest {
+  int64 user_id = 1;
+}
+
+message AddRecentProfileResponse { }
+
+message GetRecentProfilesRequest {
+  int32 limit = 1;
+}
+
+message GetRecentProfilesResponse {
+  repeated User profiles = 1;
+}
+
+message RemoveRecentProfileRequest {
+  int64 user_id = 1;
+}
+
+message RemoveRecentProfileResponse { }
+
+message ClearRecentProfilesRequest { }
+
+message ClearRecentProfilesResponse { }
 
 message ChangeBioRequest {
   string bio = 1; // Новое био

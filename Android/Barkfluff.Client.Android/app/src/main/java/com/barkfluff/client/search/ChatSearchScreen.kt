@@ -23,8 +23,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barkfluff.client.R
 import com.barkfluff.client.badges.PrimaryBadgeIcon
@@ -42,6 +48,8 @@ import com.barkfluff.client.domain.model.MessageSearchHit
 @Composable
 fun ChatSearchScreen(
     state: ChatSearchUiState,
+    userSearch: SearchUiState,
+    isUserActionInProgress: Boolean,
     messages: MessageSearchUiState,
     onQueryChanged: (String) -> Unit,
     onTabChanged: (SearchTab) -> Unit,
@@ -54,6 +62,8 @@ fun ChatSearchScreen(
     onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    onUserClick: (SearchUser) -> Unit,
+    onRecentUserLongClick: (SearchUser) -> Unit,
     onChatClick: (SearchChat) -> Unit,
     onMessageClick: (MessageSearchHit) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
@@ -65,7 +75,11 @@ fun ChatSearchScreen(
         focusRequester.requestFocus()
         keyboard?.show()
     }
-    Surface(Modifier.fillMaxSize().imePadding(), color = searchBackgroundColor()) {
+    Surface(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        color = searchBackgroundColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(Modifier.fillMaxSize()) {
             SearchHeader(
                 query = messages.query,
@@ -76,11 +90,20 @@ fun ChatSearchScreen(
                 onClear = { onQueryChanged("") },
                 onBack = onBack,
             )
-            SearchTabs(
-                selected = messages.tab,
-                labels = SearchTab.entries.map { stringResource(if (it == SearchTab.Chats) R.string.search_tab_chats else R.string.search_tab_messages) },
-                onSelect = onTabChanged,
-            )
+            if (shouldShowRecentProfiles(state.query, userSearch.recentProfiles)) {
+                RecentProfilesRow(
+                    profiles = userSearch.recentProfiles,
+                    onClick = onUserClick,
+                    onLongClick = onRecentUserLongClick,
+                    getAvatarUrl = getAvatarUrl,
+                )
+            } else {
+                SearchTabs(
+                    selected = messages.tab,
+                    labels = SearchTab.entries.map { stringResource(if (it == SearchTab.Chats) R.string.search_tab_chats else R.string.search_tab_messages) },
+                    onSelect = onTabChanged,
+                )
+            }
             if (messages.tab == SearchTab.Messages) {
                 MessageSearchContent(messages, onMessageRetry, onLoadMore,
                     onAuthorFilter = { keyboard?.hide(); onAuthorFilter() },
@@ -102,30 +125,115 @@ fun ChatSearchScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (!state.isRefreshing) TextButton(onClick = onRetry) { Text(stringResource(R.string.search_retry)) }
+                    if (!state.isRefreshing) TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.search_retry), fontWeight = FontWeight.Normal)
+                    }
                 }
             }
-            if (messages.tab == SearchTab.Chats) Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
-                SearchPhaseTransition(state.phase) { phase ->
-                    when (phase) {
-                        SearchPhase.Idle, SearchPhase.TooShort -> SearchMessageState(
-                            R.drawable.icon_search, stringResource(R.string.search_chats_prompt), stringResource(R.string.search_chats_description),
-                        )
-                        SearchPhase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            MorphLoadingIndicator(size = 56.dp)
-                        }
-                        SearchPhase.Empty -> SearchMessageState(
-                            R.drawable.icon_search, stringResource(R.string.search_nothing_found), stringResource(R.string.search_try_different),
-                        )
-                        SearchPhase.Error -> SearchErrorState(onRetry)
-                        SearchPhase.Results -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            itemsIndexed(state.chats, key = { _, chat -> chat.chat.id }) { index, chat ->
-                                ChatSearchResult(chat, index, state.chats.size, { onChatClick(chat) }, getAvatarUrl, Modifier.animateItem())
+            if (messages.tab == SearchTab.Chats) {
+                val matchingUsers = if (userSearch.phase == SearchPhase.Results &&
+                    userSearch.query.trim() == state.query.trim()
+                ) userSearch.users else emptyList()
+                val sections = buildChatSearchResultSections(matchingUsers, state.chats)
+                val listState = rememberLazyListState()
+                var hadUserSection by remember { mutableStateOf(false) }
+                SideEffect {
+                    val hasUserSection = matchingUsers.isNotEmpty()
+                    if (!hadUserSection && hasUserSection && listState.firstVisibleItemIndex == 0) {
+                        listState.requestScrollToItem(0)
+                    }
+                    hadUserSection = hasUserSection
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
+                    SearchPhaseTransition(state.phase) { phase ->
+                        when {
+                            shouldShowChatSearchPrompt(phase) -> SearchMessageState(
+                                R.drawable.icon_search,
+                                stringResource(R.string.search_chats_prompt),
+                                stringResource(R.string.search_chats_description),
+                            )
+                            sections.isNotEmpty() -> LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                state = listState,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                sections.forEach { section ->
+                                    when (section) {
+                                        is ChatSearchResultSection.Users -> {
+                                            item(key = "users-section-heading") {
+                                                SearchSectionHeading(stringResource(R.string.search_section_users))
+                                            }
+                                            itemsIndexed(
+                                                section.results,
+                                                key = { _, user -> "user:${user.userData.userId}" },
+                                            ) { index, user ->
+                                                SearchUserResult(
+                                                    user = user,
+                                                    index = index,
+                                                    count = section.results.size,
+                                                    enabled = !isUserActionInProgress,
+                                                    onClick = { onUserClick(user) },
+                                                    getAvatarUrl = getAvatarUrl,
+                                                )
+                                            }
+                                        }
+                                        is ChatSearchResultSection.Chats -> {
+                                            item(key = "chats-section-heading") {
+                                                SearchSectionHeading(stringResource(R.string.search_tab_chats))
+                                            }
+                                            itemsIndexed(
+                                                section.results,
+                                                key = { _, chat -> "chat:${chat.chat.id}" },
+                                            ) { index, chat ->
+                                                ChatSearchResult(
+                                                    chat,
+                                                    index,
+                                                    section.results.size,
+                                                    { onChatClick(chat) },
+                                                    getAvatarUrl,
+                                                    Modifier.animateItem(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (phase == SearchPhase.Loading) item(key = "chats-loading") {
+                                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                        MorphLoadingIndicator(size = 32.dp)
+                                    }
+                                }
+                                if (phase == SearchPhase.Error) item(key = "chats-error") {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.search_error_description),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(onClick = onRetry) {
+                                            Text(stringResource(R.string.search_retry), fontWeight = FontWeight.Normal)
+                                        }
+                                    }
+                                }
                             }
+                            (phase == SearchPhase.Loading || userSearch.phase == SearchPhase.Loading) ->
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    MorphLoadingIndicator(size = 56.dp)
+                                }
+                            phase == SearchPhase.Error -> SearchErrorState(onRetry)
+                            phase == SearchPhase.Empty -> SearchMessageState(
+                                R.drawable.icon_search,
+                                stringResource(R.string.search_nothing_found),
+                                stringResource(R.string.search_try_different),
+                            )
+                            else -> SearchMessageState(
+                                R.drawable.icon_search,
+                                stringResource(R.string.search_chats_prompt),
+                                stringResource(R.string.search_chats_description),
+                            )
                         }
                     }
                 }
@@ -157,6 +265,7 @@ private fun ChatSearchResult(
                     Text(
                         title,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -184,4 +293,15 @@ private fun ChatSearchResult(
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         )
     }
+}
+
+@Composable
+private fun SearchSectionHeading(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }

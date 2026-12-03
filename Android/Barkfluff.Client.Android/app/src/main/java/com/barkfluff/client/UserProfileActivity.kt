@@ -66,6 +66,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -96,6 +97,7 @@ class UserProfileActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userBadgeRepository: UserBadgeRepository
 
     @javax.inject.Inject lateinit var userDirectoryGateway: com.barkfluff.client.domain.gateway.UserDirectoryGateway
+    @javax.inject.Inject lateinit var applicationScope: CoroutineScope
 
     private val isOwnProfile: Boolean
         get() = !isGroupChat && otherUserId > 0 && otherUserId == globalParam.userId
@@ -154,6 +156,10 @@ class UserProfileActivity : AppCompatActivity() {
         isGroupChat = intent.getBooleanExtra(EXTRA_IS_GROUP_CHAT, false)
         chatTitle = intent.getStringExtra(EXTRA_CHAT_TITLE) ?: ""
         chatAvatarFileId = intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
+
+        if (savedInstanceState == null && !isGroupChat && otherUserId > 0L && !isOwnProfile) {
+            applicationScope.launch(Dispatchers.IO) { userDirectoryGateway.addRecentProfile(otherUserId) }
+        }
 
         binding.backButton.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 

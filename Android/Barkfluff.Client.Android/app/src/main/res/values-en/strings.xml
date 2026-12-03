@@ -336,6 +336,8 @@
 
     <!-- Search -->
     <string name="search_users_hint">Search users</string>
+    <string name="search_recent_profiles_title">Recent profiles</string>
+    <string name="search_recent_profiles_remove">Remove from recent profiles</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_try_different">Try a different search query</string>
     <string name="search_users_title">Search users</string>
@@ -834,11 +836,13 @@
     <string name="create_group_title">New group</string>
     <string name="create_group_name_hint">Group name</string>
     <string name="create_group_name_required">Enter a group name</string>
-    <string name="create_group_avatar">Add cover</string>
-    <string name="create_group_avatar_selected">Cover selected</string>
+    <string name="create_group_avatar">Add group photo</string>
     <string name="create_group_search_members">Find members</string>
-    <string name="create_group_members_empty">No members selected</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Selected: %1$d</string>
+    <string name="create_group_selected_title">Selected members</string>
+    <string name="create_group_select_member">Select member</string>
+    <string name="create_group_remove_selected_member">Remove %1$s</string>
     <string name="create_group_members_required">Select at least one member</string>
     <string name="create_group_confirm">Create</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
@@ -1037,7 +1041,6 @@
     <string name="chat_local_network_status">Internet unavailable · the local node may still be reachable</string>
     <string name="chat_local_no_saved_messages">No messages are saved on this device. The local node may still be reachable.</string>
     <string name="chat_folder_empty_short">Empty</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
     <string name="message_waiting_for_network">Waiting for network</string>
     <string name="message_deleted">Message deleted</string>
@@ -1410,6 +1413,7 @@
     <string name="search_chat_secret">Secret chat</string>
     <string name="search_messages_hint">Search messages</string>
     <string name="search_tab_chats">Chats</string>
+    <string name="search_section_users">Users</string>
     <string name="search_tab_messages">Messages</string>
     <string name="search_filter_author">Author</string>
     <string name="search_filter_date">Date</string>

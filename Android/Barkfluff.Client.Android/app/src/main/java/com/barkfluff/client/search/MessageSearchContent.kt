@@ -1,6 +1,8 @@
 package com.barkfluff.client.search
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import barkfluff.shared.Shared
 import com.barkfluff.client.R
@@ -75,19 +73,21 @@ fun MessageSearchContent(
         }
         val datesSelected = state.filters.fromEpochDay != null || state.filters.throughEpochDay != null
         val attachmentsSelected = state.filters.attachmentPresence != SearchAttachmentPresence.Any || state.filters.attachmentTypes.isNotEmpty()
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchFilterChip(state.filters.author != null, R.drawable.icon_personal,
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SearchFilterButton(state.filters.author != null, R.drawable.icon_personal,
                 state.filters.author?.name?.ifBlank { null } ?: stringResource(R.string.search_filter_author), onAuthorFilter)
-            SearchFilterChip(datesSelected, R.drawable.icon_events,
+            SearchFilterButton(datesSelected, R.drawable.icon_events,
                 if (datesSelected) stringResource(R.string.search_date_range, dates[0], dates[1]) else stringResource(R.string.search_filter_date),
                 onDateFilter)
-            SearchFilterChip(attachmentsSelected, R.drawable.icon_attach_file, stringResource(R.string.search_filter_attachments), onAttachmentFilter)
-            if (state.filters.isActive) AssistChip(
+            SearchFilterButton(attachmentsSelected, R.drawable.icon_attach_file,
+                stringResource(R.string.search_filter_attachments), onAttachmentFilter)
+            if (state.filters.isActive) SearchFilterButton(
+                selected = true,
+                icon = R.drawable.icon_close,
+                label = stringResource(R.string.search_reset_filters),
                 onClick = onClearFilters,
-                modifier = Modifier.heightIn(min = 48.dp),
-                label = { Text(stringResource(R.string.search_reset_filters)) },
-                leadingIcon = { Icon(painterResource(R.drawable.icon_close), null, Modifier.size(FilterChipDefaults.IconSize)) },
+                stateful = false,
             )
         }
         if (state.isLocalScope) Column(
@@ -119,7 +119,10 @@ fun MessageSearchContent(
                         if (state.nextCursor != null && !state.isIndexing) item {
                             Box(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                                 if (state.isLoadingMore) MorphLoadingIndicator(size = 40.dp) else TextButton(onClick = onLoadMore) {
-                                    Text(stringResource(if (state.moreFailed) R.string.search_retry else R.string.search_load_more))
+                                    Text(
+                                        stringResource(if (state.moreFailed) R.string.search_retry else R.string.search_load_more),
+                                        fontWeight = FontWeight.Normal,
+                                    )
                                 }
                             }
                         }
@@ -131,17 +134,37 @@ fun MessageSearchContent(
 }
 
 @Composable
-private fun SearchFilterChip(selected: Boolean, icon: Int, label: String, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 48.dp),
-        label = { Text(label) },
-        leadingIcon = {
-            Icon(painterResource(if (selected) R.drawable.icon_check else icon), contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize))
-        },
-    )
+private fun SearchFilterButton(
+    selected: Boolean,
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    stateful: Boolean = true,
+) {
+    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val clickModifier = if (stateful) {
+        Modifier.selectable(selected = selected, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    }
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .then(clickModifier)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp), tint = contentColor)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -168,20 +191,21 @@ private fun MessageSearchResult(hit: MessageSearchHit, query: String, index: Int
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(hit.chatTitle.ifBlank { stringResource(R.string.chat_title_default) }, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(timestamp, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(timestamp, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(hit.author.name.ifBlank { stringResource(R.string.search_unknown_author) }, style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (excerpt.isNotEmpty()) Text(excerpt, style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 4, overflow = TextOverflow.Ellipsis)
             val attachments = searchAttachmentTypes.filter { it.first in hit.attachmentTypes }.map { stringResource(it.second) }
             if (attachments.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 attachments.forEach { label ->
-                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Text(label, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
+                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
