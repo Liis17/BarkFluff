@@ -30,6 +30,7 @@ public class ListChatsCommandHandlerTests
                 null,
                 It.IsAny<CancellationToken>()))
             .Returns(CreateAsyncCall(new GetMutedChatIdsResponse()));
+        SetupUsersByIds();
     }
 
     private ListChatsCommandHandler CreateHandler(long userId)
@@ -56,18 +57,47 @@ public class ListChatsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithChats_ReturnsChats()
+    public async Task Handle_WithChats_UsesFreshPeerProfileInsteadOfCachedName()
     {
         var userId = 1L;
         var chat = await _h.SeedChat(memberUserIds: [userId, 2]);
         await _h.SeedMessage(chat.Id, userId, "hello");
         SetupCacheValue($"chat_name_{chat.Id}_{userId}", "Test User");
         SetupCacheValue($"chat_image_{chat.Id}_{userId}", "pic.png");
+        SetupUsersByIds(new User { Id = 2, FirstName = "Fresh", LastName = "Profile", ProfilePicture = "fresh.png" });
         var handler = CreateHandler(userId);
 
         var result = await handler.Handle(new ListChatsCommand { Skip = 0, Size = 10 }, CancellationToken.None);
 
         result.Chats.Should().HaveCount(1);
+        result.Chats[0].Title.Should().Be("Fresh Profile");
+        result.Chats[0].Picture.Should().Be("fresh.png");
+    }
+
+    [Fact]
+    public async Task Handle_RestrictedPeerDoesNotReturnCachedProfile()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        await _h.SeedMessage(chat.Id, 1, "hello");
+        SetupCacheValue($"chat_name_{chat.Id}_1", "Old private name");
+        SetupCacheValue($"chat_image_{chat.Id}_1", "old-private-picture.png");
+        SetupUsersByIds(new User
+        {
+            Id = 2,
+            FirstName = "Old private name",
+            LastName = "",
+            Username = "old_username",
+            ProfilePicture = "old-private-picture.png",
+            AccountStatus = AccountStatus.Blocked,
+        });
+
+        var result = await CreateHandler(1).Handle(
+            new ListChatsCommand { Skip = 0, Size = 10 },
+            CancellationToken.None);
+
+        result.Chats.Should().ContainSingle();
+        result.Chats[0].Title.Should().Be("Пользователь недоступен");
+        result.Chats[0].Picture.Should().BeEmpty();
     }
 
     [Fact]
@@ -217,6 +247,13 @@ public class ListChatsCommandHandlerTests
     {
         _cacheMock.Setup(c => c.GetAsync(key, It.IsAny<CancellationToken>()))
             .ReturnsAsync(value != null ? System.Text.Encoding.UTF8.GetBytes(value) : null);
+    }
+
+    private void SetupUsersByIds(params User[] users)
+    {
+        _usersClient.Setup(client => client.ListByIdsAsync(
+                It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(CreateAsyncCall(new ListByIdsResponse { Users = { users } }));
     }
 
     private static AsyncUnaryCall<TResponse> CreateAsyncCall<TResponse>(TResponse response)

@@ -235,6 +235,10 @@ service UsersServerApi {
   // Поиск пользователей (для админ-панели)
   rpc SearchUsersServer(SearchUsersServerRequest) returns(SearchUsersServerResponse);
 
+  // Найти совпадающие профили только среди собеседников уже видимых чатов Messages.
+  // В одном вызове допускается не более 200 local_user_ids + peer_uuids.
+  rpc MatchChatPeers(MatchChatPeersRequest) returns(MatchChatPeersResponse);
+
   // Обновить лимит хранилища пользователя
   rpc UpdateStorageLimit(UpdateStorageLimitRequest) returns(UpdateStorageLimitResponse);
 
@@ -366,6 +370,17 @@ message SearchUsersServerResponse {
   repeated User users = 1;
   int32 total_count = 2;
   repeated SearchUserServerResult results = 3;
+}
+
+message MatchChatPeersRequest {
+  string query = 1;
+  repeated int64 local_user_ids = 2;
+  repeated string peer_uuids = 3;
+}
+
+message MatchChatPeersResponse {
+  repeated int64 local_user_ids = 1;
+  repeated string peer_uuids = 2;
 }
 
 message SearchUserServerResult {

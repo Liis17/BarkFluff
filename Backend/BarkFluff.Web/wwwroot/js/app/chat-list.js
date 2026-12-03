@@ -232,6 +232,7 @@
 
         if (!alreadyRemoved) {
             removedChatIds.add(id);
+            if (deps.onChatRemoved) deps.onChatRemoved(id);
             if (removed && wasCountedByServer && chatListTotalKnown) chatListTotal = Math.max(0, chatListTotal - 1);
         }
         if (removed) {
@@ -1168,6 +1169,7 @@
         init: init,
         load: load,
         render: render,
+        removeChat: removeChat,
         refreshQuiet: refreshQuiet,
         isSavedMessages: isSavedMessages
     };

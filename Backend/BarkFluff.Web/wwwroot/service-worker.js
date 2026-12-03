@@ -1,12 +1,19 @@
 /* BarkFluff PWA shell and Firebase background notifications. */
-importScripts('/pwa-config.js');
-importScripts('/js/vendor/firebase-messaging-compat.bundle.js');
+try {
+    importScripts('/pwa-config.js');
+} catch (error) {
+    console.warn('[pwa] optional push config unavailable', error);
+}
+try {
+    importScripts('/js/vendor/firebase-messaging-compat.bundle.js');
+} catch (error) {
+    console.warn('[pwa] optional Firebase messaging unavailable', error);
+}
 
-const CACHE_NAME = 'barkfluff-shell-acf79fdc';
+const CACHE_NAME = 'barkfluff-shell-1d85f466';
 const APP_SHELL = [
     '/', '/index.html', '/messenger', '/messenger.html', '/offline.html', '/manifest.webmanifest', '/favicon.ico',
     '/js/proto/barkfluff.bundle.js', '/js/vendor/livekit-client.bundle.js', '/js/vendor/hash-wasm.umd.min.js',
-    '/js/vendor/firebase-messaging-compat.bundle.js',
     '/js/i18n/ru.json', '/js/i18n/en.json', '/js/i18n/es.json', '/js/i18n/de.json', '/js/i18n/zh-Hans.json',
     '/css/icons.css', '/css/messenger.css', '/css/auth-confirmation.css', '/css/login-flow.css',
     '/js/app/i18n.js',
@@ -36,6 +43,8 @@ self.addEventListener('install', function (event) {
     event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
         return cache.addAll(APP_SHELL).then(function () {
             return cacheCurrentAppBundle(cache);
+        }).then(function () {
+            return cache.add('/js/vendor/firebase-messaging-compat.bundle.js').catch(function () {});
         });
     }));
 });
@@ -550,9 +559,13 @@ self.addEventListener('notificationclick', function (event) {
     }));
 });
 
-if (self.BF_PWA_CONFIG && self.BF_PWA_CONFIG.firebase && self.firebase) {
-    firebase.initializeApp(self.BF_PWA_CONFIG.firebase);
-    firebase.messaging().onBackgroundMessage(function (payload) {
-        return handlePushData(payload && payload.data);
-    });
+try {
+    if (self.BF_PWA_CONFIG && self.BF_PWA_CONFIG.firebase && self.firebase) {
+        if (!firebase.apps || firebase.apps.length === 0) firebase.initializeApp(self.BF_PWA_CONFIG.firebase);
+        firebase.messaging().onBackgroundMessage(function (payload) {
+            return handlePushData(payload && payload.data);
+        });
+    }
+} catch (error) {
+    console.warn('[pwa] optional background messaging initialization failed', error);
 }

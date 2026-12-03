@@ -18,8 +18,11 @@
 
     // Every unary call is classified by semantics. User-visible mutations never
     // retry implicitly; reads and server draft sync use bounded retry policies.
-    function readCall(method, request) {
-        return c().authCall(method, request, BF.network.POLICIES.READ);
+    function readCall(method, request, signal) {
+        var policy = signal
+            ? BF.network.withSignal(BF.network.POLICIES.READ, signal)
+            : BF.network.POLICIES.READ;
+        return c().authCall(method, request, policy);
     }
     function draftCall(method, request) {
         return c().authCall(method, request, BF.network.POLICIES.DRAFT);
@@ -213,6 +216,27 @@
             return {
                 chats: resp.getChatsList().map(mapChat),
                 totalCount: resp.getTotalCount()
+            };
+        });
+    }
+
+    function getChat(chatId, signal) {
+        var req = new (msgPb().GetChatRequest)();
+        req.setChatId(String(chatId));
+        return readCall(messages().getChat.bind(messages()), req, signal).then(mapChat);
+    }
+
+    function searchChats(query, options) {
+        options = options || {};
+        var req = new (msgPb().SearchChatsRequest)();
+        req.setQuery(query);
+        req.setPageSize(Math.min(Math.max(Number(options.pageSize) || 20, 1), 50));
+        req.setCursor(options.cursor || '');
+        req.setIncludeSavedMessages(!!options.includeSavedMessages);
+        return readCall(messages().searchChats.bind(messages()), req, options.signal).then(function (resp) {
+            return {
+                chats: resp.getChatsList().map(mapChat),
+                nextCursor: resp.getNextCursor() || null
             };
         });
     }
@@ -1201,6 +1225,8 @@
 
     window.BF.api = {
         listChats: listChats,
+        getChat: getChat,
+        searchChats: searchChats,
         getChatInfo: getChatInfo,
         getChatDraft: getChatDraft,
         upsertChatDraft: upsertChatDraft,
