@@ -411,8 +411,8 @@
                   return chatTitle(c).toLowerCase().indexOf(qLower) >= 0;
               })
             : [];
-        var includeSavedMessages =
-            !!query && query.toLocaleLowerCase() === BF.i18n.t('savedMessages.title').trim().toLocaleLowerCase();
+        var savedMessagesAlias = BF.i18n.t('savedMessages.title').trim().toLocaleLowerCase();
+        var includeSavedMessages = !!query && savedMessagesAlias.indexOf(query.toLocaleLowerCase()) >= 0;
         var chatSearchSignal = null;
         if (query && BF.api.searchChats) {
             chatSearchController = createAbortController();
@@ -651,7 +651,7 @@
                             .getPersonChatId(user.id)
                             .then(function (d) {
                                 if (d && d.chatId)
-                                    deps.openChat(
+                                    (deps.openPersonChat || deps.openChat)(
                                         d.chatId,
                                         null,
                                         intentId == null ? undefined : { intentId: intentId }

@@ -45,8 +45,11 @@
                 chat.countUnread = (chat.countUnread || 0) + 1;
             }
             if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
-            chats.splice(chatIdx, 1);
-            chats.unshift(chat);
+            if (deps.reorderChat) deps.reorderChat(chatId);
+            else {
+                chats.splice(chatIdx, 1);
+                chats.unshift(chat);
+            }
             deps.renderChatList();
         } else {
             // Unknown chat — reload the list to pick it up

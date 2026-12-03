@@ -91,6 +91,7 @@
     }
 
     function showList() {
+        if (deps.cancelPendingOpen) deps.cancelPendingOpen();
         clearPending();
         setLayout(null);
     }
@@ -101,6 +102,7 @@
             setLayout(null);
             return;
         }
+        if (deps.cancelPendingOpen) deps.cancelPendingOpen();
         activeChatId = null;
         clearPending();
         syncUrl(null);
@@ -109,6 +111,7 @@
 
     function onPopState(event) {
         if (!isMobile()) return;
+        if (deps.cancelPendingOpen) deps.cancelPendingOpen();
         var next = event && event.state ? event.state : deps.window.history.state;
         if (next && next.kind === 'chat' && next.chatId) {
             var id = String(next.chatId);

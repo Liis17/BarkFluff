@@ -74,11 +74,13 @@ function createHarness(options) {
     });
     var timers = [];
     var opened = [];
+    var personOpened = [];
     var toastCalls = [];
     var userSearches = [];
     var pendingSearches = [];
     var chatSearches = [];
     var chatSearchOptions = [];
+    var personChatRequests = [];
     var pendingChatSearches = [];
     var messageSearches = [];
     var messageOptions = [];
@@ -116,6 +118,7 @@ function createHarness(options) {
                 });
             },
             getPersonChatId: function (userId) {
+                personChatRequests.push(userId);
                 return settings.getPersonChatId
                     ? settings.getPersonChatId(userId)
                     : Promise.resolve({ chatId: 'chat-of-' + userId });
@@ -123,7 +126,7 @@ function createHarness(options) {
         },
         i18n: {
             t: function (key) {
-                return key;
+                return key === 'savedMessages.title' && settings.savedMessagesTitle ? settings.savedMessagesTitle : key;
             },
             current: function () {
                 return 'en';
@@ -186,6 +189,11 @@ function createHarness(options) {
         openChat: function (chatId, focusMessageId) {
             opened.push(chatId);
             if (focusMessageId) focused.push(focusMessageId);
+        },
+        openPersonChat: function (chatId, focusMessageId, options) {
+            personOpened.push(chatId);
+            opened.push(chatId);
+            if (focusMessageId) focused.push(focusMessageId);
         }
     });
     return {
@@ -193,11 +201,13 @@ function createHarness(options) {
         results: results,
         filters: filtersEl,
         opened: opened,
+        personOpened: personOpened,
         focused: focused,
         toastCalls: toastCalls,
         userSearches: userSearches,
         chatSearches: chatSearches,
         chatSearchOptions: chatSearchOptions,
+        personChatRequests: personChatRequests,
         messageSearches: messageSearches,
         messageOptions: messageOptions,
         badgeSlots: badgeSlots,
@@ -283,14 +293,48 @@ async function main() {
         await settle();
     });
 
-    await test('localized Saved Messages alias enables the explicit server include flag', async function () {
-        var h = createHarness({ serverSearch: true });
-        h.type('savedMessages.title');
+    await test('a partial Russian Saved Messages alias includes the unloaded self-chat', async function () {
+        var h = createHarness({ serverSearch: true, savedMessagesTitle: 'Избранное' });
+        h.type('Избран');
         h.fireDebounce();
-        assert.equal(h.chatSearchOptions[0].includeSavedMessages, true);
-        h.answerChats(0, []);
+        assert.equal(
+            h.chatSearchOptions[0].includeSavedMessages,
+            true,
+            'the partial localized title enables inclusion'
+        );
+        h.answerChats(0, [{ id: 'saved-chat', title: 'Избранное', members: [{ userId: 1 }] }]);
         h.answer(0, []);
+        h.answerMessages(0, []);
         await settle();
+        assert.equal(h.personChatRequests.length, 0, 'search does not create a self chat');
+        assert.ok(
+            h.results.children.some(function (item) {
+                return item.className === 'search-result-item' && item.innerHTML.includes('<mark>Избран</mark>');
+            }),
+            'the server-provided self-chat result is rendered'
+        );
+    });
+
+    await test('a partial English Saved Messages alias includes the unloaded self-chat', async function () {
+        var h = createHarness({ serverSearch: true, savedMessagesTitle: 'Saved Messages' });
+        h.type('saved');
+        h.fireDebounce();
+        assert.equal(
+            h.chatSearchOptions[0].includeSavedMessages,
+            true,
+            'the partial localized title enables inclusion'
+        );
+        h.answerChats(0, [{ id: 'saved-chat', title: 'Saved Messages', members: [{ userId: 1 }] }]);
+        h.answer(0, []);
+        h.answerMessages(0, []);
+        await settle();
+        assert.equal(h.personChatRequests.length, 0, 'search does not create a self chat');
+        assert.ok(
+            h.results.children.some(function (item) {
+                return item.className === 'search-result-item' && item.innerHTML.includes('<mark>Saved</mark>');
+            }),
+            'the server-provided self-chat result is rendered'
+        );
     });
 
     await test('an empty query hides and clears the results', async function () {
@@ -361,6 +405,7 @@ async function main() {
         h.results.children[3].listeners.click();
         await settle();
         assert.deepEqual(h.opened, [5, 'chat-of-77']);
+        assert.deepEqual(h.personOpened, ['chat-of-77'], 'a user result uses the authorized person-chat opener');
     });
 
     await test('restricted users have a local label and UserUnavailable is shown when opening a chat', async function () {

@@ -188,9 +188,14 @@
         errorEl.textContent = '';
         if (mode === 'message') {
             closeOverlay();
+            var intentId = opts.beginOpenIntent ? opts.beginOpenIntent() : null;
             BF.api.getPersonChatId(user.id).then(function (d) {
                 if (d && d.chatId) {
-                    opts.openChat(d.chatId);
+                    (opts.openPersonChat || opts.openChat)(
+                        d.chatId,
+                        null,
+                        intentId == null ? undefined : { intentId: intentId }
+                    );
                     if (window.__mobileShowChat) window.__mobileShowChat();
                 }
             }).catch(function (e) {

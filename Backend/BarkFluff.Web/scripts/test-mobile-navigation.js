@@ -9,6 +9,10 @@ function makeHarness(width, initialUrl) {
     const listeners = {};
     const opened = [];
     const closed = [];
+    const cancelledOpens = [];
+    const pendingChats = [];
+    const pendingUserSearches = [];
+    const personChatRequests = [];
     const classNames = new Set();
     const app = {
         classList: {
@@ -100,6 +104,7 @@ function makeHarness(width, initialUrl) {
         }
     };
     const document = {
+        cookie: '',
         querySelector: function () {
             return app;
         },
@@ -115,9 +120,36 @@ function makeHarness(width, initialUrl) {
             }
         }
     };
-    const BF = {};
-    const context = vm.createContext({ window: window, document: document, BF: BF, URL: URL, Promise: Promise });
+    const BF = {
+        api: {
+            getChat: function (chatId) {
+                return new Promise(function (resolve) {
+                    pendingChats.push({ chatId: chatId, resolve: resolve });
+                });
+            },
+            searchUsers: function (query) {
+                return new Promise(function (resolve) {
+                    pendingUserSearches.push({ query: query, resolve: resolve });
+                });
+            },
+            getPersonChatId: function (userId) {
+                personChatRequests.push(userId);
+                return Promise.resolve({ chatId: 'person-chat-' + userId });
+            }
+        }
+    };
+    const context = vm.createContext({
+        window: window,
+        document: document,
+        location: window.location,
+        BF: BF,
+        URL: URL,
+        Promise: Promise,
+        AbortController: AbortController
+    });
     context.window.BF = BF;
+    const deepLinkPath = path.join(__dirname, '../wwwroot/js/app/deep-link.js');
+    vm.runInContext(fs.readFileSync(deepLinkPath, 'utf8'), context, { filename: deepLinkPath });
     const modulePath = path.join(__dirname, '../wwwroot/js/app/mobile-navigation.js');
     vm.runInContext(fs.readFileSync(modulePath, 'utf8'), context, { filename: modulePath });
     BF.mobileNavigation.init({
@@ -134,8 +166,22 @@ function makeHarness(width, initialUrl) {
         closeChat: function (options) {
             closed.push(options && options.fromHistory === true);
         },
+        cancelPendingOpen: function () {
+            cancelledOpens.push(true);
+            BF.deepLink.cancelPending();
+        },
         window: window,
         document: document
+    });
+    BF.deepLink.init({
+        getChats: function () {
+            return [];
+        },
+        getChat: BF.api.getChat,
+        addChat: function () {},
+        openChat: function (chatId) {
+            opened.push(String(chatId));
+        }
     });
     return {
         BF: BF,
@@ -146,6 +192,10 @@ function makeHarness(width, initialUrl) {
         document: document,
         opened: opened,
         closed: closed,
+        cancelledOpens: cancelledOpens,
+        pendingChats: pendingChats,
+        pendingUserSearches: pendingUserSearches,
+        personChatRequests: personChatRequests,
         setWidth: function (value) {
             window.innerWidth = value;
             emit('resize');
@@ -163,11 +213,23 @@ function makeHarness(width, initialUrl) {
             (listeners['visual:scroll'] || []).forEach(function (fn) {
                 fn();
             });
+        },
+        settle: async function () {
+            for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
         }
     };
 }
 
 async function main() {
+    const asyncBackFailures = [];
+    function checkAsyncBack(name, assertion) {
+        try {
+            assertion();
+        } catch (error) {
+            asyncBackFailures.push(error);
+            console.error('FAIL: ' + name + ': ' + error.message);
+        }
+    }
     const h = makeHarness(390, '/messenger?chat=direct-target');
     assert.equal(h.history.length, 1, 'a direct link seeds one replaceable list root');
     assert.equal(h.history.state.kind, 'list');
@@ -198,6 +260,39 @@ async function main() {
     );
     assert.equal(pending.chatHeader.classList.contains('deep-link-pending'), false);
 
+    const pendingTarget = makeHarness(390, '/messenger');
+    pendingTarget.BF.deepLink.openFromPush('slow-target');
+    await pendingTarget.settle();
+    pendingTarget.backButton.listeners.click();
+    pendingTarget.pendingChats[0].resolve({ id: 'slow-target' });
+    await pendingTarget.settle();
+    checkAsyncBack('Back cancels a pending GetChat before its late response', function () {
+        assert.deepEqual(pendingTarget.opened, []);
+    });
+
+    const pendingPerson = makeHarness(390, '/messenger');
+    pendingPerson.document.cookie = 'bf_open_chat=alice';
+    const cookieOpen = pendingPerson.BF.deepLink.openFromCookie();
+    pendingPerson.backButton.listeners.click();
+    pendingPerson.pendingUserSearches[0].resolve({ users: [{ id: 7, username: 'alice' }] });
+    await cookieOpen;
+    checkAsyncBack('Back cancels the asynchronous public-profile lookup before GetPersonChatId', function () {
+        assert.deepEqual(pendingPerson.personChatRequests, []);
+    });
+    if (pendingPerson.pendingChats.length) {
+        pendingPerson.pendingChats[0].resolve({ id: 'person-chat-7' });
+        await pendingPerson.settle();
+    }
+    checkAsyncBack('Back prevents the cookie lookup from opening after the chat id resolves', function () {
+        assert.deepEqual(pendingPerson.opened, []);
+    });
+    checkAsyncBack('history Back invalidates pending opens', function () {
+        assert.equal(h.cancelledOpens.length, 3, 'Back and Forward history transitions invalidate older opens');
+    });
+    checkAsyncBack('Back from pending deep-link state cancels its open intent', function () {
+        assert.equal(pending.cancelledOpens.length, 1);
+    });
+
     const beforeResize = h.history.length;
     h.setWidth(900);
     assert.equal(h.history.length, beforeResize, 'resizing never changes navigation history');
@@ -222,6 +317,8 @@ async function main() {
         '20px',
         'pinch zoom does not change visual viewport positioning'
     );
+    if (asyncBackFailures.length)
+        throw new Error(asyncBackFailures.length + ' async Back regression assertion(s) failed');
     console.log('PASS: mobile list/chat history, replacement, back/forward, responsive layout, and visual viewport');
 }
 

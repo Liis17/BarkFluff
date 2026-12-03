@@ -47,7 +47,7 @@
         var id = String(chatId);
         var loaded = chats.find(function (chat) { return String(chat.id) === id; });
         var resolved = resolvedChatMetadata.get(id);
-        if (loaded && resolved) Object.assign(loaded, resolved);
+        if (loaded && resolved) return Object.assign({}, resolved, loaded);
         return loaded || resolved || null;
     }
 
@@ -65,6 +65,11 @@
             if (!known.some(function (item) { return String(item.id) === id; })) known.push(chat);
         });
         return known;
+    }
+
+    function moveLoadedChatToFront(chatId) {
+        var chatIndex = chats.findIndex(function (chat) { return String(chat.id) === String(chatId); });
+        if (chatIndex > 0) chats.unshift(chats.splice(chatIndex, 1)[0]);
     }
 
     function updateChatMetadata(chat) {
@@ -91,6 +96,11 @@
         chatOpenIntentVersion++;
         if (BF.deepLink) BF.deepLink.cancelPending();
         return chatOpenIntentVersion;
+    }
+
+    function openPersonChat(chatId, focusMessageId, options) {
+        var openOptions = Object.assign({}, options || {}, { allowEmptyRegular: true });
+        openChat(chatId, focusMessageId, openOptions);
     }
     // --- DOM refs ---
     var $ = function (sel) { return document.querySelector(sel); };
@@ -267,6 +277,7 @@
 
     function closeCurrentChat(options) {
         options = options || {};
+        beginChatOpenIntent();
         if (currentChatId == null) return;
 
         if (currentChatType === 0 && BF.drafts) BF.drafts.flush(currentChatId);
@@ -323,7 +334,7 @@
             .getPersonChatId(myUserId)
             .then(function (d) {
                 if (intent !== chatOpenIntentVersion || !d || !d.chatId) return;
-                openChat(d.chatId, null, { intentId: intent });
+                openPersonChat(d.chatId, null, { intentId: intent });
                 if (window.__mobileShowChat) window.__mobileShowChat();
             })
             .catch(function () {
@@ -350,6 +361,19 @@
         BF.chatCalls.hideJoinBanner();
 
         var chatMeta = getChatMetadata(chatId);
+        if (!chatMeta && options.allowEmptyRegular) {
+            chatMeta = updateChatMetadata({
+                id: String(chatId),
+                chatType: 0,
+                isGroupChat: false,
+                title: '',
+                picture: '',
+                members: [],
+                countUnread: 0,
+                muted: false,
+                lastMessage: null
+            });
+        }
         if (!chatMeta) {
             BF.deepLink.openFromPush(chatId, focusMessageId);
             return;
@@ -553,6 +577,7 @@
         getChats: getKnownChats,
         getChatMetadata: getChatMetadata,
         updateChatMetadata: updateChatMetadata,
+        reorderChat: moveLoadedChatToFront,
         getCurrentChatId: function () { return currentChatId; },
         getMyUserId: function () { return myUserId; },
         getMessages: function () { return messages; },
@@ -600,7 +625,8 @@
         getMyUserId: function () { return myUserId; },
         beginOpenIntent: beginChatOpenIntent,
         showToast: showToast,
-        openChat: openChat
+        openChat: openChat,
+        openPersonChat: openPersonChat
     });
 
     // ========== PROFILE OVERLAY ==========
@@ -714,7 +740,10 @@
     BF.callHistory.init({
         getChats: getKnownChats,
         getUser: getUser,
+        beginOpenIntent: beginChatOpenIntent,
+        isOpenIntentCurrent: function (intentId) { return intentId === chatOpenIntentVersion; },
         openChat: openChat,
+        openPersonChat: openPersonChat,
         showToast: showToast
     });
     $('#navCalls').addEventListener('click', function () { BF.callHistory.open(); });
@@ -783,6 +812,7 @@
         getChat: BF.api.getChat,
         addChat: updateChatMetadata,
         openChat: openChat,
+        openAuthorizedChat: openPersonChat,
         setLoading: setDeepLinkLoading,
         onLoadError: showDeepLinkError
     });
@@ -794,6 +824,7 @@
         getCurrentChatId: function () { return currentChatId; },
         openChat: function (chatId, options) { openChat(chatId, null, options); },
         closeChat: closeCurrentChat,
+        cancelPendingOpen: beginChatOpenIntent,
         window: window,
         document: document
     });
@@ -896,6 +927,8 @@
     if (BF.newchat && BF.newchat.init) {
         BF.newchat.init({
             openChat: openChat,
+            openPersonChat: openPersonChat,
+            beginOpenIntent: beginChatOpenIntent,
             getMyUserId: function () { return myUserId; },
             getChats: function () { return chats; },
             getCachedUser: function (userId) { return userCache.get(userId); },

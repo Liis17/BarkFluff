@@ -22,7 +22,7 @@
     function deleteOpenChatCookie() {
         var base = 'bf_open_chat=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
         document.cookie = base;
-        if (/(^|\\.)barkfluff\\.com$/i.test(location.hostname)) {
+        if (/(^|\.)barkfluff\.com$/i.test(location.hostname)) {
             document.cookie = base + '; domain=.barkfluff.com';
         }
     }
@@ -117,7 +117,10 @@
                 });
                 if (!target) return;
                 return BF.api.getPersonChatId(target.id).then(function (result) {
-                    if (version === requestVersion && result && result.chatId) openFromPush(result.chatId);
+                    if (version === requestVersion && result && result.chatId) {
+                        if (deps.openAuthorizedChat) deps.openAuthorizedChat(result.chatId);
+                        else openFromPush(result.chatId);
+                    }
                 });
             })
             .catch(function (error) {

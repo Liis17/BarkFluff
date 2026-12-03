@@ -10,9 +10,21 @@ async function settle() {
 function createHarness(options) {
     var chats = (options && options.chats) || [];
     var opened = [];
+    var authorizedOpened = [];
     var loadCalls = 0;
     var replaced = [];
-    var document = { cookie: (options && options.cookie) || '' };
+    var cookieValue = (options && options.cookie) || '';
+    var cookieWrites = [];
+    var document = {};
+    Object.defineProperty(document, 'cookie', {
+        get: function () {
+            return cookieValue;
+        },
+        set: function (value) {
+            cookieWrites.push(value);
+            cookieValue = value;
+        }
+    });
     var users = (options && options.users) || [];
     var getCalls = [];
     var resolvedChats = [];
@@ -31,7 +43,7 @@ function createHarness(options) {
             }
         }
     };
-    var location = { href: (options && options.href) || 'https://web.test/messenger', hostname: 'web.test' };
+    var location = { href: (options && options.href) || 'https://web.test/messenger', hostname: (options && options.hostname) || 'web.test' };
     var context = vm.createContext({
         BF: BF,
         document: document,
@@ -73,12 +85,21 @@ function createHarness(options) {
         },
         openChat: function (chatId) {
             opened.push(chatId);
-        }
+        },
+        openAuthorizedChat:
+            options && options.openAuthorizedChat
+                ? function (chatId) {
+                      authorizedOpened.push(chatId);
+                      options.openAuthorizedChat(chatId);
+                  }
+                : null
     });
     return {
         BF: BF,
         document: document,
+        cookieWrites: cookieWrites,
         opened: opened,
+        authorizedOpened: authorizedOpened,
         replaced: replaced,
         loadCalls: function () {
             return loadCalls;
@@ -213,6 +234,7 @@ async function main() {
     await test('the bf_open_chat cookie opens the chat of the exactly matching username and is consumed', async function () {
         var h = createHarness({
             cookie: 'a=1; bf_open_chat=Alice; b=2',
+            openAuthorizedChat: function () {},
             users: [
                 { id: 1, username: 'alice2' },
                 { id: 2, username: 'ALICE' }
@@ -220,13 +242,43 @@ async function main() {
         });
         h.BF.deepLink.openFromCookie();
         await settle();
-        assert.deepEqual(h.opened, ['chat-of-2']);
+        assert.deepEqual(h.authorizedOpened, ['chat-of-2'], 'the resolved profile chat uses the trusted opener');
+        assert.deepEqual(h.opened, [], 'the profile cookie does not re-fetch the newly created chat through GetChat');
+        assert.deepEqual(h.getCalls, []);
         assert.match(h.document.cookie, /bf_open_chat=; path=\/; expires=Thu, 01 Jan 1970/, 'cookie is deleted');
 
         var noMatch = createHarness({ cookie: 'bf_open_chat=bob', users: [{ id: 3, username: 'bobby' }] });
         noMatch.BF.deepLink.openFromCookie();
         await settle();
         assert.deepEqual(noMatch.opened, [], 'no exact match — nothing is opened');
+    });
+
+    await test('the public-domain cookie is removed for BarkFluff subdomains only', async function () {
+        var unrelated = createHarness({ cookie: 'bf_open_chat=alice', hostname: 'example.test', users: [] });
+        unrelated.BF.deepLink.openFromCookie();
+        await settle();
+        assert.equal(
+            unrelated.cookieWrites.some(function (value) {
+                return value.indexOf('domain=') >= 0;
+            }),
+            false,
+            'an unrelated hostname only deletes its host cookie'
+        );
+
+        var onDomain = createHarness({
+            cookie: 'bf_open_chat=alice',
+            hostname: 'web.barkfluff.com',
+            users: []
+        });
+        onDomain.BF.deepLink.openFromCookie();
+        await settle();
+        assert.equal(
+            onDomain.cookieWrites.filter(function (value) {
+                return value.indexOf('domain=.barkfluff.com') >= 0;
+            }).length,
+            1,
+            'a matching hostname expires the cookie at the shared domain once'
+        );
     });
 }
 
