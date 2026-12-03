@@ -657,6 +657,7 @@ data class CachedPrivateMessageEntity(
 data class CachedPrivateMessagePage(
     val messages: List<Shared.EncryptedMessage> = emptyList(),
     val nextBeforeMessageId: Long? = null,
+    val nextAfterMessageId: Long? = null,
 )
 
 private val PRIVATE_CHRONOLOGY = compareBy<Shared.EncryptedMessage> { it.sentAt.seconds }
@@ -1075,6 +1076,9 @@ interface ChatCacheDao {
 
     @Query("SELECT * FROM cached_private_messages WHERE scopeId = :scopeId AND chatId = :chatId AND messageId < :beforeMessageId ORDER BY messageId DESC LIMIT :limit")
     suspend fun privateMessagesBeforePage(scopeId: String, chatId: String, beforeMessageId: Long, limit: Int): List<CachedPrivateMessageEntity>
+
+    @Query("SELECT * FROM cached_private_messages WHERE scopeId = :scopeId AND chatId = :chatId AND messageId > :afterMessageId ORDER BY messageId ASC LIMIT :limit")
+    suspend fun privateMessagesAfterPage(scopeId: String, chatId: String, afterMessageId: Long, limit: Int): List<CachedPrivateMessageEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPrivateMessages(messages: List<CachedPrivateMessageEntity>)
@@ -2139,6 +2143,27 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 .filter { it.chatId == chatId && isAfterPrivateVisibilityBoundary(it, visibility) }
             val next = rows.lastOrNull()?.messageId?.takeIf { rows.size == boundedLimit }
             CachedPrivateMessagePage(visible, next)
+        }
+    }
+
+    suspend fun cachedPrivateMessagesAfterPage(
+        scope: CacheScope,
+        chatId: String,
+        afterMessageId: Long,
+        limit: Int = 100,
+    ): CachedPrivateMessagePage = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext CachedPrivateMessagePage()
+        val db = database()
+        db.withTransaction {
+            if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction CachedPrivateMessagePage()
+            val dao = db.cacheDao()
+            val visibility = dao.searchVisibility(scope.id, chatId, isPrivateChat = true)
+            if (visibility?.isHidden == true) return@withTransaction CachedPrivateMessagePage()
+            val rows = dao.privateMessagesAfterPage(scope.id, chatId, afterMessageId, limit.coerceIn(1, 500))
+            val visible = rows.mapNotNull { parsePrivateMessage(it.payload) }
+                .filter { it.chatId == chatId && isAfterPrivateVisibilityBoundary(it, visibility) }
+            val next = rows.lastOrNull()?.messageId?.takeIf { rows.size == limit.coerceIn(1, 500) }
+            CachedPrivateMessagePage(messages = visible, nextAfterMessageId = next)
         }
     }
 

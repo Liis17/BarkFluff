@@ -4,11 +4,17 @@ import android.content.SharedPreferences
 import android.text.InputType
 import android.util.Log
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnNextLayout
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import barkfluff.shared.Shared
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.MessageItem
@@ -17,12 +23,16 @@ import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.ProtectedChatDraftKey
 import com.barkfluff.client.cache.ProtectedChatDraftKind
+import com.barkfluff.client.chat.PrivateChatTimeline
+import com.barkfluff.client.chat.PrivateReadReceiptState
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityChatBinding
 import com.barkfluff.client.drafts.ProtectedChatComposerDraft
 import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
+import com.barkfluff.client.grpc.MessageErrorCodes
+import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
@@ -41,6 +51,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
+
+private val privateMessageChronology = compareBy<Shared.EncryptedMessage> { it.sentAt.seconds }
+    .thenBy { it.sentAt.nanos }.thenBy { it.id }
 
 /**
  * Контроллер приватного чата (E2E через passphrase). Рендерит в общий shell ChatActivity
@@ -75,9 +88,83 @@ class PrivateChatController(
     private var historyKeyEpoch: Long? = null
     private var historyLoadJob: Job? = null
     private var historyGeneration = 0L
+    private var historyNeedsRetry = false
+    private var privateRenderGeneration = 0L
+    private val privateTimeline = PrivateChatTimeline(chatId)
+    private val readReceiptState = PrivateReadReceiptState()
+    private var privateCacheBeforeMessageId: Long? = null
+    private var privateCacheAfterMessageId: Long? = null
+    private var hasMoreCachedBefore = false
+    private var hasMoreCachedAfter = false
+    private var serverBeforeCursor: PrivateCursor? = null
+    private var serverAfterCursor: PrivateCursor? = null
+    private var hasMoreServerBefore = false
+    private var hasMoreServerAfter = false
+    private var loadingBefore = false
+    private var loadingAfter = false
+    private var beforePageRequestGeneration = 0L
+    private var afterPageRequestGeneration = 0L
+    private var loadBeforeJob: Job? = null
+    private var loadAfterJob: Job? = null
+    private var readReceiptJob: Job? = null
+    private var readReceiptAttempt = 0L
+    private var readObserversInstalled = false
+
+    private data class PrivateCursor(val messageId: Long, val seconds: Long, val nanos: Int)
+    private data class ScrollAnchor(val messageId: Long, val top: Int)
+    private enum class PageDirection { BEFORE, AFTER }
+    private enum class ScrollAfterSubmit { PRESERVE, TARGET, BOTTOM }
+
+    private fun Shared.EncryptedMessage.toPrivateCursor() = PrivateCursor(id, sentAt.seconds, sentAt.nanos)
+
+    private val privateTimelineScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            super.onScrolled(recyclerView, dx, dy)
+            maybeLoadPrivateHistoryAtEdges()
+            requestVisibleReadReceipts()
+        }
+    }
+
+    private val windowFocusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+        if (hasFocus) requestVisibleReadReceipts() else readReceiptState.observe(active = false, eligibleCutoff = null)
+    }
+
+    private val readLifecycleObserver = object : DefaultLifecycleObserver {
+        override fun onResume(owner: LifecycleOwner) {
+            if (historyUnlocked) {
+                if (historyNeedsRetry && historyLoadJob?.isActive != true &&
+                    networkAvailability.value != NetworkAvailability.NONE
+                ) {
+                    loadHistory(includeCache = true)
+                } else {
+                    maybeLoadPrivateHistoryAtEdges()
+                }
+            }
+            requestVisibleReadReceipts()
+        }
+
+        override fun onPause(owner: LifecycleOwner) {
+            readReceiptState.observe(active = false, eligibleCutoff = null)
+        }
+
+        override fun onDestroy(owner: LifecycleOwner) {
+            removePrivateTimelineObservers()
+            readReceiptJob?.cancel()
+            cancelPrivatePageLoads()
+            historyLoadJob?.cancel()
+            privateRenderGeneration++
+            privateTimeline.clear()
+            readReceiptState.clear()
+            adapter.submitList(null)
+        }
+    }
 
     companion object {
         private const val TAG = "PrivateChatController"
+        private const val PRIVATE_HISTORY_PAGE_SIZE = 50
+        private const val PRIVATE_SEARCH_WINDOW_SIZE = 15
+        private const val PRIVATE_FALLBACK_ANCHOR_LIMIT = 3
+        private const val PRIVATE_PAGE_EDGE_THRESHOLD = 3
     }
 
     fun start(
@@ -100,6 +187,7 @@ class PrivateChatController(
         setInputEnabled(false)
         binding.messageEditText.setHint(R.string.hint_encrypted_message)
         binding.sendButton.setOnClickListener { onSendClicked() }
+        installPrivateTimelineObservers()
         setupDraftComposer()
         observeDraftKeyEpoch()
         binding.e2eInviteAcceptButton.setOnClickListener { promptPassphraseAndAccept() }
@@ -112,7 +200,7 @@ class PrivateChatController(
             networkAvailability.collect { availability ->
                 val restored = availability.isRestoredFrom(previous)
                 previous = availability
-                if (restored && historyUnlocked && searchTargetKeyEpoch == null) loadHistory()
+                if (restored && historyUnlocked) loadHistory()
             }
         }
     }
@@ -393,19 +481,56 @@ class PrivateChatController(
 
     private fun revokeHistoryAndComposer() {
         historyGeneration++
+        privateRenderGeneration++
+        historyNeedsRetry = false
         historyLoadJob?.cancel()
         historyLoadJob = null
+        cancelPrivatePageLoads()
+        readReceiptAttempt++
+        readReceiptJob?.cancel()
+        readReceiptJob = null
+        privateTimeline.clear()
+        readReceiptState.clear()
+        resetPrivatePagination()
         historyUnlocked = false
         historyKeyEpoch = null
         unlockedDraftKeyEpoch = null
         unlockedComposerStarted = false
         draftComposer?.revoke()
         setInputEnabled(false)
-        adapter.submitList(emptyList())
+        binding.messagesRecyclerView.visibility = View.INVISIBLE
+        adapter.submitList(null)
+    }
+
+    private fun resetPrivatePagination() {
+        privateCacheBeforeMessageId = null
+        privateCacheAfterMessageId = null
+        hasMoreCachedBefore = false
+        hasMoreCachedAfter = false
+        serverBeforeCursor = null
+        serverAfterCursor = null
+        hasMoreServerBefore = false
+        hasMoreServerAfter = false
+    }
+
+    private fun cancelPrivatePageLoads() {
+        beforePageRequestGeneration++
+        afterPageRequestGeneration++
+        loadBeforeJob?.cancel()
+        loadBeforeJob = null
+        loadAfterJob?.cancel()
+        loadAfterJob = null
+        loadingBefore = false
+        loadingAfter = false
     }
 
     private fun isCurrentHistory(scope: CacheScope, epoch: Long, generation: Long): Boolean {
-        if (generation != historyGeneration || cacheScope != scope) return false
+        if (generation != historyGeneration) return false
+        return isCurrentPrivateAccess(scope, epoch)
+    }
+
+    private fun isCurrentPrivateAccess(scope: CacheScope, epoch: Long): Boolean {
+        if (cacheScope != scope) return false
         val current = GlobalParam(activity.applicationContext)
         if (CacheScope.from(current) != scope || current.userId != accountUserId || current.deviceId != accountDeviceId) return false
         if (searchTargetScopeId != null && searchTargetScopeId != scope.id) return false
@@ -458,23 +583,42 @@ class PrivateChatController(
             }
             unlockedComposerStarted = true
             historyKeyEpoch = epoch
+            binding.messagesRecyclerView.visibility = View.VISIBLE
             setInputEnabled(true)
             loadHistory(includeCache = true)
         }
     }
 
     private fun loadHistory(includeCache: Boolean = false) {
+        historyNeedsRetry = false
         historyLoadJob?.cancel()
+        cancelPrivatePageLoads()
         val generation = ++historyGeneration
         val scope = cacheScope ?: return
         val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
-        val fromLocalSearch = searchTargetKeyEpoch != null
+        val isSearchTarget = targetMessageId > 0L
+        val shouldScrollToSearchTarget = isSearchTarget && privateTimeline.message(targetMessageId) == null
+        val wasAtBottom = isAtBottom()
         historyLoadJob = activity.lifecycleScope.launch {
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
-            if (includeCache || fromLocalSearch) {
+            if (includeCache || isSearchTarget) {
                 val cached = try {
-                    if (fromLocalSearch) chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
-                    else chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
+                    if (isSearchTarget) {
+                        privateCacheBeforeMessageId = targetMessageId
+                        privateCacheAfterMessageId = targetMessageId
+                        hasMoreCachedBefore = true
+                        hasMoreCachedAfter = true
+                        chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
+                    } else {
+                        val page = chatCacheRepository.cachedPrivateMessagesPage(
+                            scope, chatId, beforeMessageId = null, limit = PRIVATE_HISTORY_PAGE_SIZE,
+                        )
+                        privateCacheBeforeMessageId = page.nextBeforeMessageId
+                        privateCacheAfterMessageId = page.nextAfterMessageId
+                        hasMoreCachedBefore = page.nextBeforeMessageId != null
+                        hasMoreCachedAfter = page.nextAfterMessageId != null
+                        page.messages
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -482,41 +626,498 @@ class PrivateChatController(
                     emptyList()
                 }
                 if (!isCurrentHistory(scope, epoch, generation)) return@launch
-                if (fromLocalSearch && cached.none { it.id == targetMessageId }) {
-                    submitPrivateHistory(emptyList(), scope, epoch, generation, scrollToTarget = false)
+                if (isSearchTarget && cached.none { it.id == targetMessageId } &&
+                    networkAvailability.value == NetworkAvailability.NONE
+                ) {
                     Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+                    activity.finish()
                     return@launch
                 }
-                val messages = withContext(Dispatchers.Default) {
-                    cached.mapNotNull { repo.decryptIncoming(chatId, it) }
-                }
+                val messages = decryptPrivateMessages(cached, scope, epoch, generation)
                 if (!isCurrentHistory(scope, epoch, generation)) return@launch
-                if (messages.isNotEmpty()) showHistory(messages, scope, epoch, generation)
+                if (messages.isNotEmpty()) {
+                    privateTimeline.upsertAll(messages)
+                    renderPrivateTimeline(
+                        scope,
+                        epoch,
+                        generation,
+                        when {
+                            shouldScrollToSearchTarget -> ScrollAfterSubmit.TARGET
+                            wasAtBottom -> ScrollAfterSubmit.BOTTOM
+                            else -> ScrollAfterSubmit.PRESERVE
+                        },
+                    )
+                }
             }
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
             historyUnlocked = true
-            if (fromLocalSearch || networkAvailability.value == NetworkAvailability.NONE) return@launch
-            val result = repo.listMessages(chatId, fromMessageId = 0, offsetBefore = 50, offsetAfter = 0)
+            if (networkAvailability.value == NetworkAvailability.NONE) return@launch
+            val result = repo.listEncryptedMessages(
+                chatId,
+                fromMessageId = if (isSearchTarget) targetMessageId else 0L,
+                offsetBefore = if (isSearchTarget) PRIVATE_SEARCH_WINDOW_SIZE else PRIVATE_HISTORY_PAGE_SIZE,
+                offsetAfter = if (isSearchTarget) PRIVATE_SEARCH_WINDOW_SIZE else 0,
+            )
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
-            result.onSuccess { messages ->
-                val acceptedRaw = runCatching {
-                    chatCacheRepository.savePrivateMessages(scope, chatId, messages.map { it.raw })
-                }.getOrElse { messages.map { it.raw } }
+            result.onSuccess { rawMessages ->
+                val messages = decryptPrivateMessages(rawMessages, scope, epoch, generation)
                 if (!isCurrentHistory(scope, epoch, generation)) return@onSuccess
-                val accepted = withContext(Dispatchers.Default) {
-                    acceptedRaw.mapNotNull { repo.decryptIncoming(chatId, it) }
+                historyNeedsRetry = false
+                val accepted = acceptPrivateHistoryPage(messages, scope, epoch, generation)
+                if (!isCurrentHistory(scope, epoch, generation)) return@onSuccess
+                if (isSearchTarget) {
+                    val target = messages.firstOrNull { it.raw.id == targetMessageId }
+                    if (target == null || target.raw.isDeleted) {
+                        Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+                        activity.finish()
+                        return@onSuccess
+                    }
+                    setInitialServerSearchCursors(messages)
+                } else {
+                    setInitialServerTailCursors(messages)
                 }
-                if (!isCurrentHistory(scope, epoch, generation)) return@onSuccess
-                showHistory(accepted, scope, epoch, generation)
-                accepted.maxOfOrNull { it.raw.id }?.let { repo.markMessagesRead(chatId, it) }
-            }.onFailure {
-                Log.w(TAG, "Failed to load private history", it)
+                privateTimeline.upsertAll(accepted)
+                renderPrivateTimeline(
+                    scope,
+                    epoch,
+                    generation,
+                    when {
+                        shouldScrollToSearchTarget -> ScrollAfterSubmit.TARGET
+                        wasAtBottom -> ScrollAfterSubmit.BOTTOM
+                        else -> ScrollAfterSubmit.PRESERVE
+                    },
+                )
+            }.onFailure { error ->
+                historyNeedsRetry = true
+                Log.w(TAG, "Failed to load private history", error)
                 if (adapter.currentList.isNotEmpty() || networkAvailability.value == NetworkAvailability.NONE) return@onFailure
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.private_chat_history_load_failed, it.message.orEmpty()),
+                    activity.getString(R.string.private_chat_history_load_failed, error.message.orEmpty()),
                     Toast.LENGTH_LONG
                 ).show()
+            }
+        }
+    }
+
+    private suspend fun decryptPrivateMessages(
+        messages: List<Shared.EncryptedMessage>,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+    ): List<PrivateChatRepository.DecryptedPrivateMessage> = withContext(Dispatchers.Default) {
+        val decrypted = ArrayList<PrivateChatRepository.DecryptedPrivateMessage>(messages.size)
+        for (message in messages) {
+            if (!isCurrentHistory(scope, epoch, generation)) return@withContext emptyList()
+            repo.decryptIncoming(chatId, message, epoch)?.let(decrypted::add)
+        }
+        decrypted
+    }.takeIf { isCurrentHistory(scope, epoch, generation) }.orEmpty()
+
+    private suspend fun acceptPrivateHistoryPage(
+        messages: List<PrivateChatRepository.DecryptedPrivateMessage>,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+    ): List<PrivateChatRepository.DecryptedPrivateMessage> {
+        val originalById = messages.associateBy { it.raw.id }
+        val raw = runCatching {
+            chatCacheRepository.savePrivateMessages(scope, chatId, messages.map { it.raw })
+        }.getOrElse {
+            Log.w(TAG, "Failed to cache private history page", it)
+            messages.map { it.raw }
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return emptyList()
+        val acceptedMessages = withContext(Dispatchers.Default) {
+            val decrypted = ArrayList<PrivateChatRepository.DecryptedPrivateMessage>(raw.size)
+            for (accepted in raw) {
+                if (!isCurrentHistory(scope, epoch, generation)) return@withContext emptyList()
+                val original = originalById[accepted.id]?.takeIf { it.raw == accepted }
+                    ?: repo.decryptIncoming(chatId, accepted, epoch)
+                original?.let(decrypted::add)
+            }
+            decrypted
+        }
+        return acceptedMessages.takeIf { isCurrentHistory(scope, epoch, generation) }.orEmpty()
+    }
+
+    private fun setInitialServerTailCursors(messages: List<PrivateChatRepository.DecryptedPrivateMessage>) {
+        val raw = messages.map { it.raw }
+        val oldest = raw.minWithOrNull(privateMessageChronology)
+        val newest = raw.maxWithOrNull(privateMessageChronology)
+        serverBeforeCursor = oldest?.toPrivateCursor()
+        serverAfterCursor = newest?.toPrivateCursor()
+        hasMoreServerBefore = raw.size >= PRIVATE_HISTORY_PAGE_SIZE
+        hasMoreServerAfter = false
+    }
+
+    private fun setInitialServerSearchCursors(messages: List<PrivateChatRepository.DecryptedPrivateMessage>) {
+        val raw = messages.map { it.raw }
+        val target = raw.firstOrNull { it.id == targetMessageId } ?: return
+        val before = raw.count { privateMessageChronology.compare(it, target) < 0 }
+        val after = raw.count { privateMessageChronology.compare(it, target) > 0 }
+        serverBeforeCursor = raw.minWithOrNull(privateMessageChronology)?.toPrivateCursor()
+        serverAfterCursor = raw.maxWithOrNull(privateMessageChronology)?.toPrivateCursor()
+        hasMoreServerBefore = before >= PRIVATE_SEARCH_WINDOW_SIZE
+        hasMoreServerAfter = after >= PRIVATE_SEARCH_WINDOW_SIZE
+    }
+
+    private fun installPrivateTimelineObservers() {
+        if (readObserversInstalled) return
+        readObserversInstalled = true
+        binding.messagesRecyclerView.addOnScrollListener(privateTimelineScrollListener)
+        activity.lifecycle.addObserver(readLifecycleObserver)
+        activity.window.decorView.viewTreeObserver.takeIf { it.isAlive }
+            ?.addOnWindowFocusChangeListener(windowFocusListener)
+    }
+
+    private fun removePrivateTimelineObservers() {
+        if (!readObserversInstalled) return
+        readObserversInstalled = false
+        binding.messagesRecyclerView.removeOnScrollListener(privateTimelineScrollListener)
+        activity.lifecycle.removeObserver(readLifecycleObserver)
+        activity.window.decorView.viewTreeObserver.takeIf { it.isAlive }
+            ?.removeOnWindowFocusChangeListener(windowFocusListener)
+    }
+
+    private fun maybeLoadPrivateHistoryAtEdges() {
+        if (!historyUnlocked) return
+        val layoutManager = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        if (layoutManager.itemCount == 0) return
+        if (layoutManager.findFirstVisibleItemPosition() in 0..PRIVATE_PAGE_EDGE_THRESHOLD) {
+            loadPrivateHistory(PageDirection.BEFORE)
+        }
+        if (layoutManager.findLastVisibleItemPosition() >= layoutManager.itemCount - 1 - PRIVATE_PAGE_EDGE_THRESHOLD) {
+            loadPrivateHistory(PageDirection.AFTER)
+        }
+    }
+
+    private fun loadPrivateHistory(direction: PageDirection) {
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: return
+        val generation = historyGeneration
+        val before = direction == PageDirection.BEFORE
+        if (before && loadingBefore || !before && loadingAfter) return
+        val online = networkAvailability.value != NetworkAvailability.NONE
+        if (online) {
+            val cursor = if (before) serverBeforeCursor else serverAfterCursor
+            if (cursor == null || if (before) !hasMoreServerBefore else !hasMoreServerAfter) return
+        } else {
+            val cursor = if (before) privateCacheBeforeMessageId else privateCacheAfterMessageId
+            if (cursor == null || if (before) !hasMoreCachedBefore else !hasMoreCachedAfter) return
+        }
+
+        if (before) loadingBefore = true else loadingAfter = true
+        val requestGeneration = if (before) ++beforePageRequestGeneration else ++afterPageRequestGeneration
+        val job = activity.lifecycleScope.launch {
+            try {
+                if (online) loadServerHistoryPage(direction, scope, epoch, generation)
+                else loadCachedHistoryPage(direction, scope, epoch, generation)
+            } finally {
+                val currentRequestGeneration = if (before) beforePageRequestGeneration else afterPageRequestGeneration
+                if (requestGeneration == currentRequestGeneration) {
+                    if (before) {
+                        loadingBefore = false
+                        loadBeforeJob = null
+                    } else {
+                        loadingAfter = false
+                        loadAfterJob = null
+                    }
+                }
+            }
+        }
+        if (before) loadBeforeJob = job else loadAfterJob = job
+    }
+
+    private suspend fun loadCachedHistoryPage(
+        direction: PageDirection,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+    ) {
+        val before = direction == PageDirection.BEFORE
+        val cursor = (if (before) privateCacheBeforeMessageId else privateCacheAfterMessageId) ?: return
+        val page = try {
+            if (before) {
+                chatCacheRepository.cachedPrivateMessagesPage(scope, chatId, cursor, PRIVATE_HISTORY_PAGE_SIZE)
+            } else {
+                chatCacheRepository.cachedPrivateMessagesAfterPage(scope, chatId, cursor, PRIVATE_HISTORY_PAGE_SIZE)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Failed to load cached private history page", error)
+            return
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return
+
+        val nextCursor = if (before) page.nextBeforeMessageId else page.nextAfterMessageId
+        val advances = nextCursor != null && if (before) nextCursor < cursor else nextCursor > cursor
+        if (before) {
+            privateCacheBeforeMessageId = nextCursor.takeIf { advances }
+            hasMoreCachedBefore = advances
+        } else {
+            privateCacheAfterMessageId = nextCursor.takeIf { advances }
+            hasMoreCachedAfter = advances
+        }
+
+        val decrypted = decryptPrivateMessages(page.messages, scope, epoch, generation)
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        privateTimeline.upsertAll(decrypted)
+        renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+    }
+
+    private suspend fun loadServerHistoryPage(
+        direction: PageDirection,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+    ) {
+        val before = direction == PageDirection.BEFORE
+        val cursor = (if (before) serverBeforeCursor else serverAfterCursor) ?: return
+        val offsetBefore = if (before) PRIVATE_HISTORY_PAGE_SIZE else 0
+        val offsetAfter = if (before) 0 else PRIVATE_HISTORY_PAGE_SIZE
+        val result = fetchServerPageWithFallback(
+            cursor = cursor,
+            direction = direction,
+            offsetBefore = offsetBefore,
+            offsetAfter = offsetAfter,
+            scope = scope,
+            epoch = epoch,
+            generation = generation,
+        )
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        if (result.isFailure) {
+            Log.w(TAG, "Failed to load private history page", result.exceptionOrNull())
+            return
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        val serverPage = result.getOrThrow()
+        val messages = serverPage.messages
+        val accepted = acceptPrivateHistoryPage(messages, scope, epoch, generation)
+        if (!isCurrentHistory(scope, epoch, generation)) return
+
+        val anchor = messages.firstOrNull { it.raw.id == serverPage.anchorMessageId }?.raw
+        if (anchor == null) {
+            if (before) hasMoreServerBefore = false else hasMoreServerAfter = false
+            return
+        }
+        advanceServerCursor(direction, anchor, messages)
+        privateTimeline.upsertAll(accepted)
+        renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+    }
+
+    private data class ServerPage(
+        val anchorMessageId: Long,
+        val messages: List<PrivateChatRepository.DecryptedPrivateMessage>,
+    )
+
+    private suspend fun fetchServerPageWithFallback(
+        cursor: PrivateCursor,
+        direction: PageDirection,
+        offsetBefore: Int,
+        offsetAfter: Int,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+    ): Result<ServerPage> {
+        val known = privateTimeline.snapshot().map { it.raw }
+        val marker = cursor.toRawMarker()
+        val adjacentKnownAnchors = if (direction == PageDirection.BEFORE) {
+            known.filter { it.id != cursor.messageId && privateMessageChronology.compare(it, marker) > 0 }
+                .sortedWith(privateMessageChronology) +
+                known.filter { it.id != cursor.messageId && privateMessageChronology.compare(it, marker) < 0 }
+                    .sortedWith(privateMessageChronology.reversed())
+        } else {
+            known.filter { it.id != cursor.messageId && privateMessageChronology.compare(it, marker) < 0 }
+                .sortedWith(privateMessageChronology.reversed()) +
+                known.filter { it.id != cursor.messageId && privateMessageChronology.compare(it, marker) > 0 }
+                    .sortedWith(privateMessageChronology)
+        }
+        val anchors = (listOf(cursor.messageId) + adjacentKnownAnchors.map { it.id })
+            .distinct()
+            .take(PRIVATE_FALLBACK_ANCHOR_LIMIT + 1)
+        var lastError: Throwable? = null
+        for (anchorId in anchors) {
+            if (!isCurrentHistory(scope, epoch, generation)) return Result.failure(CancellationException())
+            val result = repo.listEncryptedMessages(chatId, anchorId, offsetBefore, offsetAfter)
+            if (result.isSuccess) {
+                if (!isCurrentHistory(scope, epoch, generation)) return Result.failure(CancellationException())
+                val messages = decryptPrivateMessages(result.getOrThrow(), scope, epoch, generation)
+                if (!isCurrentHistory(scope, epoch, generation)) return Result.failure(CancellationException())
+                if (messages.any { it.raw.id == anchorId }) return Result.success(ServerPage(anchorId, messages))
+                continue
+            }
+            val error = result.exceptionOrNull() ?: continue
+            lastError = error
+            if (!error.grpcErrorCode().equals(MessageErrorCodes.MESSAGE_NOT_FOUND, ignoreCase = true)) {
+                return Result.failure(error)
+            }
+        }
+        return Result.failure(lastError ?: IllegalStateException("Private history anchor was not found"))
+    }
+
+    private fun PrivateCursor.toRawMarker(): Shared.EncryptedMessage = Shared.EncryptedMessage.newBuilder()
+        .setId(messageId)
+        .setChatId(chatId)
+        .setSentAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(seconds).setNanos(nanos))
+        .build()
+
+    private fun advanceServerCursor(
+        direction: PageDirection,
+        anchor: Shared.EncryptedMessage,
+        messages: List<PrivateChatRepository.DecryptedPrivateMessage>,
+    ) {
+        val before = direction == PageDirection.BEFORE
+        val sideRows = messages.map { it.raw }.filter {
+            val comparison = privateMessageChronology.compare(it, anchor)
+            if (before) comparison < 0 else comparison > 0
+        }
+        val next = if (before) sideRows.minWithOrNull(privateMessageChronology)
+        else sideRows.maxWithOrNull(privateMessageChronology)
+        val progressed = next != null && if (before) {
+            privateMessageChronology.compare(next, anchor) < 0
+        } else {
+            privateMessageChronology.compare(next, anchor) > 0
+        }
+        if (before) {
+            serverBeforeCursor = next?.takeIf { progressed }?.toPrivateCursor()
+            hasMoreServerBefore = progressed && sideRows.size >= PRIVATE_HISTORY_PAGE_SIZE
+        } else {
+            serverAfterCursor = next?.takeIf { progressed }?.toPrivateCursor()
+            hasMoreServerAfter = progressed && sideRows.size >= PRIVATE_HISTORY_PAGE_SIZE
+        }
+    }
+
+    private fun isAtBottom(): Boolean = !binding.messagesRecyclerView.canScrollVertically(1)
+
+    private fun captureFirstVisibleMessageAnchor(): ScrollAnchor? {
+        val recycler = binding.messagesRecyclerView
+        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return null
+        val first = layoutManager.findFirstVisibleItemPosition()
+        val last = layoutManager.findLastVisibleItemPosition()
+        if (first < 0 || last < first) return null
+        for (position in first..last) {
+            val item = adapter.currentList.getOrNull(position) ?: continue
+            if (item.type != MessageType.MESSAGE) continue
+            val view = layoutManager.findViewByPosition(position) ?: continue
+            return ScrollAnchor(item.messageId, layoutManager.getDecoratedTop(view))
+        }
+        return null
+    }
+
+    private fun renderPrivateTimeline(
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollAfterSubmit: ScrollAfterSubmit,
+    ) {
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        val anchor = if (scrollAfterSubmit == ScrollAfterSubmit.PRESERVE) captureFirstVisibleMessageAnchor() else null
+        val wasAtBottom = isAtBottom()
+        val items = privateTimeline.snapshot().map { it.toItem() }.toList()
+        val renderGeneration = ++privateRenderGeneration
+        adapter.submitList(items) {
+            if (!isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) return@submitList
+            val recycler = binding.messagesRecyclerView
+            when (scrollAfterSubmit) {
+                ScrollAfterSubmit.PRESERVE -> if (anchor != null) {
+                    recycler.doOnNextLayout {
+                        if (!isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) return@doOnNextLayout
+                        val position = adapter.currentList.indexOfFirst {
+                            it.type == MessageType.MESSAGE && it.messageId == anchor.messageId
+                        }
+                        if (position >= 0) {
+                            (recycler.layoutManager as? LinearLayoutManager)
+                                ?.scrollToPositionWithOffset(position, anchor.top)
+                        }
+                        requestVisibleReadReceipts()
+                    }
+                } else recycler.post {
+                    if (isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) requestVisibleReadReceipts()
+                }
+                ScrollAfterSubmit.TARGET -> {
+                    val target = targetMessageId.takeIf { it > 0L }?.let { id ->
+                        adapter.currentList.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == id }
+                    } ?: -1
+                    recycler.scrollToPosition(if (target >= 0) target else adapter.itemCount.coerceAtLeast(1) - 1)
+                    recycler.post {
+                        if (isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) requestVisibleReadReceipts()
+                    }
+                }
+                ScrollAfterSubmit.BOTTOM -> {
+                    recycler.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
+                    recycler.post {
+                        if (isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) requestVisibleReadReceipts()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isCurrentPrivateRender(
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        renderGeneration: Long,
+    ): Boolean = renderGeneration == privateRenderGeneration && isCurrentHistory(scope, epoch, generation)
+
+    private fun requestVisibleReadReceipts() {
+        val active = isPrivateReadActive()
+        if (!active) {
+            readReceiptState.observe(active = false, eligibleCutoff = null)
+            return
+        }
+        val recycler = binding.messagesRecyclerView
+        if (recycler.hasPendingAdapterUpdates()) {
+            readReceiptState.observe(active = true, eligibleCutoff = null)
+            return
+        }
+        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
+        val first = layoutManager.findFirstVisibleItemPosition()
+        val last = layoutManager.findLastVisibleItemPosition()
+        val visibleIds = if (first < 0 || last < first) emptyList() else (first..last).mapNotNull { position ->
+            adapter.currentList.getOrNull(position)
+                ?.takeIf { it.type == MessageType.MESSAGE && layoutManager.findViewByPosition(position) != null }
+                ?.messageId
+        }
+        val cutoff = privateTimeline.visibleIncomingReadCutoff(visibleIds, accountUserId)
+        val next = readReceiptState.observe(active = true, eligibleCutoff = cutoff) ?: return
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: return
+        sendReadReceipt(next, scope, epoch)
+    }
+
+    private fun isPrivateReadActive(): Boolean {
+        if (activity.isFinishing || activity.isDestroyed ||
+            activity.lifecycle.currentState != Lifecycle.State.RESUMED ||
+            !activity.window.decorView.hasWindowFocus()
+        ) return false
+        val scope = cacheScope ?: return false
+        val epoch = historyKeyEpoch ?: return false
+        return isCurrentPrivateAccess(scope, epoch)
+    }
+
+    private fun sendReadReceipt(cutoff: Long, scope: CacheScope, epoch: Long) {
+        val attempt = ++readReceiptAttempt
+        readReceiptJob = activity.lifecycleScope.launch {
+            val result = try {
+                repo.markMessagesRead(chatId, cutoff)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            withContext(Dispatchers.Main.immediate) {
+                if (attempt != readReceiptAttempt) return@withContext
+                readReceiptJob = null
+                if (!isCurrentPrivateAccess(scope, epoch)) {
+                    readReceiptState.clear()
+                    return@withContext
+                }
+                result.exceptionOrNull()?.let { Log.w(TAG, "Private read receipt failed", it) }
+                val next = readReceiptState.complete(cutoff, result.isSuccess, isPrivateReadActive())
+                if (next != null && isPrivateReadActive()) sendReadReceipt(next, scope, epoch)
             }
         }
     }
@@ -566,11 +1167,14 @@ class PrivateChatController(
                         runCatching { chatCacheRepository.savePrivateMessages(expectedScope, chatId, listOf(sent.raw)) }
                     }
                     withContext(Dispatchers.Main.immediate) {
-                        if (!isUiActive()) return@withContext
-                        val newList = adapter.currentList + sent.toItem()
-                        adapter.submitList(newList) {
-                            binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
-                        }
+                        if (!isUiActive() || !isCurrentPrivateAccess(expectedScope, expectedKeyEpoch)) return@withContext
+                        privateTimeline.upsert(sent)
+                        renderPrivateTimeline(
+                            expectedScope,
+                            expectedKeyEpoch,
+                            historyGeneration,
+                            ScrollAfterSubmit.BOTTOM,
+                        )
                     }
                 } else {
                     val error = result.exceptionOrNull() ?: IllegalStateException("Private message send failed")
@@ -617,12 +1221,10 @@ class PrivateChatController(
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    if (event.message.senderId == globalParam.userId) return@collect
-                    val decrypted = repo.decryptIncoming(chatId, event.message) ?: return@collect
+                    val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    val newList = adapter.currentList + decrypted.toItem()
-                    submitPrivateHistory(newList, scope, epoch, generation, scrollToTarget = false)
-                    repo.markMessagesRead(chatId, event.message.id)
+                    privateTimeline.upsert(decrypted)
+                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
                 }
         }
         activity.lifecycleScope.launch {
@@ -631,19 +1233,12 @@ class PrivateChatController(
                 .collect { event ->
                     val scope = cacheScope ?: return@collect
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
-                    if (searchTargetKeyEpoch != null) {
-                        loadHistory()
-                        return@collect
-                    }
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    val decrypted = repo.decryptIncoming(chatId, event.message) ?: return@collect
+                    val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    val current = adapter.currentList
-                    val index = current.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == event.message.id }
-                    if (index < 0) return@collect
-                    submitPrivateHistory(current.toMutableList().apply { this[index] = decrypted.toItem() },
-                        scope, epoch, generation, scrollToTarget = false)
+                    privateTimeline.upsert(decrypted)
+                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
                 }
         }
         activity.lifecycleScope.launch {
@@ -652,13 +1247,14 @@ class PrivateChatController(
                 .collect { event ->
                     val scope = cacheScope ?: return@collect
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
-                    if (searchTargetKeyEpoch != null) loadHistory()
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    val updated = adapter.currentList.filterNot {
-                        it.type == MessageType.MESSAGE && it.messageId == event.messageId
+                    privateTimeline.delete(event.messageId)
+                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+                    if (event.messageId == targetMessageId) {
+                        Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+                        activity.finish()
                     }
-                    submitPrivateHistory(updated, scope, epoch, generation, scrollToTarget = false)
                 }
         }
     }
@@ -674,39 +1270,4 @@ class PrivateChatController(
         )
     }
 
-    private fun showHistory(
-        messages: List<PrivateChatRepository.DecryptedPrivateMessage>,
-        scope: CacheScope,
-        epoch: Long,
-        generation: Long,
-    ) {
-        if (!isCurrentHistory(scope, epoch, generation)) return
-        val items = messages.map { it.toItem() }
-        if (targetMessageId > 0L && items.none { it.messageId == targetMessageId }) {
-            Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
-            return
-        }
-        submitPrivateHistory(items, scope, epoch, generation, scrollToTarget = true)
-    }
-
-    private fun submitPrivateHistory(
-        items: List<MessageItem>,
-        scope: CacheScope,
-        epoch: Long,
-        generation: Long,
-        scrollToTarget: Boolean,
-    ) {
-        if (!isCurrentHistory(scope, epoch, generation)) return
-        adapter.submitList(items) {
-            if (!isCurrentHistory(scope, epoch, generation)) {
-                adapter.submitList(emptyList())
-                return@submitList
-            }
-            if (!scrollToTarget) return@submitList
-            val target = targetMessageId.takeIf { it > 0L }?.let { id ->
-                items.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == id }
-            } ?: -1
-            binding.messagesRecyclerView.scrollToPosition(if (target >= 0) target else adapter.itemCount.coerceAtLeast(1) - 1)
-        }
-    }
 }

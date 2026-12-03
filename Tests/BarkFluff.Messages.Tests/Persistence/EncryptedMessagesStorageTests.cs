@@ -1,4 +1,5 @@
 using BarkFluff.Messages.Persistence.Services;
+using BarkFluff.Messages.Persistence.Exceptions;
 
 namespace BarkFluff.Messages.Tests.Persistence;
 
@@ -122,5 +123,64 @@ public class EncryptedMessagesStorageTests
         var result = await _h.EncryptedMessagesStorage.ListByChatAsync(chat.Id, null, 3, 0);
 
         result.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task ListByChatAsync_AnchorIncludesStableIdOrderedPagesWhenSentAtTies()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var sentAt = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var messages = Enumerable.Range(1, 120)
+            .Select(_ => new Domain.EncryptedMessage
+            {
+                ChatId = chat.Id,
+                SenderId = 1,
+                SenderDeviceId = Guid.NewGuid(),
+                SentAt = sentAt,
+                Ciphertext = [1],
+                Nonce = [1],
+            })
+            .ToList();
+        _h.DbContext.EncryptedMessages.AddRange(messages);
+        await _h.DbContext.SaveChangesAsync();
+
+        var anchorId = messages[60].Id;
+        var result = await _h.EncryptedMessagesStorage.ListByChatAsync(chat.Id, anchorId, 50, 50);
+
+        result.Select(message => message.Id).Should().Equal(Enumerable.Range(11, 101).Select(index => (long)index));
+    }
+
+    [Fact]
+    public async Task ListByChatAsync_NoAnchorReturnsNewestIdsWhenSentAtTies()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var sentAt = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var messages = Enumerable.Range(1, 120)
+            .Select(_ => new Domain.EncryptedMessage
+            {
+                ChatId = chat.Id,
+                SenderId = 1,
+                SenderDeviceId = Guid.NewGuid(),
+                SentAt = sentAt,
+                Ciphertext = [1],
+                Nonce = [1],
+            })
+            .ToList();
+        _h.DbContext.EncryptedMessages.AddRange(messages);
+        await _h.DbContext.SaveChangesAsync();
+
+        var result = await _h.EncryptedMessagesStorage.ListByChatAsync(chat.Id, null, 50, 0);
+
+        result.Select(message => message.Id).Should().Equal(Enumerable.Range(71, 50).Select(index => (long)index));
+    }
+
+    [Fact]
+    public async Task ListByChatAsync_UnknownAnchorThrowsFromMessageNotFound()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+
+        var act = () => _h.EncryptedMessagesStorage.ListByChatAsync(chat.Id, 999, 50, 50);
+
+        await act.Should().ThrowAsync<FromMessageNotFoundException>();
     }
 }

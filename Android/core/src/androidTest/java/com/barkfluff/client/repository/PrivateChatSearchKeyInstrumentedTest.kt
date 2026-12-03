@@ -34,6 +34,7 @@ class PrivateChatSearchKeyInstrumentedTest {
         val secondRepository = PrivateChatRepository(context, GrpcApiTransport(context))
         val epoch = secondRepository.activeSearchKeyEpoch(chatId)
         assertNotNull("remembered key should load before the private chat is opened", epoch)
+        val expectedEpoch = checkNotNull(epoch)
 
         val text = "cached private phrase"
         val aad = PrivateChatCrypto.privateChatAad(chatId)
@@ -48,16 +49,20 @@ class PrivateChatSearchKeyInstrumentedTest {
             .setAssociatedData(ByteString.copyFrom(aad))
             .build()
 
-        assertEquals(text, secondRepository.decryptSearchMessage(chatId, message, epoch!!))
+        assertEquals(text, secondRepository.decryptSearchMessage(chatId, message, expectedEpoch))
+        assertEquals(text, secondRepository.decryptIncoming(chatId, message, expectedEpoch)?.plaintext)
         secondRepository.forgetKey(chatId)
-        assertNull(secondRepository.decryptSearchMessage(chatId, message, epoch))
-        assertFalse(secondRepository.isSearchKeyCurrent(chatId, epoch))
+        assertNull(secondRepository.decryptSearchMessage(chatId, message, expectedEpoch))
+        assertNull(secondRepository.decryptIncoming(chatId, message, expectedEpoch))
+        assertFalse(secondRepository.isSearchKeyCurrent(chatId, expectedEpoch))
 
         assertTrue(secondRepository.unlockExistingChat(chatId, salt, verifier, passphrase, rememberKey = true))
         val restoredEpoch = secondRepository.activeSearchKeyEpoch(chatId)
         assertNotNull(restoredEpoch)
+        val expectedRestoredEpoch = checkNotNull(restoredEpoch)
         secondRepository.forgetAll()
-        assertNull(secondRepository.decryptSearchMessage(chatId, message, restoredEpoch!!))
-        assertFalse(secondRepository.isSearchKeyCurrent(chatId, restoredEpoch))
+        assertNull(secondRepository.decryptSearchMessage(chatId, message, expectedRestoredEpoch))
+        assertNull(secondRepository.decryptIncoming(chatId, message, expectedRestoredEpoch))
+        assertFalse(secondRepository.isSearchKeyCurrent(chatId, expectedRestoredEpoch))
     }
 }
