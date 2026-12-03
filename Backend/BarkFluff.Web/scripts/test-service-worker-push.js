@@ -161,8 +161,136 @@ async function checkLogoutWithOldWorker() {
     await logout;
 }
 
+async function checkInstallRegistrationWithoutPushConfiguration() {
+    let registrations = 0;
+    const registration = { active: {}, waiting: null, installing: null, addEventListener: function () {} };
+    const window = {
+        BF: { node: { key: function (key) { return key; } } },
+        isSecureContext: true,
+        addEventListener: function () {}
+    };
+    const pushPath = path.join(__dirname, '../wwwroot/js/app/push.js');
+    vm.runInNewContext(fs.readFileSync(pushPath, 'utf8'), {
+        window: window,
+        BF: window.BF,
+        navigator: {
+            serviceWorker: {
+                register: function () { registrations++; return Promise.resolve(registration); },
+                addEventListener: function () {}
+            }
+        },
+        localStorage: { getItem: function () { return null; }, removeItem: function () {} },
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        Promise: Promise,
+        console: { warn: function () {} }
+    });
+
+    window.BF.push.init();
+    await new Promise(setImmediate);
+    assert.equal(registrations, 1, 'PWA install/offline support registers without Notification, Firebase, VAPID, or push permission');
+    assert.equal(window.BF.push.isSupported(), false, 'push enrollment remains unavailable without its optional configuration');
+}
+
+async function checkSynchronousRegistrationFailureIsOptional() {
+    let registrations = 0;
+    let warned = false;
+    const window = {
+        BF: { node: { key: function (key) { return key; } } },
+        isSecureContext: true,
+        addEventListener: function () {}
+    };
+    const pushPath = path.join(__dirname, '../wwwroot/js/app/push.js');
+    vm.runInNewContext(fs.readFileSync(pushPath, 'utf8'), {
+        window: window,
+        BF: window.BF,
+        navigator: {
+            serviceWorker: {
+                register: function () { registrations++; throw new Error('registration blocked'); },
+                addEventListener: function () {}
+            }
+        },
+        localStorage: { getItem: function () { return null; }, removeItem: function () {} },
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        Promise: Promise,
+        console: { warn: function () { warned = true; } }
+    });
+
+    assert.doesNotThrow(function () { window.BF.push.init(); });
+    await new Promise(setImmediate);
+    assert.equal(registrations, 1);
+    assert.equal(warned, true, 'service worker registration exceptions are logged and remain optional');
+}
+
+async function checkOptionalFirebaseFailuresDoNotBreakWorkerInstallOrOfflineNavigation() {
+    const handlers = new Map();
+    let shellPaths = [];
+    let warnings = 0;
+    const cache = {
+        addAll: function (paths) { shellPaths = paths; return Promise.resolve(); },
+        put: function () { return Promise.resolve(); },
+        add: function (url) {
+            return url.indexOf('firebase-messaging') >= 0 ? Promise.reject(new Error('optional vendor unavailable')) : Promise.resolve();
+        }
+    };
+    const firebase = {
+        apps: [],
+        initializeApp: function () { throw new Error('optional config invalid'); },
+        messaging: function () { throw new Error('messaging must not initialize'); }
+    };
+    const context = vm.createContext({
+        URL,
+        Promise,
+        Set,
+        Map,
+        firebase,
+        console: { warn: function () { warnings++; } },
+        importScripts: function () { throw new Error('optional push script unavailable'); },
+        caches: {
+            open: function () { return Promise.resolve(cache); },
+            match: function (url) { return Promise.resolve(url === '/offline.html' ? 'offline page' : undefined); }
+        },
+        fetch: function (request) {
+            if (request === '/js/app/app-manifest.json') {
+                return Promise.resolve({
+                    ok: true,
+                    clone: function () { return {}; },
+                    json: function () { return Promise.resolve({ src: '/js/app/app-hash.js' }); }
+                });
+            }
+            return Promise.reject(new Error('offline'));
+        },
+        self: {
+            location: { origin: 'https://barkfluff.test' },
+            BF_PWA_CONFIG: { firebase: {} },
+            firebase: firebase,
+            addEventListener: function (type, handler) { handlers.set(type, handler); }
+        }
+    });
+
+    const workerPath = path.join(__dirname, '../wwwroot/service-worker.js');
+    vm.runInContext(fs.readFileSync(workerPath, 'utf8'), context, { filename: workerPath });
+
+    let install;
+    handlers.get('install')({ waitUntil: function (promise) { install = promise; } });
+    await install;
+    assert.ok(shellPaths.includes('/offline.html'), 'offline page remains in the required app shell');
+    assert.ok(warnings >= 3, 'optional imports and Firebase initialization failures are contained');
+
+    let navigation;
+    handlers.get('fetch')({
+        request: { url: 'https://barkfluff.test/messenger', mode: 'navigate', method: 'GET' },
+        respondWith: function (promise) { navigation = promise; }
+    });
+    assert.equal(await navigation, 'offline page', 'offline fallback still works without Firebase');
+}
+
 async function main() {
     await checkLogoutWithOldWorker();
+    await checkInstallRegistrationWithoutPushConfiguration();
+    await checkSynchronousRegistrationFailureIsOptional();
+    await checkOptionalFirebaseFailuresDoNotBreakWorkerInstallOrOfflineNavigation();
     const uninitialized = createWorker(createIndexedDb(), []);
     await uninitialized.context.handlePushData({
         type: 'new_message', chat_id: 'chat-a', message_id: '1', recipient_user_id: '7'
