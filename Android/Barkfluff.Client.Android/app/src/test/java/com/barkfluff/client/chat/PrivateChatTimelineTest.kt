@@ -289,6 +289,113 @@ class PrivateChatTimelineTest {
     }
 
     @Test
+    fun dragWhileBottomDiffCommitIsPendingCancelsScrollWithoutDroppingRows() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.upsert(message(1))
+        val intent = policy.capture(wasAtBottom = true, targetMessageId = null)
+        val scheduledAction = policy.resolve(
+            intent,
+            isAtBottomNow = true,
+            targetWasMissingBeforePage = false,
+            pageContainsTarget = false,
+        )
+        assertEquals(PrivateHistoryScrollAction.BOTTOM, scheduledAction)
+
+        val diffCommit = CompletableDeferred<Unit>()
+        val callbackAction = async {
+            diffCommit.await()
+            policy.resolveAtCommit(intent, scheduledAction)
+        }
+        policy.userStartedDragging()
+        timeline.upsert(message(2))
+        diffCommit.complete(Unit)
+
+        assertEquals(PrivateHistoryScrollAction.PRESERVE, callbackAction.await())
+        assertEquals(listOf(1L, 2L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
+    fun dragWhileTargetDiffCommitIsPendingCancelsScrollWithoutDroppingTarget() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        val intent = policy.capture(wasAtBottom = false, targetMessageId = 77L)
+        val scheduledAction = policy.resolve(
+            intent,
+            isAtBottomNow = false,
+            targetWasMissingBeforePage = true,
+            pageContainsTarget = true,
+        )
+        assertEquals(PrivateHistoryScrollAction.TARGET, scheduledAction)
+
+        val diffCommit = CompletableDeferred<Unit>()
+        val callbackAction = async {
+            diffCommit.await()
+            policy.resolveAtCommit(intent, scheduledAction)
+        }
+        policy.userStartedDragging()
+        timeline.upsert(message(77))
+        diffCommit.complete(Unit)
+
+        assertEquals(PrivateHistoryScrollAction.PRESERVE, callbackAction.await())
+        assertEquals(listOf(77L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
+    fun bottomAndTargetActionsRemainScheduledWhenNoDragOccursBeforeCommit() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val bottomIntent = policy.capture(wasAtBottom = true, targetMessageId = null)
+        val bottom = policy.resolve(
+            bottomIntent,
+            isAtBottomNow = true,
+            targetWasMissingBeforePage = false,
+            pageContainsTarget = false,
+        )
+        val bottomCommit = CompletableDeferred<Unit>()
+        val bottomCallback = async {
+            bottomCommit.await()
+            policy.resolveAtCommit(bottomIntent, bottom)
+        }
+        bottomCommit.complete(Unit)
+        assertEquals(PrivateHistoryScrollAction.BOTTOM, bottomCallback.await())
+
+        val targetIntent = policy.capture(wasAtBottom = false, targetMessageId = 77L)
+        val target = policy.resolve(
+            targetIntent,
+            isAtBottomNow = false,
+            targetWasMissingBeforePage = true,
+            pageContainsTarget = true,
+        )
+        val targetCommit = CompletableDeferred<Unit>()
+        val targetCallback = async {
+            targetCommit.await()
+            policy.resolveAtCommit(targetIntent, target)
+        }
+        targetCommit.complete(Unit)
+        assertEquals(PrivateHistoryScrollAction.TARGET, targetCallback.await())
+    }
+
+    @Test
+    fun dragWhilePreservedAnchorWaitsForNextLayoutSuppressesAnchorRestore() = runTest {
+        val policy = PrivateHistoryScrollPolicy()
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.upsert(message(1))
+        val renderIntent = policy.capture(wasAtBottom = false, targetMessageId = null)
+        val nextLayout = CompletableDeferred<Unit>()
+        val shouldRestoreAnchor = async {
+            nextLayout.await()
+            policy.isCurrent(renderIntent)
+        }
+
+        policy.userStartedDragging()
+        timeline.upsert(message(2))
+        nextLayout.complete(Unit)
+
+        assertFalse(shouldRestoreAnchor.await())
+        assertEquals(listOf(1L, 2L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
     fun rapidUpdatesRemainInOwnerSnapshotWhileAnEarlierRenderIsPending() = runTest {
         val timeline = PrivateChatTimeline(CHAT_ID)
         val renderCommit = CompletableDeferred<Unit>()

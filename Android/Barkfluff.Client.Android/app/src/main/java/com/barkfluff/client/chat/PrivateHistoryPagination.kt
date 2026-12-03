@@ -219,13 +219,22 @@ internal class PrivateHistoryScrollPolicy {
         userScrollGeneration++
     }
 
+    fun isCurrent(intent: PrivateHistoryScrollIntent): Boolean =
+        intent.generation == userScrollGeneration
+
+    fun resolveAtCommit(
+        intent: PrivateHistoryScrollIntent,
+        requestedAction: PrivateHistoryScrollAction,
+    ): PrivateHistoryScrollAction =
+        if (isCurrent(intent)) requestedAction else PrivateHistoryScrollAction.PRESERVE
+
     fun resolve(
         intent: PrivateHistoryScrollIntent,
         isAtBottomNow: Boolean,
         targetWasMissingBeforePage: Boolean,
         pageContainsTarget: Boolean,
     ): PrivateHistoryScrollAction {
-        if (intent.generation != userScrollGeneration) return PrivateHistoryScrollAction.PRESERVE
+        if (!isCurrent(intent)) return PrivateHistoryScrollAction.PRESERVE
         if (intent.targetMessageId != null) {
             return if (targetWasMissingBeforePage && pageContainsTarget) {
                 PrivateHistoryScrollAction.TARGET

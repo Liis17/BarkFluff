@@ -113,7 +113,6 @@ class PrivateChatController(
 
     private data class ScrollAnchor(val messageId: Long, val top: Int)
     private data class PageLoadOutcome(val cursorAdvanced: Boolean = false, val addedVisibleRow: Boolean = false)
-    private enum class ScrollAfterSubmit { PRESERVE, TARGET, BOTTOM }
 
     private val privateTimelineScrollListener = object : RecyclerView.OnScrollListener() {
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -642,6 +641,7 @@ class PrivateChatController(
                             targetWasMissingBeforePage = targetWasMissing,
                             pageContainsTarget = messages.any { it.raw.id == targetMessageId },
                         ),
+                        scrollIntent,
                     )
                 }
             }
@@ -685,6 +685,7 @@ class PrivateChatController(
                     epoch,
                     generation,
                     historyScrollAction(scrollIntent, targetWasMissing, pageContainsTarget),
+                    scrollIntent,
                 )
             }.onFailure { error ->
                 historyNeedsRetry = true
@@ -746,18 +747,13 @@ class PrivateChatController(
         intent: PrivateHistoryScrollIntent,
         targetWasMissingBeforePage: Boolean,
         pageContainsTarget: Boolean,
-    ): ScrollAfterSubmit = when (
+    ): PrivateHistoryScrollAction =
         privateHistoryScrollPolicy.resolve(
             intent = intent,
             isAtBottomNow = isAtBottom(),
             targetWasMissingBeforePage = targetWasMissingBeforePage,
             pageContainsTarget = pageContainsTarget,
         )
-    ) {
-        PrivateHistoryScrollAction.PRESERVE -> ScrollAfterSubmit.PRESERVE
-        PrivateHistoryScrollAction.TARGET -> ScrollAfterSubmit.TARGET
-        PrivateHistoryScrollAction.BOTTOM -> ScrollAfterSubmit.BOTTOM
-    }
 
     private fun installPrivateTimelineObservers() {
         if (readObserversInstalled) return
@@ -876,7 +872,7 @@ class PrivateChatController(
         val knownIds = privateTimeline.snapshot().map { it.raw.id }.toSet()
         val addedVisibleRow = decrypted.any { !it.raw.isDeleted && it.raw.id !in knownIds }
         privateTimeline.upsertAll(decrypted)
-        renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+        renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
         return PageLoadOutcome(advanced, addedVisibleRow)
     }
 
@@ -920,7 +916,7 @@ class PrivateChatController(
             return PageLoadOutcome()
         }
         val advanced = privateHistoryPagination.advanceServer(direction, anchor, serverPage.rawMessages)
-        renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+        renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
         val addedVisibleRow = accepted.any { !it.raw.isDeleted && it.raw.id !in knownIds }
         return PageLoadOutcome(advanced, addedVisibleRow)
     }
@@ -1016,33 +1012,46 @@ class PrivateChatController(
         scope: CacheScope,
         epoch: Long,
         generation: Long,
-        scrollAfterSubmit: ScrollAfterSubmit,
+        scrollAfterSubmit: PrivateHistoryScrollAction,
+        scrollIntent: PrivateHistoryScrollIntent? = null,
     ) {
         if (!isCurrentHistory(scope, epoch, generation)) return
-        val anchor = if (scrollAfterSubmit == ScrollAfterSubmit.PRESERVE) captureFirstVisibleMessageAnchor() else null
+        val renderScrollIntent = scrollIntent ?: privateHistoryScrollPolicy.capture(
+            wasAtBottom = false,
+            targetMessageId = null,
+        )
+        val anchor = if (scrollAfterSubmit == PrivateHistoryScrollAction.PRESERVE) {
+            captureFirstVisibleMessageAnchor()
+        } else {
+            null
+        }
         val items = privateTimeline.snapshot().map { it.toItem() }.toList()
         val renderGeneration = ++privateRenderGeneration
         adapter.submitList(items) {
             if (!isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) return@submitList
             val recycler = binding.messagesRecyclerView
-            when (scrollAfterSubmit) {
-                ScrollAfterSubmit.PRESERVE -> if (anchor != null) {
+            when (privateHistoryScrollPolicy.resolveAtCommit(renderScrollIntent, scrollAfterSubmit)) {
+                PrivateHistoryScrollAction.PRESERVE -> if (
+                    anchor != null && privateHistoryScrollPolicy.isCurrent(renderScrollIntent)
+                ) {
                     recycler.doOnNextLayout {
                         if (!isCurrentPrivateRender(scope, epoch, generation, renderGeneration)) return@doOnNextLayout
-                        val position = adapter.currentList.indexOfFirst {
-                            it.type == MessageType.MESSAGE && it.messageId == anchor.messageId
-                        }
-                        if (position >= 0) {
-                            (recycler.layoutManager as? LinearLayoutManager)
-                                ?.scrollToPositionWithOffset(position, anchor.top)
+                        if (privateHistoryScrollPolicy.isCurrent(renderScrollIntent)) {
+                            val position = adapter.currentList.indexOfFirst {
+                                it.type == MessageType.MESSAGE && it.messageId == anchor.messageId
+                            }
+                            if (position >= 0) {
+                                (recycler.layoutManager as? LinearLayoutManager)
+                                    ?.scrollToPositionWithOffset(position, anchor.top)
+                            }
                         }
                         onPrivateTimelineCommitted(scope, epoch, generation, renderGeneration)
                     }
                 } else recycler.post {
                     onPrivateTimelineCommitted(scope, epoch, generation, renderGeneration)
                 }
-                ScrollAfterSubmit.TARGET -> {
-                    val target = targetMessageId.takeIf { it > 0L }?.let { id ->
+                PrivateHistoryScrollAction.TARGET -> {
+                    val target = renderScrollIntent.targetMessageId?.let { id ->
                         adapter.currentList.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == id }
                     } ?: -1
                     recycler.scrollToPosition(if (target >= 0) target else adapter.itemCount.coerceAtLeast(1) - 1)
@@ -1050,7 +1059,7 @@ class PrivateChatController(
                         onPrivateTimelineCommitted(scope, epoch, generation, renderGeneration)
                     }
                 }
-                ScrollAfterSubmit.BOTTOM -> {
+                PrivateHistoryScrollAction.BOTTOM -> {
                     recycler.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
                     recycler.post {
                         onPrivateTimelineCommitted(scope, epoch, generation, renderGeneration)
@@ -1189,7 +1198,7 @@ class PrivateChatController(
                             expectedScope,
                             expectedKeyEpoch,
                             historyGeneration,
-                            ScrollAfterSubmit.BOTTOM,
+                            PrivateHistoryScrollAction.BOTTOM,
                         )
                     }
                 } else {
@@ -1240,7 +1249,7 @@ class PrivateChatController(
                     val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     privateTimeline.upsert(decrypted)
-                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+                    renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
                 }
         }
         activity.lifecycleScope.launch {
@@ -1254,7 +1263,7 @@ class PrivateChatController(
                     val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     privateTimeline.upsert(decrypted)
-                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+                    renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
                 }
         }
         activity.lifecycleScope.launch {
@@ -1266,7 +1275,7 @@ class PrivateChatController(
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     privateTimeline.delete(event.messageId)
-                    renderPrivateTimeline(scope, epoch, generation, ScrollAfterSubmit.PRESERVE)
+                    renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
                     if (event.messageId == targetMessageId) {
                         Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
                         activity.finish()
