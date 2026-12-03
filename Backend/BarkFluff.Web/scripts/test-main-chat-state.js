@@ -104,7 +104,7 @@ function createHarness() {
     const captured = {};
     const listeners = {};
     const elements = new Map();
-    const apiCalls = { getChat: [], getChatInfo: [], personChat: [] };
+    const apiCalls = { getChat: [], getChatInfo: [], personChat: [], listLoads: [] };
     const realtimeHandlers = {};
     const modules = [
         'mediaViewer',
@@ -235,7 +235,8 @@ function createHarness() {
     BF.chatList.isSavedMessages = function (chat) {
         return !!chat && chat.id === 'saved';
     };
-    BF.chatList.load = function () {
+    BF.chatList.load = function (reset) {
+        apiCalls.listLoads.push(reset);
         return Promise.resolve();
     };
     BF.chatList.render = function () {};
@@ -378,8 +379,10 @@ async function main() {
         );
     });
 
-    await test('resolved-only event metadata stays outside the paginated sidebar array', async function () {
+    await test('resolved-only message refreshes server pagination without injecting a local sidebar row', async function () {
         const h = createHarness();
+        await h.settle();
+        const loadsBeforeMessage = h.apiCalls.listLoads.length;
         h.captured.chatList.setChats([
             { id: 'first', title: 'First' },
             { id: 'second', title: 'Second' }
@@ -395,6 +398,12 @@ async function main() {
             chatId: 'resolved-only',
             message: { id: 'new', senderId: 99 }
         });
+        assert.equal(
+            h.apiCalls.listLoads.length,
+            loadsBeforeMessage + 1,
+            'a new message refreshes the server sidebar page'
+        );
+        assert.equal(h.apiCalls.listLoads.at(-1), true, 'refresh resets the server offset consistently');
         assert.equal(h.captured.chatList.getChats().length, 2, 'resolved metadata does not change server page count');
         assert.deepEqual(
             h.captured.chatList.getChats().map(function (chat) {
@@ -465,6 +474,34 @@ async function main() {
         await response;
         await h.settle();
         assert.equal(h.apiCalls.getChatInfo.includes('late-person-chat'), false, 'Back leaves the list selected');
+    });
+
+    await test('a late new-chat lookup does not hide the list after returning from an existing chat', async function () {
+        const h = createHarness();
+        await h.settle();
+        h.window.innerWidth = 390;
+        h.captured.chatList.setChats([{ id: 'existing', title: 'Existing', chatType: 0 }]);
+        h.captured.search.openChat('existing');
+        let resolvePersonChat;
+        h.BF.api.getPersonChatId = function () {
+            return new Promise(function (resolve) {
+                resolvePersonChat = resolve;
+            });
+        };
+        h.BF.api.searchUsers = function () {
+            return Promise.resolve({ users: [{ id: 11, username: 'alice', firstName: 'Alice' }] });
+        };
+        h.BF.newchat.open('message');
+        const input = h.element('#newChatSearch');
+        input.value = 'alice';
+        input.listeners.input();
+        await h.settle();
+        h.element('#newChatResults').children[0].listeners.click();
+        h.BF.mobileNavigation.showList();
+        resolvePersonChat({ chatId: 'late-person' });
+        await h.settle();
+        assert.equal(h.element('.app').classList.contains('mobile-show-list'), true, 'the list remains selected');
+        assert.equal(h.apiCalls.getChatInfo.includes('late-person'), false, 'the stale target stays unopened');
     });
 
     await test('closing with no current chat still invalidates an unresolved open intent', async function () {

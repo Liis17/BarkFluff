@@ -196,7 +196,6 @@
                         null,
                         intentId == null ? undefined : { intentId: intentId }
                     );
-                    if (window.__mobileShowChat) window.__mobileShowChat();
                 }
             }).catch(function (e) {
                 if (e && e.errorCode === '6BC0E7A1-5117-4910-9717-1784E6921F6F') {

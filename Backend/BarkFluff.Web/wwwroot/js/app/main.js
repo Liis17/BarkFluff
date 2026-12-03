@@ -70,6 +70,7 @@
     function moveLoadedChatToFront(chatId) {
         var chatIndex = chats.findIndex(function (chat) { return String(chat.id) === String(chatId); });
         if (chatIndex > 0) chats.unshift(chats.splice(chatIndex, 1)[0]);
+        else if (chatIndex < 0) loadChats(true);
     }
 
     function updateChatMetadata(chat) {
