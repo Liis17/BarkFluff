@@ -176,6 +176,11 @@ function createUiHarness(options) {
             return Promise.resolve();
         }
     };
+    if (Object.prototype.hasOwnProperty.call(options, 'chatMetadata')) {
+        overrides.getChatMetadata = function () {
+            return options.chatMetadata;
+        };
+    }
     if (options.chatType !== undefined) {
         overrides.getCurrentChatType = function () {
             return options.chatType;
@@ -405,6 +410,20 @@ async function main() {
         assert.doesNotMatch(h.messagesEl().innerHTML, /messages-skeleton/);
     });
 
+    await test('private reconnect reload uses resolved metadata outside the loaded sidebar', async function () {
+        var chat = { id: 'p9', privateInviteState: 1 };
+        var h = createUiHarness({ chatId: 'p9', chatType: 1, chatMetadata: chat });
+
+        await h.reload();
+
+        assert.deepEqual(
+            h.calls().filter(function (call) {
+                return call[0] === 'listPrivateMessages';
+            }),
+            [['listPrivateMessages', 'p9']]
+        );
+    });
+
     await test('an edit replaces the decrypted message and only its element in the open private chat', async function () {
         var h = createUiHarness({ chats: [{ id: 'p1' }], messages: [uiMessage(5), uiMessage(6)], rendered: [5, 6] });
         h.emit('private_message_edited', { chatId: 'p1', message: encrypted(5) });
@@ -473,7 +492,7 @@ async function main() {
         assert.deepEqual(h.names(), []);
         h.emit('private_messages_read', { chatId: 'p2', userId: 1, lastReadMessageId: 9 });
         assert.equal(chats[1].countUnread, 0);
-        assert.deepEqual(h.names(), ['renderChatList', 'updateTitleBadge']);
+        assert.deepEqual(h.names(), ['updateChatMetadata', 'renderChatList', 'updateTitleBadge']);
         h.clear();
         h.emit('private_messages_read', { chatId: 'p2', userId: 1, lastReadMessageId: 9 });
         assert.deepEqual(h.names(), [], 'a repeated read does not re-render');
@@ -491,7 +510,7 @@ async function main() {
         h.emit('private_chat_invite_resolution', { chatId: 'p2', accepted: false });
         h.emit('private_chat_invite_resolution', { chatId: 'p2', accepted: false });
         assert.equal(chats[0].privateInviteState, 2);
-        assert.deepEqual(h.names(), ['renderChatList']);
+        assert.deepEqual(h.names(), ['updateChatMetadata', 'renderChatList']);
     });
 
     await test('an accepted resolution for the open chat re-opens it and loads messages', async function () {
@@ -506,7 +525,7 @@ async function main() {
     await test('a resolution for an unknown chat reloads the chat list', async function () {
         var h = createUiHarness({ chats: [] });
         h.emit('private_chat_invite_resolution', { chatId: 'p7', accepted: true });
-        assert.deepEqual(h.calls(), [['loadChats', true]]);
+        assert.deepEqual(h.calls(), [['getChatMetadata', 'p7'], ['loadChats', true]]);
     });
 
     await test('realtime opens the five private streams, maps their events and cancels them on stop', async function () {

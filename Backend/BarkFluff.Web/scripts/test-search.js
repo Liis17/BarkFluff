@@ -77,6 +77,9 @@ function createHarness(options) {
     var toastCalls = [];
     var userSearches = [];
     var pendingSearches = [];
+    var chatSearches = [];
+    var chatSearchOptions = [];
+    var pendingChatSearches = [];
     var messageSearches = [];
     var messageOptions = [];
     var pendingMessageSearches = [];
@@ -98,6 +101,13 @@ function createHarness(options) {
                     pendingSearches.push({ query: query, resolve: resolve });
                 });
             },
+            searchChats: settings.serverSearch ? function (query, searchOptions) {
+                chatSearches.push(query);
+                chatSearchOptions.push(searchOptions || {});
+                return new Promise(function (resolve, reject) {
+                    pendingChatSearches.push({ resolve: resolve, reject: reject });
+                });
+            } : null,
             searchMessages: function (query, searchOptions) {
                 messageSearches.push(query);
                 messageOptions.push(searchOptions);
@@ -186,11 +196,19 @@ function createHarness(options) {
         focused: focused,
         toastCalls: toastCalls,
         userSearches: userSearches,
+        chatSearches: chatSearches,
+        chatSearchOptions: chatSearchOptions,
         messageSearches: messageSearches,
         messageOptions: messageOptions,
         badgeSlots: badgeSlots,
         answerMessages: function (index, hits, nextCursor) {
             pendingMessageSearches[index].resolve({ hits: hits, nextCursor: nextCursor || null });
+        },
+        answerChats: function (index, chats, nextCursor) {
+            pendingChatSearches[index].resolve({ chats: chats, nextCursor: nextCursor || null });
+        },
+        failChats: function (index, error) {
+            pendingChatSearches[index].reject(error || new Error('unavailable'));
         },
         failMessages: function (index) {
             pendingMessageSearches[index].reject(new Error('unavailable'));
@@ -216,6 +234,65 @@ async function test(name, fn) {
 }
 
 async function main() {
+    await test('server chat matches augment loaded results and page independently', async function () {
+        var h = createHarness({ serverSearch: true, chats: [{ id: 'loaded', title: 'needle local', members: [] }] });
+        h.type('needle');
+        assert.equal(h.results.children.filter(function (item) { return item.className === 'search-result-item'; }).length, 1,
+            'loaded matches appear immediately');
+        h.fireDebounce();
+        assert.deepEqual(h.chatSearches, ['needle']);
+        h.answerChats(0, [{ id: 'outside-page', title: 'needle server', members: [] }], 'chat-cursor');
+        await settle();
+        assert.equal(h.results.children.filter(function (item) { return item.className === 'search-result-item'; }).length, 2);
+        var more = h.results.children.find(function (item) { return item.className.indexOf('search-more-chats') >= 0; });
+        more.listeners.click();
+        assert.equal(h.chatSearchOptions[1].cursor, 'chat-cursor');
+        h.answerChats(1, []);
+        await settle();
+    });
+
+    await test('stale server chat results do not replace a newer or cleared query', async function () {
+        var h = createHarness({ serverSearch: true });
+        h.type('first');
+        h.fireDebounce();
+        h.type('second');
+        h.fireDebounce();
+        h.answerChats(0, [{ id: 'stale', title: 'first' }]);
+        await settle();
+        assert.equal(h.results.innerHTML.includes('stale'), false);
+        h.type('');
+        h.answerChats(1, [{ id: 'late', title: 'second' }]);
+        await settle();
+        assert.equal(h.results.classList.contains('visible'), false);
+    });
+
+    await test('an older Messages server reports update-needed without partial chat results', async function () {
+        var h = createHarness({ serverSearch: true });
+        h.type('needle');
+        h.fireDebounce();
+        h.failChats(0, { code: 12, message: 'UNIMPLEMENTED' });
+        h.answer(0, []);
+        h.answerMessages(0, []);
+        await settle();
+        assert.ok(h.results.children.some(function (item) { return item.textContent === 'search.chatsUpdateNeeded'; }));
+        assert.equal(h.results.children.filter(function (item) { return item.className === 'search-result-item'; }).length, 0);
+        var retry = h.results.children.find(function (item) { return item.className.indexOf('search-more-chats') >= 0; });
+        retry.listeners.click();
+        assert.equal(h.chatSearches.length, 2);
+        h.answerChats(1, []);
+        await settle();
+    });
+
+    await test('localized Saved Messages alias enables the explicit server include flag', async function () {
+        var h = createHarness({ serverSearch: true });
+        h.type('savedMessages.title');
+        h.fireDebounce();
+        assert.equal(h.chatSearchOptions[0].includeSavedMessages, true);
+        h.answerChats(0, []);
+        h.answer(0, []);
+        await settle();
+    });
+
     await test('an empty query hides and clears the results', async function () {
         var h = createHarness();
         h.results.classList.add('visible');

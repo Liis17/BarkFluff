@@ -44,6 +44,7 @@
             if (chatId !== deps.getCurrentChatId() && msg.senderId !== myUserId) {
                 chat.countUnread = (chat.countUnread || 0) + 1;
             }
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             chats.splice(chatIdx, 1);
             chats.unshift(chat);
             deps.renderChatList();
@@ -111,6 +112,7 @@
                     chat.countUnread = Math.max(0, (chat.countUnread || 0) - 1);
                 }
             }
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             deps.renderChatList();
             deps.updateTitleBadge();
         }
@@ -123,6 +125,7 @@
         });
         if (ch && ch.lastMessage && ch.lastMessage.id === updatedMsg.id) {
             ch.lastMessage = updatedMsg;
+            if (deps.updateChatMetadata) deps.updateChatMetadata(ch);
             deps.renderChatList();
         }
         if (chatId !== deps.getCurrentChatId()) return;

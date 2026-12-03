@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#8c351c">
     <title data-i18n="app.title">Мессенджер</title>
     <!-- Mobile redirect removed: responsive layout handles all screen sizes -->
@@ -779,83 +779,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Mobile responsive navigation -->
-    <script>
-    (function () {
-        var MOBILE_BP = 768;
-        var app = document.querySelector('.app');
-        var btnBack = document.getElementById('btnBackToList');
-
-        function isMobile() {
-            return window.innerWidth <= MOBILE_BP;
-        }
-
-        function showList() {
-            if (!isMobile()) return;
-            app.classList.add('mobile-show-list');
-            app.classList.remove('mobile-show-chat');
-        }
-
-        function showChat() {
-            if (!isMobile()) return;
-            app.classList.add('mobile-show-chat');
-            app.classList.remove('mobile-show-list');
-        }
-
-        function applyLayout() {
-            if (isMobile()) {
-                // Default: show list unless chat is already open
-                if (!app.classList.contains('mobile-show-chat')) {
-                    app.classList.add('mobile-show-list');
-                    app.classList.remove('mobile-show-chat');
-                }
-            } else {
-                // Desktop: remove mobile classes, show both panels
-                app.classList.remove('mobile-show-list', 'mobile-show-chat');
-            }
-        }
-
-        // Init layout
-        applyLayout();
-
-        // Re-apply on resize
-        window.addEventListener('resize', applyLayout);
-
-        // Back button
-        if (btnBack) {
-            btnBack.addEventListener('click', showList);
-        }
-
-        // Hook into chat-item clicks to show chat on mobile.
-        // We use event delegation on the chat list so it works with
-        // dynamically added items (server populates chatList).
-        var chatList = document.getElementById('chatList');
-        if (chatList) {
-            chatList.addEventListener('click', function (e) {
-                var item = e.target.closest('.chat-item');
-                if (item && isMobile()) {
-                    showChat();
-                }
-            });
-        }
-
-        // Also hook search result clicks
-        var searchResults = document.getElementById('searchResults');
-        if (searchResults) {
-            searchResults.addEventListener('click', function (e) {
-                var item = e.target.closest('.search-result-item');
-                if (item && isMobile()) {
-                    showChat();
-                }
-            });
-        }
-
-        // Expose helpers so external app scripts can call them if needed
-        window.__mobileShowChat = showChat;
-        window.__mobileShowList = showList;
-    })();
-    </script>
 
     <!-- gRPC-Web bundle -->
     <script src="/js/proto/barkfluff.bundle.js?v=folders-pins-1"></script>
