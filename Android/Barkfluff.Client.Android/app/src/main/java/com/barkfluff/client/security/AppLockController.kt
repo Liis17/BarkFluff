@@ -683,6 +683,11 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
 
     private fun applyWindowPrivacy(activity: Activity) {
         if (!isProtectedActivity(activity)) return
+        if (activity is NotificationActionActivity) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
+            return
+        }
         val shouldHide = shouldHideMessageText()
         if (Build.VERSION.SDK_INT >= 33) {
             if (shouldHide) {
@@ -716,19 +721,22 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     private fun setWindowCovered(activity: Activity, covered: Boolean) {
         if (!isProtectedActivity(activity)) return
         if (covered) {
+            (activity as? NotificationActionActivity)?.onAppLockWindowCovered(true)
             val windowCover = windowCovers[activity] ?: AppLockWindowCover(activity).also {
                 windowCovers[activity] = it
             }
             windowCover.show()
         } else if (activity !in deferredCreateActivities) {
             windowCovers.remove(activity)?.hide()
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                (activity as? NotificationActionActivity)?.onAppLockWindowCovered(false)
+            }
         }
     }
 
     private fun isProtectedActivity(activity: Activity): Boolean {
         if (activity !is AppCompatActivity) return false
-        if (activity is AppLockActivity || activity is NotificationActionActivity ||
-            activity is CallActivity || activity is IncomingCallActivity) return false
+        if (activity is AppLockActivity || activity is CallActivity || activity is IncomingCallActivity) return false
         return activity !is com.barkfluff.client.SplashActivity &&
             activity !is com.barkfluff.client.WelcomeActivity &&
             activity !is com.barkfluff.client.SelectServerActivity &&

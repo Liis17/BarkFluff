@@ -3,6 +3,8 @@ package com.barkfluff.client.notifications
 import android.content.Context
 import android.content.Intent
 import org.json.JSONObject
+import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.security.AppLockStore
 import java.util.UUID
 
@@ -15,7 +17,8 @@ internal data class PendingNotificationAction(
 
 internal object PendingNotificationActionStore {
     private const val PREFIX = "app_lock_pending_notification_action_"
-    private const val VERSION = 1
+    private const val VERSION = 2
+    private val executionGate = PendingActionExecutionGate()
 
     fun save(
         context: Context,
@@ -28,6 +31,10 @@ internal object PendingNotificationActionStore {
             target.eventId.toLongOrNull()?.let { it > 0L } != true) return null
         if (action == NotificationHelper.ACTION_REPLY && replyText.isNullOrBlank()) return null
         if (action == NotificationHelper.ACTION_MARK_AS_READ && replyText != null) return null
+        val global = GlobalParam(context)
+        val scope = CacheScope.from(global) ?: return null
+        if (scope.id != target.scopeId) return null
+        val sessionGeneration = AppLockStore(context).sessionGeneration() ?: return null
         val validated = NotificationHelper.currentTarget(
             context,
             NotificationHelper.actionIntent(context, target, action),
@@ -43,6 +50,8 @@ internal object PendingNotificationActionStore {
             put("event", target.eventId)
             put("thread", target.threadId)
             put("action", action)
+            put("device", AppLockStore.sha256(global.deviceId))
+            put("session", AppLockStore.sha256(sessionGeneration))
             replyText?.let { put("reply", it) }
         }
         return id.takeIf { AppLockStore(context).saveSecureValueDurably(key(it), payload.toString()) }
@@ -63,6 +72,13 @@ internal object PendingNotificationActionStore {
                 eventId = payload.getString("event"),
                 threadId = payload.getString("thread"),
             )
+            val global = GlobalParam(context)
+            val scopeId = CacheScope.from(global)?.id
+            val sessionGeneration = store.sessionGeneration()
+            if (scopeId != target.scopeId || sessionGeneration == null ||
+                payload.getString("device") != AppLockStore.sha256(global.deviceId) ||
+                payload.getString("session") != AppLockStore.sha256(sessionGeneration)
+            ) return@runCatching null
             val action = payload.getString("action")
             if (action !in setOf(NotificationHelper.ACTION_REPLY, NotificationHelper.ACTION_MARK_AS_READ)) return@runCatching null
             val replyText = payload.optString("reply").takeIf(String::isNotEmpty)
@@ -76,8 +92,25 @@ internal object PendingNotificationActionStore {
 
     fun actionIntent(context: Context, action: PendingNotificationAction): Intent =
         NotificationHelper.actionIntent(context, action.target, action.action).apply {
+            putExtra(NotificationActionActivity.EXTRA_PENDING_ACTION_ID, action.id)
             action.replyText?.let { putExtra(NotificationActionActivity.EXTRA_REPLY_TEXT, it) }
         }
+
+    fun matchingReplyId(
+        context: Context,
+        id: String,
+        target: MessageNotificationTarget,
+        replyText: String,
+    ): String? {
+        val pending = read(context, id) ?: return null
+        return id.takeIf {
+            pending.action == NotificationHelper.ACTION_REPLY &&
+                pending.target == target && pending.replyText == replyText
+        }
+    }
+
+    suspend fun <T : Any> executeOnce(id: String, action: suspend () -> T): T? =
+        executionGate.execute(id, action)
 
     fun remove(context: Context, id: String) = AppLockStore(context).removeSecureValue(key(id))
 

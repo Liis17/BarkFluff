@@ -16,11 +16,13 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import androidx.core.app.RemoteInput
 import androidx.core.app.Person
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -46,6 +48,8 @@ import com.barkfluff.client.security.NotificationActionRoute
 import com.barkfluff.client.security.NotificationActionRoutingPolicy
 import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.security.AppLockStore
+import com.barkfluff.client.security.AppLockSettings
+import com.barkfluff.client.security.AppLockTimeout
 import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import com.google.protobuf.Timestamp
@@ -168,7 +172,55 @@ class MessageNotificationTest {
     }
 
     @Test
-    fun lockedLegacyReplyReceiverStoresPayloadAndPostsUserTappedActivityWithoutStartingOne() {
+    fun pendingNotificationReplyIsUnavailableAfterAccountScopeChanges() {
+        val target = MessageNotificationTarget(scope().id, NotificationHelper.KIND_REGULAR, CHAT, "41")
+        val pendingId = requireNotNull(PendingNotificationActionStore.save(
+            context, target, NotificationHelper.ACTION_REPLY, "scope-bound reply",
+        ))
+        val previousUserId = global.userId
+        try {
+            global.userId = previousUserId + 1
+            assertNull(PendingNotificationActionStore.read(context, pendingId))
+            assertFalse(global.appLockSecurePreferences.contains(
+                "app_lock_pending_notification_action_$pendingId",
+            ))
+        } finally {
+            global.userId = previousUserId
+            PendingNotificationActionStore.remove(context, pendingId)
+        }
+    }
+
+    @Test
+    fun pendingReplyEntersOutboxOnlyAfterConfirmationWithItsStableId() = runBlocking {
+        val target = MessageNotificationTarget(scope().id, NotificationHelper.KIND_REGULAR, CHAT, "41")
+        val reply = "confirmed reply ${UUID.randomUUID()}"
+        val pendingId = requireNotNull(PendingNotificationActionStore.save(
+            context, target, NotificationHelper.ACTION_REPLY, reply,
+        ))
+        try {
+            instrumentation.runOnMainSync {
+                context.startActivity(NotificationHelper.pendingUnlockActionIntent(context, pendingId))
+            }
+            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            onView(withText(reply)).check(matches(isDisplayed()))
+            onView(withText(R.string.notification_action_confirm)).perform(click())
+            await {
+                application.chatCacheRepository.outgoing(scope(), pendingId) != null
+            }
+            val accepted = requireNotNull(application.chatCacheRepository.outgoing(scope(), pendingId))
+            assertEquals(reply, accepted.text)
+            assertEquals(41L, accepted.notificationReadMessageId)
+            assertEquals(setOf(pendingId), application.chatCacheRepository.outgoingOperationIds(scope()))
+            assertNull(PendingNotificationActionStore.read(context, pendingId))
+        } finally {
+            PendingNotificationActionStore.remove(context, pendingId)
+            NotificationHelper.cancelPendingUnlockAction(context, pendingId)
+            finishResumedActivity(NotificationActionActivity::class.java)
+        }
+    }
+
+    @Test
+    fun lockedLegacyReplyReceiverStoresPayloadAndPostsUserTappedActivityWithoutStartingOne() = runBlocking {
         val scopeId = scope().id
         val store = AppLockStore(context)
         val previousSettings = store.settings(scopeId)
@@ -214,9 +266,45 @@ class MessageNotificationTest {
             assertFalse(AppLockGate.isContentLocked(context))
             requireNotNull(unlockNotice).notification.contentIntent!!.send()
             onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            val actionActivity = requireNotNull(resumedActivity(NotificationActionActivity::class.java))
+            var hasSecureWindow = false
+            instrumentation.runOnMainSync {
+                hasSecureWindow = (actionActivity.window.attributes.flags and
+                    WindowManager.LayoutParams.FLAG_SECURE) != 0
+            }
+            assertTrue("notification confirmation must remain absent from Recents", hasSecureWindow)
+            var lockedDuringConfirmation = false
+            instrumentation.runOnMainSync {
+                assertTrue(AppLockGate.updateSettings(
+                    context,
+                    AppLockSettings(enabled = true, timeout = AppLockTimeout.IMMEDIATELY),
+                    authenticated = true,
+                ))
+                application.appLockController.onProcessStopped()
+                lockedDuringConfirmation = AppLockGate.isContentLocked(context)
+            }
+            assertTrue("locking over an open confirmation must cover the Activity window", lockedDuringConfirmation)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                actionActivity.findViewById<View>(android.R.id.content).importantForAccessibility)
+            onView(withText(reply)).check(doesNotExist())
+            onView(withText(R.string.notification_action_confirm)).check(doesNotExist())
+            assertNotNull(PendingNotificationActionStore.read(context, pendingId))
+            assertFalse(application.chatCacheRepository.outgoingOperationIds(scope()).contains(pendingId))
+
+            var unlockedForConfirmation = false
+            instrumentation.runOnMainSync {
+                unlockedForConfirmation = AppLockGate.updateSettings(
+                    context,
+                    AppLockSettings(enabled = false),
+                    authenticated = true,
+                )
+            }
+            assertTrue(unlockedForConfirmation)
+            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
             onView(withText(R.string.btn_cancel)).perform(click())
             instrumentation.waitForIdleSync()
             assertNull(PendingNotificationActionStore.read(context, pendingId))
+            assertTrue(application.chatCacheRepository.outgoingOperationIds(scope()).isEmpty())
             assertTrue(store.saveSettings(scopeId, previousSettings.copy(enabled = true)))
             assertTrue(AppLockGate.isContentLocked(context))
 
@@ -227,11 +315,9 @@ class MessageNotificationTest {
                 NotificationHelper.ACTION_REPLY,
             ), lateReply)
             val enqueuedReplies = AtomicInteger()
-            assertTrue(runBlocking {
-                NotificationActionReceiver().acceptReply(tracker, lateReplyIntent, deferIfLocked = true) {
-                    enqueuedReplies.incrementAndGet()
-                    emptyList()
-                }
+            assertTrue(NotificationActionReceiver().acceptReply(tracker, lateReplyIntent, deferIfLocked = true) {
+                enqueuedReplies.incrementAndGet()
+                emptyList()
             })
             assertEquals(0, enqueuedReplies.get())
             assertEquals(0, tracker.activityLaunchCount)
@@ -249,10 +335,8 @@ class MessageNotificationTest {
                 NotificationHelper.ACTION_MARK_AS_READ,
             )
             val enqueuedReads = AtomicInteger()
-            assertTrue(runBlocking {
-                MarkAsReadReceiver().acceptMarkAsRead(tracker, readIntent, deferIfLocked = true) {
-                    enqueuedReads.incrementAndGet()
-                }
+            assertTrue(MarkAsReadReceiver().acceptMarkAsRead(tracker, readIntent, deferIfLocked = true) {
+                enqueuedReads.incrementAndGet()
             })
             assertEquals(0, enqueuedReads.get())
             assertEquals(0, tracker.activityLaunchCount)

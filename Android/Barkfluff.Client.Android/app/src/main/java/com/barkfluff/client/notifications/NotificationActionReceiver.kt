@@ -112,10 +112,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
             NotificationHelper.showPendingUnlockAction(context, pendingId)
             return true
         }
+        val pendingActionId = intent.getStringExtra(NotificationActionActivity.EXTRA_PENDING_ACTION_ID)
+        val operationId = pendingActionId?.let {
+            PendingNotificationActionStore.matchingReplyId(context, it, target, text) ?: return false
+        }
         try {
             enqueue(SendJob(target.chatId, target.chatId, text, emptyList(),
                 replyId = 0, draftGeneration = null,
-                notificationReply = NotificationReplyMetadata(target.scopeId, messageId)))
+                notificationReply = NotificationReplyMetadata(target.scopeId, messageId, operationId)))
             return true
         } catch (e: CancellationException) {
             throw e
