@@ -272,7 +272,7 @@ class MessageNotificationTest {
                 hasSecureWindow = (actionActivity.window.attributes.flags and
                     WindowManager.LayoutParams.FLAG_SECURE) != 0
             }
-            assertTrue("notification confirmation must remain absent from Recents", hasSecureWindow)
+            assertFalse("unlocked notification confirmation must follow the shared privacy setting", hasSecureWindow)
             var lockedDuringConfirmation = false
             instrumentation.runOnMainSync {
                 assertTrue(AppLockGate.updateSettings(
@@ -301,6 +301,9 @@ class MessageNotificationTest {
             }
             assertTrue(unlockedForConfirmation)
             onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            instrumentation.runOnMainSync {
+                assertEquals(0, actionActivity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+            }
             onView(withText(R.string.btn_cancel)).perform(click())
             instrumentation.waitForIdleSync()
             assertNull(PendingNotificationActionStore.read(context, pendingId))

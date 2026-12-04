@@ -683,11 +683,6 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
 
     private fun applyWindowPrivacy(activity: Activity) {
         if (!isProtectedActivity(activity)) return
-        if (activity is NotificationActionActivity) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
-            return
-        }
         val shouldHide = shouldHideMessageText()
         if (Build.VERSION.SDK_INT >= 33) {
             if (shouldHide) {

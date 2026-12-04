@@ -1,10 +1,8 @@
 package com.barkfluff.client.notifications
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -27,9 +25,7 @@ class NotificationActionActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(View(this).apply { setBackgroundResource(R.color.profile_settings_background) })
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
 
         pendingActionId = savedInstanceState?.getString(STATE_PENDING_ID)
             ?: intent.getStringExtra(EXTRA_PENDING_ACTION_ID)
