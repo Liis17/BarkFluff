@@ -26,6 +26,19 @@ public enum DeployStepState
 }
 
 /// <summary>
+/// Фаза обновления без простоя. Каждый переход записывается в историю до действия, которое он описывает.
+/// </summary>
+public enum ZeroDowntimePhase
+{
+    Pulling,
+    StartingCandidate,
+    WaitingReady,
+    Settling,
+    StoppingOld,
+    Done
+}
+
+/// <summary>
 /// Один шаг задачи деплоя — операция над одним сервисом
 /// </summary>
 public class DeployStep
@@ -43,6 +56,24 @@ public class DeployStep
 
     /// <summary>Был ли шаг откачен на предыдущий образ/ветку после неудачного деплоя</summary>
     public bool RolledBack { get; set; }
+
+    /// <summary>Текущая фаза обновления без простоя; null — шаг шёл прежним путём</summary>
+    public ZeroDowntimePhase? Phase { get; set; }
+
+    /// <summary>ID контейнеров сервиса до обновления (старая версия)</summary>
+    public List<string> OldContainerIds { get; set; } = new();
+
+    /// <summary>ID образа старой версии — для отката тега</summary>
+    public string? OldImageId { get; set; }
+
+    /// <summary>Ссылка на образ (например, ...:latest), которую откатываем на старый образ</summary>
+    public string? OldReference { get; set; }
+
+    /// <summary>ID образа, который должен был стать новой версией после pull</summary>
+    public string? ExpectedImageId { get; set; }
+
+    /// <summary>ID контейнера новой версии, как только compose его создал</summary>
+    public string? CandidateId { get; set; }
 }
 
 /// <summary>
@@ -103,4 +134,17 @@ public class DeployStepRecord
     public string? Message { get; set; }
 
     public bool RolledBack { get; set; }
+
+    /// <summary>Фаза обновления без простоя (имя <see cref="ZeroDowntimePhase"/>); null — не применялась</summary>
+    public string? Phase { get; set; }
+
+    public List<string> OldContainerIds { get; set; } = new();
+
+    public string? OldImageId { get; set; }
+
+    public string? OldReference { get; set; }
+
+    public string? ExpectedImageId { get; set; }
+
+    public string? CandidateId { get; set; }
 }

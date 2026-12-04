@@ -2,6 +2,9 @@ using Barkfluff.AdminPanel.Models.Dtos;
 
 using Microsoft.Extensions.Caching.Memory;
 
+using System.Globalization;
+using System.Text.Json;
+
 namespace Barkfluff.AdminPanel.Services;
 
 /// <summary>
@@ -300,6 +303,101 @@ public class DockerService
     /// </summary>
     public Task TagImageAsync(string imageId, string reference) =>
         RunDockerCommandAsync("tag", imageId, reference);
+
+    /// <summary>ID образа по ссылке (после pull — ID новой версии)</summary>
+    public async Task<string> GetImageIdAsync(string reference) =>
+        (await RunDockerCommandAsync("image", "inspect", "--format", "{{.Id}}", reference)).Trim();
+
+    /// <summary>Контейнеры сервиса в Compose-проекте панели во всех состояниях, включая остановленные</summary>
+    public async Task<IReadOnlyList<ContainerStatusDto>> GetServiceContainersAsync(string serviceName, CancellationToken cancellationToken = default)
+    {
+        var project = await _containerNames.GetOwnProjectAsync(cancellationToken);
+        if (project is null)
+            throw new InvalidOperationException("Не удалось определить Compose-проект админ-панели.");
+
+        var containers = await _containerNames.GetContainersAsync(cancellationToken);
+        return containers
+            .Where(container => string.Equals(container.ComposeProject, project, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(container.ComposeService, serviceName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    /// <summary>Снимок контейнера из docker inspect; падает, если контейнера нет</summary>
+    public async Task<ContainerRuntime> InspectContainerAsync(string containerId)
+    {
+        var json = await RunDockerCommandAsync("inspect", "--format", "{{json .}}", containerId);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var state = root.GetProperty("State");
+
+        var health = "none";
+        if (state.TryGetProperty("Health", out var healthElement)
+            && healthElement.ValueKind == JsonValueKind.Object
+            && healthElement.TryGetProperty("Status", out var healthStatus))
+            health = healthStatus.GetString() ?? "none";
+
+        var addresses = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (root.TryGetProperty("NetworkSettings", out var settings)
+            && settings.TryGetProperty("Networks", out var networks)
+            && networks.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var network in networks.EnumerateObject())
+                addresses[network.Name] = network.Value.TryGetProperty("IPAddress", out var ip) ? ip.GetString() ?? "" : "";
+        }
+
+        int? stopTimeout = root.TryGetProperty("Config", out var config)
+            && config.TryGetProperty("StopTimeout", out var timeout)
+            && timeout.ValueKind == JsonValueKind.Number
+                ? timeout.GetInt32()
+                : null;
+
+        return new ContainerRuntime(
+            root.GetProperty("Id").GetString() ?? containerId,
+            state.GetProperty("Status").GetString() ?? string.Empty,
+            health,
+            root.GetProperty("Image").GetString() ?? string.Empty,
+            DateTimeOffset.Parse(state.GetProperty("StartedAt").GetString()!, CultureInfo.InvariantCulture).UtcDateTime,
+            addresses,
+            stopTimeout);
+    }
+
+    /// <summary>IP контейнера в Docker-сети, которую разделяет с админ-панелью</summary>
+    public async Task<string> GetSharedNetworkAddressAsync(ContainerRuntime container)
+    {
+        var panel = await InspectContainerAsync(await ResolveContainerNameAsync("admin-panel"));
+        foreach (var network in panel.NetworkAddresses.Keys)
+        {
+            if (container.NetworkAddresses.TryGetValue(network, out var address) && !string.IsNullOrWhiteSpace(address))
+                return address;
+        }
+
+        throw new InvalidOperationException("Новая версия не подключена к Docker-сети, общей с админ-панелью.");
+    }
+
+    /// <summary>
+    /// Поднять вторую копию сервиса рядом с текущей. Существующий контейнер не пересоздаётся (--no-recreate).
+    /// </summary>
+    public async Task ComposeScaleUpAsync(string serviceName)
+    {
+        await RunDockerComposeCommandAsync("up", "-d", "--no-deps", "--no-recreate", "--build", "--scale", $"{serviceName}=2", serviceName);
+        InvalidateContainersCache();
+    }
+
+    /// <summary>Итоговая конфигурация Compose в JSON (docker compose config --format json)</summary>
+    public Task<string> ComposeConfigJsonAsync() => RunDockerComposeCommandAsync("config", "--format", "json");
+
+    /// <summary>
+    /// Остановить контейнер с запасом на завершение запросов и удалить его.
+    /// Таймаут — не меньше StopTimeout контейнера и не меньше 45 с (старые контейнеры без stop_grace_period получают Docker-дефолт 10 с).
+    /// </summary>
+    public async Task StopAndRemoveContainerAsync(string containerId)
+    {
+        var runtime = await InspectContainerAsync(containerId);
+        var timeout = Math.Max(runtime.StopTimeoutSeconds ?? 10, 45);
+        await RunDockerCommandAsync("stop", "-t", timeout.ToString(CultureInfo.InvariantCulture), containerId);
+        await RunDockerCommandAsync("rm", containerId);
+        InvalidateContainersCache();
+    }
 
     public Task<string> ResolveContainerNameAsync(string serviceOrContainerName, CancellationToken cancellationToken = default) =>
         _containerNames.ResolveContainerNameAsync(serviceOrContainerName, cancellationToken);

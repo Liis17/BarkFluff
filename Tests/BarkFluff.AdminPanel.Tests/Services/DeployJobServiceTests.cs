@@ -356,7 +356,9 @@ public class DeployJobServiceTests
                 Options.Create(new SeqSettings { Enabled = false, ServerUrl = "" }),
                 NullLogger<SeqService>.Instance),
             NullLogger<DeployJobService>.Instance,
-            history);
+            history,
+            Options.Create(new DeployOptions()),
+            new UnexpectedReadinessProbe());
 
     /// <summary>Запустить панель поверх истории, остановить её и проверить состояние уже после остановки</summary>
     private static async Task RestartPanelAsync(
