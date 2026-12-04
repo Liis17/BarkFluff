@@ -25,7 +25,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class AppLockLifecycleInstrumentedTest {
     @Test
-    fun deferredSavedStateKeepsActivityResultRegistryButDropsProtectedUiState() {
+    fun deferredSavedStateWithoutAnActivityKeepsOnlySafeRegistryMetadata() {
         val source = Bundle().apply {
             putString("protected-ui-text", "must-not-be-forwarded")
             putBundle("androidx.lifecycle.BundlableSavedStateRegistry.key", Bundle().apply {
@@ -66,11 +66,16 @@ class AppLockLifecycleInstrumentedTest {
                 scenario.onActivity { activity ->
                     assertTrue(AppLockGate.settings(activity) != null)
                     val store = AppLockStore(activity)
-                    val keysBefore = store.secureKeys("deferred_result_state_")
+                    val keysBefore = store.secureKeys("deferred_activity_state_")
                     var createdKeys = emptySet<String>()
                     try {
                         val source = Bundle().apply {
+                            putString("editor-caption", "caption survives app lock")
+                            putString("editor-checkpoint", "/private/checkpoints/editor.jpg")
+                            putString("newPassword", "never restore after process death")
                             putBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY, Bundle().apply {
+                                putString("screen-saved-state-owner", "operation-marker")
+                                putString("authenticationProof", "never persist")
                                 putBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY, Bundle().apply {
                                     putStringArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_KEYS", arrayListOf("video-editor"))
                                     putBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY, Bundle().apply {
@@ -81,21 +86,33 @@ class AppLockLifecycleInstrumentedTest {
                         }
                         val safe = requireNotNull(AppLockGate.safeDeferredSavedState(activity, source))
                         val token = requireNotNull(safe.getString(AppLockGate.EXTRA_RESULT_STATE_TOKEN))
-                        createdKeys = store.secureKeys("deferred_result_state_") - keysBefore
+                        createdKeys = store.secureKeys("deferred_activity_state_") - keysBefore
                         assertEquals(1, createdKeys.size)
                         val registry = requireNotNull(safe.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
                             ?.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY))
                         assertEquals(null, registry.getBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY))
+                        assertEquals(null, safe.getString("editor-caption"))
+                        assertEquals(null, safe.getString("editor-checkpoint"))
 
                         activity.intent.removeExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN)
                         val restored = requireNotNull(AppLockGate.restoreDeferredSavedState(activity, safe))
+                        assertEquals("caption survives app lock", restored.getString("editor-caption"))
+                        assertEquals("/private/checkpoints/editor.jpg", restored.getString("editor-checkpoint"))
+                        assertNull(restored.getString("newPassword"))
+                        assertEquals("operation-marker", restored.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
+                            ?.getString("screen-saved-state-owner"))
+                        assertNull(restored.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
+                            ?.getString("authenticationProof"))
+                        // Activities pass this same argument to super.onCreate and then read it to
+                        // initialize their own state owners. The in-place update keeps both paths aligned.
+                        assertEquals("caption survives app lock", safe.getString("editor-caption"))
                         val restoredPending = restored.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
                             ?.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
                             ?.getBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY)
                         assertEquals("content://private/result-caption", restoredPending?.getString("video-editor"))
                         assertEquals(token, activity.intent.getStringExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN))
                     } finally {
-                        (store.secureKeys("deferred_result_state_") - keysBefore).forEach(store::removeSecureValue)
+                        (store.secureKeys("deferred_activity_state_") - keysBefore).forEach(store::removeSecureValue)
                     }
                 }
             }

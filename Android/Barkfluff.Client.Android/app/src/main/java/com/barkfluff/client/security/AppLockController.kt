@@ -78,16 +78,10 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         refreshSession()
         val identity = savedResultStateIdentity(activity, state?.getString(AppLockGate.EXTRA_RESULT_STATE_TOKEN))
             ?: return null
-        val registryState = activityResultRegistryState(state)
-        val pending = registryState?.getBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY)
-        if (pending != null && !pending.isEmpty) {
-            if (!store.saveDeferredActivityResultState(
-                    identity.first,
-                    boundResultStateToken(identity.second),
-                    encodeBundle(pending),
-                )) return null
-        }
         if (state == null) return null
+        val boundToken = boundResultStateToken(identity.second)
+        val snapshot = snapshotWithoutSecrets(state)
+        if (!store.saveDeferredActivityStateIfAbsent(identity.first, boundToken, encodeBundle(snapshot))) return null
         return (AppLockGate.safeDeferredSavedState(state) ?: android.os.Bundle()).apply {
             putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, identity.second)
         }
@@ -99,28 +93,40 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
             resultStateRestoreSucceeded[activity] = false
             return state
         }
-        val base = state?.let(::androidBundleCopy) ?: android.os.Bundle()
-        base.putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, token)
-        val encodedPending = store.deferredActivityResultState(scope, boundResultStateToken(token))
-        if (encodedPending == null) {
-            resultStateRestoreSucceeded[activity] = true
-            return if (state == null) null else base
-        }
-        val pending = decodeBundle(activity, encodedPending)
-        if (pending == null) {
+        val boundToken = boundResultStateToken(token)
+        val encodedSnapshot = store.deferredActivityState(scope, boundToken)
+        val restored = encodedSnapshot?.let { decodeBundle(activity, it) }
+        if (encodedSnapshot != null && restored == null) {
             resultStateRestoreSucceeded[activity] = false
-            return base
+            return state
         }
-        val restored = base
-        val registryProvider = restored.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
+        val base = restored ?: state?.let(::androidBundleCopy) ?: android.os.Bundle()
+        base.putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, token)
+
+        // Read pending results written by older app-lock versions; current snapshots keep the whole
+        // registry state encrypted together with the screen and SavedStateHandle providers.
+        val encodedPending = store.deferredActivityResultState(scope, boundToken)
+        val pending = encodedPending?.let { decodeBundle(activity, it) }
+        if (encodedPending != null && pending == null) {
+            resultStateRestoreSucceeded[activity] = false
+            return state
+        }
+        if (pending != null) {
+            val registryProvider = base.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
             ?.let { android.os.Bundle(it) } ?: android.os.Bundle()
-        val registryState = registryProvider.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
+            val registryState = registryProvider.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
             ?.let { android.os.Bundle(it) } ?: android.os.Bundle()
-        registryState.putBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY, pending)
-        registryProvider.putBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY, registryState)
-        restored.putBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY, registryProvider)
+            registryState.putBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY, pending)
+            registryProvider.putBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY, registryState)
+            base.putBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY, registryProvider)
+        }
         resultStateRestoreSucceeded[activity] = true
-        return restored
+        if (state != null) {
+            state.clear()
+            state.putAll(base)
+            return state
+        }
+        return base
     }
 
     fun markPendingPickerResult(): Boolean {
@@ -371,6 +377,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         windowCovers.remove(activity)?.hide()
         resultOwners.remove(activity)?.forEach(AppLockResultLifecycleOwner::dispose)
         nextActivityResultCode.remove(activity)
+        if (activity.isFinishing) clearDeferredActivityResultState(activity)
         deferredCreateActivities.remove(activity)
         deferredNewIntents.remove(activity)
         resultStateRestoreSucceeded.remove(activity)
@@ -415,10 +422,6 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         saved?.let(outState::putAll)
     }
 
-    private fun activityResultRegistryState(state: android.os.Bundle?): android.os.Bundle? =
-        state?.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
-            ?.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
-
     private fun savedResultStateIdentity(activity: Activity, savedToken: String? = null): Pair<String, String>? {
         val scope = currentScopeId ?: return null
         val intent = activity.intent ?: android.content.Intent()
@@ -443,9 +446,31 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
 
     private fun androidBundleCopy(bundle: android.os.Bundle): android.os.Bundle = android.os.Bundle(bundle)
 
+    private fun snapshotWithoutSecrets(bundle: android.os.Bundle): android.os.Bundle = androidBundleCopy(bundle).apply {
+        keySet().toList().forEach { key ->
+            if (isSecretSavedStateKey(key)) {
+                remove(key)
+            } else {
+                val nested = runCatching { get(key) as? android.os.Bundle }.getOrNull()
+                if (nested != null) putBundle(key, snapshotWithoutSecrets(nested))
+            }
+        }
+    }
+
+    private fun isSecretSavedStateKey(key: String): Boolean {
+        val compact = key.replace(Regex("([a-z])([A-Z])")) { match ->
+            "${match.groupValues[1]}_${match.groupValues[2]}"
+        }
+            .lowercase()
+            .filter(Char::isLetterOrDigit)
+        return SECRET_SAVED_STATE_KEY_PARTS.any(compact::contains)
+    }
+
     private fun clearDeferredActivityResultState(activity: Activity) {
         val identity = savedResultStateIdentity(activity) ?: return
-        store.clearDeferredActivityResultState(identity.first, boundResultStateToken(identity.second))
+        val boundToken = boundResultStateToken(identity.second)
+        store.clearDeferredActivityResultState(identity.first, boundToken)
+        store.clearDeferredActivityState(identity.first, boundToken)
     }
 
     private fun encodeBundle(bundle: android.os.Bundle): String {
@@ -490,6 +515,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         if (previousScopeId != effectiveScopeId || previousBinding != binding) {
             previousScopeId?.let(store::clearPickerResult)
             previousScopeId?.let(store::clearDeferredActivityResultStates)
+            previousScopeId?.let(store::clearDeferredActivityStates)
         }
 
         if (!currentSettings.enabled || !hasSession) {
@@ -766,6 +792,20 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
 
     companion object {
         private const val LOCK_LAUNCH_RETRY_MILLIS = 750L
+        private val SECRET_SAVED_STATE_KEY_PARTS = setOf(
+            "password",
+            "passphrase",
+            "authproof",
+            "authenticationproof",
+            "recoveryproof",
+            "securityproof",
+            "challengecode",
+            "otp",
+            "privatekey",
+            "secretkey",
+            "accesstoken",
+            "refreshtoken",
+        )
     }
 }
 

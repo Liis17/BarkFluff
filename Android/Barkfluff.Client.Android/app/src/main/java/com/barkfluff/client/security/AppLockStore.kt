@@ -140,6 +140,21 @@ internal class AppLockStore(context: Context) {
     fun clearDeferredActivityResultStates(scopeId: String) =
         clearSecureValues(deferredActivityResultStatePrefix(scopeId))
 
+    fun saveDeferredActivityStateIfAbsent(scopeId: String, token: String, value: String): Boolean = runCatching {
+        val secure = securePreferences() ?: return false
+        val key = deferredActivityStateKey(scopeId, token)
+        if (secure.contains(key)) true else secure.edit().putString(key, value).commit()
+    }.getOrDefault(false)
+
+    fun deferredActivityState(scopeId: String, token: String): String? =
+        secureValue(deferredActivityStateKey(scopeId, token))
+
+    fun clearDeferredActivityState(scopeId: String, token: String) =
+        removeSecureValue(deferredActivityStateKey(scopeId, token))
+
+    fun clearDeferredActivityStates(scopeId: String) =
+        clearSecureValues(deferredActivityStatePrefix(scopeId))
+
     private fun securePreferences(): SharedPreferences? = runCatching {
         GlobalParam(appContext).appLockSecurePreferences
     }.getOrNull()
@@ -152,6 +167,9 @@ internal class AppLockStore(context: Context) {
     private fun deferredActivityResultStatePrefix(scopeId: String) = "deferred_result_state_${sha256(scopeId)}_"
     private fun deferredActivityResultStateKey(scopeId: String, token: String) =
         "${deferredActivityResultStatePrefix(scopeId)}${sha256(token)}"
+    private fun deferredActivityStatePrefix(scopeId: String) = "deferred_activity_state_${sha256(scopeId)}_"
+    private fun deferredActivityStateKey(scopeId: String, token: String) =
+        "${deferredActivityStatePrefix(scopeId)}${sha256(token)}"
 
     companion object {
         private const val SETTINGS_FILE = "barkfluff_app_lock_settings"
