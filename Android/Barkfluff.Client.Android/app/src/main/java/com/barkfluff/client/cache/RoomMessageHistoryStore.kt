@@ -35,6 +35,13 @@ internal class RoomMessageHistoryStore(
         }
     }
 
+    override suspend fun findMessage(chat: HistoryChatKey, messageId: Long): Shared.Message? {
+        val slot = database().chatHistoryDao()
+            .slotByMessageId(scopeId, chat.chatId, chat.chatType.number, messageId)
+            ?: return null
+        return Shared.Message.parseFrom(slot.payload)
+    }
+
     override suspend fun commit(chat: HistoryChatKey, commit: HistoryPageCommit) {
         val db = database()
         db.withTransaction {

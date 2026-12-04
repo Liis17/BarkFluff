@@ -3,7 +3,11 @@ package com.barkfluff.client.history
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,7 +33,7 @@ class MessageHistorySyncCoordinator(
     private val catalogRefreshMs: Long = DEFAULT_CATALOG_REFRESH_MS,
     private val followWindowMs: Long = DEFAULT_FOLLOW_WINDOW_MS,
     private val followReopenMs: Long = DEFAULT_FOLLOW_REOPEN_MS,
-) {
+) : HistorySyncPort {
     private val engineLock = Mutex()
     private val stateLock = Any()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -48,6 +52,16 @@ class MessageHistorySyncCoordinator(
     private var failures = 0
     private var job: Job? = null
     private var unsupported: MessageHistoryUnsupportedException? = null
+
+    /**
+     * Чат, чьё содержимое в кеше изменилось или стало недоступным (коммит пакета, ревалидация, очистка).
+     * Окно истории перечитывает кеш по этому сигналу. Переполнение теряет старые ключи, но не новые.
+     */
+    private val committedEvents = MutableSharedFlow<HistoryChatKey>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val committed: SharedFlow<HistoryChatKey> = committedEvents.asSharedFlow()
 
     /** Запускает цикл: сначала пересверка каталога, затем чаты из очереди, потом follow по окну каталога. */
     fun start() {
@@ -86,7 +100,7 @@ class MessageHistorySyncCoordinator(
     }
 
     /** Ждёт, пока чат будет синхронизирован или признан недоступным. Уже синхронизированный чат отвечает сразу. */
-    suspend fun await(chat: HistoryChatKey): Result<Unit> {
+    override suspend fun await(chat: HistoryChatKey): Result<Unit> {
         val waiter = CompletableDeferred<Result<Unit>>()
         val immediate = synchronized(stateLock) {
             val stopped = unsupported
@@ -124,9 +138,24 @@ class MessageHistorySyncCoordinator(
         wake.trySend(Unit)
     }
 
+    /**
+     * Realtime-событие с ревизией контента. Если наблюдаемая ревизия кеша уже не меньше, событие отражено
+     * в кеше и повторный sync не нужен; иначе чат ставится в очередь как обычная инвалидация.
+     */
+    suspend fun invalidateRevision(chat: HistoryChatKey, revision: Long) {
+        if (!historyEventNeedsSync(store.anchor(chat)?.observedRevision, revision)) return
+        invalidate(chat)
+    }
+
     /** Одиночная ревалидация чанка для ленивой проверки видимого окна. Использует тот же engine lock. */
-    suspend fun validateChunk(chat: HistoryChatKey, chunkId: Long): HistoryValidationOutcome =
-        engineLock.withLock { engine.validate(chat, chunkId) }
+    override suspend fun validateChunk(chat: HistoryChatKey, chunkId: Long): HistoryValidationOutcome =
+        engineLock.withLock {
+            engine.validate(chat, chunkId).also { outcome ->
+                if (outcome == HistoryValidationOutcome.REPLACED || outcome == HistoryValidationOutcome.UNAVAILABLE) {
+                    committedEvents.tryEmit(chat)
+                }
+            }
+        }
 
     private suspend fun run() {
         while (currentCoroutineContext().isActive) {
@@ -170,6 +199,7 @@ class MessageHistorySyncCoordinator(
                     synchronized(stateLock) { settled -= chat }
                     Result.failure(HistoryChatUnavailableException(chat))
                 }
+                committedEvents.tryEmit(chat)
                 completeWaiters(chat, result)
             }
         } catch (cancelled: CancellationException) {

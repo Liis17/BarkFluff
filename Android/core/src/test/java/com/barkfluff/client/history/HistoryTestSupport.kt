@@ -96,6 +96,9 @@ internal class InMemoryHistoryStore : MessageHistoryStore {
     override suspend fun chunks(chat: HistoryChatKey, chunkIds: Collection<Long>): List<HistoryChunk> =
         chunkIds.mapNotNull { chunks[chat]?.get(it) }
 
+    override suspend fun findMessage(chat: HistoryChatKey, messageId: Long): Shared.Message? =
+        chunks[chat]?.values?.firstNotNullOfOrNull { chunk -> chunk.messages.firstOrNull { it.id == messageId } }
+
     override suspend fun commit(chat: HistoryChatKey, commit: HistoryPageCommit) {
         commitCount++
         val map = chunks.getOrPut(chat) { mutableMapOf() }

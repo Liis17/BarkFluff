@@ -69,6 +69,9 @@ interface MessageHistoryStore {
     suspend fun anchor(chat: HistoryChatKey): HistoryAnchor?
     suspend fun chunkHash(chat: HistoryChatKey, chunkId: Long): String?
     suspend fun chunks(chat: HistoryChatKey, chunkIds: Collection<Long>): List<HistoryChunk>
+
+    /** Сохранённый слот сообщения по его ID (включая tombstone), либо null, если в кеше его нет. */
+    suspend fun findMessage(chat: HistoryChatKey, messageId: Long): Shared.Message?
     suspend fun commit(chat: HistoryChatKey, commit: HistoryPageCommit)
     suspend fun purgeChat(chat: HistoryChatKey)
     suspend fun purgeAll()
