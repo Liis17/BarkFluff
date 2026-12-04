@@ -86,6 +86,7 @@ public class Program
             o.BinaryFolder = builder.Configuration["Ffmpeg:BinaryFolder"] ?? "/usr/local/bin");
 
         builder.Services.AddMinioS3(builder.Configuration);
+        builder.Services.AddScoped<IBarkFluffReadinessContributor, S3BucketReadinessContributor>();
         builder.Services.AddFileTypeDetection();
 
         builder.Services.AddDbContext<FilesContext>(options =>
