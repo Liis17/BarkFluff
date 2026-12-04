@@ -735,15 +735,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     }
 
     private fun isProtectedActivity(activity: Activity): Boolean {
-        if (activity !is AppCompatActivity) return false
-        if (activity is AppLockActivity || activity is CallActivity || activity is IncomingCallActivity) return false
-        return activity !is com.barkfluff.client.SplashActivity &&
-            activity !is com.barkfluff.client.WelcomeActivity &&
-            activity !is com.barkfluff.client.SelectServerActivity &&
-            activity !is com.barkfluff.client.LoginActivity &&
-            activity !is com.barkfluff.client.RegisterActivity &&
-            activity !is com.barkfluff.client.ResetPasswordActivity &&
-            activity !is com.barkfluff.client.AboutActivity
+        return AppLockWindowPolicy.isProtected(activity.javaClass)
     }
 
     private fun entryPoint(activity: Activity): AppLockEntryPoint = when {
