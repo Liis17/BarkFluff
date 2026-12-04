@@ -40,8 +40,8 @@ Parent: [[Clients/Android]]
 | chat | RegularChatSession, MessageNavigator и timeline coordination |
 | adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
 | cache | SQLCipher Room v13, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11→12→13, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact); история по чанкам: `RoomMessageHistoryStore`, `MessageHistoryCacheEntities` ([[Clients/Android-ChunkHistory]]) |
-| history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote` |
-| history (app) | `MessageHistoryHub`: координатор на активный аккаунт, старт из `BarkFluffApplication`, остановка при выходе |
+| history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote`, окно `HistoryWindow` и `ChatHistoryTimeline`, прочтения `HistoryReadStates`, превью ответов `HistoryReplyPreviews`, маршрутизация realtime `HistoryRealtimeRoute` |
+| history (app) | `MessageHistoryHub`: координатор на активный аккаунт, realtime-инвалидация, старт из `BarkFluffApplication`, остановка при выходе; `chat/ChunkChatHistory`: окно обычного чата для `ChatViewModel` |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
 | drafts | ChatDraftRepository и ComposerAttachmentStore |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
