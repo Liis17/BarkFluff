@@ -31,6 +31,7 @@
     var sendButton;
     var scrollToBottomButton;
     var peerIsRestricted = false;
+    var focusTarget = null;
 
     function findChat(chatId) {
         return (
@@ -128,7 +129,9 @@
         return {
             id: encryptedMessage.id,
             senderId: encryptedMessage.senderId,
-            readBy: [],
+            readBy: encryptedMessage.readBy || [],
+            serverSequence: encryptedMessage.serverSequence,
+            historyRevision: encryptedMessage.historyRevision,
             sentAt: encryptedMessage.sentAt,
             type: 1,
             isEdited: encryptedMessage.isEdited,
@@ -154,7 +157,9 @@
         );
     }
 
-    function open(chat) {
+    function open(chat, focusMessageId) {
+        focusTarget = focusMessageId || chat.firstUnreadMessageId || null;
+        if (BF.feed.reset) BF.feed.reset();
         if (deps.updateChatMetadata) chat = deps.updateChatMetadata(chat) || chat;
         peerIsRestricted = false;
         if (deps.setChatReadOnly) deps.setChatReadOnly(null);
@@ -164,7 +169,7 @@
         deps.setCurrentChatId(chat.id);
         deps.updateOpenChatUrl(chat.id);
         if (BF.personalization) BF.personalization.applyForChat(chat.id);
-        deps.setCurrentChatInfo(null);
+        deps.setCurrentChatInfo(chat);
         deps.setCurrentChatType(1);
         deps.setCurrentChatPeerIsBot(false);
         BF.realtime.unsubscribeTyping();
@@ -353,18 +358,29 @@
         feedSkeleton.schedule(function () {
             return chatId === deps.getCurrentChatId();
         });
-        return BF.api
-            .listPrivateMessages(chatId, 0, 50, 0)
+        var historyMode = BF.history && BF.history.enabled(1);
+        var request = historyMode
+            ? BF.feed.loadPage(chatId, focusTarget || 0, 30, 10)
+            : BF.api.listPrivateMessages(chatId, 0, 50, 0);
+        return request
             .then(function (data) {
                 if (chatId !== deps.getCurrentChatId()) return;
-                return decryptBatch(chatId, data && data.messages).then(function (mapped) {
+                if (BF.feed.adoptWindow) BF.feed.adoptWindow(data);
+                var decrypted = historyMode
+                    ? Promise.resolve(data.messages)
+                    : decryptBatch(chatId, data && data.messages);
+                return decrypted.then(function (mapped) {
                     if (chatId !== deps.getCurrentChatId()) return;
                     mapped.sort(function (left, right) {
-                        return left.id - right.id;
+                        return (left.serverSequence || left.id) - (right.serverSequence || right.id);
                     });
                     deps.setMessages(mapped);
                     inputBar.classList.add('visible');
-                    deps.renderMessages().then(deps.scrollToBottom);
+                    deps.renderMessages().then(function () {
+                        if (focusTarget && BF.feed.scrollToMessage) BF.feed.scrollToMessage(focusTarget);
+                        else deps.scrollToBottom();
+                        if (BF.feed.restoreHistoryReads) BF.feed.restoreHistoryReads();
+                    });
                     var last = mapped.length ? mapped[mapped.length - 1].id : 0;
                     if (last) BF.api.markPrivateMessagesAsRead(chatId, last).catch(function () {});
                 });
@@ -410,6 +426,8 @@
                 sendButton.disabled = false;
                 messageInput.focus();
                 if (response && response.message) {
+                    if (BF.history && BF.history.enabled(1))
+                        BF.history.invalidate(sentChatId, 1, response.message.historyRevision);
                     var message = toUiMessage(sentChatId, response.message, text);
                     BF.sound.play('tick');
                     var messages = deps.getMessages();
@@ -482,6 +500,10 @@
             });
         }
 
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1, encryptedMessage.historyRevision);
+            return;
+        }
         if (chatId !== deps.getCurrentChatId()) return;
         if (encryptedMessage.isDeleted) return;
         if (!BF.privateChat.hasKey(chatId)) return;
@@ -523,6 +545,10 @@
 
     // События ниже приходят at-least-once: обработчики идемпотентны.
     function handleDelete(chatId, messageId) {
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1);
+            return;
+        }
         // ID шифрованных сообщений — отдельная последовательность, поэтому общий
         // BF.messageEvents.applyDelete (composer, pinned, lastMessage обычных чатов) не подходит.
         if (chatId !== deps.getCurrentChatId()) return;
@@ -533,6 +559,10 @@
     }
 
     function handleEdit(chatId, encryptedMessage) {
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1, encryptedMessage.historyRevision);
+            return;
+        }
         if (encryptedMessage.isDeleted) {
             handleDelete(chatId, encryptedMessage.id);
             return;
@@ -620,6 +650,7 @@
             handleDelete(data.chatId, data.messageId);
         });
         BF.realtime.on('private_messages_read', function (data) {
+            if (BF.history) BF.history.privateReceipt(data.chatId, data.userId, data.lastReadMessageId);
             handleRead(data.chatId, data.userId);
         });
         BF.realtime.on('private_chat_invite', function () {

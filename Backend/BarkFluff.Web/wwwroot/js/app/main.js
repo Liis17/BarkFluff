@@ -53,6 +53,8 @@
 
     function setServerChats(value) {
         chats = value;
+        if (BF.history) chats.forEach(BF.history.register);
+        if (BF.history) BF.history.refreshCatalog();
         chats.forEach(function (chat) {
             var resolved = resolvedChatMetadata.get(String(chat.id));
             if (resolved) Object.assign(resolved, chat);
@@ -81,6 +83,7 @@
         var loadedIndex = chats.findIndex(function (item) { return String(item.id) === id; });
         if (loadedIndex >= 0) Object.assign(chats[loadedIndex], updated);
         resolvedChatMetadata.set(id, updated);
+        if (BF.history) BF.history.register(updated);
         return updated;
     }
 
@@ -89,6 +92,8 @@
     }
 
     function removeChatMetadata(chatId) {
+        var removed = getChatMetadata(chatId);
+        if (BF.history && removed) BF.history.remove(chatId, Number(removed.chatType || 0));
         forgetChatMetadata(chatId);
         if (BF.chatList && BF.chatList.removeChat) BF.chatList.removeChat(chatId);
     }
@@ -235,7 +240,11 @@
         setChats: setServerChats,
         getCurrentChatId: function () { return currentChatId; },
         getMyUserId: function () { return myUserId; },
-        onChatRemoved: forgetChatMetadata,
+        onChatRemoved: function (id) {
+            var chat = getChatMetadata(id);
+            if (BF.history && chat) BF.history.remove(id, Number(chat.chatType || 0));
+            forgetChatMetadata(id);
+        },
         getCachedUser: function (userId) { return userCache.get(userId); },
         getUser: getUser,
         isUserOnline: BF.presence.isOnline,
@@ -381,7 +390,7 @@
         }
         if (!options.fromHistory && BF.mobileNavigation) BF.mobileNavigation.openChat(chatId, options);
         setSavedMessagesHeader(false);
-        if (chatMeta && chatMeta.chatType === 1) { openPrivateChat(chatMeta); return; }
+        if (chatMeta && chatMeta.chatType === 1) { openPrivateChat(chatMeta, focusMessageId); return; }
 
         if (BF.pinned && BF.pinned.openForChat) BF.pinned.openForChat(chatId);
 
@@ -428,6 +437,29 @@
 
         renderChatList();
 
+        var historyMode = BF.history && BF.history.enabled(currentChatType);
+        var openIntent = chatOpenIntentVersion;
+        function showInitialMessages(data) {
+            if (chatId !== currentChatId || openIntent !== chatOpenIntentVersion) return;
+            feedSkeleton.clear();
+            if (!data || !data.messages) return;
+            if (BF.feed.adoptWindow) BF.feed.adoptWindow(data);
+            messages = data.messages;
+            BF.sendQueue.mergePendingUploadsIntoMessages(chatId);
+            var unreadId = currentChatInfo && currentChatInfo.firstUnreadMessageId;
+            return renderMessages().then(function () {
+                if (focusMessageId) scrollToMessage(focusMessageId);
+                else settleScroll(unreadId);
+                if (BF.feed.restoreHistoryReads) BF.feed.restoreHistoryReads();
+                BF.markRead.schedule();
+                restoreChatDraft(chatId);
+            });
+        }
+        if (historyMode) {
+            currentChatInfo = chatMeta;
+            BF.feed.loadPage(chatId, focusMessageId || chatMeta.firstUnreadMessageId || 0, 30, 10)
+                .then(showInitialMessages).catch(function () { if (chatId === currentChatId) feedSkeleton.clear(); });
+        }
         BF.api.getChatInfo(chatId).then(function (info) {
             if (chatId !== currentChatId) return null;
             if (!info || info.error) { feedSkeleton.clear(); return; }
@@ -482,23 +514,11 @@
                 resetChatTabContext();
             }
 
+            if (historyMode) return null;
             var fromId = info.firstUnreadMessageId || 0;
             return BF.api.listMessages(chatId, fromId, 30, 10);
         }).then(function (data) {
-            if (chatId !== currentChatId) return;
-            feedSkeleton.clear();
-            if (data && data.messages) {
-                messages = data.messages;
-                BF.sendQueue.mergePendingUploadsIntoMessages(chatId);
-                var unreadId = currentChatInfo && currentChatInfo.firstUnreadMessageId;
-                renderMessages().then(function () {
-                    // scrollToMessage сам догрузит окно вокруг цели, если её нет в первой странице.
-                    if (focusMessageId) scrollToMessage(focusMessageId);
-                    else settleScroll(unreadId);
-                });
-                BF.markRead.schedule();
-                restoreChatDraft(chatId);
-            }
+            if (!historyMode) return showInitialMessages(data);
         }).catch(function () {
             if (chatId === currentChatId) feedSkeleton.clear();
         });
@@ -519,6 +539,7 @@
         onPendingCancel: BF.sendQueue.cancelPendingSend,
         onPendingRetry: BF.sendQueue.retryPendingSend,
         decryptPrivateBatch: BF.privateChatUI.decryptMessages,
+        getCachedUser: function (id) { return userCache.get(id); },
         showToast: showToast
     });
     var renderMessages = BF.feed.render;
@@ -887,6 +908,41 @@
             scrollToMessage: scrollToMessage
         });
     }
+
+    if (BF.history) BF.history.start({
+        endpoint: BF.node.origin(), account: payload && payload['x-user-id'],
+        temporary: BF.tokens.isTemporary && BF.tokens.isTemporary(),
+        getVisibleChat: function () { return currentChatId; },
+        getVisibleMessages: function () { return messages; },
+        onDegraded: function () { console.warn('[history] Persistent history unavailable; using session memory.'); },
+        onChange: function (chatId, type) {
+            if (type === 1 && !BF.privateChat.hasKey(chatId)) return;
+            if (String(currentChatId) === chatId && currentChatType === type) BF.feed.refreshHistory();
+        },
+        onCatalog: function (items, cached) {
+            BF.i18n.ready.then(function () {
+                var changed = false;
+                items.forEach(function (chat) {
+                    var previous = getChatMetadata(chat.id);
+                    if (cached && previous) return;
+                    if (previous && previous.lastMessage && chat.lastMessage && previous.lastMessage.serverSequence > chat.lastMessage.serverSequence) {
+                        chat = Object.assign({}, chat, { lastMessage: previous.lastMessage, countUnread: previous.countUnread });
+                    }
+                    if (String(currentChatId) === String(chat.id)) chat = Object.assign({}, chat, { countUnread: 0 });
+                    resolvedChatMetadata.set(String(chat.id), chat);
+                    var loaded = chats.find(function (item) { return String(item.id) === String(chat.id); });
+                    if (!cached && loaded && JSON.stringify(loaded) !== JSON.stringify(chat)) { Object.assign(loaded, chat); changed = true; }
+                });
+                if (cached && !chats.length) { chats = items.slice(0, 50); changed = true; }
+                if (changed) { renderChatList(); updateTitleBadge(); }
+            });
+        },
+        onUnavailable: function (chatId, type) {
+            resolvedChatMetadata.delete(chatId);
+            if (BF.chatList && BF.chatList.removeChat) BF.chatList.removeChat(chatId);
+            if (String(currentChatId) === chatId && currentChatType === type) closeCurrentChat();
+        }
+    });
 
     // Первый рендер — только после загрузки словаря, иначе список успеет отрисоваться на ключах.
     BF.i18n.ready.then(function () {

@@ -10,7 +10,7 @@ try {
     console.warn('[pwa] optional Firebase messaging unavailable', error);
 }
 
-const CACHE_NAME = 'barkfluff-shell-1d85f466';
+const CACHE_NAME = 'barkfluff-shell-b8a19f33';
 const APP_SHELL = [
     '/', '/index.html', '/messenger', '/messenger.html', '/offline.html', '/manifest.webmanifest', '/favicon.ico',
     '/js/proto/barkfluff.bundle.js', '/js/vendor/livekit-client.bundle.js', '/js/vendor/hash-wasm.umd.min.js',

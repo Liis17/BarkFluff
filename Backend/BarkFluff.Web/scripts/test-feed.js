@@ -467,6 +467,95 @@ async function test(name, fn) {
 }
 
 async function main() {
+    await test('history pages use chunk coverage flags and cached content renders without waiting for file URLs', async function () {
+        var h = createHarness(3);
+        var calls = [];
+        h.messages().forEach(function (m, i) {
+            m.serverSequence = i + 1;
+            m.historyRevision = 1;
+        });
+        h.messages()[0].content.attachments = [{ fileId: 'file' }];
+        h.BF.files.getFileUrls = function () {
+            return new Promise(function () {});
+        };
+        h.BF.history = {
+            enabled: function () {
+                return true;
+            },
+            page: function (chat, type, target, before, after) {
+                calls.push([chat, type, target, before, after]);
+                return Promise.resolve({
+                    cached: true,
+                    messages: h.messages().slice(),
+                    noMoreOlder: false,
+                    hasNewer: true,
+                    firstSequence: 1,
+                    lastSequence: 3
+                });
+            },
+            restoreReads: function (_, __, messages) {
+                return Promise.resolve(messages);
+            }
+        };
+        await h.BF.feed.render();
+        assert.equal(h.articles().length, 3);
+        var builds = h.buildCount();
+        await h.BF.feed.refreshHistory();
+        assert.equal(h.buildCount(), builds, 'same authoritative content leaves the DOM alone');
+        var data = await h.BF.feed.loadPage(7, 1001, 30, 0);
+        assert.equal(data.cached, true);
+        assert.equal(data.noMoreOlder, false);
+        assert.equal(calls[calls.length - 1][2], 1001);
+    });
+
+    await test('loading newer history retains the older coverage edge for the next upward scroll', async function () {
+        var h = createHarness(3);
+        h.messages().forEach(function (m, i) {
+            m.serverSequence = i + 101;
+        });
+        var requests = [];
+        h.BF.history = {
+            enabled: function () {
+                return true;
+            },
+            page: function (chat, type, target, before, after, options) {
+                requests.push({
+                    before: before,
+                    after: after,
+                    olderEdge: options.olderEdge,
+                    newerEdge: options.newerEdge
+                });
+                return Promise.resolve({
+                    cached: true,
+                    messages: h.messages().slice(),
+                    noMoreOlder: false,
+                    hasNewer: true,
+                    firstSequence: 101,
+                    lastSequence: 150
+                });
+            },
+            restoreReads: function (_, __, list) {
+                return Promise.resolve(list);
+            }
+        };
+        await h.BF.feed.render();
+        h.BF.feed.adoptWindow({
+            cached: true,
+            noMoreOlder: false,
+            hasNewer: true,
+            firstSequence: 51,
+            lastSequence: 103
+        });
+        h.area.scrollTop = h.area.scrollHeight - h.area.clientHeight;
+        h.area.dispatchEvent({ type: 'scroll' });
+        await settle();
+        h.area.scrollTop = 0;
+        h.area.dispatchEvent({ type: 'scroll' });
+        await settle();
+        assert.equal(requests[0].newerEdge, 103);
+        assert.equal(requests[1].olderEdge, 51);
+    });
+
     await test('rendered messages are ARIA articles with author/time labels and a single rover', async function () {
         var h = createHarness(4);
         await h.BF.feed.render();

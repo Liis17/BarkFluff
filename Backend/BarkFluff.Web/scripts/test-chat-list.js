@@ -696,6 +696,18 @@ async function runAsyncTest(name, fn) {
 }
 
 async function runAsyncTests() {
+    await runAsyncTest('a hidden chat reappears after a fresh catalog contains newer activity', async function () {
+        var h = createHarness(1);
+        var original = h.chats()[0];
+        h.emitRealtime('chat_hidden', { chatId: original.id });
+        h.setListChats(function () {
+            return Promise.resolve({ chats: [Object.assign({}, original, { lastActivityAt: 999999, lastMessage: { id: 9, serverSequence: 9, sentAt: 999999, content: { text: 'new activity' } } })], totalCount: 1 });
+        });
+        await h.BF.chatList.load(true);
+        assert.equal(h.chats().length, 1);
+        assert.equal(h.chats()[0].id, original.id);
+    });
+
     await runAsyncTest('delete modal shows pending state and removes the chat after success', async function () {
         var h = createHarness(3);
         h.state.currentChatId = 1001;

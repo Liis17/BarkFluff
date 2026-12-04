@@ -50,7 +50,17 @@
     }
 
     // Состояние окна при открытии другого чата.
+    var historyRefresh;
+    var historyRefreshPending = false;
+    var historyFirstSequence = null;
+    var historyLastSequence = null;
+    var renderGeneration = 0;
+    var renderUserRequests = new Set();
+
     function reset() {
+        renderGeneration++;
+        historyFirstSequence = historyLastSequence = null;
+        historyRefreshPending = false;
         noMoreOlder = false;
         hasNewerGap = false;
         isLoadingNewer = false;
@@ -157,24 +167,85 @@
                 if (a.fileId && !BF.files.getCachedFileUrl(a.fileId)) fileIds.push(a.fileId);
             });
         });
-        return fileIds.length > 0 ? BF.files.getFileUrls(fileIds) : Promise.resolve();
+        var request = fileIds.length > 0 ? BF.files.getFileUrls(Array.from(new Set(fileIds))) : Promise.resolve();
+        if (BF.history && BF.history.enabled(deps.getCurrentChatType()) && fileIds.length) {
+            request
+                .then(function () {
+                    list.forEach(rebuildCachedMessage);
+                })
+                .catch(function () {});
+            return Promise.resolve();
+        }
+        return request;
+    }
+
+    function rebuildCachedMessage(message) {
+        if (!deps.getMessages().includes(message)) return;
+        var old = findMessageGroup(message.id);
+        if (!old) return;
+        buildElement(message)
+            .then(function (element) {
+                if (old.isConnected && deps.getMessages().includes(message)) {
+                    element.dataset.date = old.dataset.date;
+                    replaceElement(old, element);
+                }
+            })
+            .catch(function () {});
+    }
+
+    function renderUser(id) {
+        if (!BF.history || !BF.history.enabled(deps.getCurrentChatType()) || !deps.getCachedUser)
+            return deps.getUser(id);
+        var cached = deps.getCachedUser(id);
+        if (cached) return Promise.resolve(cached);
+        if (renderUserRequests.has(id)) return Promise.resolve(null);
+        renderUserRequests.add(id);
+        deps.getUser(id)
+            .then(function (user) {
+                if (user)
+                    deps.getMessages()
+                        .filter(function (m) {
+                            return m.senderId === id || (m.replyTo && m.replyTo.senderId === id);
+                        })
+                        .forEach(rebuildCachedMessage);
+            })
+            .catch(function () {})
+            .finally(function () {
+                renderUserRequests.delete(id);
+            });
+        return Promise.resolve(null);
     }
 
     function buildElement(msg, index) {
-        return BF.messages
-            .buildMessageElement(
-                msg,
-                deps.getMyUserId(),
-                deps.getUser,
-                deps.showMediaOverlay,
-                buildMessageOptions(msg, index)
-            )
-            .then(function (el) {
-                return decorate(el, msg);
-            });
+        var author =
+            msg.replyTo && msg.replyTo.senderId && !msg.replyTo.senderName
+                ? Promise.resolve(renderUser(msg.replyTo.senderId))
+                      .then(function (user) {
+                          if (user)
+                              msg.replyTo.senderName = BF.utils.isRestrictedUser(user)
+                                  ? BF.utils.restrictedUserName(user)
+                                  : [user.firstName, user.lastName].filter(Boolean).join(' ');
+                      })
+                      .catch(function () {})
+                : Promise.resolve();
+        return author.then(function () {
+            return BF.messages
+                .buildMessageElement(
+                    msg,
+                    deps.getMyUserId(),
+                    renderUser,
+                    deps.showMediaOverlay,
+                    buildMessageOptions(msg, index)
+                )
+                .then(function (el) {
+                    return decorate(el, msg);
+                });
+        });
     }
 
     function render() {
+        var generation = ++renderGeneration;
+        var renderedMessages = deps.getMessages().slice();
         // Фокус в ленте переживает полную перерисовку: то же сообщение, иначе сосед, иначе последнее.
         var focused = focusedArticle();
         var restoreIds = focused
@@ -185,37 +256,42 @@
                   })
             : null;
         messagesInner.innerHTML = '';
-        var rendered = prefetchAttachmentUrls(deps.getMessages()).then(function () {
-            var chain = Promise.resolve();
-            var lastDate = null;
-            var currentChatType = deps.getCurrentChatType();
-            var currentChatInfo = deps.getCurrentChatInfo();
-            // Разделитель непрочитанных: якорь resync-догрузки («Новые сообщения»)
-            // важнее первого непрочитанного из chat info. Приватные чаты якорь не
-            // ставят (их resync идёт мимо resyncCurrentChatTail) — игнорируем.
-            var sepId =
-                currentChatType !== 1 && resyncSeparatorId
-                    ? resyncSeparatorId
-                    : currentChatInfo && currentChatInfo.firstUnreadMessageId;
-            var sepKey = currentChatType !== 1 && resyncSeparatorId ? 'chat.newMessages' : 'chat.unreadMessages';
-            deps.getMessages().forEach(function (msg, index) {
-                chain = chain.then(function () {
-                    var msgDate = u.formatDate(msg.sentAt);
-                    if (msgDate !== lastDate) {
-                        lastDate = msgDate;
-                        messagesInner.appendChild(makeDateSeparator(msgDate));
-                    }
-                    if (sepId && Number(msg.id) === Number(sepId)) {
-                        messagesInner.appendChild(makeUnreadSeparator(sepKey));
-                    }
-                    return buildElement(msg, index).then(function (el) {
-                        el.dataset.date = msgDate;
-                        messagesInner.appendChild(el);
+        var rendered = prefetchAttachmentUrls(renderedMessages)
+            .catch(function () {})
+            .then(function () {
+                if (generation !== renderGeneration) return;
+                var chain = Promise.resolve();
+                var lastDate = null;
+                var currentChatType = deps.getCurrentChatType();
+                var currentChatInfo = deps.getCurrentChatInfo();
+                // Разделитель непрочитанных: якорь resync-догрузки («Новые сообщения»)
+                // важнее первого непрочитанного из chat info. Приватные чаты якорь не
+                // ставят (их resync идёт мимо resyncCurrentChatTail) — игнорируем.
+                var sepId =
+                    currentChatType !== 1 && resyncSeparatorId
+                        ? resyncSeparatorId
+                        : currentChatInfo && currentChatInfo.firstUnreadMessageId;
+                var sepKey = currentChatType !== 1 && resyncSeparatorId ? 'chat.newMessages' : 'chat.unreadMessages';
+                renderedMessages.forEach(function (msg, index) {
+                    chain = chain.then(function () {
+                        if (generation !== renderGeneration) return;
+                        var msgDate = u.formatDate(msg.sentAt);
+                        if (msgDate !== lastDate) {
+                            lastDate = msgDate;
+                            messagesInner.appendChild(makeDateSeparator(msgDate));
+                        }
+                        if (sepId && Number(msg.id) === Number(sepId)) {
+                            messagesInner.appendChild(makeUnreadSeparator(sepKey));
+                        }
+                        return buildElement(msg, index).then(function (el) {
+                            if (generation !== renderGeneration) return;
+                            el.dataset.date = msgDate;
+                            messagesInner.appendChild(el);
+                        });
                     });
                 });
+                return chain;
             });
-            return chain;
-        });
         return trackBusy(
             rendered.then(function () {
                 if (restoreIds && canRestoreFocus()) {
@@ -308,6 +384,10 @@
         // Обрезав голову, снимаем флаг «старее ничего нет»: отрезанное снова можно догрузить.
         if (side === 'head') noMoreOlder = false;
         else hasNewerGap = true;
+        if (side === 'head' && messages[0] && messages[0].serverSequence)
+            historyFirstSequence = messages[0].serverSequence;
+        if (side === 'tail' && messages.length && messages[messages.length - 1].serverSequence)
+            historyLastSequence = messages[messages.length - 1].serverSequence;
     }
 
     function removeOrphanSeparators() {
@@ -347,6 +427,7 @@
         return loadMessagesPage(chatId, 0, 30, 0)
             .then(function (data) {
                 if (chatId !== deps.getCurrentChatId() || !data || !data.messages) return;
+                adoptWindow(data);
                 deps.setMessages(data.messages);
                 deps.mergePendingUploads(chatId);
                 hasNewerGap = false;
@@ -830,6 +911,19 @@
 
     // Страница ленты: обычный чат или приватный (там батч приходит зашифрованным).
     function loadMessagesPage(chatId, fromMessageId, offsetBefore, offsetAfter) {
+        if (BF.history && BF.history.enabled(deps.getCurrentChatType())) {
+            var type = deps.getCurrentChatType();
+            return trackBusy(
+                BF.history
+                    .page(chatId, type, fromMessageId, offsetBefore, offsetAfter, {
+                        olderEdge: offsetBefore && !offsetAfter ? historyFirstSequence : null,
+                        newerEdge: offsetAfter && !offsetBefore ? historyLastSequence : null
+                    })
+                    .then(function (data) {
+                        return prepareHistoryPage(chatId, type, data);
+                    })
+            );
+        }
         if (deps.getCurrentChatType() !== 1)
             return trackBusy(BF.api.listMessages(chatId, fromMessageId, offsetBefore, offsetAfter));
         return trackBusy(
@@ -842,6 +936,139 @@
                 });
             })
         );
+    }
+
+    function prepareHistoryPage(chatId, type, data) {
+        if (chatId !== deps.getCurrentChatId() || type !== deps.getCurrentChatType()) return Promise.resolve(data);
+        var mapped = type === 1 ? deps.decryptPrivateBatch(chatId, data.messages) : Promise.resolve(data.messages);
+        return mapped.then(function (list) {
+            data.messages = list;
+            return data;
+        });
+    }
+
+    function restoreHistoryReads() {
+        var chatId = deps.getCurrentChatId();
+        var type = deps.getCurrentChatType();
+        if (!BF.history || !BF.history.enabled(type)) return Promise.resolve();
+        return BF.history
+            .restoreReads(
+                chatId,
+                type,
+                deps.getMessages().filter(function (m) {
+                    return m.id > 0;
+                })
+            )
+            .then(function (list) {
+                if (chatId !== deps.getCurrentChatId() || type !== deps.getCurrentChatType()) return;
+                list.forEach(function (state) {
+                    var message = deps.getMessages().find(function (m) {
+                        return m.id === state.id;
+                    });
+                    if (!message) return;
+                    message.readBy = Array.from(new Set((message.readBy || []).concat(state.readBy || [])));
+                    message.federatedReadBy = Array.from(
+                        new Set((message.federatedReadBy || []).concat(state.federatedReadBy || []))
+                    );
+                    var el = messagesInner.querySelector('.msg-status[data-msg-id="' + message.id + '"]');
+                    if (el)
+                        BF.messages.updateMessageStatus(
+                            el,
+                            message.federatedReadBy.length > 0 ||
+                                message.readBy.some(function (reader) {
+                                    return reader !== deps.getMyUserId();
+                                })
+                        );
+                });
+            })
+            .catch(function () {});
+    }
+
+    // Apply committed content to the open window, retaining scroll and pending sends.
+    function refreshHistory() {
+        var chatId = deps.getCurrentChatId();
+        var type = deps.getCurrentChatType();
+        if (!BF.history || !BF.history.enabled(type) || !chatId) return Promise.resolve(true);
+        if (historyRefresh || isLoadingOlder || isLoadingNewer || isJumpingToMessage || isJumpingToTail) {
+            historyRefreshPending = true;
+            return historyRefresh || Promise.resolve(false);
+        }
+        historyRefreshPending = false;
+        var current = deps.getMessages().filter(function (m) {
+            return m.serverSequence > 0;
+        });
+        if (!current.length && historyFirstSequence == null) return Promise.resolve(true);
+        var first = current.length ? current[0].serverSequence : historyFirstSequence;
+        var last = hasNewerGap
+            ? current.length
+                ? current[current.length - 1].serverSequence
+                : historyLastSequence
+            : Number.MAX_SAFE_INTEGER;
+        var anchor = firstArticle();
+        var anchorId = anchor && anchor.dataset.msgId;
+        var anchorTop = anchor && anchor.getBoundingClientRect().top;
+        var atBottom = messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight < 300;
+        historyRefresh = BF.history
+            .page(chatId, type, 0, 0, 0, { localOnly: true, firstSequence: first, lastSequence: last })
+            .then(function (data) {
+                return prepareHistoryPage(chatId, type, data);
+            })
+            .then(function (data) {
+                if (chatId !== deps.getCurrentChatId() || type !== deps.getCurrentChatType()) return;
+                function signature(list) {
+                    return JSON.stringify(
+                        list.map(function (m) {
+                            var reply = m.replyTo;
+                            return [
+                                m.id,
+                                m.historyRevision,
+                                m.content,
+                                reply
+                                    ? [
+                                          reply.messageId,
+                                          reply.senderId,
+                                          reply.isDeleted,
+                                          reply.textPreview,
+                                          reply.firstAttachmentType
+                                      ]
+                                    : null
+                            ];
+                        })
+                    );
+                }
+                if (signature(current) === signature(data.messages)) return;
+                deps.setMessages(data.messages.slice(-MAX_MESSAGES));
+                historyFirstSequence =
+                    data.messages.length > MAX_MESSAGES ? deps.getMessages()[0].serverSequence : data.firstSequence;
+                historyLastSequence = data.lastSequence;
+                deps.mergePendingUploads(chatId);
+                return render().then(function () {
+                    if (atBottom && !hasNewerGap) scrollToBottom();
+                    else {
+                        var el = anchorId && findMessageGroup(anchorId);
+                        if (el) messagesArea.scrollTop += el.getBoundingClientRect().top - anchorTop;
+                    }
+                    if (type === 1) {
+                        var ids = data.messages.map(function (m) {
+                            return m.id;
+                        });
+                        if (ids.length)
+                            BF.api.markPrivateMessagesAsRead(chatId, Math.max.apply(null, ids)).catch(function () {});
+                    } else if (BF.markRead) BF.markRead.schedule();
+                });
+            })
+            .then(restoreHistoryReads)
+            .catch(function () {
+                return false;
+            })
+            .finally(function () {
+                historyRefresh = null;
+                if (historyRefreshPending) {
+                    historyRefreshPending = false;
+                    refreshHistory();
+                }
+            });
+        return historyRefresh;
     }
 
     // Подгрузка новых сообщений, когда скользящее окно обрезало хвост ленты.
@@ -864,6 +1091,7 @@
             .then(function (data) {
                 if (pagedChatId !== deps.getCurrentChatId()) return;
                 var fetched = (data && data.messages) || [];
+                if (data && data.cached) historyLastSequence = data.lastSequence;
                 var current = deps.getMessages();
                 var fresh = fetched.filter(function (m) {
                     return !current.some(function (em) {
@@ -872,7 +1100,8 @@
                 });
                 // `api.js` подменяет offsetBefore=0 на 30, поэтому в ответе всегда есть уже
                 // загруженные сообщения: конец чата определяем по числу действительно новых.
-                if (fresh.length < 30) hasNewerGap = false;
+                if (data.cached) hasNewerGap = data.hasNewer;
+                else if (fresh.length < 30) hasNewerGap = false;
                 if (fresh.length === 0) return;
 
                 var chain = Promise.resolve();
@@ -894,6 +1123,8 @@
             })
             .finally(function () {
                 isLoadingNewer = false;
+                restoreHistoryReads();
+                if (historyRefreshPending) refreshHistory();
             });
     }
 
@@ -911,7 +1142,9 @@
         return loadMessagesPage(pagedChatId, oldestId, 30, 0)
             .then(function (data) {
                 if (pagedChatId !== deps.getCurrentChatId()) return;
+                if (data && data.cached) historyFirstSequence = data.firstSequence;
                 if (data && data.messages && data.messages.length > 0) {
+                    if (data.cached) noMoreOlder = data.noMoreOlder;
                     var current = deps.getMessages();
                     var newMsgs = data.messages.filter(function (m) {
                         return !current.some(function (em) {
@@ -919,7 +1152,7 @@
                         });
                     });
                     if (newMsgs.length === 0) {
-                        noMoreOlder = true;
+                        noMoreOlder = data.cached ? data.noMoreOlder : true;
                     } else {
                         deps.setMessages(newMsgs.concat(current));
                         return prependMessages(newMsgs).then(function () {
@@ -928,12 +1161,14 @@
                         });
                     }
                 } else {
-                    noMoreOlder = true;
+                    noMoreOlder = data && data.cached ? data.noMoreOlder : true;
                 }
             })
             .finally(function () {
                 loadingMessages.classList.remove('visible');
                 isLoadingOlder = false;
+                restoreHistoryReads();
+                if (historyRefreshPending) refreshHistory();
             });
     }
 
@@ -972,21 +1207,22 @@
                 }
 
                 deps.setMessages(fetched);
+                adoptWindow(data);
                 deps.mergePendingUploads(chatId);
                 resyncSeparatorId = null; // окно перенесено к цели прыжка — прежняя граница «нового» неактуальна
 
                 // Края чата определяем по числу сообщений старее/новее цели: api.js
                 // подменяет offsetBefore=0 на 30, поэтому размер ответа не показатель.
                 // При ровно 30 оставляем «зазор» — следующая догрузка его закроет.
-                var targetId = Number(id);
+                var targetId = data.cached ? target.serverSequence : Number(id);
                 var olderCount = fetched.filter(function (m) {
-                    return Number(m.id) < targetId;
+                    return (data.cached ? m.serverSequence : Number(m.id)) < targetId;
                 }).length;
                 var newerCount = fetched.filter(function (m) {
-                    return Number(m.id) > targetId;
+                    return (data.cached ? m.serverSequence : Number(m.id)) > targetId;
                 }).length;
-                noMoreOlder = olderCount < 30;
-                hasNewerGap = newerCount >= 30; // хвост за окном: живые сообщения не рисуются (guard appendMessageToView)
+                noMoreOlder = data.cached ? data.noMoreOlder : olderCount < 30;
+                hasNewerGap = data.cached ? data.hasNewer : newerCount >= 30; // хвост за окном: живые сообщения не рисуются (guard appendMessageToView)
 
                 return render().then(function () {
                     settleHighlight(id);
@@ -995,6 +1231,8 @@
             })
             .finally(function () {
                 isJumpingToMessage = false;
+                restoreHistoryReads();
+                if (historyRefreshPending) refreshHistory();
             });
     }
 
@@ -1050,10 +1288,22 @@
         }
     }
 
+    function adoptWindow(data) {
+        if (!data || !data.cached) return;
+        historyFirstSequence = data.firstSequence;
+        historyLastSequence = data.lastSequence;
+        noMoreOlder = data.noMoreOlder;
+        hasNewerGap = data.hasNewer;
+    }
+
     window.BF.feed = {
         init: init,
         reset: reset,
         render: render,
+        loadPage: loadMessagesPage,
+        adoptWindow: adoptWindow,
+        refreshHistory: refreshHistory,
+        restoreHistoryReads: restoreHistoryReads,
         append: appendMessageToView,
         scrollToBottom: scrollToBottom,
         settleScroll: settleScroll,

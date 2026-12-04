@@ -63,7 +63,7 @@
 | [[Clients/macOS]] | SwiftUI клиент и общие Swift-пакеты | [[Clients/macOS-ProjectMap|Карта]] |
 | [[Clients/iOS]] | SwiftUI мобильный клиент | [[Clients/iOS-ProjectMap|Карта]] |
 | [[Clients/Developers-Web]] | React/Vite портал разработчиков | — |
-| [[Clients/Web]] | Vanilla-JS браузерный мессенджер | [[Clients/Web-Network-Reliability|Сеть]] |
+| [[Clients/Web]] | Vanilla-JS браузерный мессенджер | [[Clients/Web-Network-Reliability|Сеть]], [[Clients/Web-ChunkHistory|Чанки и локальная история]] |
 
 [Проект протокола вложений в приватных чатах и тестовые векторы](../../Docs/private-chat-attachments.md). Поддержка в клиентах пока отсутствует.
 
