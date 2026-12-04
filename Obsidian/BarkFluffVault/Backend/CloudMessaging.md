@@ -2,7 +2,7 @@
 
 Worker для RabbitMQ → Firebase Cloud Messaging. Program.cs регистрирует legacy consumers, consumer сохранения reliable chat push и фонового dispatcher-а, а также их очереди. Legacy маршруты: обычные push, dismiss чата/звонка, admin broadcast, incoming call, private-chat invite, encrypted message и secret message. Список: [[Backend/CloudMessaging-ProjectMap]].
 
-Public gRPC API не маппится. ASP.NET listener настраивается через SetRunningAddress, но Program.cs не регистрирует HTTP routes/health endpoints; обработка бизнес-событий идёт через RabbitMQ.
+Public gRPC API не маппится. ASP.NET listener настраивается через SetRunningAddress. Program.cs регистрирует `AddBarkFluffHealth`, гейт старта и `MapHealthEndpoints`: анонимные `/health/live` и `/health/ready` нужны для [[Backend/AdminPanel]] при плавном обновлении. Бизнес-события обрабатываются через RabbitMQ; public gRPC API не маппится.
 
 ## Payload и границы приватности
 

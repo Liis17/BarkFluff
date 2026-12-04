@@ -1,8 +1,12 @@
 using Barkfluff.AdminPanel.Data;
 using Barkfluff.AdminPanel.Models;
+using Barkfluff.AdminPanel.Models.Dtos;
 
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Threading.Channels;
+
+using Microsoft.Extensions.Options;
 
 namespace Barkfluff.AdminPanel.Services;
 
@@ -50,6 +54,13 @@ public class DeployJobService : BackgroundService
     private const string InterruptedReason = "Прервано перезапуском панели";
     private const string CancelledReason = "Отменено до запуска";
 
+    /// <summary>
+    /// Сервисы с плавным обновлением (при включённом Deploy:ZeroDowntime).
+    /// Settings, ClientStorage, AdminPanel и Navigator — вне этого списка.
+    /// </summary>
+    private static readonly HashSet<string> ZeroDowntimeServices =
+        new(DeployOrder.Where(service => service != "settings"), StringComparer.OrdinalIgnoreCase);
+
     private readonly Channel<DeployJob> _queue = Channel.CreateUnbounded<DeployJob>();
     private readonly ConcurrentDictionary<Guid, DeployJob> _jobs = new();
     private readonly DockerService _docker;
@@ -57,6 +68,11 @@ public class DeployJobService : BackgroundService
     private readonly SeqService _seq;
     private readonly DeployJobDbContext _history;
     private readonly ILogger<DeployJobService> _logger;
+    private readonly DeployOptions _options;
+    private readonly ICandidateReadinessProbe _readiness;
+    // Шаги плавного обновления, прерванные перезапуском панели; восстанавливаются до приёма очереди
+    private readonly List<(DeployJob Job, DeployStep Step)> _interruptedZeroDowntime = [];
+    private readonly TaskCompletionSource _recoveryFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     // Все обращения к LiteDB и очистка истории идут под одним замком: запись из фонового потока
     // и очистка из HTTP-запроса постановки задачи не должны перекрываться
     private readonly object _historyLock = new();
@@ -68,14 +84,21 @@ public class DeployJobService : BackgroundService
         ComposeImageService compose,
         SeqService seq,
         ILogger<DeployJobService> logger,
-        DeployJobDbContext history)
+        DeployJobDbContext history,
+        IOptions<DeployOptions> options,
+        ICandidateReadinessProbe readiness)
     {
         _docker = docker;
         _compose = compose;
         _seq = seq;
         _logger = logger;
         _history = history;
+        _options = options.Value;
+        _readiness = readiness;
     }
+
+    /// <summary>Восстановление шагов, прерванных перезапуском панели в процессе плавного обновления</summary>
+    internal Task RecoveryCompletion => _recoveryFinished.Task;
 
     public DeployJob EnqueueUpdate(IEnumerable<string> services) => Enqueue(DeployJobKind.Update, services, null);
 
@@ -198,6 +221,18 @@ public class DeployJobService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Сначала приводим контейнеры прерванных обновлений в порядок, потом берём новые задачи.
+        // Ожидание через поле задачи не годится: ExecuteAsync стартует на пуле уже после StartAsync,
+        // поэтому читатель видел бы пустую задачу и мог остановить сервис до начала восстановления.
+        try
+        {
+            await RecoverInterruptedZeroDowntimeAsync(stoppingToken);
+        }
+        finally
+        {
+            _recoveryFinished.TrySetResult();
+        }
+
         await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
             await RunJobAsync(job, stoppingToken);
     }
@@ -287,6 +322,11 @@ public class DeployJobService : BackgroundService
                         continue;
                     }
 
+                    // Шаги плавного обновления восстанавливаются по записанной фазе, а не по статусу задачи:
+                    // штатная остановка панели помечает задачу Failed, но контейнеры уже могли измениться
+                    foreach (var step in job.Steps.Where(NeedsZeroDowntimeRecovery))
+                        _interruptedZeroDowntime.Add((job, step));
+
                     // Задача не продолжается после перезапуска: часть шагов уже могла изменить контейнеры
                     if (job.State is DeployJobState.Queued or DeployJobState.Running)
                     {
@@ -305,6 +345,11 @@ public class DeployJobService : BackgroundService
             _logger.LogWarning(ex, "Не удалось загрузить историю задач деплоя; история начинается пустой");
         }
     }
+
+    /// <summary>Шаг плавного обновления с незавершённой фазой и известной прежней версией</summary>
+    private static bool NeedsZeroDowntimeRecovery(DeployStep step) =>
+        step.Phase is not null and not ZeroDowntimePhase.Done and not ZeroDowntimePhase.Recovered
+        && step.OldContainerIds.Count > 0;
 
     private static void MarkInterrupted(DeployJob job, DateTime now)
     {
@@ -337,6 +382,24 @@ public class DeployJobService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Записать фазу плавного обновления. В отличие от <see cref="Persist"/> ошибка записи не глотается:
+    /// без записанной фазы и ID контейнеров восстановление после перезапуска невозможно, поэтому шаг прерывается.
+    /// </summary>
+    private void PersistRequired(DeployJob job)
+    {
+        var record = ToRecord(job);
+        try
+        {
+            lock (_historyLock)
+                _history.Jobs.Upsert(record);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Не удалось записать историю задачи: {ex.Message}", ex);
+        }
+    }
+
     private void DeleteFromHistory(Guid id)
     {
         try
@@ -365,7 +428,13 @@ public class DeployJobService : BackgroundService
             Branch = step.Branch,
             State = step.State.ToString(),
             Message = step.Message,
-            RolledBack = step.RolledBack
+            RolledBack = step.RolledBack,
+            Phase = step.Phase?.ToString(),
+            OldContainerIds = step.OldContainerIds.ToList(),
+            OldImageId = step.OldImageId,
+            OldReference = step.OldReference,
+            ExpectedImageId = step.ExpectedImageId,
+            CandidateId = step.CandidateId
         }).ToList()
     };
 
@@ -387,7 +456,13 @@ public class DeployJobService : BackgroundService
                 Branch = step.Branch,
                 State = stepState,
                 Message = step.Message,
-                RolledBack = step.RolledBack
+                RolledBack = step.RolledBack,
+                Phase = Enum.TryParse<ZeroDowntimePhase>(step.Phase, out var phase) ? phase : null,
+                OldContainerIds = step.OldContainerIds ?? [],
+                OldImageId = step.OldImageId,
+                OldReference = step.OldReference,
+                ExpectedImageId = step.ExpectedImageId,
+                CandidateId = step.CandidateId
             });
         }
 
@@ -467,7 +542,7 @@ public class DeployJobService : BackgroundService
                 await RestartStepAsync(step, ct);
                 return;
             case DeployJobKind.Update:
-                await UpdateStepAsync(step, ct);
+                await UpdateStepAsync(job, step, ct);
                 return;
             case DeployJobKind.SwitchBranch:
                 await BranchStepAsync(step, ct);
@@ -493,8 +568,23 @@ public class DeployJobService : BackgroundService
         step.Message = "Перезапущен";
     }
 
-    private async Task UpdateStepAsync(DeployStep step, CancellationToken ct)
+    private async Task UpdateStepAsync(DeployJob job, DeployStep step, CancellationToken ct)
     {
+        if (_options.ZeroDowntime && ZeroDowntimeServices.Contains(step.Service) && await IsZeroDowntimeCapableAsync(step.Service, ct))
+        {
+            var existing = await _docker.GetServiceContainersAsync(step.Service, ct);
+            if (existing.Count > 1)
+                throw new InvalidOperationException(
+                    $"У сервиса {step.Service} {existing.Count} контейнеров: приведите к одному, плавное обновление заблокировано");
+
+            // Нет контейнера — некого подменять, обычный путь создаст его
+            if (existing.Count == 1)
+            {
+                await ZeroDowntimeUpdateAsync(job, step, existing[0], ct);
+                return;
+            }
+        }
+
         var container = await ContainerOfAsync(step, ct);
 
         // Запоминаем старый образ — он понадобится для отката, если новый окажется битым
@@ -561,6 +651,310 @@ public class DeployJobService : BackgroundService
         }
 
         throw new InvalidOperationException($"{health.Reason}. Ветка в docker-compose.yml возвращена на прежнюю");
+    }
+
+    /// <summary>
+    /// Сервис поддерживает плавное обновление, если compose не задаёт фиксированное имя контейнера и опубликованные порты:
+    /// иначе вторую копию рядом с первой не поднять.
+    /// </summary>
+    private async Task<bool> IsZeroDowntimeCapableAsync(string service, CancellationToken ct)
+    {
+        var json = await _docker.ComposeConfigJsonAsync();
+        ct.ThrowIfCancellationRequested();
+
+        using var document = JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("services", out var services)
+            || !services.TryGetProperty(service, out var definition))
+            return false;
+
+        return !definition.TryGetProperty("container_name", out _) && !definition.TryGetProperty("ports", out _);
+    }
+
+    /// <summary>
+    /// Плавное обновление: образ тянется при работающей старой версии, новая поднимается рядом (--scale 2 --no-recreate),
+    /// проходит проверку готовности, после паузы для DNS останавливается старая. Неуспех до остановки старой убирает
+    /// новую версию и возвращает тег на старый образ; старая версия при этом не трогается.
+    /// Каждая фаза записывается в историю до действия, поэтому после перезапуска панели шаг можно довести до конца или откатить.
+    /// </summary>
+    private async Task ZeroDowntimeUpdateAsync(DeployJob job, DeployStep step, ContainerStatusDto old, CancellationToken ct)
+    {
+        var runtime = await _docker.InspectContainerAsync(old.Id);
+        step.OldContainerIds = [old.Id];
+        step.OldImageId = runtime.ImageId;
+        step.OldReference = await _docker.GetContainerImageReferenceAsync(old.Id);
+        step.ExpectedImageId = null;
+        step.CandidateId = null;
+        step.RolledBack = false;
+
+        try
+        {
+            EnterPhase(job, step, ZeroDowntimePhase.Pulling, "Загрузка новой версии образа");
+            await _docker.ComposePullAsync(step.Service);
+            if (step.OldReference is null)
+                throw new InvalidOperationException("Не удалось определить ссылку на образ прежней версии");
+            step.ExpectedImageId = await _docker.GetImageIdAsync(step.OldReference);
+
+            EnterPhase(job, step, ZeroDowntimePhase.StartingCandidate, "Запуск новой версии рядом с прежней");
+            await _docker.ComposeScaleUpAsync(step.Service);
+            var candidate = await FindCandidateAsync(step, ct)
+                ?? throw new InvalidOperationException("Новая версия не запущена");
+            step.CandidateId = candidate.Id;
+
+            EnterPhase(job, step, ZeroDowntimePhase.WaitingReady, "Ожидание готовности новой версии");
+            await RequireReadyAsync(step, candidate.Id, requiredSnapshots: 2, ct);
+
+            EnterPhase(job, step, ZeroDowntimePhase.Settling,
+                $"Пауза {_options.DnsSettleSeconds} с: nginx обновляет адрес сервиса");
+            await Task.Delay(TimeSpan.FromSeconds(_options.DnsSettleSeconds), ct);
+            await RequireReadyAsync(step, candidate.Id, requiredSnapshots: 1, ct);
+
+            EnterPhase(job, step, ZeroDowntimePhase.StoppingOld, "Остановка прежней версии");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Неудачный откат оставляет фазу незакрытой: следующий запуск панели повторит восстановление
+            var rollbackError = await RollbackZeroDowntimeAsync(step);
+            if (rollbackError is null)
+                step.Phase = ZeroDowntimePhase.Recovered;
+            var rollbackNote = rollbackError is null ? "" : $". Откат не завершён: {rollbackError}";
+            throw new InvalidOperationException($"{ex.Message}. Работает прежняя версия{rollbackNote}", ex);
+        }
+
+        // Старую остановку и удаление делаем после записи StoppingOld: её фаза уже в истории
+        await _docker.StopAndRemoveContainerAsync(old.Id);
+        step.Phase = ZeroDowntimePhase.Done;
+        step.Message = "Плавное обновление выполнено, прежняя версия остановлена";
+    }
+
+    private void EnterPhase(DeployJob job, DeployStep step, ZeroDowntimePhase phase, string message)
+    {
+        step.Phase = phase;
+        step.Message = message;
+        PersistRequired(job);
+    }
+
+    /// <summary>
+    /// Новая версия — контейнер сервиса, которого не было до обновления, на ожидаемом образе. null — такого нет.
+    /// </summary>
+    private async Task<ContainerStatusDto?> FindCandidateAsync(DeployStep step, CancellationToken ct)
+    {
+        if (step.ExpectedImageId is null)
+            return null;
+
+        var fresh = (await _docker.GetServiceContainersAsync(step.Service, ct))
+            .Where(container => !step.OldContainerIds.Contains(container.Id, StringComparer.Ordinal))
+            .OrderByDescending(container => container.CreatedAt);
+
+        foreach (var container in fresh)
+        {
+            var runtime = await _docker.InspectContainerAsync(container.Id);
+            if (runtime.ImageId == step.ExpectedImageId)
+                return container;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Откат до остановки прежней версии: новая версия удаляется, тег возвращается на старый образ.
+    /// Возвращает текст ошибки отката или null, если откат прошёл.
+    /// </summary>
+    private async Task<string?> RollbackZeroDowntimeAsync(DeployStep step)
+    {
+        try
+        {
+            var candidateId = step.CandidateId
+                ?? (await FindCandidateAsync(step, CancellationToken.None))?.Id;
+            if (candidateId is not null)
+            {
+                await _docker.StopAndRemoveContainerAsync(candidateId);
+                step.RolledBack = true;
+            }
+
+            if (step.OldImageId is not null && step.OldReference is not null)
+                await _docker.TagImageAsync(step.OldImageId, step.OldReference);
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Сервис {Service}: откат плавного обновления не завершён", step.Service);
+            return ex.Message;
+        }
+    }
+
+    private async Task RequireReadyAsync(DeployStep step, string candidateId, int requiredSnapshots, CancellationToken ct)
+    {
+        var (ready, reason) = await WaitCandidateReadyAsync(step, candidateId, requiredSnapshots, ct);
+        if (!ready)
+            throw new InvalidOperationException($"Новая версия не прошла проверку готовности: {reason}");
+    }
+
+    /// <summary>
+    /// Ждать, пока новая версия станет готовой: состояние running, образ ожидаемый, /health/ready — healthy
+    /// со снимком, созданным после старта контейнера. Нужно <paramref name="requiredSnapshots"/> разных снимков подряд.
+    /// exited/dead и crash-loop — немедленный неуспех; таймаут — неуспех без ожидания.
+    /// </summary>
+    private async Task<(bool Ready, string Reason)> WaitCandidateReadyAsync(
+        DeployStep step,
+        string candidateId,
+        int requiredSnapshots,
+        CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(_options.ReadyTimeoutSeconds);
+        var poll = TimeSpan.FromSeconds(_options.ReadyPollSeconds);
+        var reason = "нет ответа на /health/ready";
+        string? address = null;
+        DateTime? lastCheckedAt = null;
+        var matching = 0;
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var runtime = await _docker.InspectContainerAsync(candidateId);
+            if (runtime.State is "exited" or "dead")
+                return (false, $"контейнер не запустился (state={runtime.State})");
+            if (runtime.State == "restarting")
+                return (false, "контейнер падает и перезапускается (crash-loop)");
+            // restart: always перезапускает упавший контейнер за доли секунды, и опрос может его не застать
+            if (runtime.RestartCount > 0)
+                return (false, $"контейнер перезапускался Docker-ом (crash-loop, перезапусков: {runtime.RestartCount})");
+            if (runtime.ImageId != step.ExpectedImageId)
+                return (false, "контейнер запущен не на ожидаемом образе");
+
+            if (runtime.State == "running")
+            {
+                address ??= await _docker.GetSharedNetworkAddressAsync(runtime);
+                var observation = await _readiness.ProbeAsync(step.Service, address, ct);
+                if (observation is { Status: "healthy" } && observation.CheckedAtUtc > runtime.StartedAtUtc)
+                {
+                    if (observation.CheckedAtUtc != lastCheckedAt)
+                    {
+                        lastCheckedAt = observation.CheckedAtUtc;
+                        matching++;
+                    }
+
+                    if (matching >= requiredSnapshots)
+                        return (true, string.Empty);
+                }
+                else
+                {
+                    matching = 0;
+                    lastCheckedAt = null;
+                    reason = observation switch
+                    {
+                        null => "нет ответа на /health/ready",
+                        { Status: "healthy" } => "снимок readiness старше запуска новой версии",
+                        _ => $"readiness={observation.Status}"
+                    };
+                }
+            }
+
+            if (DateTime.UtcNow >= deadline)
+                return (false, $"не стала готовой за {_options.ReadyTimeoutSeconds} с ({reason})");
+
+            await Task.Delay(poll, ct);
+        }
+    }
+
+    /// <summary>
+    /// Привести контейнеры шага, прерванного перезапуском панели, к одной версии. Решение зависит от фазы:
+    /// до StoppingOld новая версия удаляется, если прежняя работает; на StoppingOld прежняя останавливается,
+    /// если новая готова сейчас. Возвращает текст для истории шага.
+    /// </summary>
+    private async Task<string> RecoverStepAsync(DeployStep step, CancellationToken ct)
+    {
+        if (step.Phase == ZeroDowntimePhase.Pulling)
+        {
+            // compose pull мог перемаркировать тег на новый образ: возвращаем ссылку на прежний образ
+            if (step.OldImageId is not null && step.OldReference is not null)
+                await _docker.TagImageAsync(step.OldImageId, step.OldReference);
+            return "Прервано перезапуском панели до запуска новой версии; работает прежняя";
+        }
+
+        var existingOld = new List<string>();
+        var oldRunning = false;
+        foreach (var id in step.OldContainerIds)
+        {
+            var runtime = await TryInspectAsync(id);
+            if (runtime is null)
+                continue;
+            existingOld.Add(id);
+            oldRunning |= runtime.State == "running";
+        }
+
+        string? candidateId = null;
+        if (step.CandidateId is not null && await TryInspectAsync(step.CandidateId) is not null)
+            candidateId = step.CandidateId;
+        candidateId ??= (await FindCandidateAsync(step, ct))?.Id;
+
+        if (step.Phase == ZeroDowntimePhase.StoppingOld && candidateId is not null && existingOld.Count > 0)
+        {
+            var (ready, _) = await WaitCandidateReadyAsync(step, candidateId, requiredSnapshots: 1, ct);
+            if (ready)
+            {
+                foreach (var id in existingOld)
+                    await _docker.StopAndRemoveContainerAsync(id);
+                return "Прервано перезапуском панели: новая версия готова, прежняя версия остановлена";
+            }
+        }
+
+        if (!oldRunning)
+            return "Прервано перезапуском панели: прежняя версия не запущена, новая версия оставлена";
+
+        if (candidateId is not null)
+        {
+            await _docker.StopAndRemoveContainerAsync(candidateId);
+            step.RolledBack = true;
+        }
+
+        if (step.OldImageId is not null && step.OldReference is not null)
+            await _docker.TagImageAsync(step.OldImageId, step.OldReference);
+
+        return "Прервано перезапуском панели: новая версия удалена, работает прежняя";
+    }
+
+    /// <summary>Снимок контейнера или null, если его больше нет; другие ошибки Docker пробрасываются</summary>
+    private async Task<ContainerRuntime?> TryInspectAsync(string id)
+    {
+        try
+        {
+            return await _docker.InspectContainerAsync(id);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("No such", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Восстановление шагов, прерванных перезапуском панели. Выполняется до приёма новых задач, поэтому
+    /// контейнеры сервисов приводятся к одной версии раньше следующего обновления.
+    /// </summary>
+    private async Task RecoverInterruptedZeroDowntimeAsync(CancellationToken ct)
+    {
+        foreach (var (job, step) in _interruptedZeroDowntime)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var outcome = await RecoverStepAsync(step, ct);
+                step.Message = outcome;
+                step.Phase = ZeroDowntimePhase.Recovered;
+                _logger.LogWarning("Deploy job {JobId}: {Service} — {Outcome}", job.Id, step.Service, outcome);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Фаза остаётся незакрытой: следующий запуск панели повторит восстановление
+                step.Message = $"Прервано перезапуском панели; восстановление не удалось: {ex.Message}";
+                _logger.LogError(ex, "Deploy job {JobId}: восстановление шага {Service} не удалось", job.Id, step.Service);
+            }
+
+            Persist(job);
+        }
+
+        _interruptedZeroDowntime.Clear();
     }
 
     private sealed record HealthResult(bool Ok, bool DefiniteFailure, string Reason);

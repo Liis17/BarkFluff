@@ -335,7 +335,15 @@ public sealed class LognaraAgentLifecycleTests
     }
 
     private static LognaraAgentLifecycleService CreateService(BarkFluffLoggingOptions options, TestLifetime lifetime) =>
-        new(options, lifetime, NullLogger<LognaraAgentLifecycleService>.Instance);
+        new(options,
+            LogBufferSlot.Acquire(
+                Path.Combine(Path.GetTempPath(), "barkfluff-lognara-agent-tests", Guid.NewGuid().ToString("N"), "logs"),
+                options.LognaraEnable && options.AgentExecutable is not null
+                    ? Path.Combine(Path.GetTempPath(), "barkfluff-lognara-agent-tests", Guid.NewGuid().ToString("N"), "spool")
+                    : null,
+                _ => { }),
+            lifetime,
+            NullLogger<LognaraAgentLifecycleService>.Instance);
 
     private static BarkFluffLoggingOptions Options(bool lognaraEnable, string? executable, bool consoleOutput = false) =>
         new(lognaraEnable, SeqEnable: false, consoleOutput, lognaraEnable ? AgentUri : null, null, executable, "BarkFluff.Tests");
@@ -369,6 +377,7 @@ public sealed class LognaraAgentLifecycleTests
                 and bool(os.environ.get("LOGNARA_SERVER"))
                 and os.environ.get("LOGNARA_BACKEND") == "barkfluff"
                 and os.environ.get("LOGNARA_LISTEN_ADDR") == "127.0.0.1:7400"
+                and bool(os.environ.get("LOGNARA_SPOOL_DIR"))
                 and os.environ.get("LOGNARA_RELAY_URL") == "http://lognara-relay:7401/v1/batches"
                 and bool(os.environ.get("LOGNARA_RELAY_TOKEN"))
                 and len(sys.argv) == 1

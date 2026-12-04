@@ -158,6 +158,11 @@ public static class SerilogExtensions
     public static WebApplicationBuilder AddBarkFluffSerilog(this WebApplicationBuilder builder, string serviceName)
     {
         var options = BarkFluffLoggingOptions.Resolve(builder.Configuration, serviceName);
+        var spoolDirectory = options.LognaraEnable && options.AgentExecutable is not null
+            ? Environment.GetEnvironmentVariable("LOGNARA_SPOOL_DIR") ?? "/var/lib/lognara-agent/spool"
+            : null;
+        var logBufferSlot = LogBufferSlot.Acquire("logs", spoolDirectory, message => Console.Error.WriteLine(message));
+        builder.Services.AddSingleton(logBufferSlot);
         builder.Services.AddSingleton(options);
         builder.Services.AddHostedService<LognaraAgentLifecycleService>();
         builder.Services.AddBarkFluffTracing();
@@ -177,7 +182,7 @@ public static class SerilogExtensions
                 .Enrich.WithThreadId()
                 .Enrich.WithProperty("Application", serviceName);
 
-            WriteToBarkFluffSinks(loggerConfig, options);
+            WriteToBarkFluffSinks(loggerConfig, options, logBufferSlot.LogBufferDirectory);
         });
 
         return builder;

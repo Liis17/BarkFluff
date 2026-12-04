@@ -124,6 +124,10 @@ public class Program
         // Register ComposeImageService as Singleton
         builder.Services.AddSingleton<ComposeImageService>();
 
+        // Плавное обновление (секция Deploy): выключено по умолчанию, проба готовности новой версии по сети панели
+        builder.Services.Configure<DeployOptions>(builder.Configuration.GetSection(DeployOptions.SectionName));
+        builder.Services.AddSingleton<ICandidateReadinessProbe, CandidateReadinessProbe>();
+
         // Register DeployJobService — серверная очередь деплой-операций (один потребитель: задачи сериализованы)
         builder.Services.AddSingleton<DeployJobService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DeployJobService>());

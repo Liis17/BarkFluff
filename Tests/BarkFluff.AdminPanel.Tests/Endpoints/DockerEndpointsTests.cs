@@ -113,6 +113,7 @@ public sealed class DockerEndpointsTests : IDisposable
             Options.Create(new SeqSettings { Enabled = false, ServerUrl = "" }),
             NullLogger<SeqService>.Instance));
         builder.Services.AddSingleton(_deployJobDb);
+        builder.Services.AddSingleton<ICandidateReadinessProbe, BarkFluff.AdminPanel.Tests.Services.UnexpectedReadinessProbe>();
         builder.Services.AddSingleton<DeployJobService>();
 
         _app = builder.Build();

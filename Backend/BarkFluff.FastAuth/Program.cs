@@ -44,6 +44,7 @@ public class Program
         builder.Services.AddFastAuthServices();
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 
