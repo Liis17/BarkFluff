@@ -191,7 +191,10 @@
             clearTimeout(timer);
             if (signal) signal.removeEventListener('abort', cancel);
             if (call) call.cancel();
-            if (!error) { resolve(); return; }
+            if (!error) {
+                resolve();
+                return;
+            }
             if (error.code === 16) {
                 refreshToken().then(function () { rejectDone(error); });
             } else rejectDone(error);

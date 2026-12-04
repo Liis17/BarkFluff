@@ -353,24 +353,33 @@
         var req = new (msgPb().SyncMessageHistoryRequest)();
         req.setChatsList(cursors.map(function (cursor) {
             var item = new (msgPb().MessageHistoryCursor)();
-            item.setChatId(cursor.chatId); item.setChatType(cursor.chatType);
-            item.setScopeId(cursor.scopeId || ''); item.setLastChunkId(cursor.lastChunkId || 0);
-            item.setLastChunkHash(cursor.lastChunkHash || ''); item.setHasCache(!!cursor.hasCache);
+            item.setChatId(cursor.chatId);
+            item.setChatType(cursor.chatType);
+            item.setScopeId(cursor.scopeId || '');
+            item.setLastChunkId(cursor.lastChunkId || 0);
+            item.setLastChunkHash(cursor.lastChunkHash || '');
+            item.setHasCache(!!cursor.hasCache);
             item.setExpectedRevision(cursor.expectedRevision || 0);
             return item;
         }));
-        req.setMaxChunksPerChat(4); req.setFollow(!!options.follow);
+        req.setMaxChunksPerChat(4);
+        req.setFollow(!!options.follow);
         return c().authStream(messages().syncMessageHistory.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, options.signal);
     }
     function validateMessageChunk(chatId, chatType, scopeId, chunkId, knownHash, onFrame, signal) {
         var req = new (msgPb().ValidateMessageChunkRequest)();
-        req.setChatId(chatId); req.setChatType(chatType); req.setScopeId(scopeId || '');
-        req.setChunkId(chunkId); req.setKnownHash(knownHash || '');
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setScopeId(scopeId || '');
+        req.setChunkId(chunkId);
+        req.setKnownHash(knownHash || '');
         return c().authStream(messages().validateMessageChunk.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, signal);
     }
     function getMessageReadStates(chatId, chatType, ids, signal) {
         var req = new (msgPb().GetMessageReadStatesRequest)();
-        req.setChatId(chatId); req.setChatType(chatType); req.setMessageIdsList(ids);
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setMessageIdsList(ids);
         return readCall(messages().getMessageReadStates.bind(messages()), req, signal).then(function (response) {
             return { chatId: response.getChatId(), chatType: response.getChatType(), result: response.getResult(),
                 readStates: response.getReadStatesList().map(function (state) {

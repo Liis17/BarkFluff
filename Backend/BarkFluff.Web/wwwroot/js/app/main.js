@@ -390,7 +390,10 @@
         }
         if (!options.fromHistory && BF.mobileNavigation) BF.mobileNavigation.openChat(chatId, options);
         setSavedMessagesHeader(false);
-        if (chatMeta && chatMeta.chatType === 1) { openPrivateChat(chatMeta, focusMessageId); return; }
+        if (chatMeta && chatMeta.chatType === 1) {
+            openPrivateChat(chatMeta, focusMessageId);
+            return;
+        }
 
         if (BF.pinned && BF.pinned.openForChat) BF.pinned.openForChat(chatId);
 
@@ -935,10 +938,19 @@
                     if (String(currentChatId) === String(chat.id)) chat = Object.assign({}, chat, { countUnread: 0 });
                     resolvedChatMetadata.set(String(chat.id), chat);
                     var loaded = chats.find(function (item) { return String(item.id) === String(chat.id); });
-                    if (!cached && loaded && JSON.stringify(loaded) !== JSON.stringify(chat)) { Object.assign(loaded, chat); changed = true; }
+                    if (!cached && loaded && JSON.stringify(loaded) !== JSON.stringify(chat)) {
+                        Object.assign(loaded, chat);
+                        changed = true;
+                    }
                 });
-                if (cached && !chats.length) { chats = items.slice(0, 50); changed = true; }
-                if (changed) { renderChatList(); updateTitleBadge(); }
+                if (cached && !chats.length) {
+                    chats = items.slice(0, 50);
+                    changed = true;
+                }
+                if (changed) {
+                    renderChatList();
+                    updateTitleBadge();
+                }
             });
         },
         onUnavailable: function (chatId, type) {
