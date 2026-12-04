@@ -73,9 +73,29 @@ class LegalConsentBottomSheet : BottomSheetDialogFragment() {
         binding.declineButton.setOnClickListener { dismiss() }
         binding.closeButton.setOnClickListener { dismiss() }
 
-        consentStep = if (readOnly) initialTab else TAB_TERMS
-        binding.legalTabs.getTabAt(initialTab)?.select()
-        showDoc(initialTab)
+        consentStep = savedInstanceState?.getInt(STATE_CONSENT_STEP)
+            ?: if (readOnly) initialTab else TAB_TERMS
+        val documentTab = savedInstanceState?.getInt(STATE_DOCUMENT_TAB)
+            ?: if (readOnly) initialTab else consentStep
+        binding.legalTabs.getTabAt(documentTab)?.select()
+        showDoc(documentTab)
+        if (savedInstanceState != null) {
+            documentReachedEnd = savedInstanceState.getBoolean(STATE_DOCUMENT_REACHED_END)
+            binding.acceptCheckBox.isChecked = savedInstanceState.getBoolean(STATE_ACCEPTED)
+            binding.legalScroll.post {
+                binding.legalScroll.scrollTo(0, savedInstanceState.getInt(STATE_DOCUMENT_SCROLL))
+                updateConsentActions()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_CONSENT_STEP, consentStep)
+        outState.putInt(STATE_DOCUMENT_TAB, binding.legalTabs.selectedTabPosition.takeIf { it >= 0 } ?: consentStep)
+        outState.putInt(STATE_DOCUMENT_SCROLL, binding.legalScroll.scrollY)
+        outState.putBoolean(STATE_DOCUMENT_REACHED_END, documentReachedEnd)
+        outState.putBoolean(STATE_ACCEPTED, binding.acceptCheckBox.isChecked)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onStart() {
@@ -154,6 +174,12 @@ class LegalConsentBottomSheet : BottomSheetDialogFragment() {
         const val TAG = "legal_consent_sheet"
         const val RESULT_KEY = "legal_consent_result"
         const val RESULT_ACCEPTED = "accepted"
+
+        private const val STATE_CONSENT_STEP = "consent_step"
+        private const val STATE_DOCUMENT_TAB = "document_tab"
+        private const val STATE_DOCUMENT_SCROLL = "document_scroll"
+        private const val STATE_DOCUMENT_REACHED_END = "document_reached_end"
+        private const val STATE_ACCEPTED = "accepted"
 
         const val TAB_TERMS = 0
         const val TAB_PRIVACY = 1

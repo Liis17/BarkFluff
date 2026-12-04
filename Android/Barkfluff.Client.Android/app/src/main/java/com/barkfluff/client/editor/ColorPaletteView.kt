@@ -57,6 +57,11 @@ class ColorPaletteView @JvmOverloads constructor(
         }
     }
 
+    fun selectColor(color: Int) {
+        val index = colors.indexOf(color)
+        if (index >= 0) selectIndex(index)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val n = colors.size

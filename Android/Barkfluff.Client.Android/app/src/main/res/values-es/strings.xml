@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Añadir un pie…</string>
     <string name="share_btn_send">Enviar</string>
     <string name="share_sent_toast">Enviado a %1$s</string>
+    <string name="share_staging">Añadiendo a los mensajes salientes…</string>
+    <string name="share_sent_toast_short">Añadido</string>
+    <string name="share_result_uncertain">El resultado no está claro. Revisa los mensajes salientes antes de volver a enviarlo.</string>
     <string name="share_file_count">%1$d archivos</string>
 
     <!-- Welcome Screen -->
@@ -851,6 +854,8 @@
     <string name="create_group_confirm">Crear</string>
     <string name="create_group_failed">No se pudo crear el grupo: %1$s</string>
     <string name="create_group_avatar_failed">No se pudo subir la portada</string>
+    <string name="create_group_avatar_missing">La imagen de portada no está disponible. Elígela otra vez.</string>
+    <string name="create_group_result_uncertain">Es posible que se haya creado el grupo. Revisa tus chats antes de volver a intentarlo.</string>
     <string name="cd_audio_call">Llamada de audio</string>
     <string name="cd_video_call">Videollamada</string>
     <string name="group_info_title">Información del grupo</string>
@@ -916,6 +921,7 @@
     <string name="call_livekit_connection_error">Error de conexión con LiveKit</string>
     <string name="call_reconnect_attempt">%1$s. Reintentando %2$d/%3$d…</string>
     <string name="call_reconnect_failed">No se pudo restablecer la conexión</string>
+    <string name="call_process_interrupted">No se pudo restaurar el estado de la llamada. Revisa la conversación antes de iniciar otra llamada.</string>
     <string name="call_participant_default">Participante</string>
     <string name="call_mic_disable">Apagar el micrófono</string>
     <string name="call_mic_enable">Encender el micrófono</string>
@@ -961,6 +967,7 @@
     <string name="call_direction_outgoing">Saliente</string>
     <string name="call_direction_incoming">Entrante</string>
     <string name="call_accept_failed">No se pudo responder a la llamada</string>
+    <string name="call_action_result_uncertain">No se conoce el resultado de la acción. No se repitió automáticamente.</string>
     <string name="call_server_not_configured">El servidor de llamadas no está configurado</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, vídeo activado</string>
@@ -1114,6 +1121,10 @@
     <string name="private_chat_password_description">Ambos participantes necesitan la contraseña compartida para descifrar los mensajes.</string>
     <string name="private_chat_password_too_short">La contraseña debe tener al menos 6 caracteres</string>
     <string name="private_chat_open_failed">No se pudo abrir el chat privado: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Se desconoce si se creó el chat privado</string>
+    <string name="private_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
+    <string name="encrypted_chat_create_uncertain_title">Se desconoce si se creó el chat</string>
+    <string name="encrypted_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">No se pudo recortar la foto</string>
@@ -1136,6 +1147,7 @@
     <string name="register_account_confirmed">✓ Cuenta confirmada</string>
     <string name="register_token_error">No se pudo crear el token</string>
     <string name="register_photo_selected">Foto seleccionada</string>
+    <string name="register_avatar_restore_missing">No se pudo restaurar la foto. Selecciónala de nuevo o continúa sin foto.</string>
     <string name="register_photo_upload_error">Error al subir la foto: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Código copiado</string>
@@ -1157,6 +1169,8 @@
     <string name="fast_auth_unknown">Desconocido</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Error: %1$s</string>
+    <string name="fast_auth_result_uncertain">Se desconoce el resultado de Fast Auth. Revisa los dispositivos conectados antes de volver a intentarlo.</string>
+    <string name="fast_auth_qr_expired">La confirmación se interrumpió. Escanea el código QR otra vez.</string>
     <string name="dialog_ok">Aceptar</string>
     <string name="logout_title">Salir de la aplicación</string>
     <string name="logout_message">¿Seguro que quieres salir?</string>
@@ -1233,10 +1247,12 @@
     <string name="privacy_save_error">No se pudo guardar la configuración</string>
     <string name="folder_chats_empty">No hay chats seleccionados</string>
     <string name="folder_save_error">No se pudo guardar la carpeta</string>
+    <string name="folder_save_uncertain">Es posible que se haya creado la carpeta. Revisa tus carpetas antes de volver a intentarlo.</string>
     <string name="folder_delete_title">¿Eliminar carpeta?</string>
     <string name="folder_delete_message">No se eliminarán los chats, solo la carpeta.</string>
     <string name="folder_delete_error">No se pudo eliminar</string>
     <string name="group_member_added">Miembro añadido</string>
+    <string name="group_member_result_uncertain">No se pudo confirmar el resultado. Revisa los miembros del grupo antes de volver a intentarlo.</string>
     <string name="group_members_load_error">No se pudieron cargar los miembros</string>
     <string name="group_remove_member_message">¿Eliminar a %1$s del grupo?</string>
     <string name="group_name_empty">El nombre no puede estar vacío</string>
@@ -1256,6 +1272,7 @@
     <string name="forward_failed">No se pudo reenviar</string>
     <string name="forward_success">Reenviado a %1$s</string>
     <string name="forward_partial">Reenviados: %1$d, errores: %2$d</string>
+    <string name="forward_interrupted">Se interrumpió el reenvío. Es posible que algunos mensajes ya se hayan reenviado.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d chat</item>
         <item quantity="other">%1$d chats</item>
@@ -1266,6 +1283,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">No se pudo cargar</string>
+    <string name="media_download_interrupted">La descarga se interrumpió. Vuelve a abrir el archivo para iniciar otra descarga.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Eliminar de la caché</string>
     <string name="file_not_in_cache">No se encontró el archivo en la caché</string>
@@ -1318,6 +1336,7 @@
     <string name="update_invalid_url">Dirección de actualización no válida</string>
     <string name="update_download_complete">Descarga completada</string>
     <string name="update_download_error">Error de descarga</string>
+    <string name="update_download_interrupted">Descarga interrumpida. Selecciona una actualización para empezar de nuevo.</string>
     <string name="update_download_failed">No se pudo descargar la actualización</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1384,6 +1403,7 @@
     <string name="register_login_mode_password_factor">Contraseña y segundo factor</string>
     <string name="register_telegram_selected">Telegram se usará para la confirmación</string>
     <string name="security_recovery_codes_title">Códigos de recuperación</string>
+    <string name="security_action_result_unknown">Se desconoce el resultado de esta acción. Comprueba tus ajustes de seguridad antes de intentarlo otra vez.</string>
     <string name="login_mode_title">Método de acceso</string>
     <string name="login_mode_password">Contraseña</string>
     <string name="login_mode_telegram">Iniciar sesión con Telegram</string>

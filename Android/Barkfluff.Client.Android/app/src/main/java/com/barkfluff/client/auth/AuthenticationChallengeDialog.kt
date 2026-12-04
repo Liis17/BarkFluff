@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -36,6 +37,7 @@ class AuthenticationChallengeDialog(
     private val activity: AppCompatActivity,
     private val gateway: AuthenticationChallengeGateway,
     private val controller: AuthenticationChallengeController = AuthenticationChallengeController(gateway),
+    private val transientState: AuthenticationChallengeViewModel? = null,
 ) {
     suspend fun run(
         title: String,
@@ -85,8 +87,12 @@ class AuthenticationChallengeDialog(
         }
         val code = TextInputEditText(activity).apply {
             setSingleLine()
+            isSaveEnabled = false
             if (!useRecoveryCode) setAutofillHints("oneTimeCode")
+            setText(transientState?.confirmationCode.orEmpty())
+            setSelection(text?.length ?: 0)
         }
+        code.doAfterTextChanged { transientState?.setConfirmationCode(it?.toString().orEmpty()) }
         codeLayout.addView(code)
         val telegram = MaterialButton(activity).apply {
             text = activity.getString(R.string.auth_open_telegram)
@@ -126,6 +132,7 @@ class AuthenticationChallengeDialog(
         fun finish(result: Result<AuthenticationCompletion>) {
             if (completed) return
             completed = true
+            transientState?.clearConfirmationCode()
             dialog.dismiss()
             if (continuation.isActive) continuation.resume(result)
         }

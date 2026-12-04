@@ -36,6 +36,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_EDIT_MODE = "edit_mode"
+        private const val STATE_SELECTED_CHAT_IDS = "widget_selected_chat_ids"
     }
 
     private val pickChats = registerForActivityResult(
@@ -95,9 +96,17 @@ class WidgetConfigureActivity : AppCompatActivity() {
         binding.selectedChatsRecyclerView.adapter = adapter
 
         // Загружаем существующий конфиг (edit mode + reconfigure)
-        WidgetRepository.getConfig(this, appWidgetId)?.let { cfg ->
-            binding.nameInput.setText(cfg.name)
-            selectedChatIds.addAll(cfg.chatIds.take(WidgetConfig.MAX_CHATS))
+        if (savedInstanceState != null) {
+            selectedChatIds.addAll(
+                savedInstanceState.getStringArrayList(STATE_SELECTED_CHAT_IDS)
+                    ?.take(WidgetConfig.MAX_CHATS)
+                    .orEmpty(),
+            )
+        } else {
+            WidgetRepository.getConfig(this, appWidgetId)?.let { cfg ->
+                binding.nameInput.setText(cfg.name)
+                selectedChatIds.addAll(cfg.chatIds.take(WidgetConfig.MAX_CHATS))
+            }
         }
         if (binding.nameInput.text.isNullOrBlank()) {
             binding.nameInput.setText(getString(R.string.widget_default_name))
@@ -116,6 +125,11 @@ class WidgetConfigureActivity : AppCompatActivity() {
 
         loadChats()
         renderSelected()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(STATE_SELECTED_CHAT_IDS, ArrayList(selectedChatIds))
+        super.onSaveInstanceState(outState)
     }
 
     private fun loadChats() {

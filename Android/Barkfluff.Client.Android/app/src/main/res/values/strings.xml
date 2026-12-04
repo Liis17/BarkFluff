@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Добавить подпись…</string>
     <string name="share_btn_send">Отправить</string>
     <string name="share_sent_toast">Отправлено в %1$s</string>
+    <string name="share_staging">Добавляем в очередь…</string>
+    <string name="share_sent_toast_short">Добавлено</string>
+    <string name="share_result_uncertain">Результат неизвестен. Проверьте исходящие перед повторной отправкой.</string>
     <string name="share_file_count">%1$d файлов</string>
 
     <!-- Welcome Screen -->
@@ -284,6 +287,8 @@
     <string name="create_group_confirm">Создать</string>
     <string name="create_group_failed">Не удалось создать группу: %1$s</string>
     <string name="create_group_avatar_failed">Не удалось загрузить обложку</string>
+    <string name="create_group_avatar_missing">Файл обложки недоступен. Выберите изображение ещё раз.</string>
+    <string name="create_group_result_uncertain">Создание группы могло завершиться. Проверьте список чатов, прежде чем повторять попытку.</string>
     <string name="connecting">Соединение…</string>
     <string name="chat_message_hint">Сообщение</string>
     <string name="chat_message_edited">изменено</string>
@@ -931,6 +936,7 @@
     <string name="call_livekit_connection_error">Ошибка подключения к LiveKit</string>
     <string name="call_reconnect_attempt">%1$s. Повторная попытка %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Не удалось восстановить соединение</string>
+    <string name="call_process_interrupted">Состояние звонка не удалось восстановить. Проверьте переписку перед новым звонком.</string>
     <string name="call_participant_default">Участник</string>
     <string name="call_mic_disable">Выключить микрофон</string>
     <string name="call_mic_enable">Включить микрофон</string>
@@ -976,6 +982,7 @@
     <string name="call_direction_outgoing">Исходящий</string>
     <string name="call_direction_incoming">Входящий</string>
     <string name="call_accept_failed">Не удалось принять звонок</string>
+    <string name="call_action_result_uncertain">Результат действия со звонком неизвестен. Повторять действие автоматически нельзя.</string>
     <string name="call_server_not_configured">Сервер звонков не настроен</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, видео включено</string>
@@ -1133,6 +1140,10 @@
     <string name="private_chat_password_description">Общий пароль нужен обоим участникам для расшифровки сообщений.</string>
     <string name="private_chat_password_too_short">Пароль должен содержать не менее 6 символов</string>
     <string name="private_chat_open_failed">Не удалось открыть приватный чат: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Неизвестен результат создания чата</string>
+    <string name="private_chat_create_uncertain">Запрос мог создать чат, но ответ не получен. Проверьте список чатов, прежде чем создавать его снова.</string>
+    <string name="encrypted_chat_create_uncertain_title">Неизвестен результат создания чата</string>
+    <string name="encrypted_chat_create_uncertain">Запрос мог создать чат, но ответ не получен. Проверьте список чатов, прежде чем создавать его снова.</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">Ошибка кропа</string>
@@ -1155,6 +1166,7 @@
     <string name="register_account_confirmed">✓ Аккаунт подтверждён</string>
     <string name="register_token_error">Ошибка создания токена</string>
     <string name="register_photo_selected">Фото выбрано</string>
+    <string name="register_avatar_restore_missing">Не удалось восстановить фото. Выберите его снова или продолжите без фото.</string>
     <string name="register_photo_upload_error">Ошибка загрузки фото: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Код скопирован</string>
@@ -1178,6 +1190,8 @@
     <string name="fast_auth_unknown">Неизвестно</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Ошибка: %1$s</string>
+    <string name="fast_auth_result_uncertain">Результат Fast Auth неизвестен. Проверьте подключённые устройства, прежде чем повторять действие.</string>
+    <string name="fast_auth_qr_expired">Подтверждение прервалось. Отсканируйте QR-код ещё раз.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">Выход из приложения</string>
     <string name="logout_message">Вы действительно хотите выйти?</string>
@@ -1260,10 +1274,12 @@
     <string name="privacy_save_error">Ошибка сохранения</string>
     <string name="folder_chats_empty">Чаты не выбраны</string>
     <string name="folder_save_error">Ошибка сохранения папки</string>
+    <string name="folder_save_uncertain">Папка могла быть создана. Проверьте список папок, прежде чем повторять попытку.</string>
     <string name="folder_delete_title">Удалить папку?</string>
     <string name="folder_delete_message">Чаты не будут удалены, только папка.</string>
     <string name="folder_delete_error">Ошибка удаления</string>
     <string name="group_member_added">Участник добавлен</string>
+    <string name="group_member_result_uncertain">Не удалось подтвердить добавление. Проверьте участников группы, прежде чем повторять действие.</string>
     <string name="group_members_load_error">Ошибка загрузки участников</string>
     <string name="group_remove_member_message">Удалить %1$s из группы?</string>
     <string name="group_name_empty">Название не может быть пустым</string>
@@ -1283,6 +1299,7 @@
     <string name="forward_failed">Не удалось переслать</string>
     <string name="forward_success">Переслано в %1$s</string>
     <string name="forward_partial">Переслано: %1$d, ошибок: %2$d</string>
+    <string name="forward_interrupted">Отправка была прервана. Некоторые сообщения могли быть пересланы.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d чат</item>
         <item quantity="few">%1$d чата</item>
@@ -1297,6 +1314,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Ошибка загрузки</string>
+    <string name="media_download_interrupted">Загрузка прервалась. Откройте файл ещё раз, чтобы начать заново.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Удалить из кеша</string>
     <string name="file_not_in_cache">Файл не найден в кеше</string>
@@ -1350,6 +1368,7 @@
     <string name="update_invalid_url">Некорректный адрес обновления</string>
     <string name="update_download_complete">Загрузка завершена</string>
     <string name="update_download_error">Ошибка загрузки</string>
+    <string name="update_download_interrupted">Загрузка прервана. Выберите обновление, чтобы начать снова.</string>
     <string name="update_download_failed">Ошибка загрузки обновления</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1431,6 +1450,7 @@
     <string name="register_login_mode_password_factor">Пароль и второй фактор</string>
     <string name="register_telegram_selected">Telegram будет использован для подтверждения</string>
     <string name="security_recovery_codes_title">Резервные коды</string>
+    <string name="security_action_result_unknown">Не удалось определить результат действия. Проверьте настройки безопасности, прежде чем повторять его.</string>
     <string name="login_mode_title">Способ входа</string>
     <string name="login_mode_password">Пароль</string>
     <string name="login_mode_telegram">Вход через Telegram</string>

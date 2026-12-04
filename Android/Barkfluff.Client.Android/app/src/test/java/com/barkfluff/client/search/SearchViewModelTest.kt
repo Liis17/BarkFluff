@@ -1,5 +1,6 @@
 package com.barkfluff.client.search
 
+import androidx.lifecycle.SavedStateHandle
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,7 +41,7 @@ class SearchViewModelTest {
     @Test
     fun queryShorterThanMinimumDoesNotCallGateway() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("ab")
         advanceUntilIdle()
@@ -50,10 +51,35 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun queryIsWrittenToSavedStateForProcessRestoration() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val viewModel = SearchViewModel(FakeSearchUsersGateway(), savedState)
+
+        viewModel.onQueryChanged("alice")
+
+        assertEquals("alice", savedState.get<String>("user_search_query"))
+    }
+
+    @Test
+    fun restoredQueryIsResubmittedAfterActivityRecreation() = runTest(dispatcher) {
+        val gateway = FakeSearchUsersGateway()
+        val viewModel = SearchViewModel(
+            gateway,
+            SavedStateHandle(mapOf("user_search_query" to "alice")),
+        )
+
+        assertEquals("alice", viewModel.uiState.value.query)
+        viewModel.setFederatedSearchEnabled(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf("alice"), gateway.queries)
+    }
+
+    @Test
     fun recentProfilesAreShownForAnEmptyQueryAndHiddenWhileSearching() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
         gateway.recentProfilesResponse = Result.success(listOf(user(7, "alice", "Alice", "Smith")))
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         advanceUntilIdle()
 
         assertTrue(shouldShowRecentProfiles(viewModel.uiState.value.query, viewModel.uiState.value.recentProfiles))
@@ -68,7 +94,7 @@ class SearchViewModelTest {
     fun recentProfilesRequestFailureLeavesTheEmptySearchStateAvailable() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
         gateway.recentProfilesResponse = Result.failure(IllegalStateException("offline"))
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.recentProfiles.isEmpty())
@@ -79,7 +105,7 @@ class SearchViewModelTest {
     fun selectingAProfileRecordsItWithoutBlockingTheCaller() = runTest(dispatcher) {
         val selected = user(7, "alice", "Alice", "Smith")
         val gateway = FakeSearchUsersGateway()
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.recordRecentProfile(selected)
         assertTrue(gateway.addedRecentProfiles.isEmpty())
@@ -94,7 +120,7 @@ class SearchViewModelTest {
         val gateway = FakeSearchUsersGateway()
         gateway.recentProfilesResponse = Result.success(listOf(recent))
         gateway.removeRecentProfileResponse = Result.failure(IllegalStateException("offline"))
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         advanceUntilIdle()
 
         viewModel.removeRecentProfile(recent.userId)
@@ -108,7 +134,7 @@ class SearchViewModelTest {
     @Test
     fun queryIsDebouncedFor300Milliseconds() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("alice")
         advanceTimeBy(SearchViewModel.SEARCH_DEBOUNCE_MS - 1)
@@ -124,7 +150,7 @@ class SearchViewModelTest {
     @Test
     fun newerQueryCancelsOlderRequestAndKeepsLatestResult() = runTest(dispatcher) {
         val gateway = CancellingSearchUsersGateway()
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("old")
         advanceTimeBy(SearchViewModel.SEARCH_DEBOUNCE_MS)
@@ -157,7 +183,7 @@ class SearchViewModelTest {
                 )
             )
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("alice")
         advanceUntilIdle()
@@ -185,7 +211,7 @@ class SearchViewModelTest {
                 )
             )
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("alice")
         advanceUntilIdle()
@@ -211,7 +237,7 @@ class SearchViewModelTest {
                 )
             )
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("alice")
         advanceUntilIdle()
@@ -225,7 +251,7 @@ class SearchViewModelTest {
         gateway.federatedResponse = {
             Result.success(FederatedUserProfile("uuid-1", "alice", "node.test", "Alice", "Smith", "", ""))
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         viewModel.setFederatedSearchEnabled(true)
 
         viewModel.onQueryChanged("@alice:node.test")
@@ -248,7 +274,7 @@ class SearchViewModelTest {
                 )
             )
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         viewModel.setFederatedSearchEnabled(true)
 
         viewModel.onQueryChanged("@alice:own.test")
@@ -265,7 +291,7 @@ class SearchViewModelTest {
     @Test
     fun federatedLookupDistinguishesNotFoundAndIncompatibleNode() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway()
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
         viewModel.setFederatedSearchEnabled(true)
 
         gateway.federatedResponse = { Result.success(null) }
@@ -282,7 +308,7 @@ class SearchViewModelTest {
     @Test
     fun emptyResponseUsesEmptyPhase() = runTest(dispatcher) {
         val gateway = FakeSearchUsersGateway { Result.success(emptyList()) }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("nobody")
         advanceUntilIdle()
@@ -300,7 +326,7 @@ class SearchViewModelTest {
                 Result.success(listOf(user(9, "bob", "Bob", "Jones")))
             }
         }
-        val viewModel = SearchViewModel(gateway)
+        val viewModel = SearchViewModel(gateway, SavedStateHandle())
 
         viewModel.onQueryChanged("bob")
         advanceUntilIdle()

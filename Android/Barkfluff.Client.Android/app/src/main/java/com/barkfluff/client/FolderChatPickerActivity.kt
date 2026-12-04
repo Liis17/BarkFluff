@@ -33,6 +33,9 @@ class FolderChatPickerActivity : AppCompatActivity() {
         const val EXTRA_INITIAL_SELECTED = "initial_selected"
         const val RESULT_SELECTED_CHAT_IDS = "selected_chat_ids"
         private const val TAG = "FolderChatPicker"
+        private const val STATE_SELECTED_IDS = "folder_picker_selected_ids"
+        private const val STATE_LIST_POSITION = "folder_picker_list_position"
+        private const val STATE_LIST_OFFSET = "folder_picker_list_offset"
     }
 
     private lateinit var binding: ActivityFolderChatPickerBinding
@@ -43,6 +46,8 @@ class FolderChatPickerActivity : AppCompatActivity() {
 
     private var allChats: List<ChatSummary> = emptyList()
     private val selectedIds = LinkedHashSet<String>()
+    private var restoredListPosition: Int? = null
+    private var restoredListOffset = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +56,13 @@ class FolderChatPickerActivity : AppCompatActivity() {
 
         globalParam = GlobalParam(this)
 
-        intent.getStringArrayListExtra(EXTRA_INITIAL_SELECTED)?.let { selectedIds.addAll(it) }
+        if (savedInstanceState != null) {
+            savedInstanceState.getStringArrayList(STATE_SELECTED_IDS)?.let(selectedIds::addAll)
+            restoredListPosition = savedInstanceState.getInt(STATE_LIST_POSITION, -1).takeIf { it >= 0 }
+            restoredListOffset = savedInstanceState.getInt(STATE_LIST_OFFSET)
+        } else {
+            intent.getStringArrayListExtra(EXTRA_INITIAL_SELECTED)?.let { selectedIds.addAll(it) }
+        }
 
         binding.toolbar.setNavigationOnClickListener { finish() }
         adapter = PickerAdapter()
@@ -66,6 +77,18 @@ class FolderChatPickerActivity : AppCompatActivity() {
 
         loadChats()
         updateToolbarTitle()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putStringArrayList(STATE_SELECTED_IDS, ArrayList(selectedIds))
+        val layoutManager = binding.chatsRecyclerView.layoutManager as? LinearLayoutManager
+        val firstPosition = layoutManager?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        outState.putInt(STATE_LIST_POSITION, firstPosition)
+        outState.putInt(
+            STATE_LIST_OFFSET,
+            if (firstPosition != RecyclerView.NO_POSITION) layoutManager?.findViewByPosition(firstPosition)?.top ?: 0 else 0,
+        )
+        super.onSaveInstanceState(outState)
     }
 
     private fun updateToolbarTitle() {
@@ -88,7 +111,15 @@ class FolderChatPickerActivity : AppCompatActivity() {
             }
             allChats = result.getOrNull()?.chats ?: emptyList()
             adapter.notifyDataSetChanged()
+            restoreListPosition()
         }
+    }
+
+    private fun restoreListPosition() {
+        val position = restoredListPosition ?: return
+        restoredListPosition = null
+        (binding.chatsRecyclerView.layoutManager as? LinearLayoutManager)
+            ?.scrollToPositionWithOffset(position, restoredListOffset)
     }
 
     private inner class PickerAdapter : RecyclerView.Adapter<PickerAdapter.VH>() {

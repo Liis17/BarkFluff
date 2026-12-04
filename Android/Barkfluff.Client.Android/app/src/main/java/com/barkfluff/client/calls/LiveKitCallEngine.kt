@@ -33,7 +33,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 class LiveKitCallEngine(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val listener: Listener
+    listener: Listener? = null
 ) {
     interface Listener {
         fun onConnecting()
@@ -41,10 +41,14 @@ class LiveKitCallEngine(
         fun onReconnecting()
         fun onDisconnected()
         fun onError()
+        fun onRetrying(reason: String, attempt: Int, maxAttempts: Int) = Unit
+        fun onReconnectFailed(reason: String) = Unit
     }
 
     private var room: Room? = null
     private var eventsJob: Job? = null
+    @Volatile
+    var listener: Listener? = listener
 
     private val _participants = MutableStateFlow<List<CallParticipant>>(emptyList())
     val participants: StateFlow<List<CallParticipant>> = _participants.asStateFlow()
@@ -59,7 +63,7 @@ class LiveKitCallEngine(
     ): Result<Unit> = runCatching {
         if (isConnected) return@runCatching
 
-        listener.onConnecting()
+        listener?.onConnecting()
 
         val newRoom = LiveKit.create(
             context.applicationContext,
@@ -70,21 +74,21 @@ class LiveKitCallEngine(
         eventsJob = scope.launch {
             newRoom.events.events.collect { event ->
                 when (event) {
-                    is RoomEvent.Reconnecting -> listener.onReconnecting()
+                    is RoomEvent.Reconnecting -> listener?.onReconnecting()
                     is RoomEvent.Reconnected -> {
                         rebuildParticipants()
-                        listener.onConnected(isLocalCameraEnabled())
+                        listener?.onConnected(isLocalCameraEnabled())
                     }
                     is RoomEvent.Disconnected -> {
                         isConnected = false
                         _participants.value = emptyList()
-                        listener.onDisconnected()
+                        listener?.onDisconnected()
                     }
                     is RoomEvent.FailedToConnect -> {
                         isConnected = false
                         _participants.value = emptyList()
                         android.util.Log.e("LiveKitCallEngine", "FailedToConnect", event.error)
-                        listener.onError()
+                        listener?.onError()
                     }
                     is RoomEvent.ParticipantConnected,
                     is RoomEvent.ParticipantDisconnected,
@@ -110,7 +114,7 @@ class LiveKitCallEngine(
             newRoom.localParticipant.setCameraEnabled(true)
         }
         rebuildParticipants()
-        listener.onConnected(cameraOnStart)
+        listener?.onConnected(cameraOnStart)
     }.onFailure {
         isConnected = false
         _participants.value = emptyList()

@@ -115,6 +115,7 @@ class UserProfileActivity : AppCompatActivity() {
     private enum class Tab { MEDIA, FILES, VOICE }
 
     companion object {
+        private const val STATE_ATTACHMENT_TAB = "profile_attachment_tab"
         private const val TAG = "UserProfileActivity"
         private const val PROFILE_BADGE_VIEWER_TAG = "profile-badge-viewer"
         private const val EXTRA_CHAT_ID = "chat_id"
@@ -168,8 +169,13 @@ class UserProfileActivity : AppCompatActivity() {
         setupAvatarExpansion()
         setupActions()
         setupAttachmentsRecycler()
-        setupTabs()
+        setupTabs(savedInstanceState)
         loadProfileData()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ATTACHMENT_TAB, selectedAttachmentTab.name)
+        super.onSaveInstanceState(outState)
     }
 
     // ── Инфо-карта ────────────────────────────────────────────────────────────
@@ -762,7 +768,7 @@ class UserProfileActivity : AppCompatActivity() {
 
     // ── Табы вложений ─────────────────────────────────────────────────────────
 
-    private fun setupTabs() {
+    private fun setupTabs(savedInstanceState: Bundle?) {
         if (chatId.isBlank()) {
             binding.attachmentsTitle.visibility = View.GONE
             binding.attachmentTabs.visibility = View.GONE
@@ -772,7 +778,10 @@ class UserProfileActivity : AppCompatActivity() {
         binding.tabMedia.setOnClickListener { selectTab(Tab.MEDIA) }
         binding.tabFiles.setOnClickListener { selectTab(Tab.FILES) }
         binding.tabVoice.setOnClickListener { selectTab(Tab.VOICE) }
-        selectTab(Tab.MEDIA)
+        val restoredTab = savedInstanceState?.getString(STATE_ATTACHMENT_TAB)?.let {
+            runCatching { Tab.valueOf(it) }.getOrNull()
+        } ?: Tab.MEDIA
+        selectTab(restoredTab)
     }
 
     private fun selectTab(tab: Tab) {

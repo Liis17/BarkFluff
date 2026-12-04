@@ -78,10 +78,16 @@ class VideoTrimmerView @JvmOverloads constructor(
     var onRangeChanged: ((startMs: Long, endMs: Long) -> Unit)? = null
     var onSeekRequested: ((timeMs: Long) -> Unit)? = null
 
-    fun setVideo(uri: Uri, durationMs: Long, frameCount: Int = 8) {
+    fun setVideo(
+        uri: Uri,
+        durationMs: Long,
+        frameCount: Int = 8,
+        startMs: Long = 0L,
+        endMs: Long = -1L,
+    ) {
         this.durationMs = durationMs
-        this.startFrac = 0f
-        this.endFrac = 1f
+        this.startFrac = (startMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+        this.endFrac = if (endMs < 0L) 1f else (endMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(startFrac, 1f)
         this.playFrac = 0f
         frames.clear()
         invalidate()

@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -31,7 +31,6 @@ import androidx.lifecycle.lifecycleScope
 import barkfluff.calls.CallsApiOuterClass
 import com.barkfluff.client.R
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.CallGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
@@ -49,7 +48,6 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
-    @javax.inject.Inject lateinit var authGateway: AuthGateway
     @javax.inject.Inject lateinit var callGateway: CallGateway
     @javax.inject.Inject lateinit var callEventsService: CallEventsService
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
@@ -57,10 +55,11 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
     private lateinit var callId: String
     private lateinit var livekitUrl: String
-    private lateinit var accessToken: String
+    private val accessToken: String get() = callSession.accessToken
     private lateinit var mediaType: String
     private lateinit var callTitle: String
     private lateinit var callEngine: LiveKitCallEngine
+    private val callSession: CallSessionViewModel by viewModels()
 
     private lateinit var callRoot: FrameLayout
     private lateinit var callContent: FrameLayout
@@ -82,27 +81,48 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     private val resolving = HashSet<String>()
     private var lastLayoutSignature: String? = null
     private var lastParticipants: List<CallParticipant> = emptyList()
-    private var focusedKey: String? = null
+    private var focusedKey: String?
+        get() = callSession.focusedKey
+        set(value) { callSession.focusedKey = value }
 
-    private var pendingCameraToggleAfterPermission = false
-    private var callEnded = false
-    private var callStartedAtMs = 0L
-    private var roomConnected = false
+    private var pendingCameraToggleAfterPermission: Boolean
+        get() = callSession.pendingCameraToggleAfterPermission
+        set(value) { callSession.pendingCameraToggleAfterPermission = value }
+    private var callEnded: Boolean
+        get() = callSession.callEnded
+        set(value) { callSession.callEnded = value }
+    private var callStartedAtMs: Long
+        get() = callSession.callStartedAtMs
+        set(value) { callSession.callStartedAtMs = value }
+    private var roomConnected: Boolean
+        get() = callSession.roomConnected
+        set(value) { callSession.roomConnected = value }
     private var callTimerJob: Job? = null
-    private var reconnectJob: Job? = null
-    private var reconnectAttempt = 0
+    private var reconnectAttempt: Int
+        get() = callSession.reconnectAttempt
+        set(value) { callSession.reconnectAttempt = value }
     private var lastForegroundCamera = false
     private var lastForegroundScreen = false
-    private var desiredMicEnabled = true
-    private var desiredCameraEnabled = false
-    private var desiredScreenShareEnabled = false
-    private var batteryOptimizationPromptedForSession = false
+    private var desiredMicEnabled: Boolean
+        get() = callSession.desiredMicEnabled
+        set(value) { callSession.desiredMicEnabled = value }
+    private var desiredCameraEnabled: Boolean
+        get() = callSession.desiredCameraEnabled
+        set(value) { callSession.desiredCameraEnabled = value }
+    private var desiredScreenShareEnabled: Boolean
+        get() = callSession.desiredScreenShareEnabled
+        set(value) { callSession.desiredScreenShareEnabled = value }
+    private var batteryOptimizationPromptedForSession: Boolean
+        get() = callSession.batteryOptimizationPromptedForSession
+        set(value) { callSession.batteryOptimizationPromptedForSession = value }
 
     private val speakingColor = 0xFF43D67C.toInt()
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+        callSession.permissionRequestInFlight = false
+        if (callSession.wasRestoredAfterProcessDeath) return@registerForActivityResult
         val initialGranted = requiredInitialPermissions().all { permissions[it] == true || hasPermission(it) }
         val cameraGranted = hasPermission(Manifest.permission.CAMERA)
 
@@ -122,6 +142,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     private val screenShareLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        if (callSession.wasRestoredAfterProcessDeath) return@registerForActivityResult
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) return@registerForActivityResult
 
@@ -143,21 +164,25 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        callId = intent.getStringExtra(CallExtras.EXTRA_CALL_ID).orEmpty()
-        livekitUrl = intent.getStringExtra(CallExtras.EXTRA_LIVEKIT_URL).orEmpty().ifBlank { GlobalParam(this).livekitUrl }
-        accessToken = intent.getStringExtra(CallExtras.EXTRA_ACCESS_TOKEN).orEmpty()
-        mediaType = intent.getStringExtra(CallExtras.EXTRA_MEDIA_TYPE).orEmpty()
+        callId = intent.getStringExtra(CallExtras.EXTRA_CALL_ID).orEmpty().ifBlank { callSession.callId }
+        livekitUrl = intent.getStringExtra(CallExtras.EXTRA_LIVEKIT_URL).orEmpty()
+            .ifBlank { callSession.livekitUrl.ifBlank { GlobalParam(this).livekitUrl } }
+        val initialAccessToken = intent.getStringExtra(CallExtras.EXTRA_ACCESS_TOKEN).orEmpty()
+        mediaType = intent.getStringExtra(CallExtras.EXTRA_MEDIA_TYPE).orEmpty().ifBlank { callSession.mediaType }
         callTitle = intent.getStringExtra(CallExtras.EXTRA_CALLER_NAME).orEmpty().ifBlank {
-            getString(R.string.call_title_default)
+            callSession.callTitle.ifBlank { getString(R.string.call_title_default) }
         }
-        desiredCameraEnabled = isVideoCall()
-
+        if (!callSession.wasRestoredAfterProcessDeath) {
+            callSession.configure(callId, livekitUrl, initialAccessToken, mediaType, callTitle)
+            intent.removeExtra(CallExtras.EXTRA_ACCESS_TOKEN)
+        }
         if (callId.isBlank()) {
             finish()
             return
         }
 
-        callEngine = LiveKitCallEngine(applicationContext, lifecycleScope, this)
+        callEngine = callSession.engine
+        callSession.attach(this)
         setContentView(R.layout.activity_call)
         bindViews()
         setupWindowInsets()
@@ -165,12 +190,32 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         observeParticipants()
         observeCallEvents()
 
-        if (livekitUrl.isBlank() || accessToken.isBlank()) {
+        if (callSession.wasRestoredAfterProcessDeath) {
+            stopRestoredCallSession()
+        } else if (livekitUrl.isBlank() || accessToken.isBlank()) {
             statusText.text = getString(R.string.call_connection_data_missing)
-            return
+        } else if (callEngine.isConnected) {
+            onConnected(lastParticipants.firstOrNull { it.isLocal }?.cameraEnabled ?: desiredCameraEnabled)
+        } else if (callSession.connectionStarted) {
+            statusText.text = getString(R.string.connecting)
+        } else if (callSession.permissionRequestInFlight) {
+            statusText.text = getString(R.string.call_permission_required)
+        } else {
+            requestInitialPermissionsOrConnect()
         }
+    }
 
-        requestInitialPermissionsOrConnect()
+    private fun stopRestoredCallSession() {
+        callSession.markEnded()
+        callEngine.disconnect()
+        CallForegroundService.stop(applicationContext)
+        CallTelecomRegistry.disconnect(callId, DisconnectCause.LOCAL)
+        NotificationHelper.dismissCall(applicationContext, callId)
+        micButton.isEnabled = false
+        cameraButton.isEnabled = false
+        screenButton.isEnabled = false
+        controlBar.getChildAt(4)?.isEnabled = false
+        statusText.setText(R.string.call_process_interrupted)
     }
 
     private fun bindViews() {
@@ -312,8 +357,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
     private fun closeOnRemoteEnd() {
         if (callEnded) return
-        callEnded = true
-        reconnectJob?.cancel()
+        callSession.markEnded()
         stopCallTimer()
         callEngine.disconnect()
         CallForegroundService.stop(this)
@@ -324,108 +368,14 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     }
 
     private fun connectToLiveKit() {
-        lifecycleScope.launch {
-            CallTelecomRegistry.markActive(callId)
-            updateCallForegroundService(
-                cameraEnabled = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
-                screenShareEnabled = false
-            )
-            if (!connectOnce()) {
-                scheduleLiveKitReconnect(getString(R.string.call_connection_failed))
-            }
-        }
+        if (callSession.connectionStarted || callEngine.isConnected) return
+        CallTelecomRegistry.markActive(callId)
+        updateCallForegroundService(
+            cameraEnabled = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
+            screenShareEnabled = false,
+        )
+        callSession.connectIfNeeded()
     }
-
-    private suspend fun connectOnce(): Boolean {
-        Log.d(TAG, "connectToLiveKit: url=$livekitUrl, tokenLen=${accessToken.length}, callId=$callId")
-        return callEngine.connect(
-            livekitUrl = livekitUrl,
-            accessToken = accessToken,
-            cameraOnStart = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA)
-        ).onSuccess {
-            restoreLocalMediaState()
-            reconnectAttempt = 0
-        }.onFailure {
-            Log.e(TAG, "connectToLiveKit failed: callEnded=$callEnded, finishing=$isFinishing", it)
-            if (!callEnded && !isFinishing) {
-                statusText.text = getString(R.string.call_connection_failed)
-                Toast.makeText(this@CallActivity, R.string.call_livekit_connection_error, Toast.LENGTH_SHORT).show()
-            }
-        }.isSuccess
-    }
-
-    private suspend fun restoreLocalMediaState() {
-        if (!desiredMicEnabled) {
-            callEngine.setMicrophoneEnabled(false)
-        }
-        if (desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA)) {
-            callEngine.setCameraEnabled(true)
-        }
-        desiredScreenShareEnabled = false
-    }
-
-    private fun scheduleLiveKitReconnect(reason: String) {
-        if (callEnded || isFinishing || isDestroyed) return
-        if (reconnectJob?.isActive == true) return
-
-        reconnectJob = lifecycleScope.launch {
-            callEngine.disconnect()
-            desiredScreenShareEnabled = false
-            updateCallForegroundService(
-                cameraEnabled = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
-                screenShareEnabled = false
-            )
-
-            while (!callEnded && !isFinishing && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
-                reconnectAttempt++
-                val delayMs = reconnectDelayMs(reconnectAttempt)
-                statusText.text = getString(
-                    R.string.call_reconnect_attempt,
-                    reason,
-                    reconnectAttempt,
-                    MAX_RECONNECT_ATTEMPTS
-                )
-                delay(delayMs)
-
-                if (!refreshLiveKitCredentialsForReconnect()) {
-                    continue
-                }
-
-                if (connectOnce()) {
-                    reconnectAttempt = 0
-                    return@launch
-                }
-            }
-
-            if (!callEnded && !isFinishing) {
-                statusDot.background.mutate().setTint(resolveColor(androidx.appcompat.R.attr.colorError))
-                statusText.text = getString(R.string.call_reconnect_failed)
-            }
-        }
-    }
-
-    private suspend fun refreshLiveKitCredentialsForReconnect(): Boolean {
-        if (!authGateway.ensureValid()) return false
-        return callGateway.join(callId)
-            .onSuccess { response ->
-                livekitUrl = response.livekitUrl.ifBlank { livekitUrl.ifBlank { GlobalParam(this).livekitUrl } }
-                accessToken = response.accessToken
-                Log.d(TAG, "LiveKit reconnect credentials refreshed: callId=$callId")
-            }
-            .onFailure {
-                Log.w(TAG, "JoinCall failed during LiveKit reconnect: callId=$callId", it)
-            }
-            .isSuccess
-    }
-
-    private fun reconnectDelayMs(attempt: Int): Long =
-        when (attempt) {
-            1 -> 2_000L
-            2 -> 4_000L
-            3 -> 8_000L
-            4 -> 15_000L
-            else -> 30_000L
-        }
 
     // region Раскладка плиток
 
@@ -673,6 +623,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     private fun toggleCamera() {
         if (!hasPermission(Manifest.permission.CAMERA)) {
             pendingCameraToggleAfterPermission = true
+            callSession.permissionRequestInFlight = true
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
             return
         }
@@ -802,8 +753,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
     private fun endCallAndClose() {
         if (callEnded) return
-        callEnded = true
-        reconnectJob?.cancel()
+        callSession.markEnded()
         lifecycleScope.launch {
             callEngine.disconnect()
             CallForegroundService.stop(this@CallActivity)
@@ -815,13 +765,16 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     }
 
     override fun onDestroy() {
-        reconnectJob?.cancel()
+        callSession.detach(this)
         stopCallTimer()
-        callEngine.disconnect()
-        CallForegroundService.stop(this)
-        CallTelecomRegistry.disconnect(callId, DisconnectCause.LOCAL)
         tileViews.values.forEach { it.release() }
         tileViews.clear()
+        if (!isChangingConfigurations) {
+            callSession.markEnded()
+            callEngine.disconnect()
+            CallForegroundService.stop(this)
+            CallTelecomRegistry.disconnect(callId, DisconnectCause.LOCAL)
+        }
         super.onDestroy()
     }
 
@@ -853,7 +806,11 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         if (!callEnded && !isFinishing) {
             stopCallTimer()
             statusDot.background.mutate().setTint(resolveColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
-            scheduleLiveKitReconnect(getString(R.string.call_status_connection_lost))
+            updateCallForegroundService(
+                cameraEnabled = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
+                screenShareEnabled = false,
+            )
+            callSession.reconnect(getString(R.string.call_status_connection_lost))
             return
         }
         stopCallTimer()
@@ -867,11 +824,22 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         if (!callEnded && !isFinishing) {
             stopCallTimer()
             statusText.text = message
-            scheduleLiveKitReconnect(message)
+            callSession.reconnect(message)
             return
         }
         stopCallTimer()
         statusText.text = message
+    }
+
+    override fun onRetrying(reason: String, attempt: Int, maxAttempts: Int) {
+        if (isDestroyed || isFinishing) return
+        statusText.text = getString(R.string.call_reconnect_attempt, reason, attempt, maxAttempts)
+    }
+
+    override fun onReconnectFailed(reason: String) {
+        if (isDestroyed || isFinishing) return
+        statusDot.background.mutate().setTint(resolveColor(androidx.appcompat.R.attr.colorError))
+        statusText.text = getString(R.string.call_reconnect_failed)
     }
 
     /** Время разговора идёт с момента, когда в комнате появился собеседник, а не с подключения к LiveKit. */
@@ -928,8 +896,8 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
             callId = callId,
             title = callTitle,
             mediaType = mediaType,
-            livekitUrl = livekitUrl,
-            accessToken = accessToken,
+            livekitUrl = callSession.livekitUrl.ifBlank { livekitUrl },
+            accessToken = callSession.accessToken.ifBlank { accessToken },
             cameraEnabled = cameraEnabled,
             screenShareEnabled = screenShareEnabled
         )
@@ -940,6 +908,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         if (missing.isEmpty()) {
             connectToLiveKit()
         } else {
+            callSession.permissionRequestInFlight = true
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
@@ -1009,6 +978,5 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
     private companion object {
         const val TAG = "CallActivity"
-        const val MAX_RECONNECT_ATTEMPTS = 8
     }
 }

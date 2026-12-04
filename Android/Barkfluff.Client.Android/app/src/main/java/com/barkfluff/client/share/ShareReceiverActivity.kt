@@ -112,6 +112,8 @@ class ShareReceiverActivity : AppCompatActivity() {
 
         setupRecycler()
         loadChats()
+        (supportFragmentManager.findFragmentByTag("share_confirm") as? ShareConfirmBottomSheet)
+            ?.refreshPayload()
     }
 
     private fun parseIncomingIntent(intent: Intent?): SharePayload? {

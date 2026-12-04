@@ -12,7 +12,10 @@ import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
@@ -24,16 +27,19 @@ import com.barkfluff.client.send.SendJob
 import com.barkfluff.client.utils.configureImeInsets
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import java.text.DecimalFormat
 
 /**
  * Bottom-sheet с превью контента из share-intent и полем подписи.
  * По кнопке «Отправить» дожидается durable staging в outbox и только затем закрывает share-сессию.
  */
+@dagger.hilt.android.AndroidEntryPoint
 class ShareConfirmBottomSheet : BottomSheetDialogFragment() {
 
     private var _binding: SheetShareConfirmBinding? = null
     private val binding get() = _binding!!
+    private val viewModel: ShareConfirmViewModel by viewModels()
 
     private lateinit var chatId: String
     private lateinit var chatTitle: String
@@ -74,16 +80,42 @@ class ShareConfirmBottomSheet : BottomSheetDialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val p = payload
-        if (p == null) {
-            dismissAllowingStateLoss()
-            return
+        binding.sheetTitle.text = getString(R.string.share_send_to, chatTitle)
+        p?.let { bindPreview(it, restoreCaption = savedInstanceState != null) }
+        binding.sendButton.setOnClickListener { onSendClicked() }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect { state ->
+                    binding.sendButton.isEnabled = state == ShareEnqueueState.Ready || state is ShareEnqueueState.Failed
+                    binding.sendButton.setText(
+                        when (state) {
+                            ShareEnqueueState.Ready, is ShareEnqueueState.Failed -> R.string.share_btn_send
+                            ShareEnqueueState.Staging -> R.string.share_staging
+                            ShareEnqueueState.Queued -> R.string.share_sent_toast_short
+                            ShareEnqueueState.Uncertain -> R.string.share_result_uncertain
+                        },
+                    )
+                    if (state is ShareEnqueueState.Failed) {
+                        viewModel.claimFailureNotice()?.let { message ->
+                            Toast.makeText(requireContext(), getString(R.string.message_send_error, message), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    if (viewModel.claimCompletion()) {
+                        dismissAllowingStateLoss()
+                        activity?.finish()
+                    }
+                }
+            }
         }
 
-        binding.sheetTitle.text = getString(R.string.share_send_to, chatTitle)
-        bindPreview(p)
-        binding.sendButton.setOnClickListener { onSendClicked() }
-
         applyWindowInsets()
+    }
+
+    fun refreshPayload() {
+        val currentBinding = _binding ?: return
+        val currentPayload = payload ?: return
+        bindPreview(currentPayload, restoreCaption = true)
+        currentBinding.sheetTitle.text = getString(R.string.share_send_to, chatTitle)
     }
 
     private fun applyWindowInsets() {
@@ -102,10 +134,10 @@ class ShareConfirmBottomSheet : BottomSheetDialogFragment() {
         dialog?.configureImeInsets()
     }
 
-    private fun bindPreview(p: SharePayload) {
+    private fun bindPreview(p: SharePayload, restoreCaption: Boolean = false) {
         when (p) {
             is SharePayload.Text -> {
-                binding.textField.setText(p.text)
+                if (!restoreCaption) binding.textField.setText(p.text)
                 // Для расшаренного текста плейсхолдер «Добавить подпись…» не нужен —
                 // оставляем содержимое голым, а hint у TextInputLayout прячем.
                 binding.captionInputLayout.hint = null
@@ -227,28 +259,7 @@ class ShareConfirmBottomSheet : BottomSheetDialogFragment() {
             sendSeparately = false,
             sendAsFile = false
         )
-        binding.sendButton.isEnabled = false
-        lifecycleScope.launch {
-            try {
-                val app = requireContext().applicationContext as com.barkfluff.client.BarkFluffApplication
-                app.outgoingMessageQueue.enqueue(job)
-                Toast.makeText(
-                    requireContext(),
-                    getString(R.string.share_sent_toast, chatTitle),
-                    Toast.LENGTH_SHORT
-                ).show()
-                dismissAllowingStateLoss()
-                activity?.finish()
-            } catch (e: Exception) {
-                Log.e(TAG, "Unable to stage shared content", e)
-                binding.sendButton.isEnabled = true
-                Toast.makeText(
-                    requireContext(),
-                    getString(R.string.message_send_error, e.message.orEmpty()),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
+        viewModel.enqueue(job)
     }
 
     private fun toAttachment(uri: Uri, mime: String): AttachmentSpec = when {
