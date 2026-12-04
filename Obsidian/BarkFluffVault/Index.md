@@ -53,7 +53,7 @@
 | Компонент | Назначение | Дополнительные заметки |
 |-----------|------------|------------------------|
 | [[Clients/DesignDocument]] | Продуктовый UI/UX ориентир из dd.md | — |
-| [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]] |
+| [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]], [[Clients/Android-ChunkHistory|История по чанкам]] |
 | [[Clients/Windows-WPF]] | Legacy WPF клиент | [[Clients/Windows-WPF-ProjectMap|Карта]] |
 | [[Clients/Windows-WPF-V2]] | WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
 | [[Clients/Windows-WinUI]] | WinUI 3 клиент | — |
