@@ -121,5 +121,7 @@ builder.Services.AddBarkFluffStartupGate();
 
 var app = builder.Build();
 
+app.MapHealthEndpoints();
+
 app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);
 app.Run();
