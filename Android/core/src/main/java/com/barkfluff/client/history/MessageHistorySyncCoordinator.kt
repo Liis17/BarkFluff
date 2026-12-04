@@ -3,8 +3,11 @@ package com.barkfluff.client.history
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -13,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -219,11 +223,12 @@ class MessageHistorySyncCoordinator(
 
     private suspend fun followWindow(window: List<HistoryChatKey>) {
         try {
-            val invalidated = engineLock.withLock { engine.follow(window, followWindowMs) }
-            invalidated.forEach { invalidate(it) }
+            // Прерванный follow не ждёт паузы переподключения: очередь берётся на следующем шаге цикла.
+            val changed = followUntilWake(window) ?: return
+            changed.forEach { invalidate(it) }
             synchronized(stateLock) { failures = 0 }
             // Поток закрылся без изменений: переподключаемся с паузой, а не в плотном цикле.
-            if (invalidated.isEmpty()) waitForWake(followReopenMs)
+            if (changed.isEmpty()) waitForWake(followReopenMs)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unsupportedError: MessageHistoryUnsupportedException) {
@@ -234,6 +239,21 @@ class MessageHistorySyncCoordinator(
             synchronized(stateLock) { failures++ }
             backoff()
         }
+    }
+
+    /**
+     * Follow без engineLock: ревалидация и синхронизация не ждут окно. Появление работы (wake) прерывает follow.
+     * Возвращает изменившиеся чаты либо null, если follow прерван. Результат уже закрытого follow не теряется.
+     */
+    private suspend fun followUntilWake(window: List<HistoryChatKey>): Set<HistoryChatKey>? = coroutineScope {
+        val follow = async { engine.follow(window, followWindowMs) }
+        val interrupted = select {
+            follow.onAwait { false }
+            wake.onReceive { true }
+        }
+        if (!interrupted) return@coroutineScope follow.await()
+        follow.cancelAndJoin()
+        if (follow.isCancelled) null else follow.getCompleted()
     }
 
     private fun catalogDue(): Boolean = synchronized(stateLock) {

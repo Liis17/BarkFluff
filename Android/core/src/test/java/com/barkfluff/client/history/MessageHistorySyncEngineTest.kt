@@ -399,4 +399,18 @@ class MessageHistorySyncEngineTest {
         assertTrue(error is MessageHistoryProtocolException)
         assertEquals(0, store.commitCount)
     }
+
+    @Test
+    fun followInitialPageOnObservedRevisionDoesNotMarkChat() = runBlocking {
+        val store = InMemoryHistoryStore()
+        seedCache(store, scope = "S", revision = 5)
+        val remote = ScriptedRemote { _, _, _ ->
+            listOf(snapshot(scope = "S", revision = 5, highWater = 70, lastFormed = 1, complete = false), heartbeatFrame())
+        }
+
+        val moved = engine(store, remote).follow(listOf(regular), timeoutMs = 50)
+
+        assertTrue(moved.isEmpty())
+        assertEquals(0, store.commitCount)
+    }
 }

@@ -1,12 +1,20 @@
 package com.barkfluff.client.history
 
+import barkfluff.messages.MessagesApiOuterClass.GetMessageReadStatesResponse
 import barkfluff.messages.MessagesApiOuterClass.MessageHistoryFrame
 import barkfluff.shared.Shared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -233,4 +241,124 @@ class MessageHistorySyncCoordinatorTest {
         assertTrue(store.anchors.isEmpty())
         assertTrue(store.chunks.isEmpty())
     }
+
+    /** Кеш чата regular: anchor на ревизии [revision] и сформированный чанк 1. */
+    private fun seedRegular(store: InMemoryHistoryStore, revision: Long) {
+        store.anchors[regular] = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h1", observedRevision = revision, highWater = 70, ready = true)
+        store.chunks[regular] = mutableMapOf(1L to HistoryChunk(1, 1, 50, "h1", messages = msgRange(1, 50)))
+    }
+
+    /** Ответ обычного sync при сохранённом anchor 1: UNCHANGED для anchor, затем авторитетный хвост 51..70. */
+    private fun tailSync(): List<MessageHistoryFrame> = listOf(
+        unchangedFrame(regular, chunkId = 1, first = 1, last = 50, hash = "h1", complete = false),
+        snapshot(scope = "S", revision = 5, highWater = 70, lastFormed = 1, chunk = part(0, 51, 70, "t0", msgRange(51, 70)), complete = true),
+        allCompleteFrame(),
+    )
+
+    private fun virtualCoordinator(
+        store: InMemoryHistoryStore,
+        remote: MessageHistoryRemote,
+        scope: CoroutineScope,
+    ) = MessageHistorySyncCoordinator(
+        engine = MessageHistorySyncEngine(store, remote),
+        store = store,
+        catalog = { listOf(regular) },
+        scope = scope,
+        random = { 0.0 },
+        catalogRefreshMs = 60_000L,
+        followWindowMs = 180_000L,
+        followReopenMs = 10L,
+    )
+
+    @Test
+    fun validationDoesNotWaitForActiveFollowWindow() = runTest {
+        val store = InMemoryHistoryStore()
+        seedRegular(store, revision = 5)
+        val remote = FollowRemote(syncFrames = { tailSync() })
+        remote.validateFrames = { _, _ -> listOf(unchangedFrame(regular, chunkId = 1, first = 1, last = 50, hash = "h1")) }
+        val coordinator = virtualCoordinator(store, remote, backgroundScope)
+
+        coordinator.start()
+        try {
+            assertEquals(Result.success(Unit), coordinator.await(regular))
+            remote.followCalls.first { it >= 1 }
+            // Follow держит окно 180 с; ревалидация обязана пройти сразу, а не после закрытия окна.
+            val outcome = withTimeout(1_000L) { coordinator.validateChunk(regular, 1) }
+            assertEquals(HistoryValidationOutcome.UNCHANGED, outcome)
+        } finally {
+            coordinator.stop()
+        }
+    }
+
+    @Test
+    fun changedRevisionInInitialFollowPageResyncsChat() = runTest {
+        val store = InMemoryHistoryStore()
+        seedRegular(store, revision = 5)
+        val remote = FollowRemote(
+            syncFrames = { tailSync() },
+            // Начальная страница follow уже на ревизии 6: изменение между commit и стартом follow.
+            followFrames = { listOf(snapshot(scope = "S", revision = 6, highWater = 70, lastFormed = 1, complete = false)) },
+        )
+        val coordinator = virtualCoordinator(store, remote, backgroundScope)
+
+        coordinator.start()
+        try {
+            withTimeout(1_000L) { remote.syncCalls.first { it >= 2 } }
+            assertTrue(remote.syncCursors[1].single().hasCache)
+        } finally {
+            coordinator.stop()
+        }
+    }
+
+    @Test
+    fun invalidationInterruptsActiveFollowInsteadOfWaitingForWindow() = runTest {
+        val store = InMemoryHistoryStore()
+        seedRegular(store, revision = 5)
+        val remote = FollowRemote(syncFrames = { tailSync() })
+        val coordinator = virtualCoordinator(store, remote, backgroundScope)
+
+        coordinator.start()
+        try {
+            assertEquals(Result.success(Unit), coordinator.await(regular))
+            remote.followCalls.first { it >= 1 }
+            coordinator.invalidate(regular)
+            withTimeout(1_000L) { remote.syncCalls.first { it >= 2 } }
+        } finally {
+            coordinator.stop()
+        }
+    }
+}
+
+/**
+ * Remote для follow: обычный sync отдаёт [syncFrames]; follow отдаёт [followFrames] и затем держит поток открытым
+ * до отмены. Счётчики вызовов — состояния, по которым тесты ждут, а не задержки.
+ */
+private class FollowRemote(
+    private val syncFrames: (List<HistoryCursorRequest>) -> List<MessageHistoryFrame>,
+    private val followFrames: (call: Int) -> List<MessageHistoryFrame> = { emptyList() },
+) : MessageHistoryRemote {
+    val followCalls = MutableStateFlow(0)
+    val syncCalls = MutableStateFlow(0)
+    val syncCursors = mutableListOf<List<HistoryCursorRequest>>()
+    var validateFrames: (chat: HistoryChatKey, chunkId: Long) -> List<MessageHistoryFrame> = { _, _ -> emptyList() }
+
+    override fun sync(cursors: List<HistoryCursorRequest>, maxChunksPerChat: Int, follow: Boolean): Flow<MessageHistoryFrame> =
+        flow {
+            if (follow) {
+                val call = followCalls.value
+                followCalls.update { it + 1 }
+                followFrames(call).forEach { emit(it) }
+                awaitCancellation()
+            } else {
+                syncCursors += cursors
+                syncCalls.update { syncCursors.size }
+                syncFrames(cursors).forEach { emit(it) }
+            }
+        }
+
+    override fun validate(chat: HistoryChatKey, serverScopeId: String, chunkId: Long, knownHash: String): Flow<MessageHistoryFrame> =
+        flow { validateFrames(chat, chunkId).forEach { emit(it) } }
+
+    override suspend fun readStates(chat: HistoryChatKey, messageIds: List<Long>): GetMessageReadStatesResponse =
+        GetMessageReadStatesResponse.getDefaultInstance()
 }

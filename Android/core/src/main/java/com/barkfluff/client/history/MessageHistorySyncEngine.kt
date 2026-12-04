@@ -1,9 +1,11 @@
 package com.barkfluff.client.history
 
 import barkfluff.messages.MessagesApiOuterClass.MessageHistoryFrame
+import barkfluff.messages.MessagesApiOuterClass.MessageHistoryResult
 import barkfluff.shared.Shared
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Итог синхронизации чата в одном пакете. */
@@ -151,19 +153,21 @@ class MessageHistorySyncEngine(
     }
 
     /**
-     * Follow-поток по набору чатов: возвращает первый чат с invalidated-кадром (контента в нём нет) либо пусто
-     * по истечении [timeoutMs]. Поток закрывается сразу после первой инвалидации.
+     * Follow-поток по набору чатов: возвращает первый чат, который изменился относительно сохранённого anchor,
+     * либо пусто по истечении [timeoutMs]. Чат меняется по invalidated-кадру или по начальному кадру страницы:
+     * сервер берёт начальные страницы follow за базу наблюдения, поэтому изменение между commit и стартом
+     * follow видно только там. Поток закрывается сразу после первого такого чата; контент не пишется.
      */
     suspend fun follow(chats: List<HistoryChatKey>, timeoutMs: Long): Set<HistoryChatKey> {
         if (chats.isEmpty()) return emptySet()
-        val wanted = chats.toSet()
-        val cursors = chats.map { cursorFor(it, store.anchor(it), expectedRevision = 0L) }
-        val found: MessageHistoryFrame? = withTimeoutOrNull(timeoutMs) {
-            remote.sync(cursors, maxChunksPerChat, follow = true).firstOrNull { frame ->
-                frame.invalidated && frame.historyKey()?.let { it in wanted } == true
-            }
+        val anchors = chats.associateWith { store.anchor(it) }
+        val cursors = chats.map { cursorFor(it, anchors.getValue(it), expectedRevision = 0L) }
+        val moved: HistoryChatKey? = withTimeoutOrNull(timeoutMs) {
+            remote.sync(cursors, maxChunksPerChat, follow = true)
+                .mapNotNull { frame -> frame.movedChat(anchors) }
+                .firstOrNull()
         }
-        return found?.historyKey()?.let { setOf(it) }.orEmpty()
+        return moved?.let { setOf(it) }.orEmpty()
     }
 
     companion object {
@@ -182,6 +186,21 @@ class MessageHistorySyncEngine(
             expectedRevision = expectedRevision,
         )
     }
+}
+
+/**
+ * Чат кадра follow, требующий пересверки: инвалидация, либо начальный кадр, чья scope/ревизия или результат
+ * расходятся с сохранённым anchor. Чат без anchor начальными кадрами не проверяется: его ставит очередь.
+ */
+private fun MessageHistoryFrame.movedChat(anchors: Map<HistoryChatKey, HistoryAnchor?>): HistoryChatKey? {
+    if (heartbeat || allComplete) return null
+    val key = historyKey()?.takeIf { it in anchors } ?: return null
+    if (invalidated) return key
+    val anchor = anchors.getValue(key) ?: return null
+    val settled = result == MessageHistoryResult.MESSAGE_HISTORY_RESULT_SNAPSHOT ||
+        result == MessageHistoryResult.MESSAGE_HISTORY_RESULT_UNCHANGED
+    val same = settled && scopeId == anchor.serverScopeId && revision <= anchor.observedRevision
+    return key.takeUnless { same }
 }
 
 /** Ключ чата кадра; null для типов вне истории (секретные чаты и неизвестные значения). */
