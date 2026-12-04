@@ -1,0 +1,313 @@
+package com.barkfluff.client.history
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.min
+import kotlin.math.pow
+
+/** Чат недоступен или не входит в каталог: ожидание завершается отказом, а не зависает. */
+class HistoryChatUnavailableException(val chat: HistoryChatKey) : IllegalStateException("History chat unavailable: ${chat.chatId}")
+
+/** Координатор истории одного аккаунта. Владеет единственным history stream и очередью пересверки. */
+class MessageHistorySyncCoordinator(
+    private val engine: MessageHistorySyncEngine,
+    private val store: MessageHistoryStore,
+    private val catalog: suspend () -> List<HistoryChatKey>,
+    private val scope: CoroutineScope,
+    private val random: () -> Double = { Math.random() },
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val catalogRefreshMs: Long = DEFAULT_CATALOG_REFRESH_MS,
+    private val followWindowMs: Long = DEFAULT_FOLLOW_WINDOW_MS,
+    private val followReopenMs: Long = DEFAULT_FOLLOW_REOPEN_MS,
+) {
+    private val engineLock = Mutex()
+    private val stateLock = Any()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val pending = LinkedHashSet<HistoryChatKey>()
+    /** Чаты текущего пакета: ожидание не ставит их повторно в очередь, их завершит пакет. */
+    private val inFlight = mutableSetOf<HistoryChatKey>()
+    /** Чаты, синхронизированные после последнего события: ожидание сразу успешно, пока не пришла инвалидация. */
+    private val settled = mutableSetOf<HistoryChatKey>()
+    private val waiters = mutableMapOf<HistoryChatKey, MutableList<CompletableDeferred<Result<Unit>>>>()
+    private var catalogKeys: Set<HistoryChatKey> = emptySet()
+    private var catalogLoaded = false
+    private var catalogStale = false
+    private var lastCatalogAt = 0L
+    private var visible: HistoryChatKey? = null
+    private var rotation = 0
+    private var failures = 0
+    private var job: Job? = null
+    private var unsupported: MessageHistoryUnsupportedException? = null
+
+    /** Запускает цикл: сначала пересверка каталога, затем чаты из очереди, потом follow по окну каталога. */
+    fun start() {
+        synchronized(stateLock) {
+            if (job?.isActive == true) return
+            unsupported = null
+        }
+        job = scope.launch { run() }
+    }
+
+    /** Останавливает цикл и отказывает ожиданиям. Данные не трогает: см. [stopAndPurge]. */
+    fun stop() {
+        job?.cancel()
+        job = null
+        failAllWaiters()
+    }
+
+    /** Выход из аккаунта: останавливает stream, затем очищает только данные этого аккаунта. */
+    suspend fun stopAndPurge() {
+        stop()
+        engineLock.withLock {
+            synchronized(stateLock) {
+                pending.clear()
+                catalogKeys = emptySet()
+                catalogLoaded = false
+                visible = null
+            }
+            store.purgeAll()
+        }
+    }
+
+    /** Чат, который сейчас открыт: отправляется в первом батче. */
+    fun prioritize(chat: HistoryChatKey?) {
+        synchronized(stateLock) { visible = chat }
+        wake.trySend(Unit)
+    }
+
+    /** Ждёт, пока чат будет синхронизирован или признан недоступным. Уже синхронизированный чат отвечает сразу. */
+    suspend fun await(chat: HistoryChatKey): Result<Unit> {
+        val waiter = CompletableDeferred<Result<Unit>>()
+        val immediate = synchronized(stateLock) {
+            val stopped = unsupported
+            when {
+                stopped != null -> Result.failure(stopped)
+                catalogLoaded && chat !in catalogKeys -> Result.failure(HistoryChatUnavailableException(chat))
+                chat in settled -> Result.success(Unit)
+                else -> {
+                    waiters.getOrPut(chat) { mutableListOf() } += waiter
+                    // Чат из текущего пакета завершит именно этот пакет; повторная постановка не нужна.
+                    if (chat !in inFlight) pending += chat
+                    null
+                }
+            }
+        }
+        if (immediate != null) return immediate
+        wake.trySend(Unit)
+        return waiter.await()
+    }
+
+    /**
+     * Событие Updates: изменение чата требует пересверки от сохранённого anchor. Ключ вне каталога не
+     * попадает в очередь и не трогает follow; вместо этого каталог перечитывается (новый чат мог появиться).
+     */
+    fun invalidate(chat: HistoryChatKey) {
+        synchronized(stateLock) {
+            if (catalogLoaded && chat !in catalogKeys) {
+                catalogStale = true
+                failWaitersLocked(chat, HistoryChatUnavailableException(chat))
+            } else {
+                settled -= chat
+                pending += chat
+            }
+        }
+        wake.trySend(Unit)
+    }
+
+    /** Одиночная ревалидация чанка для ленивой проверки видимого окна. Использует тот же engine lock. */
+    suspend fun validateChunk(chat: HistoryChatKey, chunkId: Long): HistoryValidationOutcome =
+        engineLock.withLock { engine.validate(chat, chunkId) }
+
+    private suspend fun run() {
+        while (currentCoroutineContext().isActive) {
+            if (catalogDue() && !refreshCatalog()) {
+                synchronized(stateLock) { failures++ }
+                backoff()
+                continue
+            }
+            val batch = takeBatch()
+            if (batch.isNotEmpty()) {
+                syncBatch(batch)
+                continue
+            }
+            val window = idleWindow()
+            if (window.isEmpty()) {
+                waitForWake(catalogRefreshMs)
+                continue
+            }
+            if (catalogKeys.size > HistoryLimits.MAX_BATCH_CHATS) {
+                syncBatch(window)
+                waitForWake(catalogRefreshMs)
+            } else {
+                followWindow(window)
+            }
+        }
+    }
+
+    private suspend fun syncBatch(batch: List<HistoryChatKey>) {
+        try {
+            val outcomes = engineLock.withLock { engine.sync(batch) }
+            synchronized(stateLock) {
+                failures = 0
+                inFlight.removeAll(batch.toSet())
+            }
+            batch.forEach { chat ->
+                val outcome = outcomes[chat]
+                val result = if (outcome == HistoryChatOutcome.COMMITTED) {
+                    synchronized(stateLock) { settled += chat }
+                    Result.success(Unit)
+                } else {
+                    synchronized(stateLock) { settled -= chat }
+                    Result.failure(HistoryChatUnavailableException(chat))
+                }
+                completeWaiters(chat, result)
+            }
+        } catch (cancelled: CancellationException) {
+            requeue(batch)
+            throw cancelled
+        } catch (unsupportedError: MessageHistoryUnsupportedException) {
+            unsupported = unsupportedError
+            requeue(batch)
+            failAllWaiters(unsupportedError)
+            job?.cancel()
+        } catch (error: Exception) {
+            requeue(batch)
+            synchronized(stateLock) { failures++ }
+            backoff()
+        }
+    }
+
+    private suspend fun followWindow(window: List<HistoryChatKey>) {
+        try {
+            val invalidated = engineLock.withLock { engine.follow(window, followWindowMs) }
+            invalidated.forEach { invalidate(it) }
+            synchronized(stateLock) { failures = 0 }
+            // Поток закрылся без изменений: переподключаемся с паузой, а не в плотном цикле.
+            if (invalidated.isEmpty()) waitForWake(followReopenMs)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (unsupportedError: MessageHistoryUnsupportedException) {
+            unsupported = unsupportedError
+            failAllWaiters(unsupportedError)
+            job?.cancel()
+        } catch (error: Exception) {
+            synchronized(stateLock) { failures++ }
+            backoff()
+        }
+    }
+
+    private fun catalogDue(): Boolean = synchronized(stateLock) {
+        !catalogLoaded || catalogStale || clock() - lastCatalogAt >= catalogRefreshMs
+    }
+
+    /** Обновляет каталог страницами. Возвращает false при ошибке: цикл повторит её с backoff. */
+    private suspend fun refreshCatalog(): Boolean {
+        val latest = try {
+            catalog().toSet()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return false
+        }
+        val removed = synchronized(stateLock) {
+            val previous = catalogKeys
+            catalogKeys = latest
+            catalogLoaded = true
+            catalogStale = false
+            lastCatalogAt = clock()
+            val gone = previous - latest
+            gone.forEach { chat ->
+                pending -= chat
+                failWaitersLocked(chat, HistoryChatUnavailableException(chat))
+            }
+            // Новые чаты, включая все чаты после старта, попадают в очередь первичной сверки.
+            pending += latest - previous
+            gone
+        }
+        removed.forEach { chat -> engineLock.withLock { store.purgeChat(chat) } }
+        return true
+    }
+
+    private fun takeBatch(): List<HistoryChatKey> = synchronized(stateLock) {
+        val known = mutableListOf<HistoryChatKey>()
+        val iterator = pending.iterator()
+        while (iterator.hasNext()) {
+            val chat = iterator.next()
+            if (catalogLoaded && chat !in catalogKeys) {
+                iterator.remove()
+                failWaitersLocked(chat, HistoryChatUnavailableException(chat))
+            } else {
+                known += chat
+            }
+        }
+        val current = visible
+        val ordered = known.sortedByDescending { it == current }.take(HistoryLimits.MAX_BATCH_CHATS)
+        pending.removeAll(ordered.toSet())
+        inFlight.addAll(ordered)
+        ordered
+    }
+
+    private fun idleWindow(): List<HistoryChatKey> = synchronized(stateLock) {
+        val keys = catalogKeys.sortedWith(compareBy({ it.chatId }, { it.chatType.number }))
+        if (keys.size <= HistoryLimits.MAX_BATCH_CHATS) {
+            keys
+        } else {
+            val start = (rotation * HistoryLimits.MAX_BATCH_CHATS) % keys.size
+            rotation++
+            (keys.drop(start) + keys).take(HistoryLimits.MAX_BATCH_CHATS).distinct()
+        }
+    }
+
+    private fun requeue(batch: List<HistoryChatKey>) {
+        synchronized(stateLock) {
+            inFlight.removeAll(batch.toSet())
+            batch.filter { it in catalogKeys || !catalogLoaded }.forEach { pending += it }
+        }
+    }
+
+    private suspend fun waitForWake(timeoutMs: Long) {
+        withTimeoutOrNull(timeoutMs) { wake.receive() }
+    }
+
+    private suspend fun backoff() {
+        val attempt = synchronized(stateLock) { failures.coerceAtLeast(1) }
+        val base = min(MAX_BACKOFF_MS.toDouble(), BASE_BACKOFF_MS * 2.0.pow(attempt - 1))
+        delay((base * (0.5 + random() / 2)).toLong())
+    }
+
+    private fun completeWaiters(chat: HistoryChatKey, result: Result<Unit>) {
+        val list = synchronized(stateLock) { waiters.remove(chat) }.orEmpty()
+        list.forEach { it.complete(result) }
+    }
+
+    private fun failWaitersLocked(chat: HistoryChatKey, error: Throwable) {
+        waiters.remove(chat)?.forEach { it.complete(Result.failure(error)) }
+    }
+
+    private fun failAllWaiters(error: Throwable? = null) {
+        val all = synchronized(stateLock) {
+            val copy = waiters.values.flatten()
+            waiters.clear()
+            copy
+        }
+        all.forEach { it.complete(Result.failure(error ?: CancellationException("history stopped"))) }
+    }
+
+    companion object {
+        const val DEFAULT_CATALOG_REFRESH_MS = 15_000L
+        const val DEFAULT_FOLLOW_WINDOW_MS = 180_000L
+        const val DEFAULT_FOLLOW_REOPEN_MS = 1_000L
+        private const val BASE_BACKOFF_MS = 1_000.0
+        private const val MAX_BACKOFF_MS = 30_000L
+    }
+}
