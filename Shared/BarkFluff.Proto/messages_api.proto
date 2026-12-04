@@ -11,6 +11,12 @@ service MessagesApi {
   
   // Получить список чатов
   rpc ListChats(ListChatsRequest) returns(ListChatsResponse);
+
+  // Получить один видимый вызывающему чат, даже если он не загружен в ListChats.
+  rpc GetChat(GetChatRequest) returns(Chat);
+
+  // Поиск видимых чатов по названию группы или локальному/федеративному собеседнику.
+  rpc SearchChats(SearchChatsRequest) returns(SearchChatsResponse);
   
   // Получить список сообщений в чате
   rpc ListMessages(ListMessagesRequest) returns(ListMessagesResponse);
@@ -380,6 +386,23 @@ message ListChatsResponse {
   repeated Chat chats = 1; // Список чатов
   
   int32 total_count = 2; // Общее количество чатов
+}
+
+message GetChatRequest {
+  string chat_id = 1;
+}
+
+message SearchChatsRequest {
+  string query = 1;
+  int32 page_size = 2;
+  string cursor = 3;
+  // Включает существующий self-chat, если поиск совпал с локализованной меткой «Избранное».
+  bool include_saved_messages = 4;
+}
+
+message SearchChatsResponse {
+  repeated Chat chats = 1;
+  string next_cursor = 2;
 }
 
 enum FederatedChatStatus {

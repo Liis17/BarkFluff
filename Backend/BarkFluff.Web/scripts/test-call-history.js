@@ -73,7 +73,9 @@ function createHarness(options) {
     };
     var requests = [];
     var opened = [];
+    var personOpened = [];
     var overlayState = { open: false };
+    var intentVersion = 0;
     var BF = {
         api: {
             listCallHistory: function (missedOnly, before, limit) {
@@ -82,7 +84,9 @@ function createHarness(options) {
                 });
             },
             getPersonChatId: function (userId) {
-                return Promise.resolve({ chatId: 'dm-' + userId });
+                return settings.getPersonChatId
+                    ? settings.getPersonChatId(userId)
+                    : Promise.resolve({ chatId: 'dm-' + userId });
             }
         },
         i18n: {
@@ -134,7 +138,18 @@ function createHarness(options) {
         getUser: function (userId) {
             return Promise.resolve((settings.users || {})[userId] || null);
         },
+        beginOpenIntent: function () {
+            intentVersion++;
+            return intentVersion;
+        },
+        isOpenIntentCurrent: function (intentId) {
+            return intentId === intentVersion;
+        },
         openChat: function (chatId) {
+            opened.push(chatId);
+        },
+        openPersonChat: function (chatId) {
+            personOpened.push(chatId);
             opened.push(chatId);
         },
         showToast: function () {}
@@ -146,7 +161,12 @@ function createHarness(options) {
         missedBtn: missedBtn,
         requests: requests,
         opened: opened,
-        overlayState: overlayState
+        personOpened: personOpened,
+        overlayState: overlayState,
+        beginOpenIntent: function () {
+            intentVersion++;
+            return intentVersion;
+        }
     };
 }
 
@@ -255,12 +275,34 @@ async function main() {
         h.list.children[1].listeners.click();
         await settle();
         assert.deepEqual(h.opened, ['dm-9']);
+        assert.deepEqual(h.personOpened, ['dm-9'], 'one-to-one call results use the authorized person-chat opener');
         assert.equal(h.overlayState.open, false);
         h.BF.callHistory.open();
         h.requests[1].resolve({ items: [call({ isGroup: true, chatId: 'g1' })], hasMore: false });
         await settle();
         h.list.children[0].listeners.click();
         assert.deepEqual(h.opened, ['dm-9', 'g1']);
+    });
+
+    await test('a stale one-to-one call lookup does not close or reopen after a newer intent', async function () {
+        var resolvePersonChat;
+        var h = createHarness({
+            getPersonChatId: function () {
+                return new Promise(function (resolve) {
+                    resolvePersonChat = resolve;
+                });
+            }
+        });
+        h.BF.callHistory.open();
+        h.requests[0].resolve({ items: [call({ peerUserId: 12 })], hasMore: false });
+        await settle();
+        h.list.children[0].listeners.click();
+        var versionAfterClick = h.beginOpenIntent();
+        resolvePersonChat({ chatId: 'dm-12' });
+        await settle();
+        assert.deepEqual(h.personOpened, [], 'the late person chat is not opened');
+        assert.equal(h.overlayState.open, true, 'the stale result does not close the current calls view');
+        assert.ok(versionAfterClick > 0);
     });
 }
 

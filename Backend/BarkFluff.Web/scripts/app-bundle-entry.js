@@ -57,4 +57,5 @@ import '../wwwroot/js/app/connection.js';
 import '../wwwroot/js/app/presence.js';
 import '../wwwroot/js/app/message-events.js';
 import '../wwwroot/js/app/send-queue.js';
+import '../wwwroot/js/app/mobile-navigation.js';
 import '../wwwroot/js/app/main.js';

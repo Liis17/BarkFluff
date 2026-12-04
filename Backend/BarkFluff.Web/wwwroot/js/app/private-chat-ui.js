@@ -32,6 +32,16 @@
     var scrollToBottomButton;
     var peerIsRestricted = false;
 
+    function findChat(chatId) {
+        return (
+            deps.getChats().find(function (item) {
+                return String(item.id) === String(chatId);
+            }) ||
+            (deps.getChatMetadata && deps.getChatMetadata(chatId)) ||
+            null
+        );
+    }
+
     function $(selector) {
         return document.querySelector(selector);
     }
@@ -145,6 +155,7 @@
     }
 
     function open(chat) {
+        if (deps.updateChatMetadata) chat = deps.updateChatMetadata(chat) || chat;
         peerIsRestricted = false;
         if (deps.setChatReadOnly) deps.setChatReadOnly(null);
         deps.stopTypingSend(true);
@@ -214,6 +225,7 @@
 
         if (chat.countUnread > 0) {
             chat.countUnread = 0;
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             deps.updateTitleBadge();
         }
         deps.renderChatList();
@@ -283,6 +295,7 @@
                     var updated = response && response.chat ? response.chat : chat;
                     updated.privateInviteState = 1;
                     updated.countUnread = 0;
+                    if (deps.updateChatMetadata) updated = deps.updateChatMetadata(updated) || updated;
                     if (index >= 0) chats[index] = updated;
                     deps.renderChatList();
                     if (deps.getCurrentChatId() === chat.id) loadMessages(updated);
@@ -298,14 +311,20 @@
         BF.api
             .rejectPrivateChat(chat.id)
             .then(function () {
-                var chats = deps.getChats();
-                var index = chats.findIndex(function (item) {
-                    return item.id === chat.id;
-                });
-                if (index >= 0) chats.splice(index, 1);
+                if (deps.removeChatMetadata) deps.removeChatMetadata(chat.id);
+                else {
+                    var chats = deps.getChats();
+                    var index = chats.findIndex(function (item) {
+                        return item.id === chat.id;
+                    });
+                    if (index >= 0) chats.splice(index, 1);
+                }
                 deps.renderChatList();
                 deps.updateTitleBadge();
-                if (deps.getCurrentChatId() === chat.id) close();
+                if (deps.getCurrentChatId() === chat.id) {
+                    if (deps.closeCurrentChat) deps.closeCurrentChat();
+                    else close();
+                }
             })
             .catch(function (error) {
                 console.error('[privateChat] rejectPrivateChat failed', error);
@@ -362,9 +381,7 @@
     function reload() {
         var chatId = deps.getCurrentChatId();
         if (deps.getCurrentChatType() !== 1 || !chatId) return Promise.resolve(true);
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (chat && chat.privateInviteState === 1 && BF.privateChat.hasKey(chat.id)) {
             return loadMessages(chat).then(function (result) {
                 return result !== false;
@@ -412,9 +429,16 @@
                     if (chatIndex >= 0) {
                         var chat = chats[chatIndex];
                         chat.lastActivityAt = message.sentAt || Date.now();
+                        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
                         chats.splice(chatIndex, 1);
                         chats.unshift(chat);
                         deps.renderChatList();
+                    } else {
+                        var resolved = findChat(sentChatId);
+                        if (resolved) {
+                            resolved.lastActivityAt = message.sentAt || Date.now();
+                            if (deps.updateChatMetadata) deps.updateChatMetadata(resolved);
+                        }
                     }
                 }
             })
@@ -429,18 +453,19 @@
 
     function handleMessage(chatId, encryptedMessage) {
         var chats = deps.getChats();
-        var chat = chats.find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (chat) {
             chat.lastActivityAt = encryptedMessage.sentAt || Date.now();
             if (chatId !== deps.getCurrentChatId() && encryptedMessage.senderId !== deps.getMyUserId()) {
                 chat.countUnread = (chat.countUnread || 0) + 1;
             }
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             var index = chats.indexOf(chat);
-            chats.splice(index, 1);
-            chats.unshift(chat);
-            deps.renderChatList();
+            if (index >= 0) {
+                chats.splice(index, 1);
+                chats.unshift(chat);
+                deps.renderChatList();
+            }
         } else {
             deps.loadChats(true);
         }
@@ -531,19 +556,16 @@
     function handleRead(chatId, userId) {
         // Прочтения собеседника веб не отображает; учитываем только свои с других устройств.
         if (userId !== deps.getMyUserId()) return;
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (!chat || !chat.countUnread) return;
         chat.countUnread = 0;
+        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
         deps.renderChatList();
         deps.updateTitleBadge();
     }
 
     function handleInviteResolution(chatId, accepted) {
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (!chat) {
             deps.loadChats(true);
             return;
@@ -551,6 +573,7 @@
         var state = accepted ? 1 : 2;
         if (chat.privateInviteState === state) return;
         chat.privateInviteState = state;
+        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
         deps.renderChatList();
         if (chatId === deps.getCurrentChatId()) open(chat);
     }

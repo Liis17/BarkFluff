@@ -264,6 +264,7 @@
             z-index: 1;
             display: flex;
             height: 100vh;
+            height: 100dvh;
         }
 
         /* === SIDEBAR === */
@@ -5843,6 +5844,16 @@
             /* Show sidebar OR chat, never both */
             .app {
                 overflow: hidden;
+                height: 100vh;
+                height: var(--bf-visual-height, 100vh);
+                top: var(--bf-visual-top, 0px);
+            }
+
+            @supports (height: 100dvh) {
+                .app {
+                    height: 100dvh;
+                    height: var(--bf-visual-height, 100dvh);
+                }
             }
 
             .sidebar {
@@ -5856,6 +5867,27 @@
                 z-index: 5;
                 /* Slide in/out */
                 transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            }
+
+            .sidebar-header {
+                padding-top: calc(16px + env(safe-area-inset-top, 0px));
+                padding-left: calc(18px + env(safe-area-inset-left, 0px));
+                padding-right: calc(14px + env(safe-area-inset-right, 0px));
+            }
+
+            html.sidebar-compact .sidebar-header {
+                padding-left: calc(18px + env(safe-area-inset-left, 0px));
+                padding-right: calc(14px + env(safe-area-inset-right, 0px));
+            }
+
+            .sidebar-dock {
+                left: calc(12px + env(safe-area-inset-left, 0px));
+                right: calc(12px + env(safe-area-inset-right, 0px));
+                bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+            }
+
+            html.sidebar-compact .sidebar-dock {
+                bottom: env(safe-area-inset-bottom, 0px);
             }
 
             .sidebar-resizer {
@@ -5897,6 +5929,8 @@
                 align-items: center;
                 justify-content: center;
             }
+
+            .chat-header.deep-link-pending { display: flex; }
 
             /* Profile modal becomes a bottom sheet on mobile */
             .profile-overlay {
@@ -5951,8 +5985,8 @@
             }
 
             .chat-header {
-                width: calc(100% - 24px);
-                margin-top: 10px;
+                width: calc(100% - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                margin-top: calc(10px + env(safe-area-inset-top, 0px));
                 border-radius: 22px;
                 padding: 10px 12px;
             }
@@ -5964,7 +5998,8 @@
             }
 
             .input-bar {
-                padding: 8px 12px 12px;
+                padding: 8px calc(12px + env(safe-area-inset-right, 0px))
+                    calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
             }
 
             .input-bar-stack {

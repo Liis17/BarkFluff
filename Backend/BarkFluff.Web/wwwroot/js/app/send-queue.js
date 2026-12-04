@@ -534,14 +534,19 @@
                 reconcilePendingUpload(entry.chatId, msg, entry);
                 var chats = deps.getChats();
                 var chatIdx = chats.findIndex(function (chat) {
-                    return chat.id === entry.chatId;
+                    return String(chat.id) === String(entry.chatId);
                 });
-                if (chatIdx >= 0) {
-                    var chat = chats[chatIdx];
+                var chat =
+                    chatIdx >= 0 ? chats[chatIdx] : deps.getChatMetadata ? deps.getChatMetadata(entry.chatId) : null;
+                if (chat) {
                     chat.lastMessage = msg;
-                    chats.splice(chatIdx, 1);
-                    chats.unshift(chat);
-                    deps.renderChatList();
+                    if (deps.updateChatMetadata) chat = deps.updateChatMetadata(chat) || chat;
+                    if (chatIdx >= 0) {
+                        chats[chatIdx] = chat;
+                        chats.splice(chatIdx, 1);
+                        chats.unshift(chat);
+                        deps.renderChatList();
+                    }
                 }
                 BF.sound.play('tick');
             })

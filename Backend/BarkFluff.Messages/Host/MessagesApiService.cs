@@ -11,6 +11,7 @@ using BarkFluff.Messages.Features.DeletePrivateMessage;
 using BarkFluff.Messages.Features.EditMessage;
 using BarkFluff.Messages.Features.EditPrivateMessage;
 using BarkFluff.Messages.Features.GetChatInfo;
+using BarkFluff.Messages.Features.GetChat;
 using BarkFluff.Messages.Features.GetChatDraft;
 using BarkFluff.Messages.Features.GetPersonChatId;
 using BarkFluff.Messages.Features.KickUser;
@@ -28,6 +29,7 @@ using BarkFluff.Messages.Features.RejectPrivateChat;
 using BarkFluff.Messages.Features.RejectSecretChatInvite;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.SearchMessages;
+using BarkFluff.Messages.Features.SearchChats;
 using BarkFluff.Messages.Persistence.Services.Dtos;
 using BarkFluff.Messages.Features.SendPrivateMessage;
 using BarkFluff.Messages.Features.SendSecretChatInvite;
@@ -143,6 +145,18 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
 
         return await _mediator.Send(command);
     }
+
+    public override Task<Chat> GetChat(GetChatRequest request, ServerCallContext context) =>
+        _mediator.Send(new GetChatQuery(request.ChatId), context.CancellationToken);
+
+    public override Task<SearchChatsResponse> SearchChats(SearchChatsRequest request, ServerCallContext context) =>
+        _mediator.Send(new SearchChatsQuery
+        {
+            Query = request.Query,
+            PageSize = request.PageSize,
+            Cursor = request.Cursor,
+            IncludeSavedMessages = request.IncludeSavedMessages,
+        }, context.CancellationToken);
 
     public override async Task<ListMessagesResponse> ListMessages(ListMessagesRequest request, ServerCallContext context)
     {

@@ -77,18 +77,52 @@ public class GetChatInfoCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_PrivateChat_LoadsTitleFromCache()
+    public async Task Handle_PrivateChat_UsesFreshProfileInsteadOfCachedTitle()
     {
         var chat = await _h.SeedChat(memberUserIds: [1, 2]);
         await _h.SeedMessage(chat.Id, 1, "hello");
         SetupCacheValue($"chat_name_{chat.Id}_1", "Cached Name");
         SetupCacheValue($"chat_image_{chat.Id}_1", "Cached Pic");
+        SetupUsersClient(2);
         var handler = CreateHandler(1);
 
         var result = await handler.Handle(new GetChatInfoCommand { ChatId = chat.Id }, CancellationToken.None);
 
-        result.Title.Should().Be("Cached Name");
-        result.Picture.Should().Be("Cached Pic");
+        result.Title.Should().Be("Test User");
+        result.Picture.Should().Be("fresh.png");
+    }
+
+    [Fact]
+    public async Task Handle_PrivateChatRestrictedProfileDoesNotReturnCachedNameOrPicture()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        await _h.SeedMessage(chat.Id, 1, "hello");
+        SetupCacheValue($"chat_name_{chat.Id}_1", "Old private name");
+        SetupCacheValue($"chat_image_{chat.Id}_1", "old-private-picture.png");
+        SetupUsersClient(2, AccountStatus.Blocked, "Old private name", "Old surname", "old-private-picture.png");
+        var handler = CreateHandler(1);
+
+        var result = await handler.Handle(new GetChatInfoCommand { ChatId = chat.Id }, CancellationToken.None);
+
+        result.Title.Should().Be("Пользователь недоступен");
+        result.Picture.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_PrivateChatMissingPeerProfileDoesNotReturnCachedName()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        await _h.SeedMessage(chat.Id, 1, "hello");
+        SetupCacheValue($"chat_name_{chat.Id}_1", "Draft profile name");
+        SetupCacheValue($"chat_image_{chat.Id}_1", "draft-profile-picture.png");
+        _usersClient.Setup(client => client.ListByIdsAsync(
+                It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(CreateAsyncCall(new ListByIdsResponse()));
+
+        var result = await CreateHandler(1).Handle(new GetChatInfoCommand { ChatId = chat.Id }, CancellationToken.None);
+
+        result.Title.Should().Be("Пользователь недоступен");
+        result.Picture.Should().BeEmpty();
     }
 
     [Fact]
@@ -105,19 +139,30 @@ public class GetChatInfoCommandHandlerTests
         result.Title.Should().Be("Test User");
     }
 
-    private void SetupUsersClient(long userId)
+    private void SetupUsersClient(
+        long userId,
+        AccountStatus accountStatus = AccountStatus.Active,
+        string firstName = "Test",
+        string lastName = "User",
+        string profilePicture = "fresh.png")
     {
-        var response = new GetByIdResponse
+        var response = new ListByIdsResponse
         {
-            User = new User { Id = userId, FirstName = "Test", LastName = "User" }
+            Users =
+            {
+                new User
+                {
+                    Id = userId,
+                    FirstName = firstName,
+                    LastName = lastName,
+                    ProfilePicture = profilePicture,
+                    AccountStatus = accountStatus,
+                }
+            }
         };
-        _usersClient.Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, null, It.IsAny<CancellationToken>()))
-            .Returns(new AsyncUnaryCall<GetByIdResponse>(
-                Task.FromResult(response),
-                Task.FromResult(new Metadata()),
-                () => Status.DefaultSuccess,
-                () => new Metadata(),
-                () => { }));
+        _usersClient.Setup(client => client.ListByIdsAsync(
+                It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(CreateAsyncCall(response));
     }
 
     private void SetupCacheValue(string key, string? value)

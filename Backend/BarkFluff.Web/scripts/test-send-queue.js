@@ -57,6 +57,7 @@ function createHarness(options) {
         canSend: options.canSend !== false,
         myUserId: 1,
         chats: options.chats || [],
+        chatMetadata: options.chatMetadata || null,
         messages: options.messages || [],
         storedEntries: options.storedEntries || [],
         putResult: options.putResult === undefined ? true : options.putResult,
@@ -345,6 +346,18 @@ function createHarness(options) {
         getChats: function () {
             return state.chats;
         },
+        getChatMetadata: options.chatMetadata
+            ? function (chatId) {
+                  return String(state.chatMetadata.id) === String(chatId) ? state.chatMetadata : null;
+              }
+            : null,
+        updateChatMetadata: options.chatMetadata
+            ? function (chat) {
+                  calls.push(['updateChatMetadata', chat.id]);
+                  state.chatMetadata = chat;
+                  return chat;
+              }
+            : null,
         getMessages: function () {
             return state.messages;
         },
@@ -628,6 +641,18 @@ async function main() {
         await settle();
         assert.equal(h.has('renderChatList'), false);
         assert.equal(h.state.chats.length, 1);
+    });
+
+    await test('a send updates metadata for a resolved chat outside the loaded sidebar', async function () {
+        var chatMetadata = { id: 'chat-a', title: 'Resolved chat' };
+        var h = createHarness({ text: 'hello', chats: [], chatMetadata: chatMetadata });
+
+        h.BF.sendQueue.sendMessage();
+        await settle();
+
+        assert.equal(h.state.chatMetadata.lastMessage.id, 100);
+        assert.equal(h.has('updateChatMetadata'), true);
+        assert.equal(h.has('renderChatList'), false);
     });
 
     // --- sendMessageWithFiles: guards ---

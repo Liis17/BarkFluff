@@ -18,6 +18,7 @@
     var filterPanel;
     var searchTimer = null;
     var searchToken = 0;
+    var chatSearchController = null;
     // Серверный поиск сообщений: короче — слишком широкий запрос, длиннее — отказ сервера.
     var MESSAGE_QUERY_MIN = 2;
     var MESSAGE_QUERY_MAX = 256;
@@ -38,6 +39,11 @@
     var lastHits = [];
     var authorTimer = null;
     var authorToken = 0;
+
+    function createAbortController() {
+        if (typeof AbortController !== 'undefined') return new AbortController();
+        return { signal: null, abort: function () {} };
+    }
 
     // author: { userId, userUuid, name }; fromDay/throughDay — 'YYYY-MM-DD' включительно;
     // presence: '' (любые), 'WITH', 'WITHOUT'; types — имена MessageAttachmentType.
@@ -329,6 +335,8 @@
         // Запоздалые ответы (в том числе «Показать ещё») не должны снова открыть закрытый поиск.
         clearTimeout(searchTimer);
         searchToken++;
+        if (chatSearchController) chatSearchController.abort();
+        chatSearchController = null;
         searchInput.value = '';
         searchResults.classList.remove('visible');
         searchResults.innerHTML = '';
@@ -379,6 +387,8 @@
     function onInput() {
         var u = BF.utils;
         clearTimeout(searchTimer);
+        if (chatSearchController) chatSearchController.abort();
+        chatSearchController = null;
         var query = searchInput.value.trim();
         var qLower = query.toLowerCase();
         var withFilters = filtersActive();
@@ -401,6 +411,21 @@
                   return chatTitle(c).toLowerCase().indexOf(qLower) >= 0;
               })
             : [];
+        var savedMessagesAlias = BF.i18n.t('savedMessages.title').trim().toLocaleLowerCase();
+        var includeSavedMessages = !!query && savedMessagesAlias.indexOf(query.toLocaleLowerCase()) >= 0;
+        var chatSearchSignal = null;
+        if (query && BF.api.searchChats) {
+            chatSearchController = createAbortController();
+            chatSearchSignal = chatSearchController.signal;
+        }
+        var foundServerChats = [];
+        var chatsTooLong = query.length > 200;
+        var chatsLoaded = !query || chatsTooLong || !BF.api.searchChats;
+        var chatsFailed = chatsTooLong;
+        var chatsNeedUpdate = false;
+        var nextChatCursor = null;
+        var loadingMoreChats = false;
+        var chatsMoreFailed = false;
 
         // Без текста ищутся только сообщения по фильтрам.
         var foundUsers = query ? null : [];
@@ -469,18 +494,48 @@
             searchResults.scrollTop = scrollTop;
         }
 
+        function allChatResults() {
+            var result = matchedChats.slice();
+            var seen = Object.create(null);
+            result.forEach(function (chat) {
+                seen[String(chat.id)] = true;
+            });
+            foundServerChats.forEach(function (chat) {
+                var id = String(chat.id);
+                if (!seen[id]) {
+                    seen[id] = true;
+                    result.push(chat);
+                }
+            });
+            return result;
+        }
+
+        function chatSearchButton(text, className, callback, disabled) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = className;
+            button.textContent = text;
+            button.disabled = !!disabled;
+            button.addEventListener('click', callback);
+            return button;
+        }
+
         function renderContent() {
             var users = foundUsers;
             var hits = foundHits || [];
+            var chatResults = allChatResults();
             lastHits = hits;
             // С фильтрами ответ поиска сообщений виден всегда: пустой — «ничего», ошибка — отдельной строкой.
             var messagesNote = withFilters && hits.length === 0 && (foundHits !== null || messagesFailed);
             searchResults.classList.add('visible');
             searchResults.innerHTML = '';
             if (
-                matchedChats.length === 0 &&
+                chatResults.length === 0 &&
                 (!users || users.length === 0) &&
                 hits.length === 0 &&
+                !(query && !chatsLoaded && !chatsFailed) &&
+                !(query && chatsFailed) &&
+                !(query && users === null) &&
                 !(messagesNote && messagesFailed) &&
                 // Пока идёт поиск сообщений, «ничего не найдено» преждевременно.
                 !(searchesMessages && foundHits === null && !messagesFailed)
@@ -491,8 +546,9 @@
                     '</div>';
                 return;
             }
-            if (matchedChats.length) searchResults.appendChild(sectionTitle('search.chats'));
-            matchedChats.forEach(function (chat) {
+            if (chatResults.length || (query && (!chatsLoaded || chatsFailed)))
+                searchResults.appendChild(sectionTitle('search.chats'));
+            chatResults.forEach(function (chat) {
                 var el = document.createElement('div');
                 el.className = 'search-result-item';
                 var peer =
@@ -529,6 +585,39 @@
                 });
                 searchResults.appendChild(el);
             });
+            if (query && !chatsLoaded && !chatsFailed) {
+                var chatsLoading = document.createElement('div');
+                chatsLoading.className = 'search-section-note';
+                chatsLoading.textContent = BF.i18n.t('search.chatsLoading');
+                searchResults.appendChild(chatsLoading);
+            } else if (query && chatsTooLong) {
+                var longQueryNote = document.createElement('div');
+                longQueryNote.className = 'search-section-note';
+                longQueryNote.textContent = BF.i18n.t('search.chatsTooLong');
+                searchResults.appendChild(longQueryNote);
+            } else if (query && chatsFailed) {
+                var chatsNote = document.createElement('div');
+                chatsNote.className = 'search-section-note';
+                chatsNote.textContent = BF.i18n.t(chatsNeedUpdate ? 'search.chatsUpdateNeeded' : 'search.chatsFailed');
+                searchResults.appendChild(chatsNote);
+                searchResults.appendChild(
+                    chatSearchButton(BF.i18n.t('search.retry'), 'search-more search-more-chats', function () {
+                        loadChatSearch(null);
+                    })
+                );
+            }
+            if (nextChatCursor) {
+                searchResults.appendChild(
+                    chatSearchButton(
+                        BF.i18n.t(chatsMoreFailed ? 'search.retry' : 'search.loadMore'),
+                        'search-more search-more-chats',
+                        function () {
+                            loadChatSearch(nextChatCursor);
+                        },
+                        loadingMoreChats
+                    )
+                );
+            }
             if (users && users.length) searchResults.appendChild(sectionTitle('search.people'));
             if (users) {
                 users.forEach(function (user) {
@@ -556,11 +645,17 @@
                             : '<div class="user-username">@' + highlight(user.username || '', query) + '</div>') +
                         '</div>';
                     el.addEventListener('click', function () {
+                        var intentId = deps.beginOpenIntent ? deps.beginOpenIntent() : null;
                         clearSearch();
                         BF.api
                             .getPersonChatId(user.id)
                             .then(function (d) {
-                                if (d && d.chatId) deps.openChat(d.chatId);
+                                if (d && d.chatId)
+                                    (deps.openPersonChat || deps.openChat)(
+                                        d.chatId,
+                                        null,
+                                        intentId == null ? undefined : { intentId: intentId }
+                                    );
                             })
                             .catch(function (error) {
                                 if (
@@ -598,6 +693,66 @@
                     searchResults.appendChild(more);
                 }
             }
+        }
+
+        function loadChatSearch(cursor) {
+            if (token !== searchToken || chatsTooLong || !query || !BF.api.searchChats) return;
+            if (cursor) {
+                if (loadingMoreChats) return;
+                loadingMoreChats = true;
+                chatsMoreFailed = false;
+            } else {
+                chatsFailed = false;
+                chatsNeedUpdate = false;
+                chatsLoaded = false;
+                foundServerChats = [];
+                nextChatCursor = null;
+            }
+            render();
+            BF.api
+                .searchChats(query, {
+                    pageSize: 20,
+                    cursor: cursor || '',
+                    includeSavedMessages: includeSavedMessages,
+                    signal: chatSearchSignal
+                })
+                .then(function (data) {
+                    if (token !== searchToken) return;
+                    var incoming = (data && data.chats) || [];
+                    var known = Object.create(null);
+                    foundServerChats.forEach(function (chat) {
+                        known[String(chat.id)] = true;
+                    });
+                    incoming.forEach(function (chat) {
+                        if (!known[String(chat.id)]) {
+                            known[String(chat.id)] = true;
+                            foundServerChats.push(chat);
+                        }
+                    });
+                    chatsLoaded = true;
+                    chatsFailed = false;
+                    loadingMoreChats = false;
+                    chatsMoreFailed = false;
+                    nextChatCursor = (data && data.nextCursor) || null;
+                    if (deps.updateChatMetadata) incoming.forEach(deps.updateChatMetadata);
+                    render();
+                })
+                .catch(function (error) {
+                    if (token !== searchToken) return;
+                    if (chatSearchSignal && chatSearchSignal.aborted) return;
+                    loadingMoreChats = false;
+                    if (cursor) chatsMoreFailed = true;
+                    else {
+                        chatsFailed = true;
+                        chatsLoaded = true;
+                        chatsNeedUpdate = !!(
+                            error &&
+                            (error.code === 12 ||
+                                /UNIMPLEMENTED|users_match_chat_peers_required/i.test(error.message || ''))
+                        );
+                    }
+                    render();
+                });
         }
 
         // Следующая страница того же запроса: новые совпадения дописываются в конец, дубли отбрасываются.
@@ -647,6 +802,7 @@
                     render();
                 });
             }
+            if (query && query.length <= 200 && BF.api.searchChats) loadChatSearch(null);
             if (!searchesMessages) return;
             BF.api
                 .searchMessages(query, options)

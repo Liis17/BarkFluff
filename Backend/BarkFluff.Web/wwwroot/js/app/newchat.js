@@ -188,10 +188,14 @@
         errorEl.textContent = '';
         if (mode === 'message') {
             closeOverlay();
+            var intentId = opts.beginOpenIntent ? opts.beginOpenIntent() : null;
             BF.api.getPersonChatId(user.id).then(function (d) {
                 if (d && d.chatId) {
-                    opts.openChat(d.chatId);
-                    if (window.__mobileShowChat) window.__mobileShowChat();
+                    (opts.openPersonChat || opts.openChat)(
+                        d.chatId,
+                        null,
+                        intentId == null ? undefined : { intentId: intentId }
+                    );
                 }
             }).catch(function (e) {
                 if (e && e.errorCode === '6BC0E7A1-5117-4910-9717-1784E6921F6F') {

@@ -64,35 +64,31 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             chat.HasDraft = draftChatIdSet.Contains(chat.Id);
         }
 
-        // Имена/аватары личных чатов берём из Redis-кэша; недостающие добираем
-        // ОДНИМ батч-запросом в Users (ListByIds) вместо GetById на каждый чат (N+1).
+        // Для каждого прямого чата проверяем текущий профиль в Users, чтобы старые
+        // имена и аватары из Redis не обходили маскирование ограниченных аккаунтов.
         var missing = new List<(Chat Chat, long MemberId)>();
         var missingFederated = new List<(Chat Chat, Guid PeerUuid, string? ServerName)>();
 
         foreach (var chat in chats.Where(x => !x.IsGroupChat))
         {
-            var chatName = await _chatCache.GetChatName(chat.Id, _userContext.UserId);
-
-            if (chatName is null)
+            if (chat.IsFederated)
             {
                 var remotePeer = chat.Members?.FirstOrDefault(member => member.UserId is null && member.UserUuid.HasValue);
-                if (chat.IsFederated && remotePeer?.UserUuid is { } peerUuid)
+                if (remotePeer?.UserUuid is { } peerUuid)
                 {
                     missingFederated.Add((chat, peerUuid, remotePeer.ServerName));
-                    continue;
                 }
-
-                var memberId = chat.Members![0].UserId == _userContext.UserId
-                    ? chat.Members[1].UserId
-                    : chat.Members[0].UserId;
-
-                if (memberId is { } peerId)
-                    missing.Add((chat, peerId));
+                else
+                    SetUnavailablePeer(chat);
             }
             else
             {
-                chat.Title = chatName;
-                chat.Picture = await _chatCache.GetChatImage(chat.Id, _userContext.UserId);
+                var peerId = chat.Members?.FirstOrDefault(member =>
+                    member.UserId.HasValue && member.UserId != _userContext.UserId)?.UserId;
+                if (peerId.HasValue)
+                    missing.Add((chat, peerId.Value));
+                else
+                    SetUnavailablePeer(chat);
             }
         }
 
@@ -103,21 +99,26 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             _logger.LogDebug("Батч-загрузка {Count} пользователей для личных чатов", memberIds.Count);
 
             var usersResponse = await _usersServerApiClient.ListByIdsAsync(
-                new ListByIdsRequest { Ids = { memberIds } });
+                new ListByIdsRequest { Ids = { memberIds } },
+                cancellationToken: cancellationToken);
             var usersById = usersResponse.Users.ToDictionary(u => u.Id);
 
             foreach (var (chat, memberId) in missing)
             {
-                if (!usersById.TryGetValue(memberId, out var user))
+                if (!usersById.TryGetValue(memberId, out var user)
+                    || user.AccountStatus != AccountStatus.Active)
+                    SetUnavailablePeer(chat);
+                else
                 {
-                    continue;
+                    var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                    chat.Title = fullName.Length > 0
+                        ? fullName
+                        : string.IsNullOrWhiteSpace(user.Username) ? "Пользователь недоступен" : $"@{user.Username}";
+                    chat.Picture = user.ProfilePicture;
                 }
 
-                chat.Title = $"{user.FirstName} {user.LastName}";
-                chat.Picture = user.ProfilePicture;
-
-                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture);
-                await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title);
+                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture ?? string.Empty);
+                await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title ?? "Пользователь недоступен");
             }
         }
 
@@ -142,11 +143,12 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             foreach (var (chat, peerUuid, serverName) in missingFederated)
             {
                 usersByUuid.TryGetValue(peerUuid, out var user);
-                var title = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
-                if (string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(user?.Username))
+                var isAvailable = user is { IsDeactivated: false };
+                var title = isAvailable ? $"{user!.FirstName} {user.LastName}".Trim() : string.Empty;
+                if (isAvailable && string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(user!.Username))
                     title = $"@{user.Username}";
                 if (string.IsNullOrWhiteSpace(title))
-                    title = $"{peerUuid}@{serverName}";
+                    title = string.IsNullOrWhiteSpace(serverName) ? peerUuid.ToString() : $"{peerUuid}@{serverName}";
 
                 chat.Title = title;
                 chat.Picture = string.Empty;
@@ -233,5 +235,11 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
         }
 
         return new ListChatsResponse { Chats = { grpcChats }, TotalCount = totalCount };
+    }
+
+    private static void SetUnavailablePeer(Chat chat)
+    {
+        chat.Title = "Пользователь недоступен";
+        chat.Picture = string.Empty;
     }
 }
