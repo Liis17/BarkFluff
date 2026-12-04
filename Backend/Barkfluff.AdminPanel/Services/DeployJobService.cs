@@ -322,12 +322,14 @@ public class DeployJobService : BackgroundService
                         continue;
                     }
 
+                    // Шаги плавного обновления восстанавливаются по записанной фазе, а не по статусу задачи:
+                    // штатная остановка панели помечает задачу Failed, но контейнеры уже могли измениться
+                    foreach (var step in job.Steps.Where(NeedsZeroDowntimeRecovery))
+                        _interruptedZeroDowntime.Add((job, step));
+
                     // Задача не продолжается после перезапуска: часть шагов уже могла изменить контейнеры
                     if (job.State is DeployJobState.Queued or DeployJobState.Running)
                     {
-                        foreach (var step in job.Steps.Where(s => s.Phase is not null and not ZeroDowntimePhase.Done && s.OldContainerIds.Count > 0))
-                            _interruptedZeroDowntime.Add((job, step));
-
                         MarkInterrupted(job, now);
                         Persist(job);
                     }
@@ -343,6 +345,11 @@ public class DeployJobService : BackgroundService
             _logger.LogWarning(ex, "Не удалось загрузить историю задач деплоя; история начинается пустой");
         }
     }
+
+    /// <summary>Шаг плавного обновления с незавершённой фазой и известной прежней версией</summary>
+    private static bool NeedsZeroDowntimeRecovery(DeployStep step) =>
+        step.Phase is not null and not ZeroDowntimePhase.Done and not ZeroDowntimePhase.Recovered
+        && step.OldContainerIds.Count > 0;
 
     private static void MarkInterrupted(DeployJob job, DateTime now)
     {
@@ -705,7 +712,10 @@ public class DeployJobService : BackgroundService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Неудачный откат оставляет фазу незакрытой: следующий запуск панели повторит восстановление
             var rollbackError = await RollbackZeroDowntimeAsync(step);
+            if (rollbackError is null)
+                step.Phase = ZeroDowntimePhase.Recovered;
             var rollbackNote = rollbackError is null ? "" : $". Откат не завершён: {rollbackError}";
             throw new InvalidOperationException($"{ex.Message}. Работает прежняя версия{rollbackNote}", ex);
         }
@@ -928,10 +938,12 @@ public class DeployJobService : BackgroundService
             {
                 var outcome = await RecoverStepAsync(step, ct);
                 step.Message = outcome;
+                step.Phase = ZeroDowntimePhase.Recovered;
                 _logger.LogWarning("Deploy job {JobId}: {Service} — {Outcome}", job.Id, step.Service, outcome);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // Фаза остаётся незакрытой: следующий запуск панели повторит восстановление
                 step.Message = $"Прервано перезапуском панели; восстановление не удалось: {ex.Message}";
                 _logger.LogError(ex, "Deploy job {JobId}: восстановление шага {Service} не удалось", job.Id, step.Service);
             }

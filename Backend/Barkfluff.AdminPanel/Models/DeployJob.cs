@@ -35,7 +35,9 @@ public enum ZeroDowntimePhase
     WaitingReady,
     Settling,
     StoppingOld,
-    Done
+    Done,
+    /// <summary>Шаг восстановлен после прерывания или отката; повторно восстанавливать не нужно</summary>
+    Recovered
 }
 
 /// <summary>

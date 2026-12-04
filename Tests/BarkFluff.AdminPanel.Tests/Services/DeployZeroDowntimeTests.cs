@@ -62,6 +62,7 @@ public class DeployZeroDowntimeTests
         Assert.Equal(DeployJobState.Failed, job.State);
         var step = Assert.Single(job.Steps);
         Assert.True(step.RolledBack);
+        Assert.Equal(ZeroDowntimePhase.Recovered, step.Phase);
         Assert.Contains("readiness=degraded", step.Message);
         Assert.Contains("Работает прежняя версия", step.Message);
         AssertOldKeptAndCandidateRemoved(engine);
@@ -234,6 +235,80 @@ public class DeployZeroDowntimeTests
         Assert.True(engine.IsRunning("old000000001"));
     }
 
+    [Fact]
+    public async Task Stop_while_waiting_for_readiness_is_recovered_by_next_start()
+    {
+        using var history = new TempDeployHistory();
+        var engine = new FakeDockerEngine();
+
+        // Штатная остановка панели посреди WaitingReady: задача остаётся Failed, кандидат запущен
+        await StopOnFirstProbeAsync(engine, history.Path, ZeroDowntimeOptions(readyPollSeconds: 1), () => null, enqueueUpdate: true);
+        Assert.True(engine.ContainerExists("cand00000001"));
+        Assert.DoesNotContain(engine.Commands, args => args[0] is "tag");
+
+        var (job, _) = await RecoverAsync(engine, history.Path, new ScriptedReadinessProbe(() => null), readyTimeoutSeconds: 0);
+
+        Assert.Equal(DeployJobState.Failed, job.State);
+        var step = Assert.Single(job.Steps);
+        Assert.True(step.RolledBack);
+        Assert.Equal(ZeroDowntimePhase.Recovered, step.Phase);
+        Assert.Contains("новая версия удалена, работает прежняя", step.Message);
+        AssertOldKeptAndCandidateRemoved(engine);
+    }
+
+    [Fact]
+    public async Task Restart_during_recovery_is_resumed_by_the_next_start()
+    {
+        using var history = new TempDeployHistory();
+        var engine = new FakeDockerEngine();
+        engine.SeedCandidate("cand00000001", "sha256:new", "running");
+        SeedInterrupted(history.Path, Interrupted("StoppingOld", candidateId: "cand00000001"));
+        var notReady = () => new ReadinessObservation("down", Started.AddSeconds(5));
+
+        // Первый запуск прерван на ожидании готовности кандидата во время восстановления
+        await StopOnFirstProbeAsync(engine, history.Path, ZeroDowntimeOptions(readyPollSeconds: 1), notReady, enqueueUpdate: false);
+        Assert.True(engine.ContainerExists("cand00000001"));
+        Assert.DoesNotContain(engine.Commands, args => args[0] is "stop" or "rm");
+
+        // Второй запуск доводит восстановление до конца: кандидат не готов — удаляется, прежняя остаётся
+        var (job, _) = await RecoverAsync(engine, history.Path, new ScriptedReadinessProbe(notReady), readyTimeoutSeconds: 0);
+        Assert.Equal(ZeroDowntimePhase.Recovered, Assert.Single(job.Steps).Phase);
+        AssertOldKeptAndCandidateRemoved(engine);
+
+        // Третий запуск: фаза закрыта, docker-команд восстановления нет
+        var commandsBefore = engine.Commands.Count;
+        await RecoverAsync(engine, history.Path, new ScriptedReadinessProbe(() => null));
+        Assert.DoesNotContain(engine.Commands.Skip(commandsBefore), args => args[0] is "stop" or "rm" or "tag");
+    }
+
+    /// <summary>
+    /// Запустить панель, выполнить шаг до первого вызова пробы готовности и остановить её — как при штатной остановке.
+    /// </summary>
+    private static async Task StopOnFirstProbeAsync(
+        FakeDockerEngine engine,
+        string historyPath,
+        DeployOptions options,
+        Func<ReadinessObservation?> reply,
+        bool enqueueUpdate)
+    {
+        var probed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probe = new ScriptedReadinessProbe(() =>
+        {
+            probed.TrySetResult();
+            return reply();
+        });
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var history = new DeployJobDbContext(historyPath);
+        var service = CreateService(CreateDockerService(engine, cache), history, options, probe);
+
+        await service.StartAsync(CancellationToken.None);
+        if (enqueueUpdate)
+            service.EnqueueUpdate(["messages"]);
+        await probed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await service.StopAsync(CancellationToken.None);
+    }
+
     private static void AssertOldKeptAndCandidateRemoved(FakeDockerEngine engine)
     {
         Assert.True(engine.IsRunning("old000000001"), "прежняя версия должна продолжать работать");
@@ -242,12 +317,12 @@ public class DeployZeroDowntimeTests
         Assert.DoesNotContain(engine.Commands, args => args[0] == "stop" && args[^1] == "old000000001");
     }
 
-    private static DeployOptions ZeroDowntimeOptions(int readyTimeoutSeconds = 60) => new()
+    private static DeployOptions ZeroDowntimeOptions(int readyTimeoutSeconds = 60, int readyPollSeconds = 0) => new()
     {
         ZeroDowntime = true,
         DnsSettleSeconds = 0,
         ReadyTimeoutSeconds = readyTimeoutSeconds,
-        ReadyPollSeconds = 0
+        ReadyPollSeconds = readyPollSeconds
     };
 
     /// <summary>Каждый опрос возвращает более свежий снимок: два разных подряд и затем ещё один</summary>
