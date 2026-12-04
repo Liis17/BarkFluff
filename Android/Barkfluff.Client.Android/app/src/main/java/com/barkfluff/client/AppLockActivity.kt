@@ -2,7 +2,6 @@ package com.barkfluff.client
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings
@@ -16,7 +15,6 @@ import com.barkfluff.client.security.PlatformDeviceAuthenticator
 class AppLockActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAppLockBinding
     private val authenticator = PlatformDeviceAuthenticator()
-    private var deferredIntent: Intent? = null
     private var authenticationAttemptId: Long? = null
     private var cancellationSignal: CancellationSignal? = null
     private var finishingAfterUnlock = false
@@ -25,7 +23,6 @@ class AppLockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityAppLockBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        deferredIntent = deferredIntentFrom(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = Unit
@@ -38,12 +35,6 @@ class AppLockActivity : AppCompatActivity() {
         if (savedInstanceState == null && authenticator.isAvailable(this)) {
             binding.root.post { startAuthentication() }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        deferredIntent = deferredIntentFrom(intent) ?: deferredIntent
     }
 
     override fun onDestroy() {
@@ -76,7 +67,7 @@ class AppLockActivity : AppCompatActivity() {
                     return
                 }
                 finishingAfterUnlock = true
-                deferredIntent?.let(::startActivity)
+                AppLockGate.recreateDeferredActivities(this@AppLockActivity)
                 finish()
             }
 
@@ -117,26 +108,11 @@ class AppLockActivity : AppCompatActivity() {
             .onFailure { showAuthenticationError(getString(R.string.app_lock_auth_unavailable), requiresSettings = true) }
     }
 
-    @Suppress("DEPRECATION")
-    private fun deferredIntentFrom(source: Intent): Intent? =
-        if (Build.VERSION.SDK_INT >= 33) source.getParcelableExtra(EXTRA_DEFERRED_INTENT, Intent::class.java)
-        else source.getParcelableExtra(EXTRA_DEFERRED_INTENT)
-
     companion object {
-        private const val EXTRA_DEFERRED_INTENT = "app_lock_deferred_intent"
-
-        fun createIntent(context: Context, deferredIntent: Intent?): Intent =
+        fun createIntent(context: Context): Intent =
             Intent(context, AppLockActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-                if (context !is AppCompatActivity) flags = flags or Intent.FLAG_ACTIVITY_NEW_TASK
-                deferredIntent?.let { putExtra(EXTRA_DEFERRED_INTENT, it) }
+                if (context !is android.app.Activity) flags = flags or Intent.FLAG_ACTIVITY_NEW_TASK
             }
-
-        fun updateDeferredIntent(context: Context, deferredIntent: Intent) {
-            val update = createIntent(context, deferredIntent).apply {
-                flags = flags or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            context.startActivity(update)
-        }
     }
 }

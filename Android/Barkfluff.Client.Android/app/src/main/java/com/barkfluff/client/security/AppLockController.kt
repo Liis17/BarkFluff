@@ -9,15 +9,23 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Base64
 import android.view.Window
 import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.LifecycleOwner
 import com.barkfluff.client.AppLockActivity
+import com.barkfluff.client.notifications.NotificationActionActivity
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.calls.CallActivity
 import com.barkfluff.client.calls.IncomingCallActivity
 import com.barkfluff.client.data.GlobalParam
 import java.util.IdentityHashMap
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 internal class AppLockController(context: Context) : Application.ActivityLifecycleCallbacks {
@@ -28,7 +36,18 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val startedActivities = java.util.Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
     private val callbacks = IdentityHashMap<Activity, Window.Callback>()
+    private val deferredCreateActivities = java.util.Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
+    private val deferredNewIntents = IdentityHashMap<Activity, android.content.Intent>()
+    private val windowCovers = IdentityHashMap<Activity, AppLockWindowCover>()
+    private val resultOwners = IdentityHashMap<Activity, MutableSet<AppLockResultLifecycleOwner>>()
+    private val resultStateRestoreSucceeded = IdentityHashMap<Activity, Boolean>()
+    private val nextActivityResultCode = IdentityHashMap<ComponentActivity, Int>()
     private val authenticationFlow = AppLockAuthenticationFlow()
+    private val windowCoordinator = AppLockWindowCoordinator<Activity>(
+        setCovered = { activity, covered -> setWindowCovered(activity, covered) },
+        showLockScreen = { activity -> if (!authenticationFlow.isRunning) presentLockUi(activity) },
+    )
+    private val lockScreenPresentation = AppLockScreenPresentationState<Activity>()
 
     @Volatile private var locked = false
     @Volatile private var currentSettings = AppLockSettings()
@@ -37,7 +56,6 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     @Volatile private var unlockedInProcess = false
     private var processInitialized = false
     @Volatile private var backgroundSinceElapsedMillis: Long? = null
-    private var lockScreenVisible = false
     private var authenticationBinding: AppLockBinding? = null
 
     private var deadlineRunnable: Runnable? = null
@@ -54,6 +72,85 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         refreshSession()
         val scope = currentScopeId ?: return null
         return scope to currentSettings
+    }
+
+    fun safeDeferredSavedState(activity: Activity, state: android.os.Bundle?): android.os.Bundle? {
+        refreshSession()
+        val identity = savedResultStateIdentity(activity, state?.getString(AppLockGate.EXTRA_RESULT_STATE_TOKEN))
+            ?: return null
+        val registryState = activityResultRegistryState(state)
+        val pending = registryState?.getBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY)
+        if (pending != null && !pending.isEmpty) {
+            if (!store.saveDeferredActivityResultState(
+                    identity.first,
+                    boundResultStateToken(identity.second),
+                    encodeBundle(pending),
+                )) return null
+        }
+        if (state == null) return null
+        return (AppLockGate.safeDeferredSavedState(state) ?: android.os.Bundle()).apply {
+            putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, identity.second)
+        }
+    }
+
+    fun restoreDeferredSavedState(activity: Activity, state: android.os.Bundle?): android.os.Bundle? {
+        refreshSession()
+        val (scope, token) = savedResultStateIdentity(activity, state?.getString(AppLockGate.EXTRA_RESULT_STATE_TOKEN)) ?: run {
+            resultStateRestoreSucceeded[activity] = false
+            return state
+        }
+        val base = state?.let(::androidBundleCopy) ?: android.os.Bundle()
+        base.putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, token)
+        val encodedPending = store.deferredActivityResultState(scope, boundResultStateToken(token))
+        if (encodedPending == null) {
+            resultStateRestoreSucceeded[activity] = true
+            return if (state == null) null else base
+        }
+        val pending = decodeBundle(activity, encodedPending)
+        if (pending == null) {
+            resultStateRestoreSucceeded[activity] = false
+            return base
+        }
+        val restored = base
+        val registryProvider = restored.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
+            ?.let { android.os.Bundle(it) } ?: android.os.Bundle()
+        val registryState = registryProvider.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
+            ?.let { android.os.Bundle(it) } ?: android.os.Bundle()
+        registryState.putBundle(AppLockGate.ACTIVITY_RESULT_PENDING_RESULTS_KEY, pending)
+        registryProvider.putBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY, registryState)
+        restored.putBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY, registryProvider)
+        resultStateRestoreSucceeded[activity] = true
+        return restored
+    }
+
+    fun markPendingPickerResult(): Boolean {
+        refreshSession()
+        return currentScopeId?.let(store::markPickerResultPending) ?: false
+    }
+
+    fun hasPendingPickerResult(): Boolean {
+        refreshSession()
+        return currentScopeId?.let(store::hasPickerResultPending) ?: false
+    }
+
+    fun consumePickerResultWasLocked(): Boolean {
+        refreshSession()
+        return currentScopeId?.let(store::consumePickerResultWasLocked) ?: false
+    }
+
+    fun savePendingPickerCameraUri(uri: String): Boolean {
+        refreshSession()
+        return currentScopeId?.let { store.savePendingPickerCameraUri(it, uri) } ?: false
+    }
+
+    fun consumePendingPickerCameraUri(): String? {
+        refreshSession()
+        return currentScopeId?.let(store::consumePendingPickerCameraUri)
+    }
+
+    fun clearPendingPickerResult() {
+        refreshSession()
+        currentScopeId?.let(store::clearPickerResult)
     }
 
     fun isContentLocked(): Boolean {
@@ -129,9 +226,34 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         return true
     }
 
+    fun <I, O> registerActivityResult(
+        activity: ComponentActivity,
+        contract: ActivityResultContract<I, O>,
+        callback: ActivityResultCallback<O>,
+    ): ActivityResultLauncher<I> {
+        val requestCode = nextActivityResultCode[activity] ?: 0
+        nextActivityResultCode[activity] = requestCode + 1
+        val owner = resultOwner(activity)
+        return activity.activityResultRegistry.register("activity_rq#$requestCode", owner, contract, callback)
+    }
+
+    fun <I, O> registerActivityResult(
+        activity: ComponentActivity,
+        callbackOwner: LifecycleOwner,
+        key: String,
+        contract: ActivityResultContract<I, O>,
+        callback: ActivityResultCallback<O>,
+    ): ActivityResultLauncher<I> {
+        require(key.isNotBlank())
+        val owner = resultOwner(activity, callbackOwner.lifecycle)
+        return activity.activityResultRegistry.register(key, owner, contract, callback)
+    }
+
     fun onProtectedWindowFocusChanged(activity: Activity, hasFocus: Boolean) {
-        if (!isProtectedActivity(activity) || authenticationFlow.isRunning) return
+        if (!isProtectedActivity(activity)) return
         refreshSession()
+        windowCoordinator.onWindowFocusChanged(activity, hasFocus)
+        if (authenticationFlow.isRunning) return
         if (!currentSettings.enabled || currentScopeId == null) return
 
         if (hasFocus) {
@@ -156,32 +278,74 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         }
     }
 
-    fun showLockFromExternalAction(context: Context, deferredIntent: android.content.Intent? = null) {
+    fun showLockFromExternalAction(context: Context) {
         refreshSession()
         if (!locked) return
-        presentLockUi(context, deferredIntent)
+        presentLockUi(context)
     }
 
     fun shouldDeferActivityCreate(activity: Activity): Boolean =
         AppLockEntryPolicy.requiresUnlock(isContentLocked(), entryPoint(activity))
 
     fun deferActivityCreate(activity: Activity) {
-        presentLockUi(activity, activity.intent)
-        activity.finish()
+        retainDeferredCreateActivity(activity)
+        presentLockUi(activity)
+    }
+
+    internal fun retainDeferredCreateActivity(activity: Activity) {
+        deferredCreateActivities.add(activity)
+        resultOwners[activity]?.toList()?.forEach { it.setBlocked(true) }
+        activity.intent?.putExtra(AppLockGate.EXTRA_DEFERRED_ENTRY, true)
+        windowCoordinator.register(activity)
+        setWindowCovered(activity, true)
     }
 
     fun deferNewIntent(activity: Activity, intent: android.content.Intent): Boolean {
-        if (!isProtectedActivity(activity) || !isContentLocked()) return false
-        presentLockUi(activity, intent)
+        if (!isProtectedActivity(activity)) return false
+        if (!deferredCreateActivities.contains(activity) && !isContentLocked()) return false
+        savedResultStateIdentity(activity)?.second?.let {
+            intent.putExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN, it)
+        }
+        intent.putExtra(AppLockGate.EXTRA_DEFERRED_ENTRY, true)
+        activity.intent = intent
+        deferredNewIntents[activity] = intent
+        if (!deferredCreateActivities.contains(activity)) windowCoordinator.register(activity)
+        setWindowCovered(activity, true)
+        presentLockUi(activity)
         return true
     }
 
-    fun onLockActivityDestroyed() {
-        lockScreenVisible = false
+    fun isDeferredCreate(activity: Activity): Boolean = deferredCreateActivities.contains(activity)
+
+    fun recreateDeferredActivities() {
+        deferredNewIntents.toMap().forEach { (activity, intent) ->
+            if (activity in deferredCreateActivities) return@forEach
+            deferredNewIntents.remove(activity)
+            if (activity.isFinishing || activity.isDestroyed) return@forEach
+            activity.intent = intent
+            if (activity is AppLockDeferredIntentHost) {
+                intent.removeExtra(AppLockGate.EXTRA_DEFERRED_ENTRY)
+                activity.intent = intent
+                activity.dispatchDeferredAppLockIntent(intent)
+            } else {
+                activity.recreate()
+            }
+        }
+        deferredCreateActivities.toList().forEach { activity ->
+            if (!activity.isFinishing && !activity.isDestroyed) activity.recreate()
+        }
+    }
+
+    fun onLockActivityDestroyed(activity: Activity) {
+        lockScreenPresentation.onStopped(activity)
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {
         if (!isProtectedActivity(activity)) return
+        savedResultStateIdentity(activity)
+        if (!locked && resultStateRestoreSucceeded.remove(activity) == true) {
+            clearDeferredActivityResultState(activity)
+        }
         val window = activity.window ?: return
         val original = window.callback ?: return
         if (callbacks.containsKey(activity)) return
@@ -192,6 +356,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
                 onProtectedWindowFocusChanged(activity, hasFocus)
             }
         }
+        windowCoordinator.register(activity)
         applyWindowPrivacy(activity)
     }
 
@@ -202,11 +367,21 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     override fun onActivityDestroyed(activity: Activity) {
         startedActivities.remove(activity)
         callbacks.remove(activity)?.let { activity.window?.callback = it }
-        if (activity is AppLockActivity) onLockActivityDestroyed()
+        windowCoordinator.unregister(activity)
+        windowCovers.remove(activity)?.hide()
+        resultOwners.remove(activity)?.forEach(AppLockResultLifecycleOwner::dispose)
+        nextActivityResultCode.remove(activity)
+        deferredCreateActivities.remove(activity)
+        deferredNewIntents.remove(activity)
+        resultStateRestoreSucceeded.remove(activity)
+        if (activity is AppLockActivity) onLockActivityDestroyed(activity)
     }
 
     override fun onActivityStarted(activity: Activity) {
         startedActivities.add(activity)
+        if (activity is AppLockActivity) {
+            lockScreenPresentation.onStarted(activity)
+        }
         if (activity is CallActivity || activity is IncomingCallActivity) {
             refreshSession()
             beginProtectedUiBackground(SystemClock.elapsedRealtime())
@@ -221,11 +396,79 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     }
     override fun onActivityStopped(activity: Activity) {
         startedActivities.remove(activity)
+        if (activity is AppLockActivity) lockScreenPresentation.onStopped(activity)
         if (startedActivities.isEmpty() && !activity.isChangingConfigurations) {
             beginProtectedUiBackground(SystemClock.elapsedRealtime())
         }
     }
-    override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {
+        if (!isProtectedActivity(activity)) return
+        val saved = if (locked) {
+            safeDeferredSavedState(activity, outState)
+        } else {
+            val identity = savedResultStateIdentity(activity)
+            android.os.Bundle(outState).apply {
+                identity?.second?.let { putString(AppLockGate.EXTRA_RESULT_STATE_TOKEN, it) }
+            }
+        }
+        outState.clear()
+        saved?.let(outState::putAll)
+    }
+
+    private fun activityResultRegistryState(state: android.os.Bundle?): android.os.Bundle? =
+        state?.getBundle(AppLockGate.SAVED_STATE_REGISTRY_KEY)
+            ?.getBundle(AppLockGate.ACTIVITY_RESULT_REGISTRY_KEY)
+
+    private fun savedResultStateIdentity(activity: Activity, savedToken: String? = null): Pair<String, String>? {
+        val scope = currentScopeId ?: return null
+        val intent = activity.intent ?: android.content.Intent()
+        val token = intent.getStringExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN)
+            ?.takeIf(String::isNotBlank)
+            ?: savedToken?.takeIf(String::isNotBlank)
+            ?: UUID.randomUUID().toString().also {
+                intent.putExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN, it)
+                activity.intent = intent
+            }
+        if (intent.getStringExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN) != token) {
+            intent.putExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN, token)
+            activity.intent = intent
+        }
+        return scope to token
+    }
+
+    private fun boundResultStateToken(token: String): String {
+        val binding = currentBinding ?: return token
+        return "${binding.deviceHash}:${binding.sessionHash}:$token"
+    }
+
+    private fun androidBundleCopy(bundle: android.os.Bundle): android.os.Bundle = android.os.Bundle(bundle)
+
+    private fun clearDeferredActivityResultState(activity: Activity) {
+        val identity = savedResultStateIdentity(activity) ?: return
+        store.clearDeferredActivityResultState(identity.first, boundResultStateToken(identity.second))
+    }
+
+    private fun encodeBundle(bundle: android.os.Bundle): String {
+        val parcel = android.os.Parcel.obtain()
+        return try {
+            parcel.writeBundle(bundle)
+            Base64.encodeToString(parcel.marshall(), Base64.NO_WRAP)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    private fun decodeBundle(activity: Activity, encoded: String): android.os.Bundle? = runCatching {
+        val parcel = android.os.Parcel.obtain()
+        try {
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            parcel.unmarshall(bytes, 0, bytes.size)
+            parcel.setDataPosition(0)
+            parcel.readBundle(activity.classLoader)?.apply { classLoader = activity.classLoader }
+        } finally {
+            parcel.recycle()
+        }
+    }.getOrNull()
 
     private fun refreshSession(isProcessInitialization: Boolean = false) {
         val snapshot = currentSessionSnapshot()
@@ -239,9 +482,15 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         val isFirstSession = !processInitialized
         cancelDeadline()
         backgroundSinceElapsedMillis = null
+        val previousScopeId = currentScopeId
+        val previousBinding = currentBinding
         currentScopeId = effectiveScopeId
         currentBinding = binding
         currentSettings = snapshot.settings
+        if (previousScopeId != effectiveScopeId || previousBinding != binding) {
+            previousScopeId?.let(store::clearPickerResult)
+            previousScopeId?.let(store::clearDeferredActivityResultStates)
+        }
 
         if (!currentSettings.enabled || !hasSession) {
             unlockedInProcess = !currentSettings.enabled
@@ -328,6 +577,9 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         backgroundSinceElapsedMillis = null
         cancelDeadline()
         setLocked(false)
+        callbacks.keys.filterIsInstance<ComponentActivity>()
+            .filterNot(deferredCreateActivities::contains)
+            .forEach(::clearDeferredActivityResultState)
         publishLockState()
         return true
     }
@@ -385,9 +637,37 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     }
 
     private fun setLocked(value: Boolean) {
-        if (locked == value) return
+        if (locked == value) {
+            windowCoordinator.setLocked(value, deferredCreateActivities)
+            return
+        }
+        if (value) currentScopeId?.let(store::markPickerResultLocked)
         locked = value
+        windowCoordinator.setLocked(value, deferredCreateActivities)
+        updateResultOwners()
         applyWindowPrivacyToActivities()
+    }
+
+    private fun resultOwner(
+        activity: ComponentActivity,
+        callbackLifecycle: androidx.lifecycle.Lifecycle = activity.lifecycle,
+    ): AppLockResultLifecycleOwner {
+        lateinit var owner: AppLockResultLifecycleOwner
+        owner = AppLockResultLifecycleOwner(
+            activityLifecycle = activity.lifecycle,
+            callbackLifecycle = callbackLifecycle,
+            blocked = locked || activity in deferredCreateActivities,
+            onDestroyed = { resultOwners[activity]?.remove(owner) },
+        )
+        resultOwners.getOrPut(activity) { linkedSetOf() }.add(owner)
+        return owner
+    }
+
+    private fun updateResultOwners() {
+        resultOwners.forEach { (activity, owners) ->
+            val blocked = locked || activity in deferredCreateActivities
+            owners.toList().forEach { it.setBlocked(blocked) }
+        }
     }
 
     private fun publishLockState() {
@@ -397,6 +677,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     }
 
     private fun applyWindowPrivacyToActivities() {
+        windowCoordinator.setLocked(locked, deferredCreateActivities)
         for (activity in callbacks.keys.toList()) applyWindowPrivacy(activity)
     }
 
@@ -417,21 +698,37 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     }
 
     private fun showLockForExistingActivity(activity: Activity) {
-        presentLockUi(activity, null)
+        presentLockUi(activity)
     }
 
-    private fun presentLockUi(context: Context, deferredIntent: android.content.Intent?) {
-        if (lockScreenVisible) {
-            if (deferredIntent != null) AppLockActivity.updateDeferredIntent(context, deferredIntent)
-            return
+    private fun presentLockUi(context: Context) {
+        if (!lockScreenPresentation.beginLaunch()) return
+        try {
+            context.startActivity(AppLockActivity.createIntent(context))
+            handler.postDelayed({
+                lockScreenPresentation.onLaunchTimedOut()
+            }, LOCK_LAUNCH_RETRY_MILLIS)
+        } catch (_: RuntimeException) {
+            lockScreenPresentation.onLaunchFailed()
         }
-        lockScreenVisible = true
-        context.startActivity(AppLockActivity.createIntent(context, deferredIntent))
+    }
+
+    private fun setWindowCovered(activity: Activity, covered: Boolean) {
+        if (!isProtectedActivity(activity)) return
+        if (covered) {
+            val windowCover = windowCovers[activity] ?: AppLockWindowCover(activity).also {
+                windowCovers[activity] = it
+            }
+            windowCover.show()
+        } else if (activity !in deferredCreateActivities) {
+            windowCovers.remove(activity)?.hide()
+        }
     }
 
     private fun isProtectedActivity(activity: Activity): Boolean {
         if (activity !is AppCompatActivity) return false
-        if (activity is AppLockActivity || activity is CallActivity || activity is IncomingCallActivity) return false
+        if (activity is AppLockActivity || activity is NotificationActionActivity ||
+            activity is CallActivity || activity is IncomingCallActivity) return false
         return activity !is com.barkfluff.client.SplashActivity &&
             activity !is com.barkfluff.client.WelcomeActivity &&
             activity !is com.barkfluff.client.SelectServerActivity &&
@@ -444,6 +741,7 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
     private fun entryPoint(activity: Activity): AppLockEntryPoint = when {
         activity is CallActivity || activity is IncomingCallActivity -> AppLockEntryPoint.CALL_UI
         activity is AppLockActivity -> AppLockEntryPoint.PUBLIC_SCREEN
+        activity is NotificationActionActivity -> AppLockEntryPoint.PUBLIC_SCREEN
         activity is com.barkfluff.client.SplashActivity ||
             activity is com.barkfluff.client.WelcomeActivity ||
             activity is com.barkfluff.client.SelectServerActivity ||
@@ -470,6 +768,10 @@ internal class AppLockController(context: Context) : Application.ActivityLifecyc
         val settings: AppLockSettings,
         val hasSession: Boolean,
     )
+
+    companion object {
+        private const val LOCK_LAUNCH_RETRY_MILLIS = 750L
+    }
 }
 
 internal class AppLockAuthenticationFlow {

@@ -983,6 +983,11 @@
     <string name="notification_me">Yo</string>
     <string name="notification_mark_read">Marcar como leído</string>
     <string name="notification_reply">Responder</string>
+    <string name="notification_reply_confirm_title">¿Enviar respuesta?</string>
+    <string name="notification_reply_confirm_message">¿Enviar esta respuesta? %1$s</string>
+    <string name="notification_read_confirm_title">¿Marcar mensajes como leídos?</string>
+    <string name="notification_read_confirm_message">¿Marcar como leídos los mensajes hasta esta notificación?</string>
+    <string name="notification_action_confirm">Confirmar</string>
     <string name="notification_reply_hint">Mensaje</string>
     <string name="notification_reply_failed">No se pudo guardar la respuesta. Inténtalo de nuevo.</string>
     <string name="notification_reply_queued">En cola</string>
@@ -1615,5 +1620,6 @@
     <string name="app_lock_settings_save_error">No se pudieron guardar los ajustes de bloqueo.</string>
 
     <string name="app_lock_notification_hidden">Mensaje oculto mientras la aplicación está bloqueada.</string>
+    <string name="app_lock_notification_action_pending">Desbloquea la aplicación para confirmar una acción de notificación.</string>
     <string name="widget_app_locked">Desbloquea la aplicación para ver los chats.</string>
 </resources>

@@ -58,11 +58,11 @@ class AddGroupMemberActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -172,6 +172,7 @@ class AddGroupMemberActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (AppLockGate.isDeferredCreate(this)) return
         searchJob?.cancel()
     }
 }

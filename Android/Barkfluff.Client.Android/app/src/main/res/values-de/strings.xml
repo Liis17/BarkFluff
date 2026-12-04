@@ -980,6 +980,11 @@
     <string name="notification_me">Ich</string>
     <string name="notification_mark_read">Als gelesen markieren</string>
     <string name="notification_reply">Antworten</string>
+    <string name="notification_reply_confirm_title">Antwort senden?</string>
+    <string name="notification_reply_confirm_message">Diese Antwort senden? %1$s</string>
+    <string name="notification_read_confirm_title">Nachrichten als gelesen markieren?</string>
+    <string name="notification_read_confirm_message">Nachrichten bis zu dieser Benachrichtigung als gelesen markieren?</string>
+    <string name="notification_action_confirm">Bestätigen</string>
     <string name="notification_reply_hint">Nachricht</string>
     <string name="notification_reply_failed">Die Antwort konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="notification_reply_queued">Warteschlange</string>
@@ -1612,5 +1617,6 @@
     <string name="app_lock_settings_save_error">App-Sperreinstellungen konnten nicht gespeichert werden.</string>
 
     <string name="app_lock_notification_hidden">Nachricht verborgen, solange die App gesperrt ist.</string>
+    <string name="app_lock_notification_action_pending">Entsperre die App, um die Benachrichtigungsaktion zu bestätigen.</string>
     <string name="widget_app_locked">Entsperre die App, um Chats zu sehen.</string>
 </resources>

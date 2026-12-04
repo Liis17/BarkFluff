@@ -998,6 +998,11 @@
     <string name="notification_me">Я</string>
     <string name="notification_mark_read">Прочитано</string>
     <string name="notification_reply">Ответить</string>
+    <string name="notification_reply_confirm_title">Отправить ответ?</string>
+    <string name="notification_reply_confirm_message">Отправить этот ответ? %1$s</string>
+    <string name="notification_read_confirm_title">Отметить сообщения прочитанными?</string>
+    <string name="notification_read_confirm_message">Отметить прочитанными сообщения до этого уведомления?</string>
+    <string name="notification_action_confirm">Подтвердить</string>
     <string name="notification_reply_hint">Сообщение</string>
     <string name="notification_reply_failed">Не удалось сохранить ответ. Попробуйте ещё раз.</string>
     <string name="notification_reply_queued">В очереди</string>
@@ -1662,5 +1667,6 @@
     <string name="app_lock_settings_save_error">Не удалось сохранить настройки блокировки.</string>
 
     <string name="app_lock_notification_hidden">Сообщение скрыто, пока приложение заблокировано.</string>
+    <string name="app_lock_notification_action_pending">Разблокируйте приложение, чтобы подтвердить действие с уведомлением.</string>
     <string name="widget_app_locked">Разблокируйте приложение, чтобы открыть чаты.</string>
 </resources>

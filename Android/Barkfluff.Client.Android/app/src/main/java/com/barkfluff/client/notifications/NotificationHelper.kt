@@ -109,6 +109,8 @@ object NotificationHelper {
     const val ACTION_HIDE = "com.barkfluff.client.ACTION_NOTIFICATION_HIDE"
     const val ACTION_DISMISSED = "com.barkfluff.client.ACTION_NOTIFICATION_DISMISSED"
     const val REPLY_INPUT_KEY = "notification_reply_text"
+    internal const val ACTION_PENDING_UNLOCK = "com.barkfluff.client.ACTION_PENDING_UNLOCK"
+    private const val PENDING_ACTION_NOTIFICATION_TAG = "app-lock-pending-action"
 
     // A receiver can start the process before an AppCompat Activity applies the saved locale.
     internal fun localizedContext(context: Context): Context {
@@ -393,8 +395,8 @@ object NotificationHelper {
             })
 
         if (cutoff > 0) {
-            val replyPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, eventTarget, ACTION_REPLY),
+            val replyPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_REPLY),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
@@ -403,8 +405,8 @@ object NotificationHelper {
                 0, strings.getString(R.string.notification_reply), replyPendingIntent,
             ).addRemoteInput(remoteInput)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, eventTarget, ACTION_MARK_AS_READ),
+            val readPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_MARK_AS_READ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             builder.addAction(0, strings.getString(R.string.notification_mark_read), readPendingIntent)
@@ -496,6 +498,55 @@ object NotificationHelper {
             data = actionUri(target, action)
             putExtras(metadata(target))
         }
+
+    internal fun notificationActionIntent(context: Context, target: MessageNotificationTarget, action: String) =
+        Intent(context, NotificationActionActivity::class.java).apply {
+            this.action = action
+            data = actionUri(target, action)
+            putExtras(metadata(target))
+        }
+
+    internal fun showPendingUnlockAction(context: Context, pendingId: String) {
+        if (pendingId.isBlank()) return
+        val strings = localizedContext(context)
+        val intent = pendingUnlockActionIntent(context, pendingId)
+        val pendingIntent = PendingIntent.getActivity(
+            context, pendingId.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(strings, CHANNEL_SYSTEM)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.resources.getColor(R.color.primary, null))
+            .setContentTitle(strings.getString(R.string.app_name))
+            .setContentText(strings.getString(R.string.app_lock_notification_action_pending))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(
+                PENDING_ACTION_NOTIFICATION_TAG, pendingId.hashCode(), notification,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No notification permission for a pending protected action")
+        }
+    }
+
+    internal fun pendingUnlockActionIntent(context: Context, pendingId: String) =
+        Intent(context, NotificationActionActivity::class.java).apply {
+            action = ACTION_PENDING_UNLOCK
+            data = Uri.Builder().scheme("barkfluff").authority("app-lock-action")
+                .appendPath(pendingId).build()
+            putExtra(NotificationActionActivity.EXTRA_PENDING_ACTION_ID, pendingId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+
+    internal fun cancelPendingUnlockAction(context: Context, pendingId: String) {
+        NotificationManagerCompat.from(context).cancel(PENDING_ACTION_NOTIFICATION_TAG, pendingId.hashCode())
+    }
 
     private fun actionUri(target: MessageNotificationTarget, action: String, generation: Long? = null) = Uri.Builder()
         .scheme("barkfluff").authority("message-notification")
@@ -793,8 +844,8 @@ object NotificationHelper {
             })
         if (cutoff > 0) {
             val identity = scopedChatKey(scopeId, chatId)
-            val replyPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, target, ACTION_REPLY),
+            val replyPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_REPLY),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
@@ -803,8 +854,8 @@ object NotificationHelper {
                 0, localizedContext(context).getString(R.string.notification_reply), replyPendingIntent,
             ).addRemoteInput(remoteInput)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, target, ACTION_MARK_AS_READ),
+            val readPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_MARK_AS_READ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             notificationBuilder.addAction(0, localizedContext(context).getString(R.string.notification_mark_read), readPendingIntent)

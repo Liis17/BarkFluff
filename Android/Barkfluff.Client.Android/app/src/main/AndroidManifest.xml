@@ -131,6 +131,12 @@
             android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
+            android:name=".notifications.NotificationActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity
             android:name=".AppLockSettingsActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"

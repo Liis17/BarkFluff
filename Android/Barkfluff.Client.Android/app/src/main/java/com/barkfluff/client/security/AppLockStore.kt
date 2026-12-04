@@ -83,6 +83,10 @@ internal class AppLockStore(context: Context) {
         true
     }.getOrDefault(false)
 
+    fun saveSecureValueDurably(key: String, value: String): Boolean = runCatching {
+        (securePreferences() ?: return false).edit().putString(key, value).commit()
+    }.getOrDefault(false)
+
     fun removeSecureValue(key: String) {
         runCatching { securePreferences()?.edit()?.remove(key)?.apply() }
     }
@@ -91,12 +95,63 @@ internal class AppLockStore(context: Context) {
         runCatching { securePreferences()?.all?.keys?.filterTo(linkedSetOf()) { it.startsWith(prefix) }.orEmpty() }
             .getOrDefault(emptySet())
 
+    fun markPickerResultPending(scopeId: String): Boolean =
+        saveSecureValueDurably(pickerResultPendingKey(scopeId), "1")
+
+    fun markPickerResultLocked(scopeId: String) {
+        if (secureValue(pickerResultPendingKey(scopeId)) == "1") {
+            saveSecureValueDurably(pickerResultLockedKey(scopeId), "1")
+        }
+    }
+
+    fun hasPickerResultPending(scopeId: String): Boolean =
+        secureValue(pickerResultPendingKey(scopeId)) == "1"
+
+    fun consumePickerResultWasLocked(scopeId: String): Boolean {
+        val wasLocked = secureValue(pickerResultLockedKey(scopeId)) == "1"
+        removeSecureValue(pickerResultPendingKey(scopeId))
+        removeSecureValue(pickerResultLockedKey(scopeId))
+        return wasLocked
+    }
+
+    fun clearPickerResult(scopeId: String) {
+        removeSecureValue(pickerResultPendingKey(scopeId))
+        removeSecureValue(pickerResultLockedKey(scopeId))
+        clearPendingPickerCameraUri(scopeId)
+    }
+
+    fun savePendingPickerCameraUri(scopeId: String, uri: String): Boolean =
+        saveSecureValueDurably(pickerCameraUriKey(scopeId), uri)
+
+    fun consumePendingPickerCameraUri(scopeId: String): String? =
+        secureValue(pickerCameraUriKey(scopeId)).also { removeSecureValue(pickerCameraUriKey(scopeId)) }
+
+    fun clearPendingPickerCameraUri(scopeId: String) = removeSecureValue(pickerCameraUriKey(scopeId))
+
+    fun saveDeferredActivityResultState(scopeId: String, token: String, value: String): Boolean =
+        saveSecureValueDurably(deferredActivityResultStateKey(scopeId, token), value)
+
+    fun deferredActivityResultState(scopeId: String, token: String): String? =
+        secureValue(deferredActivityResultStateKey(scopeId, token))
+
+    fun clearDeferredActivityResultState(scopeId: String, token: String) =
+        removeSecureValue(deferredActivityResultStateKey(scopeId, token))
+
+    fun clearDeferredActivityResultStates(scopeId: String) =
+        clearSecureValues(deferredActivityResultStatePrefix(scopeId))
+
     private fun securePreferences(): SharedPreferences? = runCatching {
         GlobalParam(appContext).appLockSecurePreferences
     }.getOrNull()
 
     private fun settingsPrefix(scopeId: String) = "scope_${sha256(scopeId)}_"
     private fun grantKey(scopeId: String) = "$GRANT_PREFIX${sha256(scopeId)}"
+    private fun pickerResultPendingKey(scopeId: String) = "picker_result_${sha256(scopeId)}_pending"
+    private fun pickerResultLockedKey(scopeId: String) = "picker_result_${sha256(scopeId)}_locked"
+    private fun pickerCameraUriKey(scopeId: String) = "picker_camera_uri_${sha256(scopeId)}"
+    private fun deferredActivityResultStatePrefix(scopeId: String) = "deferred_result_state_${sha256(scopeId)}_"
+    private fun deferredActivityResultStateKey(scopeId: String, token: String) =
+        "${deferredActivityResultStatePrefix(scopeId)}${sha256(token)}"
 
     companion object {
         private const val SETTINGS_FILE = "barkfluff_app_lock_settings"

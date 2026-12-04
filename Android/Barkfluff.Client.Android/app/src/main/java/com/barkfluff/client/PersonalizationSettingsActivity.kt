@@ -76,19 +76,19 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         private const val MAX_COLLAPSED_BACKGROUNDS = 9
     }
 
-    private val pickImageLauncher = registerForActivityResult(
+    private val pickImageLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) uploadBackgroundImage(uri)
     }
 
-    private val pickPosterLauncher = registerForActivityResult(
+    private val pickPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) startPosterCrop(uri)
     }
 
-    private val ucropPosterLauncher = registerForActivityResult(
+    private val ucropPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -102,11 +102,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPersonalizationSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

@@ -1,6 +1,7 @@
 package com.barkfluff.client
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
 
 import android.Manifest
 import android.app.PendingIntent
@@ -56,7 +57,7 @@ internal fun fullScreenIntentPermissionState(canUseFullScreenIntent: Boolean): I
     }
 }
 
-class UpdateActivity : AppCompatActivity() {
+class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityUpdateBinding
 
@@ -83,7 +84,7 @@ class UpdateActivity : AppCompatActivity() {
         private const val APK_SPLIT_NAME = "base.apk"
     }
 
-    private val installPermissionLauncher = registerForActivityResult(
+    private val installPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) {
         if (packageManager.canRequestPackageInstalls()) {
@@ -96,11 +97,11 @@ class UpdateActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityUpdateBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -113,15 +114,22 @@ class UpdateActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         skeletonPulse.stop()
         super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleInstallStatusIntent(intent)
     }
+
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
 
     private fun setupToolbar() {
         binding.toolbar.setNavigationOnClickListener {

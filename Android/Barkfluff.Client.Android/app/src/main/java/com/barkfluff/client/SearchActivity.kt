@@ -70,12 +70,12 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 

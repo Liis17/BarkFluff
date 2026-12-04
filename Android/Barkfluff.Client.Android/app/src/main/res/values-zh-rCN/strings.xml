@@ -971,6 +971,11 @@
     <string name="notification_me">我</string>
     <string name="notification_mark_read">标记为已读</string>
     <string name="notification_reply">回复</string>
+    <string name="notification_reply_confirm_title">发送回复？</string>
+    <string name="notification_reply_confirm_message">发送此回复？%1$s</string>
+    <string name="notification_read_confirm_title">将消息标记为已读？</string>
+    <string name="notification_read_confirm_message">将此通知之前的消息标记为已读？</string>
+    <string name="notification_action_confirm">确认</string>
     <string name="notification_reply_hint">消息</string>
     <string name="notification_reply_failed">无法保存回复，请重试。</string>
     <string name="notification_reply_queued">排队中</string>
@@ -1601,5 +1606,6 @@
     <string name="app_lock_settings_save_error">无法保存应用锁设置。</string>
 
     <string name="app_lock_notification_hidden">应用锁定时隐藏消息。</string>
+    <string name="app_lock_notification_action_pending">解锁应用以确认通知操作。</string>
     <string name="widget_app_locked">解锁应用以查看聊天。</string>
 </resources>

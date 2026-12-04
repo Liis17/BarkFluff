@@ -1,6 +1,7 @@
 package com.barkfluff.client.share
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
 
 import android.content.Intent
 import android.net.Uri
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
  * задачу в durable [com.barkfluff.client.send.OutgoingMessageQueue].
  */
 @AndroidEntryPoint
-class ShareReceiverActivity : AppCompatActivity() {
+class ShareReceiverActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityShareReceiverBinding
     private lateinit var globalParam: GlobalParam
@@ -56,11 +57,11 @@ class ShareReceiverActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityShareReceiverBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -91,12 +92,15 @@ class ShareReceiverActivity : AppCompatActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         // singleTop: при втором share поверх живой Activity Android вызывает onNewIntent
         // вместо onCreate. Без этого override мы бы использовали старый intent.
         setIntent(intent)
         handleShareIntent(intent)
     }
+
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
 
     private fun handleShareIntent(intent: Intent?) {
         val refresh = globalParam.refreshToken

@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
@@ -17,7 +18,12 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.core.app.RemoteInput
 import androidx.core.app.Person
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -36,6 +42,10 @@ import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.security.NotificationActionRoute
+import com.barkfluff.client.security.NotificationActionRoutingPolicy
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockStore
 import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import com.google.protobuf.Timestamp
@@ -108,7 +118,15 @@ class MessageNotificationTest {
         val first = regular()!!
         val reply = first.actions.first { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
         assertFalse(reply.actionIntent.isImmutable)
+        assertEquals(NotificationActionActivity::class.java.name,
+            NotificationHelper.notificationActionIntent(context,
+                MessageNotificationTarget(scope().id, NotificationHelper.KIND_REGULAR, CHAT, "41"),
+                NotificationHelper.ACTION_REPLY).component?.className)
         assertEquals(NotificationHelper.REPLY_INPUT_KEY, reply.remoteInputs.single().resultKey)
+        assertEquals(NotificationActionActivity::class.java.name,
+            NotificationHelper.notificationActionIntent(context,
+                MessageNotificationTarget(scope().id, NotificationHelper.KIND_REGULAR, CHAT, "41"),
+                NotificationHelper.ACTION_MARK_AS_READ).component?.className)
         assertTrue(first.actions.last().actionIntent.isImmutable)
         assertEquals(scope().id, first.extras.getString(NotificationHelper.EXTRA_SCOPE_ID))
         postRegular(42)
@@ -120,6 +138,140 @@ class MessageNotificationTest {
         assertEquals(42L, regular()!!.extras.getLong(NotificationHelper.EXTRA_MESSAGE_ID))
         NotificationHelper.dismissForChat(context, CHAT, 42)
         await { regular() == null }
+    }
+
+    @Test
+    fun lockedNotificationActionPersistsReplyAndOffersDirectActivityUnlockRoute() {
+        val target = MessageNotificationTarget(scope().id, NotificationHelper.KIND_REGULAR, CHAT, "41")
+        val reply = "private reply ${UUID.randomUUID()}"
+        val pendingId = requireNotNull(PendingNotificationActionStore.save(
+            context, target, NotificationHelper.ACTION_REPLY, reply,
+        ))
+        try {
+            assertTrue(global.appLockSecurePreferences.contains(
+                "app_lock_pending_notification_action_$pendingId",
+            ))
+            val restored = requireNotNull(PendingNotificationActionStore.read(context, pendingId))
+            assertEquals(target, restored.target)
+            assertEquals(NotificationHelper.ACTION_REPLY, restored.action)
+            assertEquals(reply, restored.replyText)
+            val actionIntent = PendingNotificationActionStore.actionIntent(context, restored)
+            assertEquals(target, NotificationHelper.currentTarget(context, actionIntent))
+            assertEquals(reply, NotificationActionReceiver().replyText(actionIntent))
+            assertEquals(NotificationActionRoute.STORE_FOR_UNLOCK_CONFIRMATION,
+                NotificationActionRoutingPolicy.route(locked = true, validTarget = true))
+            assertEquals(NotificationActionActivity::class.java.name,
+                NotificationHelper.pendingUnlockActionIntent(context, pendingId).component?.className)
+        } finally {
+            PendingNotificationActionStore.remove(context, pendingId)
+        }
+    }
+
+    @Test
+    fun lockedLegacyReplyReceiverStoresPayloadAndPostsUserTappedActivityWithoutStartingOne() {
+        val scopeId = scope().id
+        val store = AppLockStore(context)
+        val previousSettings = store.settings(scopeId)
+        val previousAccessToken = global.accessToken
+        val previousRefreshToken = global.refreshToken
+        val previousExpiration = global.accessTokenExpiration
+        val securePrefix = "app_lock_pending_notification_action_"
+        val previousPendingKeys = store.secureKeys(securePrefix)
+        val tracker = ActivityLaunchTrackingContext(context)
+        val reply = "legacy reply ${UUID.randomUUID()}"
+        val action = withReply(NotificationHelper.actionIntent(
+            context,
+            MessageNotificationTarget(scopeId, NotificationHelper.KIND_REGULAR, CHAT, "41"),
+            NotificationHelper.ACTION_REPLY,
+        ), reply)
+
+        try {
+            global.accessToken = "notification-lock-${UUID.randomUUID()}"
+            global.refreshToken = "notification-lock-refresh-${UUID.randomUUID()}"
+            global.accessTokenExpiration = System.currentTimeMillis() + 60 * 60 * 1_000
+            assertTrue(store.saveSettings(scopeId, previousSettings.copy(enabled = true)))
+            assertTrue(AppLockGate.isContentLocked(context))
+
+            NotificationActionReceiver().onReceive(tracker, action)
+
+            assertEquals(0, tracker.activityLaunchCount)
+            val pendingKey = store.secureKeys(securePrefix).single { it !in previousPendingKeys }
+            val pendingId = pendingKey.removePrefix(securePrefix)
+            val pending = requireNotNull(PendingNotificationActionStore.read(context, pendingId))
+            assertEquals(reply, pending.replyText)
+            val unlockRoute = NotificationHelper.pendingUnlockActionIntent(context, pendingId)
+            assertEquals(NotificationActionActivity::class.java.name, unlockRoute.component?.className)
+            val unlockNotice = manager.activeNotifications.firstOrNull {
+                it.notification.contentIntent != null &&
+                    it.notification.extras.getCharSequence(Notification.EXTRA_TEXT) ==
+                    context.getString(R.string.app_lock_notification_action_pending)
+            }
+            assertNotNull("locked reply should offer a user-tapped unlock Activity", unlockNotice)
+
+            // Model the user tapping that explicit Activity PendingIntent after authentication.
+            // The confirmation UI must appear before the saved reply can enter the outbox.
+            assertTrue(store.saveSettings(scopeId, previousSettings.copy(enabled = false)))
+            assertFalse(AppLockGate.isContentLocked(context))
+            requireNotNull(unlockNotice).notification.contentIntent!!.send()
+            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            onView(withText(R.string.btn_cancel)).perform(click())
+            instrumentation.waitForIdleSync()
+            assertNull(PendingNotificationActionStore.read(context, pendingId))
+            assertTrue(store.saveSettings(scopeId, previousSettings.copy(enabled = true)))
+            assertTrue(AppLockGate.isContentLocked(context))
+
+            val lateReply = "late reply ${UUID.randomUUID()}"
+            val lateReplyIntent = withReply(NotificationHelper.actionIntent(
+                context,
+                MessageNotificationTarget(scopeId, NotificationHelper.KIND_REGULAR, CHAT, "42"),
+                NotificationHelper.ACTION_REPLY,
+            ), lateReply)
+            val enqueuedReplies = AtomicInteger()
+            assertTrue(runBlocking {
+                NotificationActionReceiver().acceptReply(tracker, lateReplyIntent, deferIfLocked = true) {
+                    enqueuedReplies.incrementAndGet()
+                    emptyList()
+                }
+            })
+            assertEquals(0, enqueuedReplies.get())
+            assertEquals(0, tracker.activityLaunchCount)
+            val lateReplyKey = store.secureKeys(securePrefix).single {
+                it !in previousPendingKeys && it != pendingKey
+            }
+            val lateReplyAction = requireNotNull(PendingNotificationActionStore.read(
+                context, lateReplyKey.removePrefix(securePrefix),
+            ))
+            assertEquals(lateReply, lateReplyAction.replyText)
+
+            val readIntent = NotificationHelper.actionIntent(
+                context,
+                MessageNotificationTarget(scopeId, NotificationHelper.KIND_REGULAR, CHAT, "43"),
+                NotificationHelper.ACTION_MARK_AS_READ,
+            )
+            val enqueuedReads = AtomicInteger()
+            assertTrue(runBlocking {
+                MarkAsReadReceiver().acceptMarkAsRead(tracker, readIntent, deferIfLocked = true) {
+                    enqueuedReads.incrementAndGet()
+                }
+            })
+            assertEquals(0, enqueuedReads.get())
+            assertEquals(0, tracker.activityLaunchCount)
+            val lateReadKey = store.secureKeys(securePrefix).single {
+                it !in previousPendingKeys && it != pendingKey && it != lateReplyKey
+            }
+            val lateReadAction = requireNotNull(PendingNotificationActionStore.read(
+                context, lateReadKey.removePrefix(securePrefix),
+            ))
+            assertEquals(NotificationHelper.ACTION_MARK_AS_READ, lateReadAction.action)
+            assertNull(lateReadAction.replyText)
+        } finally {
+            (store.secureKeys(securePrefix) - previousPendingKeys).forEach(store::removeSecureValue)
+            store.saveSettings(scopeId, previousSettings)
+            global.accessToken = previousAccessToken
+            global.refreshToken = previousRefreshToken
+            global.accessTokenExpiration = previousExpiration
+            AppLockGate.isContentLocked(context)
+        }
     }
 
     @Test
@@ -1498,6 +1650,21 @@ class MessageNotificationTest {
         putExtra(NotificationHelper.EXTRA_CHAT_ID, CHAT)
         putExtra(NotificationHelper.EXTRA_THREAD_ID, CHAT)
         putExtra(NotificationHelper.EXTRA_EVENT_ID, "41")
+    }
+
+    private class ActivityLaunchTrackingContext(base: Context) : ContextWrapper(base) {
+        var activityLaunchCount = 0
+            private set
+
+        override fun startActivity(intent: Intent) {
+            activityLaunchCount++
+            throw IllegalStateException("BroadcastReceiver attempted an Activity trampoline")
+        }
+
+        override fun startActivity(intent: Intent, options: Bundle?) {
+            activityLaunchCount++
+            throw IllegalStateException("BroadcastReceiver attempted an Activity trampoline")
+        }
     }
 
     private fun notificationChatDirectoryGateway(

@@ -40,7 +40,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
         const val EXTRA_EDIT_MODE = "edit_mode"
     }
 
-    private val pickChats = registerForActivityResult(
+    private val pickChats = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -70,11 +70,11 @@ class WidgetConfigureActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         // По умолчанию RESULT_CANCELED — Android удаляет widget если пользователь не сохранил
         setResult(Activity.RESULT_CANCELED)

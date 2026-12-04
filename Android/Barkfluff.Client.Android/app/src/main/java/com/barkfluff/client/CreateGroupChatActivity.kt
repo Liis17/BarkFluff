@@ -59,21 +59,21 @@ class CreateGroupChatActivity : AppCompatActivity() {
     private var isSearching = false
     private var isCreating = false
 
-    private val pickAvatar = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    private val pickAvatar = AppLockGate.registerActivityResult(this, ActivityResultContracts.GetContent()) { uri ->
         uri?.let(::startUCrop)
     }
 
-    private val cropAvatar = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val cropAvatar = AppLockGate.registerActivityResult(this, ActivityResultContracts.StartActivityForResult()) { result ->
         handleCropResult(result)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityCreateGroupChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
@@ -123,6 +123,10 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putParcelableArrayList(
             STATE_SELECTED_USERS,
             ArrayList(selectedUsers.values.map { it.toStateBundle() }),
@@ -345,6 +349,10 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         searchJob?.cancel()
         if (isFinishing) cleanupCroppedAvatarFiles()
         super.onDestroy()

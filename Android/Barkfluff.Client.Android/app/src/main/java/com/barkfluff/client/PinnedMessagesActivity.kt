@@ -71,11 +71,11 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPinnedMessagesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -325,6 +325,10 @@ class PinnedMessagesActivity : AppCompatActivity() {
             .show()
     }
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         binding.pinnedRecyclerView.adapter = null
         super.onDestroy()
     }

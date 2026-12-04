@@ -1,6 +1,7 @@
 package com.barkfluff.client
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
 
 import android.annotation.SuppressLint
 import android.Manifest
@@ -52,7 +53,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityMainBinding
     @javax.inject.Inject lateinit var clientRegistry: GrpcClientRegistry
@@ -63,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingNotificationRoute: NotificationRoute? = null
     private var notificationRouteJob: kotlinx.coroutines.Job? = null
 
-    private val notificationPermissionLauncher = registerForActivityResult(
+    private val notificationPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) requestFullScreenIntentPermission()
@@ -108,11 +109,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -145,7 +146,12 @@ class MainActivity : AppCompatActivity() {
                 isPrivateInvite = savedInstanceState.getBoolean(KEY_ROUTE_PRIVATE_INVITE),
             )
         }
-        if (restoredRoute != null) {
+        val deferredLockEntry = intent.getBooleanExtra(AppLockGate.EXTRA_DEFERRED_ENTRY, false)
+        if (deferredLockEntry) {
+            notificationRouteJob?.cancel()
+            pendingNotificationRoute = null
+            handleChatIntent(intent)
+        } else if (restoredRoute != null) {
             clearConsumedRouteIntent()
             pendingNotificationRoute = restoredRoute
             notificationRouteJob = lifecycleScope.launch { navigateNotificationRoute(restoredRoute) }
@@ -189,8 +195,11 @@ class MainActivity : AppCompatActivity() {
         handleChatIntent(intent)
     }
 
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
+
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (::binding.isInitialized) {
             applyBottomNavigationVisibility()
             if (!isPhoneFloatingNavigation()) {
@@ -459,6 +468,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (AppLockGate.isDeferredCreate(this)) return
         outState.putInt(KEY_CURRENT_TAB, currentTabIndex)
         pendingNotificationRoute?.let { route ->
             outState.putString(KEY_ROUTE_SCOPE, route.scopeId)

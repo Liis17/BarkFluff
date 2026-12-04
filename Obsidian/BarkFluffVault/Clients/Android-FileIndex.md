@@ -45,9 +45,9 @@ Parent: [[Clients/Android]]
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
-| security | AppLockController/AppLockGate lifecycle gate, AppLockPolicy и entry-point policy, AppLockStore, platform device authenticator |
+| security | AppLockController/AppLockGate lifecycle gate, AppLockResultLifecycleOwner для Activity+Fragment callbacks, AppLockWindowCoordinator/AppLockWindowCover для живых окон, AppLockPolicy и entry-point policy, AppLockStore, platform device authenticator |
 | search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
-| notifications | FCM service, NotificationHelper, receivers, encrypted LockedNotificationSnapshotStore, realtime side effects |
+| notifications | FCM service, NotificationHelper, direct Activity notification actions, encrypted PendingNotificationActionStore/LockedNotificationSnapshotStore, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
 | share | ACTION_SEND receiver and confirmation |

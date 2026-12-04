@@ -88,11 +88,11 @@ class StorageSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
-            super.onCreate(null)
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityStorageSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -111,10 +111,15 @@ class StorageSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (::binding.isInitialized) loadOfflineMedia()
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         serverSkeletonPulse.stop()
         localSkeletonPulse.stop()
         super.onDestroy()
