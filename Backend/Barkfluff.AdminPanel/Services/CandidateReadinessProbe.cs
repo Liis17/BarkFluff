@@ -16,6 +16,7 @@ public interface ICandidateReadinessProbe
 
 public sealed class CandidateReadinessProbe(
     IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
     ILogger<CandidateReadinessProbe> logger) : ICandidateReadinessProbe
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
@@ -27,7 +28,9 @@ public sealed class CandidateReadinessProbe(
         if (platform.ProbeDefaultHost is null)
             throw new InvalidOperationException($"Для сервиса {service} не задан порт пробы.");
 
-        var port = new Uri(platform.ProbeDefaultHost).Port;
+        // Тот же источник адреса, что у HealthCollectorService: переопределение из конфигурации или значение по умолчанию
+        var overridden = platform.ProbeConfigKey is { } key ? configuration[key] : null;
+        var probeBase = new Uri(overridden ?? platform.ProbeDefaultHost);
         var client = httpClientFactory.CreateClient(platform.ProbeHttp1 ? "health-probes-http1" : "health-probes");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -35,7 +38,7 @@ public sealed class CandidateReadinessProbe(
         try
         {
             // 503 для down приходит с тем же JSON-снимком, поэтому статус читаем из тела
-            using var response = await client.GetAsync($"http://{address}:{port}/health/ready", timeout.Token);
+            using var response = await client.GetAsync($"{probeBase.Scheme}://{address}:{probeBase.Port}/health/ready", timeout.Token);
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
