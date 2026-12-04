@@ -1,6 +1,7 @@
 package com.barkfluff.client
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
 
 import android.content.Context
 import android.content.Intent
@@ -171,8 +172,10 @@ class AddGroupMemberActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        if (AppLockGate.isDeferredCreate(this)) return
-        searchJob?.cancel()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = { searchJob?.cancel() },
+        )
     }
 }

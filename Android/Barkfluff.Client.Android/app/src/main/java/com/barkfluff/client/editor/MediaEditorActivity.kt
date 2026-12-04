@@ -1,6 +1,7 @@
 package com.barkfluff.client.editor
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
 
 import android.content.Context
 import android.content.Intent
@@ -586,11 +587,15 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        if (AppLockGate.isDeferredCreate(this)) return
-        adapter.cancelAll()
-        cropInputFile?.delete()
-        cropOutputFile?.delete()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                adapter.cancelAll()
+                cropInputFile?.delete()
+                cropOutputFile?.delete()
+            },
+        )
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

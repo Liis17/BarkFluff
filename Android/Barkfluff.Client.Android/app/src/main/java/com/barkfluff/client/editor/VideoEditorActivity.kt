@@ -1,6 +1,7 @@
 package com.barkfluff.client.editor
 
 import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
 
 import android.content.Context
 import android.content.Intent
@@ -301,11 +302,15 @@ class VideoEditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        if (AppLockGate.isDeferredCreate(this)) return
-        mainHandler.removeCallbacks(playPositionTicker)
-        player?.release()
-        player = null
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                mainHandler.removeCallbacks(playPositionTicker)
+                player?.release()
+                player = null
+            },
+        )
     }
 
     private fun finishWithResult(send: Boolean) {
