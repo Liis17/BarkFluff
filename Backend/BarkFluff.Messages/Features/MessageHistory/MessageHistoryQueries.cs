@@ -9,6 +9,7 @@ namespace BarkFluff.Messages.Features.MessageHistory;
 
 public record SyncMessageHistoryQuery(SyncMessageHistoryRequest Request) : IStreamRequest<MessageHistoryFrame>;
 public record ValidateMessageChunkQuery(ValidateMessageChunkRequest Request) : IRequest<List<MessageHistoryFrame>>;
+public record GetMessageReadStatesQuery(GetMessageReadStatesRequest Request) : IRequest<GetMessageReadStatesResponse>;
 
 public class SyncMessageHistoryQueryHandler(MessageHistoryStorage storage, UserContext userContext, TokenRevocationCache? revocationCache = null) : IStreamRequestHandler<SyncMessageHistoryQuery, MessageHistoryFrame>
 {
@@ -58,4 +59,10 @@ public class ValidateMessageChunkQueryHandler(MessageHistoryStorage storage, Use
 {
     public Task<List<MessageHistoryFrame>> Handle(ValidateMessageChunkQuery query, CancellationToken cancellationToken) =>
         storage.ValidateChunkAsync(userContext.UserId, query.Request, cancellationToken);
+}
+
+public class GetMessageReadStatesQueryHandler(MessageHistoryStorage storage, UserContext userContext) : IRequestHandler<GetMessageReadStatesQuery, GetMessageReadStatesResponse>
+{
+    public Task<GetMessageReadStatesResponse> Handle(GetMessageReadStatesQuery query, CancellationToken cancellationToken) =>
+        storage.GetReadStatesAsync(userContext.UserId, query.Request, cancellationToken);
 }

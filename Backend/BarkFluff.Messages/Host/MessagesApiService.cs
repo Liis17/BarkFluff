@@ -81,6 +81,9 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         foreach (var frame in frames) await responseStream.WriteAsync(frame, context.CancellationToken);
     }
 
+    public override Task<GetMessageReadStatesResponse> GetMessageReadStates(GetMessageReadStatesRequest request, ServerCallContext context) =>
+        _mediator.Send(new GetMessageReadStatesQuery(request), context.CancellationToken);
+
     public override Task<SearchMessagesResponse> SearchMessages(SearchMessagesRequest request, ServerCallContext context)
     {
         var text = request.Query.Trim();

@@ -28,6 +28,9 @@ service MessagesApi {
   // Lazy authoritative validation of one formed chunk, including tombstones.
   rpc ValidateMessageChunk(ValidateMessageChunkRequest) returns(stream MessageHistoryFrame);
 
+  // Refresh read receipts for a visible cached window without fetching content.
+  rpc GetMessageReadStates(GetMessageReadStatesRequest) returns(GetMessageReadStatesResponse);
+
   // Поиск текста сообщений с фильтрами по автору, дате и вложениям
   rpc SearchMessages(SearchMessagesRequest) returns(SearchMessagesResponse);
   
@@ -1227,4 +1230,21 @@ message MessageHistoryFrame {
   bool invalidated = 11; // Follow hint only; fetch another page, never replace cached content
   bool all_complete = 12; // All requested chat pages were sent, not necessarily all history
   bool heartbeat = 13; // Follow keepalive, no chat/history data
+}
+
+message GetMessageReadStatesRequest {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2; // Regular or accepted Private
+  repeated int64 message_ids = 3; // 1..100 positive IDs; duplicates collapse
+}
+message MessageReadState {
+  int64 message_id = 1;
+  repeated int64 read_by = 2; // Complete current local reader set
+  repeated string federated_read_by = 3; // Remote reader UUIDs; Regular only
+}
+message GetMessageReadStatesResponse {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2;
+  MessageHistoryResult result = 3; // Snapshot or Unavailable, never Unchanged
+  repeated MessageReadState read_states = 4; // Missing/foreign/deleted IDs omitted
 }

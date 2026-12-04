@@ -303,6 +303,49 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     [SearchPostgresFact]
+    public Task RegularReadStateBatch_IsOneBoundedWindowWithConstantQueryCount() => ReadStateBatchQueries(ChatType.Regular);
+
+    [SearchPostgresFact]
+    public Task PrivateReadStateBatch_IsOneBoundedWindowWithConstantQueryCount() => ReadStateBatchQueries(ChatType.Private);
+
+    private static async Task ReadStateBatchQueries(ChatType type)
+    {
+        await using var database = await HistoryDatabase.Create();
+        var chat = Chat(type);
+        long[] ids;
+        await using (var seed = database.Open())
+        {
+            seed.Chats.Add(chat);
+            if (type == ChatType.Regular)
+            {
+                var messages = Enumerable.Range(0, 100).Select(i => { var message = Message(chat.Id); message.FederatedId = Guid.NewGuid(); message.ReadBy = [2]; message.SentAt = DateTime.UtcNow.AddHours(-(i * 19) % 101); return message; }).ToArray();
+                seed.Messages.AddRange(messages);
+                seed.FederatedReadStates.Add(new FederatedReadState { ChatId = chat.Id, UserUuid = Guid.NewGuid(), ReadAt = DateTime.UtcNow.AddDays(1) });
+                await seed.SaveChangesAsync();
+                ids = messages.Select(x => x.Id).ToArray();
+            }
+            else
+            {
+                var messages = Enumerable.Range(0, 100).Select(_ => new EncryptedMessage { ChatId = chat.Id, SenderId = 1, SenderDeviceId = Guid.NewGuid(), SentAt = DateTime.UtcNow, Ciphertext = [1], Nonce = [2] }).ToArray();
+                seed.EncryptedMessages.AddRange(messages);
+                await seed.SaveChangesAsync();
+                ids = messages.Select(x => x.Id).ToArray();
+                seed.PrivateChatReadStates.Add(new PrivateChatReadState { ChatId = chat.Id, UserId = 2, LastReadMessageId = ids.Max() });
+                await seed.SaveChangesAsync();
+            }
+        }
+        var counter = new ReadStateCommandRecorder();
+        await using var context = database.Open(interceptor: counter);
+        var result = await new MessageHistoryStorage(context).GetReadStatesAsync(1, MessageReadStatesTests.Request(chat.Id, (BarkFluff.Proto.Shared.ChatType)type, ids), default);
+        result.Result.Should().Be(MessageHistoryResult.Snapshot);
+        result.ReadStates.Should().HaveCount(100);
+        result.ReadStates.Should().OnlyContain(x => x.ReadBy.SequenceEqual(new[] { 2L }));
+        if (type == ChatType.Regular) result.ReadStates.Should().OnlyContain(x => x.FederatedReadBy.Count == 1);
+        counter.Commands.Should().HaveCount(3); // Access, bounded IDs, one chat's receipt states.
+        counter.Commands.Should().OnlyContain(sql => !sql.Contains("Content_Text") && !sql.Contains("Ciphertext"));
+    }
+
+    [SearchPostgresFact]
     public async Task PrivateConcurrentSends_HaveContiguousCommittedSlots()
     {
         await using var database = await HistoryDatabase.Create();
@@ -396,6 +439,16 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
         appended.ServerSequence.Should().Be(4);
         var encrypted = await new EncryptedMessagesStorage(context).AddAsync(privateId, 1, Guid.NewGuid(), [1], [2], []);
         encrypted.ServerSequence.Should().Be(3);
+    }
+
+    private sealed class ReadStateCommandRecorder : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed class FirstMessageWriteTimeout : DbCommandInterceptor

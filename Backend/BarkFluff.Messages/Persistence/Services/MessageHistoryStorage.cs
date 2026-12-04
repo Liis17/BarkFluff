@@ -19,6 +19,7 @@ public class MessageHistoryStorage(MessagesContext context)
     public const int BufferSize = 20;
     private const int MaxPartBytes = 256 * 1024;
     private const int MaxMessageBytes = 3 * 1024 * 1024;
+    private const int MaxReadStateResponseBytes = 3 * 1024 * 1024;
 
     public static long FormedChunks(long lastSequence) => Math.Max(0, (lastSequence - BufferSize) / ChunkSize);
 
@@ -110,6 +111,56 @@ public class MessageHistoryStorage(MessagesContext context)
                 ? new MessageHistoryFrame { ChatId = cursor.ChatId, ChatType = cursor.ChatType, Result = MessageHistoryResult.Snapshot }
                 : Header(chat.State);
         }).ToList();
+    }
+
+    public async Task<GetMessageReadStatesResponse> GetReadStatesAsync(long userId, GetMessageReadStatesRequest request, CancellationToken cancellationToken)
+    {
+        var chatId = ValidateScope(request.ChatId, request.ChatType, "");
+        if (request.MessageIds.Count is < 1 or > 100 || request.MessageIds.Any(id => id <= 0))
+            throw Invalid("Read states accept 1..100 positive message IDs");
+        var type = (ChatType)request.ChatType;
+        var response = new GetMessageReadStatesResponse { ChatId = chatId.ToString(), ChatType = request.ChatType, Result = MessageHistoryResult.Snapshot };
+        if (!await HasAccessAsync(userId, chatId, type, cancellationToken))
+        {
+            response.Result = MessageHistoryResult.Unavailable;
+            return response;
+        }
+        var ids = request.MessageIds.Distinct().ToArray();
+        if (type == ChatType.Regular)
+        {
+            // Project only read metadata; never load content, attachments or ciphertext.
+            var messages = await context.Messages.AsNoTracking()
+                .Where(message => message.ChatId == chatId && !message.IsDeleted && ids.Contains(message.Id))
+                .OrderBy(message => message.Id)
+                .Select(message => new { message.Id, message.ReadBy, message.FederatedId, message.SentAt })
+                .ToListAsync(cancellationToken);
+            var federated = messages.Any(message => message.FederatedId.HasValue)
+                ? await new FederatedReadStatesStorage(context).GetForChatAsync(chatId, cancellationToken) : [];
+            foreach (var message in messages)
+                response.ReadStates.Add(new MessageReadState
+                {
+                    MessageId = message.Id,
+                    ReadBy = { message.ReadBy },
+                    FederatedReadBy = { FederatedReadStatesStorage.ResolveReaders(message.FederatedId, message.SentAt, federated).Select(id => id.ToString()) },
+                });
+        }
+        else
+        {
+            var messageIds = await context.EncryptedMessages.AsNoTracking()
+                .Where(message => message.ChatId == chatId && !message.IsDeleted && ids.Contains(message.Id))
+                .OrderBy(message => message.Id).Select(message => message.Id).ToListAsync(cancellationToken);
+            var readStates = await context.PrivateChatReadStates.AsNoTracking().Where(state => state.ChatId == chatId).ToListAsync(cancellationToken);
+            foreach (var id in messageIds)
+                response.ReadStates.Add(new MessageReadState
+                {
+                    MessageId = id,
+                    // Existing Private receipt semantics use message-ID watermarks.
+                    ReadBy = { readStates.Where(state => id <= state.LastReadMessageId).Select(state => state.UserId) },
+                });
+        }
+        if (response.CalculateSize() > MaxReadStateResponseBytes)
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, "Read-state batch exceeds response limit"));
+        return response;
     }
 
     private Task<bool> HasAccessAsync(long userId, Guid chatId, ChatType type, CancellationToken cancellationToken) =>

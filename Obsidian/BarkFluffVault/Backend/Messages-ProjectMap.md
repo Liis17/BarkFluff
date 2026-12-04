@@ -13,7 +13,7 @@ Messages хранит чаты и сообщения, публикует соб�
 - Чаты и обычные сообщения: создание группы/личного чата, списки, участники, send/edit/delete/read, покинуть/скрыть/удалить чат.
 - Приглашения в зашифрованный личный чат: `Features/{Create,Accept,Reject}PrivateChat`; private ciphertext хранит PostgreSQL через `Persistence/Services/EncryptedMessagesStorage.cs`, приглашения — Redis через `Persistence/Services/PrivateChatInviteStore.cs`.
 - Секретные чаты с привязкой к устройству: invite/accept/reject/send/ack; `Persistence/Services/SecretMessageBuffer.cs` хранит opaque envelopes и secret invites в Redis; сервер их не расшифровывает.
-- `Features/MessageHistory/` и `Persistence/Services/MessageHistoryStorage.cs` обслуживают bounded all-chat sync/validation; `Persistence/MessagesContext.History.cs` выделяет последовательности и инвалидирует хеши на всех EF content-write путях. Контракт — [[Messages-ChunkHistory-ClientGuide]].
+- `Features/MessageHistory/` и `Persistence/Services/MessageHistoryStorage.cs` обслуживают bounded all-chat sync/validation и отдельный batch read-state RPC; `Persistence/MessagesContext.History.cs` выделяет последовательности и инвалидирует хеши на всех EF content-write путях. Контракт — [[Messages-ChunkHistory-ClientGuide]].
 - Drafts, full-text search, pinned messages и reply previews имеют отдельные features/storage.
 - Федерация: import/apply handlers, UUID-членство, снимки метаданных вложений, LWW resolver и проверки доступа к файлам/presence расположены в `Features/` и `Persistence/Services/ChatsStorage.cs`.
 - Reliable chat push: `MessagesServerApi` сохраняет Rabbit events и адресатов в PostgreSQL; claim RPC применяет unread/deleted/access и 5-секундную grace проверку, fenced leases и 15-минутное окно попыток.
