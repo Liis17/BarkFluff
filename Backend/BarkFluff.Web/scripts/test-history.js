@@ -440,6 +440,50 @@ async function main() {
     assert.equal(resetRecord.revision, 3);
     await reset.BF.history.stop(false);
 
+    // Without IndexedDB the cursor has no scope and the server cannot answer ResetRequired:
+    // a snapshot of a new scope with a lower revision must still replace the in-memory history.
+    const memoryOnly = harness(null);
+    await snapshot(memoryOnly, [
+        frame({ revision: 500, chunk: chunk(1, 1, 50, 'one') }),
+        frame({ revision: 500, chunk: chunk(0, 51, 70, 'tail') }),
+        frame({ revision: 500, complete: true }),
+        { allComplete: true }
+    ]);
+    let memoryState = 'pending';
+    memoryOnly.BF.history.sync('chat', 0).then(
+        () => (memoryState = 'resolved'),
+        (error) => (memoryState = 'rejected ' + error.message)
+    );
+    for (let round = 0; round < 3 && memoryState === 'pending'; round++) {
+        await until(
+            () =>
+                memoryState !== 'pending' ||
+                Array.from(memoryOnly.timers.values()).some((task) => !task.interval && task.delay !== 300)
+        );
+        if (memoryState !== 'pending') break;
+        const flushTimer = Array.from(memoryOnly.timers.values()).find((task) => !task.interval && task.delay !== 300);
+        fire(memoryOnly, flushTimer.delay);
+        await until(() => memoryOnly.streams.length === round + 1);
+        const stream = memoryOnly.streams[round];
+        assert.equal(stream.cursors[0].scopeId, '', 'a memory-only cursor carries no scope');
+        stream.onFrame(
+            frame({ scopeId: 'scopeB', revision: 3, highWater: 30, lastFormed: 0, chunk: chunk(0, 1, 30, 'tailB') })
+        );
+        stream.onFrame(frame({ scopeId: 'scopeB', revision: 3, highWater: 30, lastFormed: 0, complete: true }));
+        stream.onFrame({ allComplete: true });
+        await until(
+            () =>
+                memoryState !== 'pending' ||
+                memoryOnly.streams.length > round + 1 ||
+                Array.from(memoryOnly.timers.values()).some((task) => !task.interval && task.delay !== 300)
+        );
+    }
+    assert.equal(memoryState, 'resolved');
+    const memoryRecord = await memoryOnly.cache().load('chat', 0);
+    assert.equal(memoryRecord.scopeId, 'scopeB');
+    assert.equal(memoryRecord.revision, 3);
+    await memoryOnly.BF.history.stop(false);
+
     // Invalidating a chat outside the catalog must neither cancel the open follow stream nor re-arm the scheduler.
     const ghost = harness();
     const ghostSync = ghost.BF.history.sync('chat', 0);

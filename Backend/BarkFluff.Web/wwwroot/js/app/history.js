@@ -303,6 +303,20 @@
                     if (data.result !== 1 && data.result !== 2) throw failure('unknown_result');
                     if (data.lastFormed !== Math.max(0, Math.floor((data.highWater - 20) / 50)))
                         throw failure('formed_bounds');
+                    // Without durable storage the cursor carries no scope, so the server cannot answer
+                    // ResetRequired: a new scope resets the in-memory history and revision floor here.
+                    if (data.scopeId && !cache.isDurable()) {
+                        var known = await cache.load(data.chatId, data.chatType);
+                        if (known.scopeId && known.scopeId !== data.scopeId) {
+                            observed.delete(key);
+                            await cache.purge(data.chatId, data.chatType);
+                            notify(data.chatId, data.chatType);
+                            page.stale = true;
+                            dirty.add(key);
+                            if (data.complete) page.complete = true;
+                            return;
+                        }
+                    }
                     if (!data.scopeId || data.revision < (observed.get(key) || 0)) {
                         page.stale = true;
                         dirty.add(key);
