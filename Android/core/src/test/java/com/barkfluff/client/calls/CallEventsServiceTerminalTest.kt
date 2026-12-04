@@ -4,7 +4,10 @@ import barkfluff.calls.CallsApiOuterClass
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 class CallEventsServiceTerminalTest {
     @Test
@@ -59,6 +62,57 @@ class CallEventsServiceTerminalTest {
         service.shutdown()
         assertEquals(emptyList<CallEventsService.CallState>(), service.terminalCallStates.value)
         assertEquals(null, service.currentCall.value)
+    }
+
+    @Test
+    fun shutdownRejectsTerminalHandlerAlreadyInFlight() {
+        assertShutdownRejectsBlockedHandler(incomingCall = false, event = ::ended)
+    }
+
+    @Test
+    fun shutdownDoesNotRestoreIncomingSnapshotFromBlockedTerminalHandler() {
+        assertShutdownRejectsBlockedHandler(incomingCall = true, event = ::ended)
+    }
+
+    @Test
+    fun shutdownRejectsIncomingHandlerAlreadyInFlight() {
+        assertShutdownRejectsBlockedHandler(incomingCall = false, event = ::incoming)
+    }
+
+    private fun assertShutdownRejectsBlockedHandler(
+        incomingCall: Boolean,
+        event: (String) -> CallsApiOuterClass.CallEvent,
+    ) {
+        val service = CallEventsService()
+        val callId = "old-account-call"
+        if (incomingCall) runBlocking { service.dispatchEvent(incoming(callId)) }
+        val lockField = CallEventsService::class.java.getDeclaredField("terminalCallStatesLock")
+        lockField.isAccessible = true
+        val stateLock = lockField.get(service)
+        val failure = AtomicReference<Throwable?>()
+        val worker: Thread
+        synchronized(stateLock) {
+            worker = thread(name = "blocked-call-terminal") {
+                try {
+                    runBlocking { service.dispatchEvent(event(callId)) }
+                } catch (error: Throwable) {
+                    failure.set(error)
+                }
+            }
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (worker.state != Thread.State.BLOCKED && worker.isAlive && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            assertEquals("handler must reach the publication lock", Thread.State.BLOCKED, worker.state)
+            service.shutdown()
+            assertTrue(service.terminalCallStates.value.isEmpty())
+            assertEquals(null, service.currentCall.value)
+        }
+        worker.join(5_000L)
+        assertTrue("handler must finish after the lock is released", !worker.isAlive)
+        failure.get()?.let { throw AssertionError("terminal handler failed", it) }
+        assertTrue("old handler must not republish terminal state after logout", service.terminalCallStates.value.isEmpty())
+        assertEquals("old handler must not republish incoming state after logout", null, service.currentCall.value)
     }
 
     private fun incoming(callId: String) = CallsApiOuterClass.CallEvent.newBuilder()

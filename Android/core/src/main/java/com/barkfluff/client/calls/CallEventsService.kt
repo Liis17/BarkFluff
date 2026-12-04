@@ -76,6 +76,7 @@ class CallEventsService private constructor(
     private val _terminalCallStates = MutableStateFlow<List<CallState>>(emptyList())
     val terminalCallStates: StateFlow<List<CallState>> = _terminalCallStates
     private val terminalCallStatesLock = Any()
+    @Volatile private var sessionGeneration = 0L
     private val terminalCallStatesById = LinkedHashMap<String, CallState>()
     private val trackedCallIds = LinkedHashSet<String>()
 
@@ -102,11 +103,12 @@ class CallEventsService private constructor(
 
     private fun clearSessionState() {
         synchronized(terminalCallStatesLock) {
+            sessionGeneration++
             trackedCallIds.clear()
             terminalCallStatesById.clear()
             _terminalCallStates.value = emptyList()
+            _currentCall.value = null
         }
-        _currentCall.value = null
     }
 
     fun resume() {
@@ -128,7 +130,8 @@ class CallEventsService private constructor(
         checkNotNull(clientRegistry).createCallsClient(callsAddress, checkNotNull(context), includeDeviceInfo = true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         serviceScope = scope
-        streamJob = scope.launch { streamWithReconnect() }
+        val generation = sessionGeneration
+        streamJob = scope.launch { streamWithReconnect(generation) }
     }
 
     fun pause() {
@@ -144,9 +147,9 @@ class CallEventsService private constructor(
         clearSessionState()
     }
 
-    private suspend fun streamWithReconnect() {
+    private suspend fun streamWithReconnect(generation: Long) {
         var attempts = 0
-        while (coroutineContext.isActive) {
+        while (coroutineContext.isActive && generation == sessionGeneration) {
             val registry = checkNotNull(clientRegistry)
             val epoch = registry.networkEpoch.value
             val startedAt = SystemClock.elapsedRealtime()
@@ -160,7 +163,7 @@ class CallEventsService private constructor(
                 _connectionState.value = ConnectionState.CONNECTED
                 checkNotNull(callRepository).subscribeCallEvents().collect { event ->
                     attempts = 0
-                    dispatchEvent(event)
+                    dispatchEvent(event, generation)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -188,81 +191,91 @@ class CallEventsService private constructor(
     }
 
     internal suspend fun dispatchEvent(event: CallsApiOuterClass.CallEvent) {
-        _events.emit(event)
-        handleEvent(event)
+        dispatchEvent(event, sessionGeneration)
     }
 
-    private suspend fun handleEvent(event: CallsApiOuterClass.CallEvent) {
+    private suspend fun dispatchEvent(event: CallsApiOuterClass.CallEvent, generation: Long) {
+        if (generation != sessionGeneration) return
+        _events.emit(event)
+        handleEvent(event, generation)
+    }
+
+    private suspend fun handleEvent(event: CallsApiOuterClass.CallEvent, generation: Long) {
         when (event.eventCase) {
-            CallsApiOuterClass.CallEvent.EventCase.INCOMING -> handleIncoming(event.incoming)
-            CallsApiOuterClass.CallEvent.EventCase.ACCEPTED -> updatePhase(event.accepted.callId, Phase.CONNECTING)
-            CallsApiOuterClass.CallEvent.EventCase.MEMBER -> handleParticipant(event.member)
-            CallsApiOuterClass.CallEvent.EventCase.REJECTED -> finishCall(event.rejected.callId, CallsApiOuterClass.CallEndReason.CALL_END_REJECTED)
-            CallsApiOuterClass.CallEvent.EventCase.ENDED -> finishCall(event.ended.callId, event.ended.reason, event.ended.durationSeconds)
+            CallsApiOuterClass.CallEvent.EventCase.INCOMING -> handleIncoming(event.incoming, generation)
+            CallsApiOuterClass.CallEvent.EventCase.ACCEPTED -> updatePhase(event.accepted.callId, Phase.CONNECTING, generation)
+            CallsApiOuterClass.CallEvent.EventCase.MEMBER -> handleParticipant(event.member, generation)
+            CallsApiOuterClass.CallEvent.EventCase.REJECTED -> finishCall(event.rejected.callId, CallsApiOuterClass.CallEndReason.CALL_END_REJECTED, generation = generation)
+            CallsApiOuterClass.CallEvent.EventCase.ENDED -> finishCall(event.ended.callId, event.ended.reason, event.ended.durationSeconds, generation)
             else -> Unit
         }
     }
 
-    private suspend fun handleIncoming(event: CallsApiOuterClass.IncomingCallEvent) {
-        val activeCall = _currentCall.value
-        if (activeCall != null && !activeCall.isTerminal && activeCall.callId != event.callId) {
-            Log.i(TAG, "Rejecting incoming call ${event.callId}: already in ${activeCall.callId}")
+    private suspend fun handleIncoming(event: CallsApiOuterClass.IncomingCallEvent, generation: Long) {
+        val busyCall = synchronized(terminalCallStatesLock) {
+            if (generation != sessionGeneration) return
+            val activeCall = _currentCall.value
+            if (activeCall != null && !activeCall.isTerminal && activeCall.callId != event.callId) {
+                activeCall
+            } else {
+                trackCall(event.callId)
+                _currentCall.value = CallState(
+                    callId = event.callId,
+                    phase = Phase.INCOMING,
+                    mediaType = event.mediaType,
+                    callerUserId = event.callerUserId,
+                    chatId = event.chatId,
+                    startedAtMs = event.startedAt.seconds * 1000L
+                )
+                null
+            }
+        }
+        if (busyCall != null && generation == sessionGeneration) {
+            Log.i(TAG, "Rejecting incoming call ${event.callId}: already in ${busyCall.callId}")
             checkNotNull(callRepository).reject(event.callId)
-            return
         }
-
-        trackCall(event.callId)
-        _currentCall.value = CallState(
-            callId = event.callId,
-            phase = Phase.INCOMING,
-            mediaType = event.mediaType,
-            callerUserId = event.callerUserId,
-            chatId = event.chatId,
-            startedAtMs = event.startedAt.seconds * 1000L
-        )
     }
 
-    private fun handleParticipant(event: CallsApiOuterClass.ParticipantEvent) {
+    private fun handleParticipant(event: CallsApiOuterClass.ParticipantEvent, generation: Long) {
         if (event.action == CallsApiOuterClass.ParticipantAction.PARTICIPANT_JOINED) {
-            updatePhase(event.callId, Phase.ACTIVE)
+            updatePhase(event.callId, Phase.ACTIVE, generation)
         }
     }
 
-    private fun updatePhase(callId: String, phase: Phase) {
-        val current = _currentCall.value
-        if (current?.callId == callId) {
-            _currentCall.value = current.copy(phase = phase)
+    private fun updatePhase(callId: String, phase: Phase, generation: Long) {
+        synchronized(terminalCallStatesLock) {
+            if (generation != sessionGeneration) return
+            val current = _currentCall.value
+            if (current?.callId == callId) _currentCall.value = current.copy(phase = phase)
         }
     }
 
     private fun finishCall(
         callId: String,
         reason: CallsApiOuterClass.CallEndReason,
-        durationSeconds: Long = 0L
+        durationSeconds: Long = 0L,
+        generation: Long,
     ) {
-        val current = _currentCall.value
-        val terminal = if (current?.callId == callId) {
-            current.copy(
+        synchronized(terminalCallStatesLock) {
+            if (generation != sessionGeneration) return
+            val current = _currentCall.value
+            val terminal = if (current?.callId == callId) current.copy(
                 phase = Phase.ENDED,
                 endedReason = reason,
                 durationSeconds = durationSeconds
-            )
-        } else {
-            CallState(
+            ) else CallState(
                 callId = callId,
                 phase = Phase.ENDED,
                 mediaType = CallsApiOuterClass.CallMediaType.CALL_MEDIA_TYPE_UNKNOWN,
                 endedReason = reason,
                 durationSeconds = durationSeconds
             )
-        }
-        synchronized(terminalCallStatesLock) {
             terminalCallStatesById.remove(callId)
             terminalCallStatesById[callId] = terminal
             trimTerminalCallStates()
             _terminalCallStates.value = terminalCallStatesById.values.toList()
+            if (current?.callId == callId) _currentCall.value = terminal
         }
-        if (current?.callId == callId) _currentCall.value = terminal
     }
 
     private fun trimTerminalCallStates() {
