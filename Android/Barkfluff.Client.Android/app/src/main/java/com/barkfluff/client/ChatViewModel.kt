@@ -905,6 +905,8 @@ class ChatViewModel @Inject constructor(
 
     /** Коммит чата в кеше (синхронизация, ревалидация, очистка): окно перечитывается, позиция сохраняется. */
     private fun onChunkHistoryCommitted() {
+        // Превью ответов могли устареть вместе с оригиналом: перечитываются заново при показе окна.
+        chunkReplyPreviews.clear()
         if (!chunkHistoryActive() || messageNavigator.pending != null) return
         viewModelScope.launch {
             val history = chunkHistory ?: return@launch

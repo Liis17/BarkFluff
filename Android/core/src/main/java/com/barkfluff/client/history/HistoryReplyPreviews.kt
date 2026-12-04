@@ -13,8 +13,9 @@ import kotlinx.coroutines.sync.withPermit
  * если его там нет, выполняется дедуплицированный lookup по ID, не более [maxConcurrent] одновременно.
  *
  * Удалённый оригинал (tombstone или «не найден» на сервере) не раскрывает прежний текст. Временная ошибка
- * lookup не означает удаление: результата нет, и повторный запрос пойдёт снова. Превью живёт в памяти
- * и сбрасывается вместе с [reset].
+ * lookup не означает удаление: результата нет, и повторный запрос пойдёт снова. Превью живёт в памяти:
+ * кеш привязан к наблюдаемой ревизии чата и сбрасывается при её изменении (коммит правки или удаления), а
+ * также вместе с [reset].
  */
 class HistoryReplyPreviews(
     private val chat: HistoryChatKey,
@@ -27,20 +28,19 @@ class HistoryReplyPreviews(
     private val resolved = mutableMapOf<Long, Shared.ReplyInfo>()
     private val inFlight = mutableMapOf<Long, CompletableDeferred<Shared.ReplyInfo?>>()
     private var generation = 0L
+    /** Наблюдаемая ревизия чата, на которой построен кеш превью; null до первого разрешения. */
+    private var boundRevision: Long? = null
 
     /** Сбрасывает превью и отпускает ожидающих (их результат — null). Вызывается при выходе или смене чата. */
     suspend fun reset() {
-        val waiting = mutex.withLock {
-            generation++
-            resolved.clear()
-            inFlight.values.toList().also { inFlight.clear() }
-        }
+        val waiting = mutex.withLock { dropLocked() }
         waiting.forEach { it.complete(null) }
     }
 
     /** Превью ответа на [originalId]; null, если его пока не удалось получить. */
     suspend fun resolve(originalId: Long): Shared.ReplyInfo? {
         if (originalId <= 0L) return null
+        bindToRevision()
         val (deferred, owner) = mutex.withLock {
             resolved[originalId]?.let { return it }
             inFlight[originalId]?.let { return@withLock it to false }
@@ -62,6 +62,24 @@ class HistoryReplyPreviews(
             deferred.complete(result)
         }
         return result
+    }
+
+    /** Смена наблюдаемой ревизии чата (коммит правки или удаления) сбрасывает превью, включая ожидающие запросы. */
+    private suspend fun bindToRevision() {
+        val revision = store.anchor(chat)?.observedRevision ?: 0L
+        val waiting = mutex.withLock {
+            if (boundRevision == revision) return
+            boundRevision = revision
+            dropLocked()
+        }
+        waiting.forEach { it.complete(null) }
+    }
+
+    /** Под mutex: поколение растёт, кеш и ожидающие запросы текущего поколения снимаются. */
+    private fun dropLocked(): List<CompletableDeferred<Shared.ReplyInfo?>> {
+        generation++
+        resolved.clear()
+        return inFlight.values.toList().also { inFlight.clear() }
     }
 
     private suspend fun load(originalId: Long): Shared.ReplyInfo? {

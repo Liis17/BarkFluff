@@ -70,6 +70,30 @@ class HistoryReplyPreviewsTest {
     }
 
     @Test
+    fun cachedPreviewIsDroppedWhenChatRevisionMovesPastOriginalDeletion() = runBlocking {
+        val store = InMemoryHistoryStore()
+        suspend fun commitChunk(message: Shared.Message, revision: Long) = store.commit(
+            regular,
+            HistoryPageCommit(
+                formedChunks = listOf(HistoryChunk(1, 1, 1, "h$revision", messages = listOf(message))),
+                tail = null,
+                dropTail = false,
+                anchor = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h$revision", observedRevision = revision, highWater = 1, ready = true),
+            ),
+        )
+        commitChunk(original(5, "old"), revision = 3)
+        val previews = HistoryReplyPreviews(regular, store, CountingLookup { Result.success(emptyList()) })
+        assertEquals("old", previews.resolve(5)!!.textPreview)
+
+        // Оригинал удалён: коммит поднял ревизию чата. Старый текст превью не должен пережить этот коммит.
+        commitChunk(original(5, "old", deleted = true), revision = 4)
+
+        val preview = previews.resolve(5)!!
+        assertTrue(preview.isDeleted)
+        assertEquals("", preview.textPreview)
+    }
+
+    @Test
     fun missingOriginalIsLookedUpOnceForConcurrentRequests() = runBlocking {
         val store = InMemoryHistoryStore()
         val gate = CompletableDeferred<Unit>()
