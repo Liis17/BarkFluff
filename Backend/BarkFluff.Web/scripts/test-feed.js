@@ -556,6 +556,52 @@ async function main() {
         assert.equal(requests[1].olderEdge, 51);
     });
 
+    await test('refreshing a window that is cut at its head makes the cut-off older history reachable again', async function () {
+        var h = createHarness(3);
+        var full = Array.from({ length: 210 }, function (_, i) {
+            return {
+                id: i + 1,
+                serverSequence: i + 1,
+                historyRevision: 1,
+                senderId: 2,
+                sentAt: (i + 1) * 1000,
+                type: 1,
+                content: { text: 'h' + (i + 1) }
+            };
+        });
+        var requests = [];
+        h.BF.history = {
+            enabled: function () {
+                return true;
+            },
+            page: function (chat, type, target, before) {
+                requests.push({ target: target, before: before });
+                return Promise.resolve({
+                    cached: true,
+                    messages: full.slice(),
+                    noMoreOlder: true,
+                    hasNewer: false,
+                    firstSequence: 1,
+                    lastSequence: 210
+                });
+            },
+            restoreReads: function (_, __, list) {
+                return Promise.resolve(list);
+            }
+        };
+        await h.BF.feed.render();
+        h.BF.feed.adoptWindow({ cached: true, noMoreOlder: true, hasNewer: false, firstSequence: 1, lastSequence: 3 });
+        await h.BF.feed.refreshHistory();
+        assert.equal(h.messages().length, 200);
+        assert.equal(h.messages()[0].serverSequence, 11, 'the refresh trims the head of the window');
+        h.area.scrollTop = 0;
+        h.area.dispatchEvent({ type: 'scroll' });
+        await settle();
+        assert.equal(requests.length, 2, 'scrolling up requests the messages cut by the refresh');
+        assert.equal(requests[1].target, 11);
+        assert.equal(requests[1].before, 30);
+    });
+
     await test('rendered messages are ARIA articles with author/time labels and a single rover', async function () {
         var h = createHarness(4);
         await h.BF.feed.render();

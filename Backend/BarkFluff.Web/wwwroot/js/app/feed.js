@@ -1037,7 +1037,8 @@
                     );
                 }
                 if (signature(current) === signature(data.messages)) return;
-                deps.setMessages(data.messages.slice(-MAX_MESSAGES));
+                deps.setMessages(data.messages);
+                trimMessages('head');
                 historyFirstSequence =
                     data.messages.length > MAX_MESSAGES ? deps.getMessages()[0].serverSequence : data.firstSequence;
                 historyLastSequence = data.lastSequence;
