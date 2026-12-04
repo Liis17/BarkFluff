@@ -39,6 +39,7 @@ import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
+import com.barkfluff.client.security.AppLockController
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
@@ -49,6 +50,7 @@ import com.barkfluff.client.utils.ServerInfoRefreshResult
 import com.barkfluff.client.utils.StickerCache
 import com.barkfluff.client.utils.refreshServerInfoFromBeacon
 import com.barkfluff.client.widget.WidgetRefreshWorker
+import com.barkfluff.client.widget.WidgetUpdater
 import com.google.android.material.color.DynamicColors
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -106,6 +108,9 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     lateinit var audioMiniPlayerHost: com.barkfluff.client.audio.AudioMiniPlayerHost
+        private set
+
+    internal lateinit var appLockController: AppLockController
         private set
 
     @Inject lateinit var callEventsService: CallEventsService
@@ -199,6 +204,9 @@ class BarkFluffApplication : Application() {
     }
 
     private fun onApplicationCreate() {
+        appLockController = AppLockController(this)
+        appLockController.initialize()
+        registerActivityLifecycleCallbacks(appLockController)
         applicationScope.launch(Dispatchers.IO) {
             try {
                 prekeyManager.retryPendingCleanup()
@@ -219,6 +227,13 @@ class BarkFluffApplication : Application() {
         audioMiniPlayerHost = com.barkfluff.client.audio.AudioMiniPlayerHost(audioPlayback)
         registerActivityLifecycleCallbacks(audioMiniPlayerHost)
         NotificationHelper.createChannels(this)
+        appLockController.addLockStateListener { locked ->
+            NotificationHelper.onAppLockStateChanged(applicationContext, locked)
+            applicationScope.launch(Dispatchers.IO) {
+                WidgetUpdater.refreshAllWidgets(applicationContext)
+            }
+        }
+        NotificationHelper.onAppLockStateChanged(this, appLockController.isContentLocked())
         CallTelecomManager.registerPhoneAccount(this)
         connectivityManager = getSystemService(ConnectivityManager::class.java)
         _networkAvailability.value = connectivityManager.activeNetwork?.let {
@@ -267,6 +282,7 @@ class BarkFluffApplication : Application() {
 
             override fun onStop(owner: LifecycleOwner) {
                 cameFromBackground = true
+                appLockController.onProcessStopped()
                 realtimeService.pause()
                 bftProxyManager.setPersistentNetworkDemand(false)
                 stopCallEventsUiBridge()

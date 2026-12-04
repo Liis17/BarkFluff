@@ -32,6 +32,7 @@ import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.barkfluff.client.search.createSearchUserChatIntent
 import com.barkfluff.client.search.searchUserDisplayName
+import com.barkfluff.client.security.AppLockGate
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -68,8 +69,13 @@ class SearchActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 

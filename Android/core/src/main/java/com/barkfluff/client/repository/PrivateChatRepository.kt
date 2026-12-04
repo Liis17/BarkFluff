@@ -295,28 +295,35 @@ class PrivateChatRepository(
 
     suspend fun deleteMessage(chatId: String, messageId: Long): Result<Unit> = grpc.deletePrivateMessage(messageId)
 
-    /** Получить страницу шифротекстов и расшифровать сразу. */
-    suspend fun listMessages(
+    /** Получить страницу шифротекстов; вызывающий слой проверяет scope перед расшифровкой. */
+    suspend fun listEncryptedMessages(
         chatId: String,
         fromMessageId: Long = 0,
         offsetBefore: Int = 50,
         offsetAfter: Int = 0
-    ): Result<List<DecryptedPrivateMessage>> = withContext(Dispatchers.Default) {
-        val key = loadKey(chatId) ?: return@withContext Result.failure(KeyNotAvailableException(chatId))
-        val raw = grpc.listPrivateMessages(chatId, fromMessageId, offsetBefore, offsetAfter).getOrElse {
-            return@withContext Result.failure(it)
-        }
-        val decrypted = raw.mapNotNull { decryptMessage(chatId, it, key) }
-        Result.success(decrypted)
-    }
+    ): Result<List<Shared.EncryptedMessage>> =
+        grpc.listPrivateMessages(chatId, fromMessageId, offsetBefore, offsetAfter)
 
     suspend fun markMessagesRead(chatId: String, lastReadMessageId: Long): Result<Unit> =
         grpc.markPrivateMessagesAsRead(chatId, lastReadMessageId)
 
     /** Расшифровать одно входящее сообщение (например из realtime-стрима). */
-    fun decryptIncoming(chatId: String, message: Shared.EncryptedMessage): DecryptedPrivateMessage? {
-        val key = loadKey(chatId) ?: return null
-        return decryptMessage(chatId, message, key)
+    fun decryptIncoming(
+        chatId: String,
+        message: Shared.EncryptedMessage,
+        expectedKeyEpoch: Long,
+    ): DecryptedPrivateMessage? {
+        val key = synchronized(keyLock) {
+            if (keyEpochLocked(chatId).value != expectedKeyEpoch) return@synchronized null
+            loadKeyLocked(chatId)?.copyOf()
+        } ?: return null
+        return try {
+            if (!isDraftKeyCurrent(chatId, expectedKeyEpoch)) return null
+            val decrypted = decryptMessage(chatId, message, key)
+            if (isDraftKeyCurrent(chatId, expectedKeyEpoch)) decrypted else null
+        } finally {
+            key.fill(0)
+        }
     }
 
     private fun decryptMessage(
@@ -333,7 +340,11 @@ class PrivateChatRepository(
                 key = key,
                 aad = aad
             )
-            DecryptedPrivateMessage(message, String(plaintextBytes, Charsets.UTF_8))
+            try {
+                DecryptedPrivateMessage(message, String(plaintextBytes, Charsets.UTF_8))
+            } finally {
+                plaintextBytes.fill(0)
+            }
         } catch (e: Exception) {
             Log.w(tag, "Failed to decrypt private message ${message.id} in $chatId: ${e.javaClass.simpleName}")
             DecryptedPrivateMessage(message, plaintext = null)

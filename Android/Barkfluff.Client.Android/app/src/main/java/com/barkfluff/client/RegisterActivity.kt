@@ -46,6 +46,7 @@ import com.barkfluff.client.domain.model.AuthenticationFactor
 import com.barkfluff.client.domain.model.AuthenticationLoginMode
 import com.barkfluff.client.domain.model.RegistrationRequest
 import com.barkfluff.client.grpc.GrpcClientRegistry
+import com.barkfluff.client.security.AppLockStore
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
 import com.google.android.material.color.DynamicColors
@@ -915,6 +916,7 @@ class RegisterActivity : AppCompatActivity() {
                     setNextButtonEnabled(true)
                     return@onSuccess
                 }
+                AppLockStore(this@RegisterActivity).beginNewSession()
                 globalParam.accessToken = session.accessToken
                 globalParam.accessTokenExpiration = session.accessTokenExpiration
                 globalParam.refreshToken = session.refreshToken

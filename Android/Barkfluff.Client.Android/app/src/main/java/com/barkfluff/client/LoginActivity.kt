@@ -34,6 +34,7 @@ import com.barkfluff.client.domain.model.AuthenticationLoginMode
 import com.barkfluff.client.domain.model.SignInRequest
 import com.barkfluff.client.grpc.GrpcClientRegistry
 import com.barkfluff.client.notifications.NotificationHelper
+import com.barkfluff.client.security.AppLockStore
 import com.barkfluff.client.utils.applySpringPress
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
@@ -533,6 +534,7 @@ class LoginActivity : AppCompatActivity() {
                     val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
                     var sessionValidated = false
                     // Сохраняем токены
+                    AppLockStore(this@LoginActivity).beginNewSession()
                     globalParam.accessToken = session.accessToken
                     globalParam.refreshToken = session.refreshToken
                     globalParam.accessTokenExpiration = session.accessTokenExpiration

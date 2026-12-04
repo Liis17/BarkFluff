@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -48,7 +50,7 @@ class FolderEditActivity : AppCompatActivity() {
     private var selectedIcon: String = ""
     private var selectedChatIds: MutableList<String> = mutableListOf()
 
-    private val chatPickerLauncher = registerForActivityResult(
+    private val chatPickerLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -59,7 +61,12 @@ class FolderEditActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityFolderEditBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
