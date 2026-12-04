@@ -103,6 +103,7 @@ public class Program
         });
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 

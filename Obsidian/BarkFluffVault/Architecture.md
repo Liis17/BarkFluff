@@ -44,7 +44,7 @@ BarkFluff — распределённый мессенджер: каталог 
 | [[Backend/AdminPanel]] | HTTP 51888 | Управление, Seq/health, Docker и SSH-мост |
 | [[Backend/WebServer]] | HTTP 64641 fallback | Публичный сайт/HTTP; `WEBSERVER_PORT` переопределяет порт |
 | [[Backend/ClientStorage]] | `CLIENTSTORAGE_PORT` | Дистрибутивы клиентов; URL listener задаёт compose |
-| [[Backend/CloudMessaging]] | ASP.NET listener из RunSettings | Firebase worker; HTTP routes/health не зарегистрированы |
+| [[Backend/CloudMessaging]] | ASP.NET listener из RunSettings | Firebase worker; `/health/live` и `/health/ready` |
 
 Внешние TLS/subdomain маршруты задаёт [[Backend/Nginx]]; его адреса не равны внутренним портам сервисов.
 
@@ -89,11 +89,15 @@ AdminPanel (`users.block`/`users.delete`, SecurityAdmin + Owner, причина 
 
 ## Наблюдаемость и health
 
-Общие HTTP-хосты, зарегистрировавшие `AddBarkFluffHealth`/`MapHealthEndpoints`, имеют анонимные `/ping` (`pong`), `/health/live` и `/health/ready`. Liveness проверяет процесс/listener. Readiness — кэш фоновых проверок зарегистрированных EF/RabbitMQ/Redis/S3 contributors с циклом 15 секунд; `degraded` означает частичный отказ, 503 выдаётся при `down`. Детали состояний и подключения — [[Backend/GrpcServer]]. Это не единый механизм абсолютно всех проектов: AdminPanel использует собственные health endpoints, CloudMessaging мониторится как worker.
+Общие HTTP-хосты, зарегистрировавшие `AddBarkFluffHealth`/`MapHealthEndpoints`, имеют анонимные `/ping` (`pong`), `/health/live` и `/health/ready`. Liveness проверяет процесс/listener. Readiness — кэш фоновых проверок зарегистрированных EF/RabbitMQ/Redis/S3 contributors с циклом 15 секунд; `degraded` означает частичный отказ, 503 выдаётся при `down`. Детали состояний и подключения — [[Backend/GrpcServer]]. Это не единый механизм абсолютно всех проектов: AdminPanel использует собственные health endpoints.
 
 В Node gateway `/ping/{service}` направляется на внутренний `/ping`. Navigator health использует `NavigatorService:HealthHost`, поскольку публичный host может быть gRPC-only; значение задаёт конфигурация окружения.
 
 `AddBarkFluffSerilog` подключает независимые sinks Console, Seq и Lognara. Root-level flags `ConsoleOutput=true`, `SeqEnable=true`, `LognaraEnable=false` хранятся в соответствующих service `ServiceId`; глобального наследования logging flags нет, а хосты с локальным стартом используют локальные значения. В каждом .NET-контейнере можно запустить отдельный HTTP-only Lognara agent. Middleware охватывает HTTP и все формы gRPC; listener включает штатную передачу W3C-контекста .NET/MassTransit без exporter. Outbox Messages/Federation сохраняет parent context отдельно от payload и восстанавливает его на каждой попытке. Форматы, конфигурация и lifecycle агента — [[Backend/GrpcServer]], эксплуатация — `Docs/Logging.md`. Собственные логи [[Backend/AdminPanel]] используют общий logger, но поиск/сжатие логов и кеш метрик панели остаются Seq-интеграцией; для Lognara-only используется Dock. `MetricsCollector` накапливает counters/gauges; `MetricsReporterService` сбрасывает буферизованные изменения в ServiceMetrics не чаще раза в 10 секунд, без пустых idle snapshots. Это не Prometheus endpoint. Auto-MediatR метрики подключаются по сервису, а не подразумеваются для всех handlers; реестры — компонентные `*-Metrics` заметки.
+
+## Плавное обновление
+
+Панель ([[Backend/AdminPanel]]) ставит новую версию сервиса рядом с прежней и останавливает прежнюю только после готовности `/health/ready` и паузы, в которую nginx обновляет DNS-адрес. Для этого 15 сервисов в Compose и Builder объявлены без `container_name` и с `stop_grace_period` 45 с. Стартовый гейт GrpcServer не открывает порт до готовности зависимостей ([[Backend/GrpcServer]]), а nginx ([[Backend/Nginx]]) резолвит сервисы через Docker DNS с TTL 5 с. Режим не применяется к Settings и к сервисам с публикацией портов на хосте (режим Host). Миграции EF должны оставаться обратно совместимыми на время работы двух версий; кодом это не проверяется.
 
 ## Клиентские границы
 

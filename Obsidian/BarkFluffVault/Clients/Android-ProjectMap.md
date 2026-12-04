@@ -75,7 +75,7 @@ Notification actions используют прямой Activity PendingIntent. L
 - Calls: CallsFragment → CallActivity → LiveKitCallEngine; CallsApi и события принадлежат core/calls и app/calls orchestration. Incoming-call service связывает FCM/realtime, Android Telecom и foreground UI.
 - Private/E2E: `PrivateChatController` владеет cache/server/realtime лентой приватного чата, видимыми read-through receipts и двунаправленной пагинацией; `PrivateChatRepository` расшифровывает passphrase-based private messages. `SecretChatRepository` и `PrekeyManager` реализуют PQXDH/Double Ratchet через EC и Kyber prekey поля в `users_api.proto`.
 - Поиск: SearchActivity → SearchViewModel/SearchScreen; ограниченные результаты показываются с локальным статусным именем и без username/аватара. Первая вкладка ChatSearchActivity совмещает до пяти глобальных пользователей и локальную выдачу чатов; переход в личный чат общий через SearchUserNavigation. ChatSearchActivity → ChatSearchViewModel/MessageSearchViewModel/ChatSearchScreen.
-- Создание группы: MainActivity → CreateGroupChatActivity → GroupMemberPickerAdapter/SelectedGroupMemberAdapter; фото проходит квадратный uCrop, поиск и выбранные участники отображаются с аватарами.
+- Создание группы: MainActivity → CreateGroupChatActivity (шаги «фото и название» → «участники») → GroupMemberPickerAdapter/SelectedGroupMemberAdapter; кандидаты без запроса — собеседники недавних личных чатов (GroupMemberCandidates.kt), фото проходит квадратный uCrop.
 - Share: внешний ACTION_SEND → ShareReceiverActivity → ShareConfirmBottomSheet → OutgoingMessageQueue.
 
 ## Границы ответственности

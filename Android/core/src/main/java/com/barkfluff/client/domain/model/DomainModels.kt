@@ -42,6 +42,7 @@ data class UserProfile(
     val profilePosterFileId: String = "",
     val registrationDate: Long,
     val accountStatus: AccountStatus = AccountStatus.ACTIVE,
+    val isBot: Boolean = false,
 )
 
 data class FederatedUserProfile(
@@ -177,6 +178,7 @@ internal fun GrpcApiTransport.UserData.toDomain() = UserProfile(
     profilePosterFileId = profilePosterFileId,
     registrationDate = registrationDate,
     accountStatus = accountStatus.toDomain(),
+    isBot = isBot,
 )
 
 internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(

@@ -27,6 +27,10 @@ Files хранит метаданные в PostgreSQL, объекты — в S3-
 
 Клиент видит только наборы, которые пользователь добавил к себе: `UserStickerPack` (PK `UserId`+`StickerPackId`, каскад при удалении набора). `FilesApi.ListMyStickerPacks` отдаёт добавленные наборы вместе со стикерами одним ответом, недавно добавленные первыми; новый пользователь начинает с пустого списка. `AddMyStickerPack`/`RemoveMyStickerPack` идемпотентны; лимит — 200 наборов на пользователя (`StickerPackLimitExceededException`). `GetStickerPack`, `GetStickerPackByFile` (клик по стикеру в чате) и `GetStickerPackByName` (ссылка) в `FilesApi` заполняют `is_added` для текущего пользователя; ненайденный набор — `StickerPackNotFoundException`. `FilesApi.ListStickerPacks` (все наборы ноды) оставлен для старых клиентов и помечен устаревшим. Событий об изменении списка между устройствами нет: клиенты перечитывают список при открытии панели.
 
+## Readiness
+
+`S3BucketReadinessContributor` подключён как `IBarkFluffReadinessContributor`: для каждого бакета из `IS3BucketRegistry` выполняется `ListObjectsV2` с `MaxKeys=1`. Таймаут и ошибка бакета попадают в readiness Files (см. [[Backend/GrpcServer]]). Проверка касается доступности S3, а не содержимого бакетов.
+
 ## Хранение и обработка
 
 - `UploadFile` содержит метаданные и связи с загрузившими пользователями; уникальный индекс SHA-256 используется для дедупликации.

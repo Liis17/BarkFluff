@@ -203,6 +203,7 @@ public class Program
         builder.Services.AddXAuth(builder.Configuration);
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 

@@ -242,7 +242,7 @@
     <string name="reset_otp_digit_description">Ziffer %1$d von 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Chats durchsuchen</string>
+    <string name="chat_search_hint">Suchen</string>
     <string name="chat_empty_title">Hier ist es noch leer</string>
     <string name="chat_empty_description">Beginne ein Gespräch, indem du einen Nutzer suchst</string>
     <string name="btn_new_chat">Neuer Chat</string>
@@ -334,7 +334,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Nutzer suchen</string>
-    <string name="search_recent_profiles_title">Zuletzt geöffnete Profile</string>
+    <string name="search_recent_profiles_title">Zuletzt</string>
     <string name="search_recent_profiles_remove">Aus den zuletzt geöffneten Profilen entfernen</string>
     <string name="search_nothing_found">Nichts gefunden</string>
     <string name="search_try_different">Versuche eine andere Suchanfrage</string>
@@ -841,7 +841,6 @@
     <string name="create_group_name_hint">Gruppenname</string>
     <string name="create_group_name_required">Gruppennamen eingeben</string>
     <string name="create_group_avatar">Gruppenfoto hinzufügen</string>
-    <string name="create_group_search_members">Mitglieder suchen</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Ausgewählt: %1$d</string>
     <string name="create_group_selected_title">Ausgewählte Mitglieder</string>
@@ -849,6 +848,9 @@
     <string name="create_group_remove_selected_member">%1$s entfernen</string>
     <string name="create_group_members_required">Mindestens ein Mitglied auswählen</string>
     <string name="create_group_confirm">Erstellen</string>
+    <string name="create_group_next">Weiter</string>
+    <string name="create_group_members_title">Mitglieder</string>
+    <string name="create_group_recent_empty">Keine letzten Chats mit Personen. Finde Mitglieder über die Suche</string>
     <string name="create_group_failed">Gruppe konnte nicht erstellt werden: %1$s</string>
     <string name="create_group_avatar_failed">Titelbild konnte nicht hochgeladen werden</string>
     <string name="create_group_avatar_missing">Das Titelbild ist nicht verfügbar. Wähle es erneut aus.</string>
@@ -1428,8 +1430,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">Kein zweiter Faktor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Chats suchen</string>
-    <string name="search_chats_prompt">Unterhaltung finden</string>
+    <string name="search_chats_hint">Suchen</string>
+    <string name="search_chats_prompt">Suchen</string>
     <string name="search_chats_description">Gib den Namen eines Kontakts oder einer Gruppe ein</string>
     <string name="search_chats_updating">Alle Unterhaltungen werden geladen…</string>
     <string name="search_chats_cached">Suche in gespeicherten und geladenen Chats. Die Liste kann unvollständig sein.</string>

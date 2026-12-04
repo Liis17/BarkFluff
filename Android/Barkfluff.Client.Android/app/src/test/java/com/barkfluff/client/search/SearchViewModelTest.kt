@@ -192,7 +192,8 @@ class SearchViewModelTest {
         assertEquals(SearchPhase.Results, result.phase)
         assertEquals("Alice Smith", result.users.single().displayFullName)
         assertEquals("@alice", result.users.single().displayUsername)
-        assertEquals("preview-id", result.users.single().displayAvatarFileId)
+        // Превью не разрешается через GetTempDownloadUrl, поэтому берётся полный файл.
+        assertEquals("full-id", result.users.single().displayAvatarFileId)
     }
 
     @Test

@@ -65,6 +65,7 @@ public static class SettingsSetupMetadata
         "Description" => new("server", 20, "Описание", "Коротко опишите назначение или особенности этой ноды.", SetupInputType.TextArea, SetupRequirement.Always, "description", "Например, домашний сервер сообщества"),
         "PublicName" => new("server", 30, "Публичное название", "Название, которое будет показано пользователям в списке серверов.", SetupInputType.Text, SetupRequirement.Always, "public-name", "Например, BarkFluff"),
         "Location" => new("server", 40, "Расположение", "Город, регион или дата-центр сервера.", SetupInputType.Text, SetupRequirement.Always, "location", "Например, Москва"),
+        "StatusEndpoint" => new("server", 45, "Страница статуса", "Необязательно. HTTPS-адрес страницы статуса ноды; ссылка появится в каталоге Navigator.", SetupInputType.Url, SetupRequirement.None, "optional-public-https-origin", "https://status.example.com"),
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Unknown server setup field.")
     };
 

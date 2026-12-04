@@ -44,6 +44,7 @@ public class Program
         builder.Services.AddTransient<HtmlEmailTemplateParser>();
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
         app.UseRouting();

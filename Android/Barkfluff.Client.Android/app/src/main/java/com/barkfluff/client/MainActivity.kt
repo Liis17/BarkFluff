@@ -25,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.data.GlobalParam
@@ -115,6 +116,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
+        // Контент рисуется под системными полосами и на Android 14 и ниже: иначе там виден фон окна,
+        // который отличается от фона списка чатов. Отступы задаёт fitsSystemWindows у mainRoot.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

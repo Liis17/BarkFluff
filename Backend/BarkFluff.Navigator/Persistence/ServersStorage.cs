@@ -66,6 +66,7 @@ public class ServersStorage
             existing.SigningKeys = server.SigningKeys;
             existing.WebEndpoint = server.WebEndpoint;
             existing.FilesMediaEndpoint = server.FilesMediaEndpoint;
+            existing.StatusEndpoint = server.StatusEndpoint;
         }
 
         await _context.SaveChangesAsync(ct);

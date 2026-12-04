@@ -253,7 +253,7 @@
     <string name="reset_otp_digit_description">Цифра %1$d из 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Поиск чатов</string>
+    <string name="chat_search_hint">Поиск</string>
     <string name="chat_empty_title">Пока что здесь пусто</string>
     <string name="chat_empty_description">Начните диалог, найдя пользователя через поиск</string>
     <string name="btn_new_chat">Новый чат</string>
@@ -277,7 +277,6 @@
     <string name="create_group_name_hint">Название группы</string>
     <string name="create_group_name_required">Введите название группы</string>
     <string name="create_group_avatar">Добавить фото</string>
-    <string name="create_group_search_members">Найти участников</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Выбрано: %1$d</string>
     <string name="create_group_selected_title">Выбраны</string>
@@ -285,6 +284,9 @@
     <string name="create_group_remove_selected_member">Убрать %1$s</string>
     <string name="create_group_members_required">Выберите хотя бы одного участника</string>
     <string name="create_group_confirm">Создать</string>
+    <string name="create_group_next">Далее</string>
+    <string name="create_group_members_title">Участники</string>
+    <string name="create_group_recent_empty">Нет недавних чатов с людьми. Найдите участников через поиск</string>
     <string name="create_group_failed">Не удалось создать группу: %1$s</string>
     <string name="create_group_avatar_failed">Не удалось загрузить обложку</string>
     <string name="create_group_avatar_missing">Файл обложки недоступен. Выберите изображение ещё раз.</string>
@@ -392,7 +394,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Поиск пользователей</string>
-    <string name="search_recent_profiles_title">Недавние профили</string>
+    <string name="search_recent_profiles_title">Недавние</string>
     <string name="search_recent_profiles_remove">Удалить из недавних профилей</string>
     <string name="search_nothing_found">Ничего не найдено</string>
     <string name="search_try_different">Попробуйте изменить поисковой запрос</string>
@@ -1478,8 +1480,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">Без второго фактора</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Поиск чатов</string>
-    <string name="search_chats_prompt">Найти диалог</string>
+    <string name="search_chats_hint">Поиск</string>
+    <string name="search_chats_prompt">Поиск</string>
     <string name="search_chats_description">Введите имя собеседника или название группы</string>
     <string name="search_chats_updating">Загружаем все диалоги…</string>
     <string name="search_chats_cached">По сохранённым и загруженным чатам. Список может быть неполным.</string>
