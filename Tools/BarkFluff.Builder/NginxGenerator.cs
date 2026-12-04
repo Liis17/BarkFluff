@@ -398,7 +398,7 @@ public static class NginxGenerator
         var resolver = dockerDns
             ? "    resolver 127.0.0.11 valid=5s ipv6=off;\n"
             : "";
-        // Короткий connect timeout: при обновлении без простоя запрос к закрытому порту кандидата уходит на старый адрес
+        // Короткий connect timeout: при плавном обновлении запрос к закрытому порту кандидата уходит на старый адрес
         if (dockerDns && ZeroDowntimeSites.Contains(site))
             serverDirectives = string.Join('\n', new[] { serverDirectives, "grpc_connect_timeout 2s;", "proxy_connect_timeout 2s;" }
                 .Where(line => !string.IsNullOrWhiteSpace(line)));

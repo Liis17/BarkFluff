@@ -479,7 +479,7 @@ COPY --from=lognara-agent --chmod=0755 /usr/local/bin/lognara-agent /usr/local/b
 
     public static string GenerateSetupToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
-    // Сервисы, которые панель обновляет без простоя: без фиксированного container_name, с паузой на остановку 45 с
+    // Сервисы, для которых панель выполняет плавное обновление: без фиксированного container_name, с паузой на остановку 45 с
     private static readonly HashSet<string> ZeroDowntimeServices = new(StringComparer.Ordinal)
     {
         "beacon", "files", "identity", "messages", "notification", "users", "fast-auth", "updates",

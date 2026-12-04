@@ -1,14 +1,14 @@
 namespace Barkfluff.AdminPanel.Services;
 
 /// <summary>
-/// Настройки обновления без простоя (секция Deploy).
+/// Настройки плавного обновления (секция Deploy).
 /// Выключено — обновление идёт прежним путём с пересозданием контейнера.
 /// </summary>
 public sealed class DeployOptions
 {
     public const string SectionName = "Deploy";
 
-    /// <summary>Обновлять сервисы без простоя: новая версия поднимается рядом с прежней до остановки прежней</summary>
+    /// <summary>Выполнять плавное обновление сервисов: новая версия поднимается рядом с прежней до остановки прежней</summary>
     public bool ZeroDowntime { get; set; }
 
     /// <summary>Пауза между готовностью новой версии и остановкой прежней: nginx должен обновить DNS-адрес</summary>

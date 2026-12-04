@@ -1,7 +1,7 @@
 namespace Barkfluff.AdminPanel.Services;
 
 /// <summary>
-/// Состояние контейнера из docker inspect, нужное для обновления без простоя.
+/// Состояние контейнера из docker inspect, нужное для плавного обновления.
 /// Health = none, если HEALTHCHECK не задан. NetworkAddresses — имя сети → IP в ней.
 /// StopTimeoutSeconds — Config.StopTimeout, null — Docker-дефолт.
 /// RestartCount — сколько раз Docker перезапустил контейнер по restart policy (признак crash-loop).

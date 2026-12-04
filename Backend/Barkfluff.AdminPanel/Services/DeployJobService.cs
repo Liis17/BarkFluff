@@ -55,7 +55,7 @@ public class DeployJobService : BackgroundService
     private const string CancelledReason = "Отменено до запуска";
 
     /// <summary>
-    /// Сервисы, которые обновляются без простоя (при включённом Deploy:ZeroDowntime).
+    /// Сервисы с плавным обновлением (при включённом Deploy:ZeroDowntime).
     /// Settings, ClientStorage, AdminPanel и Navigator — вне этого списка.
     /// </summary>
     private static readonly HashSet<string> ZeroDowntimeServices =
@@ -70,7 +70,7 @@ public class DeployJobService : BackgroundService
     private readonly ILogger<DeployJobService> _logger;
     private readonly DeployOptions _options;
     private readonly ICandidateReadinessProbe _readiness;
-    // Шаги обновления без простоя, прерванные перезапуском панели; восстанавливаются до приёма очереди
+    // Шаги плавного обновления, прерванные перезапуском панели; восстанавливаются до приёма очереди
     private readonly List<(DeployJob Job, DeployStep Step)> _interruptedZeroDowntime = [];
     private readonly TaskCompletionSource _recoveryFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     // Все обращения к LiteDB и очистка истории идут под одним замком: запись из фонового потока
@@ -97,7 +97,7 @@ public class DeployJobService : BackgroundService
         _readiness = readiness;
     }
 
-    /// <summary>Восстановление шагов, прерванных перезапуском панели в процессе обновления без простоя</summary>
+    /// <summary>Восстановление шагов, прерванных перезапуском панели в процессе плавного обновления</summary>
     internal Task RecoveryCompletion => _recoveryFinished.Task;
 
     public DeployJob EnqueueUpdate(IEnumerable<string> services) => Enqueue(DeployJobKind.Update, services, null);
@@ -383,7 +383,7 @@ public class DeployJobService : BackgroundService
     }
 
     /// <summary>
-    /// Записать фазу обновления без простоя. В отличие от <see cref="Persist"/> ошибка записи не глотается:
+    /// Записать фазу плавного обновления. В отличие от <see cref="Persist"/> ошибка записи не глотается:
     /// без записанной фазы и ID контейнеров восстановление после перезапуска невозможно, поэтому шаг прерывается.
     /// </summary>
     private void PersistRequired(DeployJob job)
@@ -575,7 +575,7 @@ public class DeployJobService : BackgroundService
             var existing = await _docker.GetServiceContainersAsync(step.Service, ct);
             if (existing.Count > 1)
                 throw new InvalidOperationException(
-                    $"У сервиса {step.Service} {existing.Count} контейнеров: приведите к одному, обновление без простоя заблокировано");
+                    $"У сервиса {step.Service} {existing.Count} контейнеров: приведите к одному, плавное обновление заблокировано");
 
             // Нет контейнера — некого подменять, обычный путь создаст его
             if (existing.Count == 1)
@@ -654,7 +654,7 @@ public class DeployJobService : BackgroundService
     }
 
     /// <summary>
-    /// Сервис можно обновить без простоя, если compose не задаёт фиксированное имя контейнера и опубликованные порты:
+    /// Сервис поддерживает плавное обновление, если compose не задаёт фиксированное имя контейнера и опубликованные порты:
     /// иначе вторую копию рядом с первой не поднять.
     /// </summary>
     private async Task<bool> IsZeroDowntimeCapableAsync(string service, CancellationToken ct)
@@ -671,7 +671,7 @@ public class DeployJobService : BackgroundService
     }
 
     /// <summary>
-    /// Обновление без простоя: образ тянется при работающей старой версии, новая поднимается рядом (--scale 2 --no-recreate),
+    /// Плавное обновление: образ тянется при работающей старой версии, новая поднимается рядом (--scale 2 --no-recreate),
     /// проходит проверку готовности, после паузы для DNS останавливается старая. Неуспех до остановки старой убирает
     /// новую версию и возвращает тег на старый образ; старая версия при этом не трогается.
     /// Каждая фаза записывается в историю до действия, поэтому после перезапуска панели шаг можно довести до конца или откатить.
@@ -723,7 +723,7 @@ public class DeployJobService : BackgroundService
         // Старую остановку и удаление делаем после записи StoppingOld: её фаза уже в истории
         await _docker.StopAndRemoveContainerAsync(old.Id);
         step.Phase = ZeroDowntimePhase.Done;
-        step.Message = "Обновлён без простоя, прежняя версия остановлена";
+        step.Message = "Плавное обновление выполнено, прежняя версия остановлена";
     }
 
     private void EnterPhase(DeployJob job, DeployStep step, ZeroDowntimePhase phase, string message)
@@ -778,7 +778,7 @@ public class DeployJobService : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Сервис {Service}: откат обновления без простоя не завершён", step.Service);
+            _logger.LogWarning(ex, "Сервис {Service}: откат плавного обновления не завершён", step.Service);
             return ex.Message;
         }
     }

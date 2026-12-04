@@ -26,7 +26,7 @@ public enum DeployStepState
 }
 
 /// <summary>
-/// Фаза обновления без простоя. Каждый переход записывается в историю до действия, которое он описывает.
+/// Фаза плавного обновления. Каждый переход записывается в историю до действия, которое он описывает.
 /// </summary>
 public enum ZeroDowntimePhase
 {
@@ -59,7 +59,7 @@ public class DeployStep
     /// <summary>Был ли шаг откачен на предыдущий образ/ветку после неудачного деплоя</summary>
     public bool RolledBack { get; set; }
 
-    /// <summary>Текущая фаза обновления без простоя; null — шаг шёл прежним путём</summary>
+    /// <summary>Текущая фаза плавного обновления; null — шаг шёл прежним путём</summary>
     public ZeroDowntimePhase? Phase { get; set; }
 
     /// <summary>ID контейнеров сервиса до обновления (старая версия)</summary>
@@ -137,7 +137,7 @@ public class DeployStepRecord
 
     public bool RolledBack { get; set; }
 
-    /// <summary>Фаза обновления без простоя (имя <see cref="ZeroDowntimePhase"/>); null — не применялась</summary>
+    /// <summary>Фаза плавного обновления (имя <see cref="ZeroDowntimePhase"/>); null — не применялась</summary>
     public string? Phase { get; set; }
 
     public List<string> OldContainerIds { get; set; } = new();

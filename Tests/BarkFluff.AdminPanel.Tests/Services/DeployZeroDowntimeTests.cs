@@ -695,7 +695,7 @@ public class DeployZeroDowntimeTests
     }
 }
 
-/// <summary>Проба, которая не должна вызываться: тесты без обновления без простоя передают её в конструктор</summary>
+/// <summary>Проба, которая не должна вызываться: тесты без плавного обновления передают её в конструктор</summary>
 internal sealed class UnexpectedReadinessProbe : ICandidateReadinessProbe
 {
     public Task<ReadinessObservation?> ProbeAsync(string service, string address, CancellationToken cancellationToken) =>

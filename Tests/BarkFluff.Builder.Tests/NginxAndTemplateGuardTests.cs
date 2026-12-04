@@ -121,7 +121,7 @@ public sealed class NginxAndTemplateGuardTests
                 // Stage 1 removed AdminPanel JWT overrides; Settings owns those JWTs. Seq can now be disabled.
                 expectedEnvironment.ExceptWith(new[] { "UsersService__Token", "FilesService__Token", "MessagesService__Token", "IdentityService__Token", "BotsService__Token" });
                 expectedEnvironment.Add("Seq__Enabled");
-                // Builder enables zero-downtime updates only for Docker DNS nginx modes; this model uses None.
+                // Builder enables Deploy:ZeroDowntime (плавное обновление) only for Docker DNS nginx modes; this model uses None.
                 // The DnsSettleSeconds baseline of 10 s is nightly-specific, Builder keeps the default.
                 expectedEnvironment.ExceptWith(new[] { "Deploy__ZeroDowntime", "Deploy__DnsSettleSeconds" });
             }

@@ -124,7 +124,7 @@ public class Program
         // Register ComposeImageService as Singleton
         builder.Services.AddSingleton<ComposeImageService>();
 
-        // Обновление без простоя (секция Deploy): выключено по умолчанию, проба готовности новой версии по сети панели
+        // Плавное обновление (секция Deploy): выключено по умолчанию, проба готовности новой версии по сети панели
         builder.Services.Configure<DeployOptions>(builder.Configuration.GetSection(DeployOptions.SectionName));
         builder.Services.AddSingleton<ICandidateReadinessProbe, CandidateReadinessProbe>();
 
