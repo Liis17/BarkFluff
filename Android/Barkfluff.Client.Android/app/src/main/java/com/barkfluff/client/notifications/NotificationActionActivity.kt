@@ -3,9 +3,12 @@ package com.barkfluff.client.notifications
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.R
 import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.security.AppLockEntryPoint
@@ -16,8 +19,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 class NotificationActionActivity : AppCompatActivity() {
+    private val directActionViewModel: NotificationActionViewModel by viewModels()
     private var pendingActionId: String? = null
     private var confirmationDialog: AlertDialog? = null
     private var actionExecutionJob: Job? = null
@@ -29,16 +34,20 @@ class NotificationActionActivity : AppCompatActivity() {
 
         pendingActionId = savedInstanceState?.getString(STATE_PENDING_ID)
             ?: intent.getStringExtra(EXTRA_PENDING_ACTION_ID)
+            ?: directActionViewModel.execution.value.actionIdOrNull()
         if (pendingActionId == null) handleNotificationAction()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                directActionViewModel.execution.collect(::onDirectActionExecutionChanged)
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         isResumed = true
-        if (pendingActionId != null) {
-            if (AppLockGate.isContentLocked(this)) AppLockGate.showLockScreen(this)
-            else showPendingConfirmation()
-        }
+        pendingActionId?.let(::showOrResumePendingAction)
     }
 
     override fun onPause() {
@@ -61,12 +70,12 @@ class NotificationActionActivity : AppCompatActivity() {
         if (!isResumed || isFinishing || isDestroyed || AppLockGate.isContentLocked(this)) return
         val runningJob = actionExecutionJob?.takeIf { !it.isCompleted }
         if (runningJob == null) {
-            showPendingConfirmation()
+            pendingActionId?.let(::showOrResumePendingAction)
         } else {
             lifecycleScope.launch {
                 runningJob.join()
                 if (!isFinishing && !isDestroyed && !AppLockGate.isContentLocked(this@NotificationActionActivity)) {
-                    showPendingConfirmation()
+                    pendingActionId?.let(::showOrResumePendingAction)
                 }
             }
         }
@@ -95,10 +104,74 @@ class NotificationActionActivity : AppCompatActivity() {
                 if (pendingId != null) NotificationHelper.showPendingUnlockAction(this, pendingId)
                 finish()
             }
-            NotificationActionRoute.EXECUTE -> lifecycleScope.launch {
-                execute(intent, deferIfLocked = true)
-                finish()
+            NotificationActionRoute.EXECUTE -> startDirectAction(target!!, action!!, replyText)
+        }
+    }
+
+    private fun startDirectAction(
+        target: MessageNotificationTarget,
+        action: String,
+        replyText: String?,
+    ) {
+        val id = PendingNotificationActionStore.save(this, target, action, replyText) ?: run {
+            finish()
+            return
+        }
+        pendingActionId = id
+        intent.putExtra(EXTRA_PENDING_ACTION_ID, id)
+        setIntent(intent)
+        directActionViewModel.startDirectAction(id) {
+            PendingNotificationActionStore.executeOnce(id) {
+                val pending = PendingNotificationActionStore.read(applicationContext, id) ?: return@executeOnce false
+                val actionIntent = PendingNotificationActionStore.actionIntent(applicationContext, pending)
+                if (NotificationHelper.currentTarget(applicationContext, actionIntent) != pending.target) {
+                    false
+                } else {
+                    execute(applicationContext, actionIntent)
+                }
+            } ?: false
+        }
+    }
+
+    private fun showOrResumePendingAction(id: String) {
+        when (val execution = directActionViewModel.execution.value) {
+            is NotificationActionExecution.Running -> if (execution.actionId != id) showPendingConfirmation()
+            is NotificationActionExecution.Finished -> if (execution.actionId == id) {
+                handleDirectActionFinished(execution)
+            } else {
+                showPendingConfirmation()
             }
+            is NotificationActionExecution.Uncertain -> showPendingConfirmation()
+            NotificationActionExecution.Idle -> showPendingConfirmation()
+        }
+    }
+
+    private fun onDirectActionExecutionChanged(execution: NotificationActionExecution) {
+        val id = pendingActionId ?: return
+        when (execution) {
+            is NotificationActionExecution.Running -> if (execution.actionId == id) dismissConfirmation()
+            is NotificationActionExecution.Finished -> if (execution.actionId == id && isResumed) {
+                handleDirectActionFinished(execution)
+            }
+            is NotificationActionExecution.Uncertain -> if (execution.actionId == id && isResumed) {
+                showOrResumePendingAction(id)
+            }
+            NotificationActionExecution.Idle -> Unit
+        }
+    }
+
+    private fun handleDirectActionFinished(execution: NotificationActionExecution.Finished) {
+        if (execution.succeeded) {
+            PendingNotificationActionStore.remove(applicationContext, execution.actionId)
+            NotificationHelper.cancelPendingUnlockAction(this, execution.actionId)
+            pendingActionId = null
+            directActionViewModel.clear(execution.actionId)
+            dismissConfirmation()
+            finish()
+        } else if (AppLockGate.isContentLocked(this)) {
+            AppLockGate.showLockScreen(this)
+        } else {
+            showPendingConfirmation()
         }
     }
 
@@ -109,6 +182,8 @@ class NotificationActionActivity : AppCompatActivity() {
         val pending = PendingNotificationActionStore.read(this, id)
         if (pending == null) {
             NotificationHelper.cancelPendingUnlockAction(this, id)
+            directActionViewModel.clear(id)
+            pendingActionId = null
             finish()
             return
         }
@@ -116,6 +191,8 @@ class NotificationActionActivity : AppCompatActivity() {
         if (NotificationHelper.currentTarget(this, actionIntent) != pending.target) {
             PendingNotificationActionStore.remove(this, id)
             NotificationHelper.cancelPendingUnlockAction(this, id)
+            directActionViewModel.clear(id)
+            pendingActionId = null
             finish()
             return
         }
@@ -182,7 +259,7 @@ class NotificationActionActivity : AppCompatActivity() {
                         if (NotificationHelper.currentTarget(this@NotificationActionActivity, currentIntent) != current.target) {
                             false
                         } else {
-                            execute(currentIntent)
+                            execute(this@NotificationActionActivity, currentIntent)
                         }
                     }
                 }
@@ -191,6 +268,7 @@ class NotificationActionActivity : AppCompatActivity() {
                         PendingNotificationActionStore.remove(this@NotificationActionActivity, id)
                         NotificationHelper.cancelPendingUnlockAction(this@NotificationActionActivity, id)
                         pendingActionId = null
+                        directActionViewModel.clear(id)
                         dismissConfirmation()
                         finish()
                     }
@@ -237,6 +315,7 @@ class NotificationActionActivity : AppCompatActivity() {
         PendingNotificationActionStore.remove(this, id)
         NotificationHelper.cancelPendingUnlockAction(this, id)
         pendingActionId = null
+        directActionViewModel.clear(id)
         dismissConfirmation()
         finish()
     }
@@ -246,10 +325,21 @@ class NotificationActionActivity : AppCompatActivity() {
         confirmationDialog = null
     }
 
-    private suspend fun execute(actionIntent: Intent, deferIfLocked: Boolean = false): Boolean = when (actionIntent.action) {
-        NotificationHelper.ACTION_REPLY -> NotificationActionReceiver().acceptReply(this, actionIntent, deferIfLocked)
-        NotificationHelper.ACTION_MARK_AS_READ -> MarkAsReadReceiver().acceptMarkAsRead(this, actionIntent, deferIfLocked)
+    private suspend fun execute(
+        context: android.content.Context,
+        actionIntent: Intent,
+        deferIfLocked: Boolean = false,
+    ): Boolean = when (actionIntent.action) {
+        NotificationHelper.ACTION_REPLY -> NotificationActionReceiver().acceptReply(context, actionIntent, deferIfLocked)
+        NotificationHelper.ACTION_MARK_AS_READ -> MarkAsReadReceiver().acceptMarkAsRead(context, actionIntent, deferIfLocked)
         else -> false
+    }
+
+    private fun NotificationActionExecution.actionIdOrNull(): String? = when (this) {
+        NotificationActionExecution.Idle -> null
+        is NotificationActionExecution.Running -> actionId
+        is NotificationActionExecution.Finished -> actionId
+        is NotificationActionExecution.Uncertain -> actionId
     }
 
     companion object {

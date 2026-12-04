@@ -37,6 +37,14 @@ class AppLockActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing && !AppLockGate.isContentLocked(this)) {
+            finishingAfterUnlock = true
+            finish()
+        }
+    }
+
     override fun onDestroy() {
         if (isFinishing && !finishingAfterUnlock) {
             authenticationAttemptId?.let { AppLockGate.finishAuthentication(this, it, succeeded = false) }
@@ -47,6 +55,7 @@ class AppLockActivity : AppCompatActivity() {
     }
 
     private fun startAuthentication() {
+        if (isFinishing || isDestroyed) return
         if (!authenticator.isAvailable(this)) {
             showAuthenticationError(getString(R.string.app_lock_auth_unavailable), requiresSettings = true)
             return

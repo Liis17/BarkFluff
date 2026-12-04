@@ -15,12 +15,17 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 
 class AppLockSettingsActivity : AppCompatActivity() {
+    companion object {
+        private const val STATE_TIMEOUT_DIALOG_OPEN = "app_lock_timeout_dialog_open"
+    }
+
     private lateinit var binding: ActivityAppLockSettingsBinding
     private val authenticator = PlatformDeviceAuthenticator()
     private var currentSettings = AppLockSettings()
     private var isRendering = false
     private var authenticationAttemptId: Long? = null
     private var cancellationSignal: CancellationSignal? = null
+    private var timeoutDialogOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
@@ -40,6 +45,12 @@ class AppLockSettingsActivity : AppCompatActivity() {
             if (!isRendering) requestSettings(currentSettings.copy(hideMessageText = checked))
         }
         renderSettings()
+        if (savedInstanceState?.getBoolean(STATE_TIMEOUT_DIALOG_OPEN) == true) showTimeoutPicker()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(STATE_TIMEOUT_DIALOG_OPEN, timeoutDialogOpen)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -135,6 +146,7 @@ class AppLockSettingsActivity : AppCompatActivity() {
 
     private fun showTimeoutPicker() {
         if (!currentSettings.enabled) return
+        timeoutDialogOpen = true
         val timeouts = AppLockTimeout.entries
         val labels = timeouts.map { getString(timeoutLabel(it)) }.toTypedArray()
         val selectedIndex = timeouts.indexOf(currentSettings.timeout).coerceAtLeast(0)
@@ -148,6 +160,7 @@ class AppLockSettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
+            .setOnDismissListener { timeoutDialogOpen = false }
     }
 
     private fun timeoutLabel(timeout: AppLockTimeout): Int = when (timeout) {

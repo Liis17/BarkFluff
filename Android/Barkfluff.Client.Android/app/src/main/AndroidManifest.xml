@@ -124,7 +124,6 @@
 
         <activity
             android:name=".AppLockActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
@@ -138,7 +137,6 @@
 
         <activity
             android:name=".AppLockSettingsActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid" />
 
