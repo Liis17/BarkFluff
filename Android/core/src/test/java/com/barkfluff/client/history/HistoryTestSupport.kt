@@ -149,6 +149,7 @@ internal fun unchangedFrame(
     first: Long,
     last: Long,
     hash: String,
+    complete: Boolean = true,
 ): MessageHistoryFrame = MessageHistoryFrame.newBuilder()
     .setChatId(chat.chatId)
     .setChatType(chat.chatType)
@@ -157,6 +158,6 @@ internal fun unchangedFrame(
     .setRevision(5)
     .setHighWaterSequence(70)
     .setLastFormedChunkId(1)
-    .setComplete(true)
+    .setComplete(complete)
     .setChunk(part(chunkId, first, last, hash, emptyList()))
     .build()

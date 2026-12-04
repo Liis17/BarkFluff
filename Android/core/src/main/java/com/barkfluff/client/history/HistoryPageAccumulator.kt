@@ -42,6 +42,8 @@ internal class HistoryPageAccumulator(
 ) {
     private var header: MessageHistoryFrame? = null
     private val completed = mutableListOf<HistoryChunk>()
+    /** Anchor, подтверждённый UNCHANGED в sync: засчитан как первый чанк, содержимого в странице нет. */
+    private var keptChunkId = 0L
     private var staging: Staging? = null
     private var finished = false
 
@@ -75,10 +77,7 @@ internal class HistoryPageAccumulator(
                 if (!validation) throw MessageHistoryProtocolException("NOT_FORMED outside validation")
                 terminal(discard = true) { PageStep.NotFormed }
             }
-            MessageHistoryResult.MESSAGE_HISTORY_RESULT_UNCHANGED -> {
-                if (!validation) throw MessageHistoryProtocolException("UNCHANGED outside validation")
-                unchanged(frame)
-            }
+            MessageHistoryResult.MESSAGE_HISTORY_RESULT_UNCHANGED -> unchanged(frame)
             MessageHistoryResult.MESSAGE_HISTORY_RESULT_SNAPSHOT -> snapshot(frame)
             else -> throw MessageHistoryProtocolException("unknown history result ${frame.result}")
         }
@@ -93,19 +92,45 @@ internal class HistoryPageAccumulator(
     private fun discardStaging() {
         staging = null
         completed.clear()
+        keptChunkId = 0L
         header = null
     }
 
+    /**
+     * UNCHANGED подтверждает хеш сохранённого чанка без содержимого. Validation принимает его только для
+     * запрошенного чанка; sync — только для anchor первым в странице. Ничего не перезаписывается.
+     */
     private fun unchanged(frame: MessageHistoryFrame): PageStep {
         if (!frame.hasChunk()) throw MessageHistoryProtocolException("UNCHANGED without chunk header")
         val part = frame.chunk
-        if (part.chunkId != validationChunkId || part.partIndex != 0 || !part.lastPart) {
-            throw MessageHistoryProtocolException("UNCHANGED chunk mismatch")
-        }
+        if (part.partIndex != 0 || !part.lastPart) throw MessageHistoryProtocolException("UNCHANGED chunk is not a single part")
         if (part.messagesCount > 0 || part.privateMessagesCount > 0) throw MessageHistoryProtocolException("UNCHANGED carries content")
+        if (validation) {
+            if (part.chunkId != validationChunkId) throw MessageHistoryProtocolException("UNCHANGED chunk mismatch")
+            if (!frame.complete) return PageStep.Pending
+            finished = true
+            return PageStep.Done(commit = null, nextChunkId = 0L, revision = frame.revision)
+        }
+        keepAnchorChunk(frame, part)
         if (!frame.complete) return PageStep.Pending
-        finished = true
-        return PageStep.Done(commit = null, nextChunkId = 0L, revision = frame.revision)
+        return complete(frame)
+    }
+
+    /** Sync: совпавший с anchor хеш засчитывает его первым чанком страницы. Границы и scope обязаны совпасть. */
+    private fun keepAnchorChunk(frame: MessageHistoryFrame, part: MessageHistoryChunkPart) {
+        if (!cursor.hasCache || cursor.lastChunkId <= 0L || part.chunkId != cursor.lastChunkId) {
+            throw MessageHistoryProtocolException("UNCHANGED outside anchor")
+        }
+        if (part.hash != cursor.lastChunkHash || part.chunkId > frame.lastFormedChunkId) {
+            throw MessageHistoryProtocolException("UNCHANGED hash or anchor mismatch")
+        }
+        if (frame.scopeId != cursor.serverScopeId) throw MessageHistoryProtocolException("UNCHANGED scope mismatch")
+        if (staging != null || completed.isNotEmpty() || keptChunkId != 0L) {
+            throw MessageHistoryProtocolException("UNCHANGED after chunk content")
+        }
+        val (first, last) = expectedBounds(frame, part.chunkId)
+        if (part.firstSequence != first || part.lastSequence != last) throw MessageHistoryProtocolException("UNCHANGED bounds mismatch")
+        keptChunkId = part.chunkId
     }
 
     private fun snapshot(frame: MessageHistoryFrame): PageStep {
@@ -180,7 +205,7 @@ internal class HistoryPageAccumulator(
 
     private fun checkChunkOrder(frame: MessageHistoryFrame, id: Long) {
         if (id < 0L) throw MessageHistoryProtocolException("negative chunk id")
-        val previous = completed.lastOrNull()?.chunkId
+        val previous = completed.lastOrNull()?.chunkId ?: keptChunkId.takeIf { it > 0L }
         if (previous == 0L) throw MessageHistoryProtocolException("chunk after tail")
         if (id == 0L) {
             val lastFormed = frame.lastFormedChunkId

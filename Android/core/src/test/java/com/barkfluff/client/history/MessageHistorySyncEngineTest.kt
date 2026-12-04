@@ -359,4 +359,44 @@ class MessageHistorySyncEngineTest {
         assertEquals(0, store.commitCount)
         assertEquals(5L, store.anchors[regular]!!.observedRevision)
     }
+
+    @Test
+    fun unchangedAnchorInSyncKeepsCachedChunkAndCommitsTail() = runBlocking {
+        val store = InMemoryHistoryStore()
+        seedCache(store, scope = "S", revision = 5)
+        val cached = store.chunks[regular]!![1L]
+        val remote = ScriptedRemote { _, _, _ ->
+            listOf(
+                unchangedFrame(regular, chunkId = 1, first = 1, last = 50, hash = "h1", complete = false),
+                snapshot(scope = "S", revision = 5, highWater = 70, lastFormed = 1, chunk = part(0, 51, 70, "t0", msgRange(51, 70)), complete = true),
+                allCompleteFrame(),
+            )
+        }
+
+        val outcomes = engine(store, remote).sync(listOf(regular))
+
+        assertEquals(HistoryChatOutcome.COMMITTED, outcomes[regular])
+        assertEquals(cached, store.chunks[regular]!![1L])
+        assertEquals(20, store.chunks[regular]!![0L]!!.messages.size)
+        assertEquals(1L, store.anchors[regular]!!.lastChunkId)
+        assertEquals(70L, store.anchors[regular]!!.highWater)
+    }
+
+    @Test
+    fun unchangedAnchorWithForeignHashIsProtocolErrorAndWritesNothing() = runBlocking {
+        val store = InMemoryHistoryStore()
+        seedCache(store, scope = "S", revision = 5)
+        val remote = ScriptedRemote { _, _, _ ->
+            listOf(
+                unchangedFrame(regular, chunkId = 1, first = 1, last = 50, hash = "foreign", complete = false),
+                snapshot(scope = "S", revision = 5, highWater = 70, lastFormed = 1, chunk = part(0, 51, 70, "t0", msgRange(51, 70)), complete = true),
+                allCompleteFrame(),
+            )
+        }
+
+        val error = runCatching { engine(store, remote).sync(listOf(regular)) }.exceptionOrNull()
+
+        assertTrue(error is MessageHistoryProtocolException)
+        assertEquals(0, store.commitCount)
+    }
 }
