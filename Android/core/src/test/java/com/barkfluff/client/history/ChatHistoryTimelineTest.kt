@@ -205,6 +205,31 @@ class ChatHistoryTimelineTest {
     }
 
     @Test
+    fun offlineJumpToCachedMessageDoesNotWaitForSync() = runBlocking {
+        val store = InMemoryHistoryStore()
+        seed(store, highWater = 70, chunkIds = listOf(1, 0))
+        val sync = FakeSyncPort(store)
+
+        val snapshot = timeline(store, sync).jumpTo(1_000L + 10L, requireSync = false).getOrThrow()
+
+        assertTrue("офлайн-переход не ждёт синхронизацию", sync.awaits.isEmpty())
+        assertTrue(snapshot.messages.any { it.serverSequence == 10L })
+    }
+
+    @Test
+    fun resyncWaitsForSyncAndFailsWhenSyncFails() = runBlocking {
+        val store = InMemoryHistoryStore()
+        seed(store, highWater = 70, chunkIds = listOf(1, 0))
+        val failure = IllegalStateException("sync stopped")
+        val sync = FakeSyncPort(store, awaitResult = Result.failure(failure))
+
+        val result = timeline(store, sync).resync()
+
+        assertEquals(listOf(regular), sync.awaits)
+        assertEquals(failure, result.exceptionOrNull())
+    }
+
+    @Test
     fun notFormedValidationDoesNotSilentlyShowWindow() = runBlocking {
         val store = InMemoryHistoryStore()
         seed(store, highWater = 70, chunkIds = listOf(0))
