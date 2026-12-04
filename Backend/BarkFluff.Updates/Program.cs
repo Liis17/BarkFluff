@@ -194,6 +194,7 @@ builder.Services.AddMassTransit(x =>
 });
 
 builder.Services.AddBarkFluffHealth();
+builder.Services.AddBarkFluffStartupGate();
 
 var app = builder.Build();
 if (app.Environment.IsDevelopment())

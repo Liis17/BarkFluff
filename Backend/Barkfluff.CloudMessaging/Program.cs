@@ -116,6 +116,9 @@ builder.Services.AddMassTransit(x =>
     });
 });
 
+builder.Services.AddBarkFluffHealth();
+builder.Services.AddBarkFluffStartupGate();
+
 var app = builder.Build();
 
 app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);
