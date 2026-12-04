@@ -574,8 +574,8 @@ async function main() {
             enabled: function () {
                 return true;
             },
-            page: function (chat, type, target, before) {
-                requests.push({ target: target, before: before });
+            page: function (chat, type, target, before, after, options) {
+                requests.push({ target: target, before: before, olderEdge: options && options.olderEdge });
                 return Promise.resolve({
                     cached: true,
                     messages: full.slice(),
@@ -600,6 +600,7 @@ async function main() {
         assert.equal(requests.length, 2, 'scrolling up requests the messages cut by the refresh');
         assert.equal(requests[1].target, 11);
         assert.equal(requests[1].before, 30);
+        assert.equal(requests[1].olderEdge, 11, 'the older edge starts at the trimmed window head');
     });
 
     await test('rendered messages are ARIA articles with author/time labels and a single rover', async function () {

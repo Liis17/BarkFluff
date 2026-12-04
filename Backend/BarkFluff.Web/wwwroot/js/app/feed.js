@@ -1004,7 +1004,12 @@
                 ? current[current.length - 1].serverSequence
                 : historyLastSequence
             : Number.MAX_SAFE_INTEGER;
-        var anchor = firstArticle();
+        // Якорь — первое видимое сообщение: верхнее может уйти при обрезке головы окна.
+        var areaTop = messagesArea.getBoundingClientRect().top;
+        var anchor =
+            articleNodes().find(function (node) {
+                return node.getBoundingClientRect().bottom > areaTop;
+            }) || firstArticle();
         var anchorId = anchor && anchor.dataset.msgId;
         var anchorTop = anchor && anchor.getBoundingClientRect().top;
         var atBottom = messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight < 300;
@@ -1038,10 +1043,9 @@
                 }
                 if (signature(current) === signature(data.messages)) return;
                 deps.setMessages(data.messages);
-                trimMessages('head');
-                historyFirstSequence =
-                    data.messages.length > MAX_MESSAGES ? deps.getMessages()[0].serverSequence : data.firstSequence;
+                historyFirstSequence = data.firstSequence;
                 historyLastSequence = data.lastSequence;
+                trimMessages('head');
                 deps.mergePendingUploads(chatId);
                 return render().then(function () {
                     if (atBottom && !hasNewerGap) scrollToBottom();
