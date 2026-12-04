@@ -351,6 +351,10 @@ public class DockerService
                 ? timeout.GetInt32()
                 : null;
 
+        var restartCount = root.TryGetProperty("RestartCount", out var restarts) && restarts.ValueKind == JsonValueKind.Number
+            ? restarts.GetInt32()
+            : 0;
+
         return new ContainerRuntime(
             root.GetProperty("Id").GetString() ?? containerId,
             state.GetProperty("Status").GetString() ?? string.Empty,
@@ -358,7 +362,8 @@ public class DockerService
             root.GetProperty("Image").GetString() ?? string.Empty,
             DateTimeOffset.Parse(state.GetProperty("StartedAt").GetString()!, CultureInfo.InvariantCulture).UtcDateTime,
             addresses,
-            stopTimeout);
+            stopTimeout,
+            restartCount);
     }
 
     /// <summary>IP контейнера в Docker-сети, которую разделяет с админ-панелью</summary>

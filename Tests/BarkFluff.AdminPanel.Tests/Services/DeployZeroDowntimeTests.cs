@@ -84,6 +84,22 @@ public class DeployZeroDowntimeTests
     }
 
     [Fact]
+    public async Task Candidate_restarted_by_restart_policy_fails_at_once_even_when_running()
+    {
+        using var history = new TempDeployHistory();
+        var engine = new FakeDockerEngine { CandidateRestartCount = 3 };
+        var probe = new ScriptedReadinessProbe(HealthyWithFreshSnapshots());
+
+        var (job, _) = await RunUpdateAsync(engine, ZeroDowntimeOptions(readyTimeoutSeconds: 0), probe, history.Path);
+
+        Assert.Equal(DeployJobState.Failed, job.State);
+        var step = Assert.Single(job.Steps);
+        Assert.Contains("crash-loop", step.Message);
+        Assert.Equal(0, probe.Calls);
+        AssertOldKeptAndCandidateRemoved(engine);
+    }
+
+    [Fact]
     public async Task Readiness_snapshot_older_than_candidate_start_is_not_accepted()
     {
         using var history = new TempDeployHistory();
@@ -484,6 +500,7 @@ public class DeployZeroDowntimeTests
         public TaskCompletionSource<bool> PruneCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string NewImageId { get; set; } = "sha256:new";
         public string CandidateState { get; set; } = "running";
+        public int CandidateRestartCount { get; set; }
         public string ComposeConfig { get; set; } = """{"services":{"messages":{"image":"docker.barkfluff.com/barkfluff-messages-nightly:latest"}}}""";
 
         public bool ContainerExists(string id)
@@ -632,6 +649,7 @@ public class DeployZeroDowntimeTests
                     _containers.Add(new Container($"cand{++_created:D8}", $"barkfluff-messages-{index}", "messages", _images[MessagesRef], MessagesRef, "172.20.0.5")
                     {
                         State = CandidateState,
+                        RestartCount = CandidateRestartCount,
                         StartedAt = StartedAt,
                         CreatedAt = StartedAt
                     });
@@ -655,6 +673,7 @@ public class DeployZeroDowntimeTests
                 StartedAt = container.StartedAt.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 Health = (object?)null
             },
+            RestartCount = container.RestartCount,
             Config = new { Image = container.ConfiguredImage, StopTimeout = container.StopTimeout },
             NetworkSettings = new { Networks = new Dictionary<string, object> { [Network] = new { IPAddress = container.Ip } } }
         };
@@ -671,6 +690,7 @@ public class DeployZeroDowntimeTests
             public DateTime StartedAt { get; set; } = new(2026, 12, 4, 9, 30, 0, DateTimeKind.Utc);
             public DateTime CreatedAt { get; set; } = new(2026, 12, 4, 9, 30, 0, DateTimeKind.Utc);
             public int? StopTimeout { get; set; }
+            public int RestartCount { get; set; }
         }
     }
 }

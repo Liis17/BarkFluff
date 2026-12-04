@@ -817,6 +817,9 @@ public class DeployJobService : BackgroundService
                 return (false, $"контейнер не запустился (state={runtime.State})");
             if (runtime.State == "restarting")
                 return (false, "контейнер падает и перезапускается (crash-loop)");
+            // restart: always перезапускает упавший контейнер за доли секунды, и опрос может его не застать
+            if (runtime.RestartCount > 0)
+                return (false, $"контейнер перезапускался Docker-ом (crash-loop, перезапусков: {runtime.RestartCount})");
             if (runtime.ImageId != step.ExpectedImageId)
                 return (false, "контейнер запущен не на ожидаемом образе");
 
