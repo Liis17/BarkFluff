@@ -85,12 +85,18 @@
             deps.openChat(item.chatId);
             return;
         }
+        var intentId = deps.beginOpenIntent ? deps.beginOpenIntent() : null;
         BF.api
             .getPersonChatId(item.peerUserId)
             .then(function (d) {
                 if (!d || !d.chatId) return;
+                if (intentId != null && deps.isOpenIntentCurrent && !deps.isOpenIntentCurrent(intentId)) return;
                 close();
-                deps.openChat(d.chatId);
+                (deps.openPersonChat || deps.openChat)(
+                    d.chatId,
+                    null,
+                    intentId == null ? undefined : { intentId: intentId }
+                );
             })
             .catch(function () {
                 deps.showToast(BF.i18n.t('common.loadError'), true);

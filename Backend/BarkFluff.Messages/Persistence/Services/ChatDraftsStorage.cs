@@ -20,7 +20,10 @@ public class ChatDraftsStorage
             .SingleOrDefaultAsync(x => x.ChatId == chatId && x.UserId == userId, cancellationToken);
     }
 
-    public Task<List<Guid>> GetDraftChatIdsAsync(long userId, IReadOnlyCollection<Guid> chatIds)
+    public Task<List<Guid>> GetDraftChatIdsAsync(
+        long userId,
+        IReadOnlyCollection<Guid> chatIds,
+        CancellationToken cancellationToken = default)
     {
         if (chatIds.Count == 0)
         {
@@ -30,7 +33,7 @@ public class ChatDraftsStorage
         return _context.ChatDrafts
             .Where(x => x.UserId == userId && chatIds.Contains(x.ChatId))
             .Select(x => x.ChatId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<ChatDraft> UpsertAsync(

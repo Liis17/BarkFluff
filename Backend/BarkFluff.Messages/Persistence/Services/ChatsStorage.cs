@@ -1,6 +1,7 @@
 using BarkFluff.Messages.Domain;
 
 using Microsoft.EntityFrameworkCore;
+using Npgsql.EntityFrameworkCore.PostgreSQL;
 
 namespace BarkFluff.Messages.Persistence.Services;
 
@@ -116,6 +117,86 @@ public class ChatsStorage
         }
 
         return chats;
+    }
+
+    public async Task<Chat?> GetVisibleUserChat(long userId, Guid chatId, CancellationToken cancellationToken = default)
+    {
+        var chats = await GetVisibleUserChatsByIds(userId, [chatId], cancellationToken);
+        return chats.FirstOrDefault();
+    }
+
+    public async Task<List<Chat>> GetVisibleUserChatsByIds(
+        long userId,
+        IReadOnlyCollection<Guid> chatIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (chatIds.Count == 0)
+            return [];
+
+        var ids = chatIds.Distinct().ToArray();
+        var chats = await BuildVisibleUserChatProjection(userId)
+            .Where(chat => ids.Contains(chat.Id))
+            .ToListAsync(cancellationToken);
+        AddPendingPrivateChatPeers(chats, userId);
+
+        var order = ids.Select((id, index) => (id, index)).ToDictionary(item => item.id, item => item.index);
+        return chats.OrderBy(chat => order[chat.Id]).ToList();
+    }
+
+    public async Task<List<ChatPeerIdentity>> GetVisibleChatPeerIdentities(
+        long userId,
+        CancellationToken cancellationToken = default)
+    {
+        var identities = await GetVisibleUserChatEntities(userId)
+            .Where(chat => !chat.IsGroupChat)
+            .Select(chat => new
+            {
+                LocalUserId = chat.Type == ChatType.Private && chat.PrivateInviteState != PrivateChatInviteState.Accepted
+                    ? chat.PrivateUserLowId == userId ? chat.PrivateUserHighId : chat.PrivateUserLowId
+                    : chat.Members!.Where(member => member.UserId.HasValue && member.UserId != userId)
+                        .Select(member => member.UserId).FirstOrDefault(),
+                PeerUuid = chat.Members!.Where(member => !member.UserId.HasValue && member.UserUuid.HasValue)
+                    .Select(member => member.UserUuid).FirstOrDefault(),
+            })
+            .Where(identity => identity.LocalUserId.HasValue || identity.PeerUuid.HasValue)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return identities.Select(identity => new ChatPeerIdentity(identity.LocalUserId, identity.PeerUuid)).ToList();
+    }
+
+    public Task<List<Guid>> SearchVisibleUserChatIds(
+        long userId,
+        string query,
+        IReadOnlyCollection<long> matchedPeerUserIds,
+        IReadOnlyCollection<Guid> matchedPeerUuids,
+        bool includeSavedMessages,
+        Guid? afterChatId,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var pattern = $"%{EscapeLikePattern(query)}%";
+        var userIds = matchedPeerUserIds.Distinct().ToArray();
+        var peerUuids = matchedPeerUuids.Distinct().ToArray();
+        var chats = GetVisibleUserChatEntities(userId)
+            .Where(chat =>
+                chat.IsGroupChat && chat.Title != null && EF.Functions.ILike(chat.Title, pattern, "\\")
+                || !chat.IsGroupChat && (
+                    userIds.Length > 0 && (
+                        chat.Members!.Any(member => member.UserId.HasValue && member.UserId != userId && userIds.Contains(member.UserId.Value))
+                        || chat.Type == ChatType.Private
+                            && chat.PrivateInviteState != PrivateChatInviteState.Accepted
+                            && ((chat.PrivateUserLowId == userId && chat.PrivateUserHighId.HasValue && userIds.Contains(chat.PrivateUserHighId.Value))
+                                || (chat.PrivateUserHighId == userId && chat.PrivateUserLowId.HasValue && userIds.Contains(chat.PrivateUserLowId.Value))))
+                    || peerUuids.Length > 0 && chat.Members!.Any(member =>
+                        !member.UserId.HasValue && member.UserUuid.HasValue && peerUuids.Contains(member.UserUuid.Value))
+                    || includeSavedMessages && chat.Type == ChatType.Regular && chat.Members!.Any()
+                        && chat.Members.All(member => member.UserId == userId)));
+
+        if (afterChatId.HasValue)
+            chats = chats.Where(chat => chat.Id.CompareTo(afterChatId.Value) > 0);
+
+        return chats.OrderBy(chat => chat.Id).Take(take).Select(chat => chat.Id).ToListAsync(cancellationToken);
     }
 
     public async Task<Guid?> GetUserChatIdWithPerson(
@@ -775,7 +856,112 @@ public class ChatsStorage
             .Distinct()
             .ToListAsync();
     }
+
+    private IQueryable<Chat> GetVisibleUserChatEntities(long userId)
+    {
+        var eligibleChats = _context.Chats
+            .AsNoTracking()
+            .Include(chat => chat.Members)
+            .Where(chat => chat.Type == ChatType.Regular || chat.Type == ChatType.Private)
+            .Where(chat => chat.Members!.Any(member => member.UserId == userId)
+                || chat.Type == ChatType.Private
+                    && chat.PrivateInviteState == PrivateChatInviteState.Pending
+                    && (chat.PrivateUserLowId == userId || chat.PrivateUserHighId == userId))
+            .Where(chat => chat.Type == ChatType.Private
+                || _context.Messages.Any(message => message.ChatId == chat.Id && !message.IsDeleted))
+            .Select(chat => new
+            {
+                Chat = chat,
+                HiddenAt = chat.Members!.Where(member => member.UserId == userId)
+                    .Select(member => member.HiddenAt).FirstOrDefault(),
+                LastActivityAt = chat.Type == ChatType.Private
+                    ? _context.EncryptedMessages.Where(message => message.ChatId == chat.Id && !message.IsDeleted)
+                        .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt
+                    : _context.Messages.Where(message => message.ChatId == chat.Id && !message.IsDeleted)
+                        .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt,
+            });
+
+        return eligibleChats
+            .Where(item => item.HiddenAt == null || item.LastActivityAt > item.HiddenAt)
+            .Select(item => item.Chat);
+    }
+
+    private IQueryable<Chat> BuildVisibleUserChatProjection(long userId)
+    {
+        return GetVisibleUserChatEntities(userId)
+            .Select(chat => new
+            {
+                Chat = chat,
+                LastActivityAt = chat.Type == ChatType.Private
+                    ? _context.EncryptedMessages.Where(message => message.ChatId == chat.Id && !message.IsDeleted)
+                        .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt
+                    : _context.Messages.Where(message => message.ChatId == chat.Id && !message.IsDeleted)
+                        .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt,
+            })
+            .Select(item => new Chat
+            {
+                Id = item.Chat.Id,
+                Title = item.Chat.Title,
+                Picture = item.Chat.Picture,
+                IsGroupChat = item.Chat.IsGroupChat,
+                Members = item.Chat.Members,
+                Type = item.Chat.Type,
+                KdfSalt = item.Chat.KdfSalt,
+                PassphraseVerifier = item.Chat.PassphraseVerifier,
+                CreatedAt = item.Chat.CreatedAt,
+                PrivateUserLowId = item.Chat.PrivateUserLowId,
+                PrivateUserHighId = item.Chat.PrivateUserHighId,
+                PrivateInviteState = item.Chat.PrivateInviteState,
+                IsFederated = item.Chat.IsFederated,
+                FederatedStatus = item.Chat.FederatedStatus,
+                LastActivityAt = item.LastActivityAt,
+                CountUnread = item.Chat.Type == ChatType.Private
+                    ? _context.EncryptedMessages.Count(message =>
+                        message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId
+                        && message.Id > _context.PrivateChatReadStates
+                            .Where(state => state.ChatId == item.Chat.Id && state.UserId == userId)
+                            .Select(state => state.LastReadMessageId).FirstOrDefault())
+                    : _context.Messages.Count(message =>
+                        message.ChatId == item.Chat.Id && !message.IsDeleted && !message.ReadBy.Contains(userId)),
+                FirstUnreadMessageId = item.Chat.Type == ChatType.Private
+                    ? _context.EncryptedMessages
+                        .Where(message => message.ChatId == item.Chat.Id && !message.IsDeleted
+                            && message.SenderId != userId
+                            && message.Id > _context.PrivateChatReadStates
+                                .Where(state => state.ChatId == item.Chat.Id && state.UserId == userId)
+                                .Select(state => state.LastReadMessageId).FirstOrDefault())
+                        .Min(message => (long?)message.Id)
+                    : _context.Messages
+                        .Where(message => message.ChatId == item.Chat.Id && !message.IsDeleted
+                            && !message.ReadBy.Contains(userId))
+                        .Min(message => (long?)message.Id),
+                LastMessage = item.Chat.Type == ChatType.Private
+                    ? null
+                    : _context.Messages.Where(message => message.ChatId == item.Chat.Id && !message.IsDeleted)
+                        .OrderByDescending(message => message.SentAt).FirstOrDefault(),
+            });
+    }
+
+    private static void AddPendingPrivateChatPeers(List<Chat> chats, long userId)
+    {
+        foreach (var chat in chats.Where(chat => chat.Type == ChatType.Private && !chat.IsGroupChat))
+        {
+            if (chat.PrivateInviteState != PrivateChatInviteState.Accepted && chat.Members is { Count: 1 })
+                chat.PrivateInviterUserId = chat.Members[0].UserId;
+
+            var peerId = chat.PrivateUserLowId == userId ? chat.PrivateUserHighId : chat.PrivateUserLowId;
+            if (peerId.HasValue && chat.Members?.All(member => member.UserId != peerId.Value) == true)
+                chat.Members.Add(new ChatMember { UserId = peerId.Value, JoinedAt = chat.CreatedAt });
+        }
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 }
+
+public sealed record ChatPeerIdentity(long? LocalUserId, Guid? PeerUuid);
 
 public record PrivateChatCreationResult(Chat Chat, bool Created);
 

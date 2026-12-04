@@ -8,6 +8,7 @@ using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
+using Npgsql.EntityFrameworkCore.PostgreSQL;
 using NpgsqlTypes;
 
 namespace BarkFluff.Users.Persistence.Services;
@@ -20,6 +21,48 @@ public class UsersStorage
     {
         _usersContext = usersContext;
     }
+
+    public async Task<(List<long> LocalUserIds, List<Guid> PeerUuids)> MatchChatPeers(
+        string query,
+        IReadOnlyCollection<long> localUserIds,
+        IReadOnlyCollection<Guid> peerUuids,
+        CancellationToken cancellationToken)
+    {
+        var pattern = $"%{EscapeLikePattern(query)}%";
+        var localMatches = localUserIds.Count == 0
+            ? new List<long>()
+            : await _usersContext.Users
+                .AsNoTracking()
+                .Where(user => localUserIds.Contains(user.Id)
+                    && !user.IsDraft
+                    && user.AccountStatus == AccountStatus.Active
+                    && (EF.Functions.ILike(user.FirstName, pattern, "\\")
+                        || EF.Functions.ILike(user.LastName, pattern, "\\")
+                        || EF.Functions.ILike(user.FirstName + " " + user.LastName, pattern, "\\")
+                        || EF.Functions.ILike(user.Username, pattern, "\\")))
+                .Select(user => user.Id)
+                .ToListAsync(cancellationToken);
+
+        var remoteMatches = peerUuids.Count == 0
+            ? new List<Guid>()
+            : await _usersContext.RemoteUsers
+                .AsNoTracking()
+                .Where(user => peerUuids.Contains(user.Uuid)
+                    && !user.IsDeactivated
+                    && (EF.Functions.ILike(user.FirstName ?? string.Empty, pattern, "\\")
+                        || EF.Functions.ILike(user.LastName ?? string.Empty, pattern, "\\")
+                        || EF.Functions.ILike((user.FirstName ?? string.Empty) + " " + (user.LastName ?? string.Empty), pattern, "\\")
+                        || EF.Functions.ILike(user.Username, pattern, "\\")))
+                .Select(user => user.Uuid)
+                .ToListAsync(cancellationToken);
+
+        return (localMatches, remoteMatches);
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<User?> GetUserByUsername(string username)
     {
@@ -87,7 +130,7 @@ public class UsersStorage
         var users = await _usersContext.Users
             .AsNoTracking()
             .Include(u => u.Contact)
-            .Where(x => ids.Contains(x.Id))
+            .Where(x => ids.Contains(x.Id) && !x.IsDraft)
             .ToListAsync();
 
         return users;

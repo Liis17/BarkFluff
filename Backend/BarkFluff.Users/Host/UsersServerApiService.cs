@@ -34,6 +34,7 @@ using BarkFluff.Users.Features.GetUserByUsername;
 using BarkFluff.Users.Features.GetUserContacts;
 using BarkFluff.Users.Features.GetUsersByUuid;
 using BarkFluff.Users.Features.ListByIds;
+using BarkFluff.Users.Features.MatchChatPeers;
 using BarkFluff.Users.Features.OverrideDraftUser;
 using BarkFluff.Users.Features.Privacy.GetUserPrivacyServer;
 using BarkFluff.Users.Features.SearchUsersServer;
@@ -408,6 +409,12 @@ public class UsersServerApiService : UsersServerApi.UsersServerApiBase
         };
 
         return _mediator.Send(query);
+    }
+
+    public override Task<MatchChatPeersResponse> MatchChatPeers(MatchChatPeersRequest request, ServerCallContext context)
+    {
+        _metrics.Increment("chat_peer_matches");
+        return _mediator.Send(new MatchChatPeersQuery { Request = request }, context.CancellationToken);
     }
 
     public override Task<UpdateStorageLimitResponse> UpdateStorageLimit(UpdateStorageLimitRequest request, ServerCallContext context)

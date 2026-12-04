@@ -1,7 +1,5 @@
 /**
- * Opening a chat from outside the messenger: the bf_open_chat cookie (public user page), the ?chat= URL
- * parameter and push notifications. A link to a chat that is not in the loaded list first reloads the list once.
- * The ?stickers=<short name> parameter (redirect from /addstickers/<short name>) opens the sticker pack window.
+ * Opens chats from the public profile cookie, URL and push notifications.
  * Requires: BF.api; optional BF.stickerPack
  * Exposes: BF.deepLink
  */
@@ -11,8 +9,10 @@
     window.BF = window.BF || {};
 
     var deps;
-    var pendingPushChatId = null;
-    var refreshedPushChatId = null;
+    var pendingChatId = null;
+    var pendingFocusMessageId = null;
+    var requestVersion = 0;
+    var inFlight = null;
 
     function getCookie(name) {
         var m = document.cookie.match('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)');
@@ -27,65 +27,109 @@
         }
     }
 
-    // Если на странице пользователя (barkfluff.com/<username>) нажали «Написать в браузере»,
-    // там в cookie bf_open_chat записан username. Находим пользователя -> chatId -> открываем чат.
-    // Логика повторяет Android DeepLinkActivity: SearchUsers -> точное совпадение -> GetPersonChatId.
-    function openFromCookie() {
-        var uname = getCookie('bf_open_chat');
-        if (!uname) return;
-        deleteOpenChatCookie(); // одноразово: сразу удаляем
-        uname = uname.trim();
-        if (!uname) return;
+    function findChat(chatId) {
+        return (deps.getChats() || []).find(function (chat) {
+            return String(chat.id) === String(chatId);
+        });
+    }
 
-        BF.api
-            .searchUsers(uname, 0, 20)
-            .then(function (data) {
-                var list = (data && data.users) || [];
-                var target = null;
-                for (var i = 0; i < list.length; i++) {
-                    if ((list[i].username || '').toLowerCase() === uname.toLowerCase()) {
-                        target = list[i];
-                        break;
-                    }
-                }
-                if (!target) return; // точного совпадения нет — как в Android, ничего не открываем
-                return BF.api.getPersonChatId(target.id).then(function (d) {
-                    if (d && d.chatId) deps.openChat(d.chatId);
-                });
+    function finishOpen(chatId, focusMessageId, chat) {
+        if (chat && deps.addChat) deps.addChat(chat);
+        pendingChatId = null;
+        pendingFocusMessageId = null;
+        inFlight = null;
+        if (deps.setLoading) deps.setLoading(false);
+        deps.openChat(chatId, focusMessageId, { fromDeepLink: true });
+    }
+
+    function createAbortController() {
+        if (typeof AbortController !== 'undefined') return new AbortController();
+        return { signal: null, abort: function () {} };
+    }
+
+    function openFromPush(chatId, focusMessageId) {
+        if (chatId == null || String(chatId).trim() === '') return;
+        var id = String(chatId);
+        if (inFlight && pendingChatId === id) return;
+
+        if (inFlight) inFlight.controller.abort();
+        pendingChatId = id;
+        pendingFocusMessageId = focusMessageId || null;
+        var version = ++requestVersion;
+        var known = findChat(id);
+        if (known) {
+            finishOpen(id, pendingFocusMessageId);
+            return;
+        }
+
+        var controller = createAbortController();
+        var request = { id: id, version: version, controller: controller };
+        inFlight = request;
+        if (deps.setLoading) deps.setLoading(true);
+        Promise.resolve()
+            .then(function () {
+                if (request.version !== requestVersion || pendingChatId !== id) return null;
+                return deps.getChat(id, controller.signal);
             })
-            .catch(function (err) {
-                console.error('maybeOpenChatFromCookie failed:', err);
+            .then(function (chat) {
+                if (request.version !== requestVersion || pendingChatId !== id) return;
+                if (!chat) throw new Error('chat_unavailable');
+                finishOpen(id, pendingFocusMessageId, chat);
+            })
+            .catch(function (error) {
+                if (request.version !== requestVersion || pendingChatId !== id) return;
+                inFlight = null;
+                if (controller.signal && controller.signal.aborted) return;
+                if (deps.setLoading) deps.setLoading(false);
+                if (deps.onLoadError) deps.onLoadError(error, openPending);
             });
     }
 
-    function openFromPush(chatId) {
-        if (!chatId) return;
-        var known = deps.getChats().some(function (chat) {
-            return String(chat.id) === String(chatId);
-        });
-        if (!known) {
-            pendingPushChatId = chatId;
-            // A push may point to a chat outside the initial page of the list.
-            // Refresh it once before leaving the link pending.
-            if (refreshedPushChatId !== String(chatId)) {
-                refreshedPushChatId = String(chatId);
-                deps.loadChats(true)
-                    .then(function () {
-                        if (pendingPushChatId) openFromPush(pendingPushChatId);
-                    })
-                    .catch(function (err) {
-                        console.error('Could not load push target chat:', err);
-                    });
-            }
-            return;
-        }
-        pendingPushChatId = null;
-        refreshedPushChatId = null;
-        deps.openChat(chatId);
+    function openPending() {
+        if (pendingChatId) openFromPush(pendingChatId, pendingFocusMessageId);
     }
 
-    // ?chat=<id> (клик по push, переход по ссылке): параметр снимается из адреса, чат открывается.
-    // ?stickers=<имя> (ссылка /addstickers/<имя>): параметр снимается, открывается окно набора стикеров.
+    function cancelPending() {
+        requestVersion++;
+        if (inFlight) inFlight.controller.abort();
+        inFlight = null;
+        pendingChatId = null;
+        pendingFocusMessageId = null;
+        if (deps.setLoading) deps.setLoading(false);
+    }
+
+    // A public profile link resolves username -> person chat id, then the normal GetChat path loads metadata.
+    function openFromCookie() {
+        var uname = getCookie('bf_open_chat');
+        if (!uname) return;
+        deleteOpenChatCookie();
+        uname = uname.trim();
+        if (!uname) return;
+        var version = ++requestVersion;
+
+        return BF.api
+            .searchUsers(uname, 0, 20)
+            .then(function (data) {
+                if (version !== requestVersion) return;
+                var list = (data && data.users) || [];
+                var target = list.find(function (user) {
+                    return (user.username || '').toLowerCase() === uname.toLowerCase();
+                });
+                if (!target) return;
+                return BF.api.getPersonChatId(target.id).then(function (result) {
+                    if (version === requestVersion && result && result.chatId) {
+                        if (deps.openAuthorizedChat) deps.openAuthorizedChat(result.chatId);
+                        else openFromPush(result.chatId);
+                    }
+                });
+            })
+            .catch(function (error) {
+                if (version !== requestVersion) return;
+                if (deps.onLoadError) deps.onLoadError(error, null);
+                else console.error('maybeOpenChatFromCookie failed:', error);
+            });
+    }
+
     function openFromUrl() {
         var url = new URL(window.location.href);
         var chatId = url.searchParams.get('chat');
@@ -99,10 +143,6 @@
         if (stickerPackName && BF.stickerPack) BF.stickerPack.openByName(stickerPackName);
     }
 
-    function openPending() {
-        if (pendingPushChatId) openFromPush(pendingPushChatId);
-    }
-
     function init(options) {
         deps = options;
     }
@@ -112,6 +152,7 @@
         openFromCookie: openFromCookie,
         openFromUrl: openFromUrl,
         openFromPush: openFromPush,
-        openPending: openPending
+        openPending: openPending,
+        cancelPending: cancelPending
     };
 })();
