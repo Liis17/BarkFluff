@@ -1,5 +1,8 @@
 package com.barkfluff.client.history
 
+import io.grpc.Status
+import io.grpc.StatusException
+import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -25,6 +28,22 @@ import kotlin.math.pow
 
 /** Чат недоступен или не входит в каталог: ожидание завершается отказом, а не зависает. */
 class HistoryChatUnavailableException(val chat: HistoryChatKey) : IllegalStateException("History chat unavailable: ${chat.chatId}")
+
+/** Ошибки, которые повторный запрос того же чата не исправит. Сетевые и прочие временные ошибки сюда не входят. */
+private fun Exception.isPersistentChatError(): Boolean = when (this) {
+    is MessageHistoryProtocolException -> true
+    is StatusException, is StatusRuntimeException -> Status.fromThrowable(this).code in PERSISTENT_CHAT_CODES
+    else -> false
+}
+
+private val PERSISTENT_CHAT_CODES = setOf(
+    Status.Code.DATA_LOSS,
+    Status.Code.RESOURCE_EXHAUSTED,
+    Status.Code.INTERNAL,
+    Status.Code.INVALID_ARGUMENT,
+    Status.Code.FAILED_PRECONDITION,
+    Status.Code.OUT_OF_RANGE,
+)
 
 /** Координатор истории одного аккаунта. Владеет единственным history stream и очередью пересверки. */
 class MessageHistorySyncCoordinator(
@@ -54,6 +73,11 @@ class MessageHistorySyncCoordinator(
     private var visible: HistoryChatKey? = null
     private var rotation = 0
     private var failures = 0
+    /** Подряд неудачи многочатовых пакетов: после [ISOLATE_AFTER_BATCH_FAILURES] очередь идёт по одному чату. */
+    private var batchFailures = 0
+    private var isolating = false
+    /** Устойчивые неудачи чата в режиме по одному: после [MAX_CHAT_FAILURES] его ожидания отклоняются. */
+    private val chatFailures = mutableMapOf<HistoryChatKey, Int>()
     private var job: Job? = null
     private var unsupported: MessageHistoryUnsupportedException? = null
 
@@ -192,6 +216,8 @@ class MessageHistorySyncCoordinator(
             val outcomes = engineLock.withLock { engine.sync(batch) }
             synchronized(stateLock) {
                 failures = 0
+                batchFailures = 0
+                batch.forEach { chatFailures.remove(it) }
                 inFlight.removeAll(batch.toSet())
             }
             batch.forEach { chat ->
@@ -216,9 +242,35 @@ class MessageHistorySyncCoordinator(
             job?.cancel()
         } catch (error: Exception) {
             requeue(batch)
-            synchronized(stateLock) { failures++ }
+            synchronized(stateLock) {
+                failures++
+                recordFailureLocked(batch, error)
+            }
             backoff()
         }
+    }
+
+    /**
+     * Устойчивая ошибка (протокол, DATA_LOSS, RESOURCE_EXHAUSTED и др.) учитывается по чатам; временная — нет.
+     * Подряд неудачи пакета переводят очередь в режим по одному чату, чтобы испорченный чат не держал остальных.
+     * Чат, упавший по одному [MAX_CHAT_FAILURES] раз подряд, отклоняет свои ожидания и покидает очередь.
+     */
+    private fun recordFailureLocked(batch: List<HistoryChatKey>, error: Exception) {
+        if (!error.isPersistentChatError()) return
+        if (batch.size > 1) {
+            batchFailures++
+            if (batchFailures >= ISOLATE_AFTER_BATCH_FAILURES) isolating = true
+            return
+        }
+        val chat = batch.single()
+        val attempts = (chatFailures[chat] ?: 0) + 1
+        if (attempts < MAX_CHAT_FAILURES) {
+            chatFailures[chat] = attempts
+            return
+        }
+        chatFailures.remove(chat)
+        pending -= chat
+        failWaitersLocked(chat, error)
     }
 
     private suspend fun followWindow(window: List<HistoryChatKey>) {
@@ -301,7 +353,9 @@ class MessageHistorySyncCoordinator(
             }
         }
         val current = visible
-        val ordered = known.sortedByDescending { it == current }.take(HistoryLimits.MAX_BATCH_CHATS)
+        if (known.isEmpty()) isolating = false
+        val limit = if (isolating) 1 else HistoryLimits.MAX_BATCH_CHATS
+        val ordered = known.sortedByDescending { it == current }.take(limit)
         pending.removeAll(ordered.toSet())
         inFlight.addAll(ordered)
         ordered
@@ -354,6 +408,8 @@ class MessageHistorySyncCoordinator(
     }
 
     companion object {
+        const val ISOLATE_AFTER_BATCH_FAILURES = 2
+        const val MAX_CHAT_FAILURES = 3
         const val DEFAULT_CATALOG_REFRESH_MS = 15_000L
         const val DEFAULT_FOLLOW_WINDOW_MS = 180_000L
         const val DEFAULT_FOLLOW_REOPEN_MS = 1_000L

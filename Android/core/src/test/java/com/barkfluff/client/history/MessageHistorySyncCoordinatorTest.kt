@@ -6,6 +6,10 @@ import barkfluff.shared.Shared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import io.grpc.Status
+import io.grpc.StatusException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -259,16 +263,40 @@ class MessageHistorySyncCoordinatorTest {
         store: InMemoryHistoryStore,
         remote: MessageHistoryRemote,
         scope: CoroutineScope,
+        catalog: List<HistoryChatKey> = listOf(regular),
     ) = MessageHistorySyncCoordinator(
         engine = MessageHistorySyncEngine(store, remote),
         store = store,
-        catalog = { listOf(regular) },
+        catalog = { catalog },
         scope = scope,
         random = { 0.0 },
         catalogRefreshMs = 60_000L,
         followWindowMs = 180_000L,
         followReopenMs = 10L,
     )
+
+    @Test
+    fun persistentChatErrorIsIsolatedWhileOtherChatsKeepSyncing() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalog = listOf(chat(1), chat(2), chat(3))
+        val poisoned = chat(1)
+        val remote = FollowRemote(syncFrames = { cursors ->
+            if (cursors.any { it.chat == poisoned }) throw StatusException(Status.DATA_LOSS)
+            tailPerChat(cursors)
+        })
+        val coordinator = virtualCoordinator(store, remote, backgroundScope, catalog)
+
+        coordinator.start()
+        try {
+            // Общий предел: без изоляции пакет с испорченным чатом повторяется бесконечно и ожидания не завершаются.
+            val results = withTimeout(60_000L) { catalog.map { async { coordinator.await(it) } }.awaitAll() }
+            assertEquals(Result.success(Unit), results[1])
+            assertEquals(Result.success(Unit), results[2])
+            assertTrue(results[0].exceptionOrNull() is StatusException)
+        } finally {
+            coordinator.stop()
+        }
+    }
 
     @Test
     fun validationDoesNotWaitForActiveFollowWindow() = runTest {
