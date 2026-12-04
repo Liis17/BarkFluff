@@ -38,7 +38,9 @@ public sealed class ReadinessStartupGateTests
             Assert.True(await CanConnectAsync(port));
             using var response = await new HttpClient().GetAsync($"http://127.0.0.1:{port}/health/ready");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal(2, contributor.CheckCount);
+            // Минимум два вызова: первый вернул down, гейт открылся только после healthy.
+            // Точное число зависит от частоты опроса монитора и /health/ready, поэтому не фиксируем его.
+            Assert.True(contributor.CheckCount >= 2, $"проверок: {contributor.CheckCount}");
         }
         finally
         {
