@@ -48,6 +48,11 @@ async function main() {
         }
     });
     load('app/api.js');
+    assert.equal(BF.api.supportsHistory(), true);
+    const historyRequest = pb.SyncMessageHistoryRequest;
+    pb.SyncMessageHistoryRequest = undefined;
+    assert.equal(BF.api.supportsHistory(), false);
+    pb.SyncMessageHistoryRequest = historyRequest;
     const abort = new AbortController();
     let mapped;
     BF.api.syncMessageHistory(

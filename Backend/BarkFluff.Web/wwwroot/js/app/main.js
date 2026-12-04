@@ -914,7 +914,11 @@
         temporary: BF.tokens.isTemporary && BF.tokens.isTemporary(),
         getVisibleChat: function () { return currentChatId; },
         getVisibleMessages: function () { return messages; },
-        onDegraded: function () { console.warn('[history] Persistent history unavailable; using session memory.'); },
+        onDegraded: function (error) {
+            console.warn(error && error.message === 'history_browser_proto_outdated'
+                ? '[history] Browser protocol bundle outdated; using legacy history until update.'
+                : '[history] Persistent history unavailable; using session memory.');
+        },
         onChange: function (chatId, type) {
             if (type === 1 && !BF.privateChat.hasKey(chatId)) return;
             if (String(currentChatId) === chatId && currentChatType === type) BF.feed.refreshHistory();

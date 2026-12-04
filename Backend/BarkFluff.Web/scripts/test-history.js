@@ -400,6 +400,16 @@ async function main() {
         }
         await fallback.BF.history.stop(false);
     }
+    const staleBundle = harness();
+    staleBundle.api.supportsHistory = () => false;
+    staleBundle.BF.history.start({ endpoint: 'https://node.test', account: '1' });
+    assert.equal(
+        staleBundle.BF.history.enabled(0),
+        false,
+        'a stale cached browser Proto bundle must not start chunk RPCs'
+    );
+    await staleBundle.BF.history.stop(false);
+
     console.log('history: protocol, staging, promotion, tombstones, monotonic reads, sequence order and reset passed');
 }
 main().catch((error) => {

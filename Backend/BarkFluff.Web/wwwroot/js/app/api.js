@@ -339,6 +339,15 @@
             } : null
         };
     }
+    function supportsHistory() {
+        var pb = msgPb();
+        return typeof pb.SyncMessageHistoryRequest === 'function' &&
+            typeof pb.ValidateMessageChunkRequest === 'function' &&
+            typeof pb.GetMessageReadStatesRequest === 'function' &&
+            typeof messages().syncMessageHistory === 'function' &&
+            typeof messages().validateMessageChunk === 'function' &&
+            typeof messages().getMessageReadStates === 'function';
+    }
     function syncMessageHistory(cursors, onFrame, options) {
         options = options || {};
         var req = new (msgPb().SyncMessageHistoryRequest)();
@@ -1291,6 +1300,7 @@
         getPersonChatId: getPersonChatId,
         listMessages: listMessages,
         syncMessageHistory: syncMessageHistory,
+        supportsHistory: supportsHistory,
         validateMessageChunk: validateMessageChunk,
         getMessageReadStates: getMessageReadStates,
         sendMessage: sendMessage,

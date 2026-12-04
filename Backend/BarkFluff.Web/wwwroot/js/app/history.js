@@ -951,6 +951,12 @@
     }
     function start(config) {
         stop(false);
+        options = config;
+        if (BF.api.supportsHistory && !BF.api.supportsHistory()) {
+            unsupported = true;
+            if (config.onDegraded) config.onDegraded(new Error('history_browser_proto_outdated'));
+            return;
+        }
         try {
             var marker = window.localStorage && window.localStorage.getItem(logoutKey(config));
             if (marker && !config.temporary)
@@ -987,7 +993,7 @@
         }, 15000);
     }
     function stop(purge) {
-        if (purge && cache && options && !options.temporary) {
+        if (purge && options && !options.temporary) {
             try {
                 if (window.localStorage) window.localStorage.setItem(logoutKey(options), String(Date.now()));
             } catch {}
