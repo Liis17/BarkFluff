@@ -1,6 +1,7 @@
 package com.barkfluff.client.calls
 
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CallTerminalStateTrackerTest {
     @Test
     fun terminalStatePublishedBetweenActivityCollectorsIsConsumedOnceAfterReattach() = runTest {
