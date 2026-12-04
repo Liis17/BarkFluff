@@ -71,6 +71,12 @@ class ChatHistoryTimeline(
         showWindow(rebaseTo(highWater()), revalidatePresent = true)
     }
 
+    /** После инвалидации или переподключения: дождаться синхронизации, затем перечитать окно, сохранив позицию. */
+    suspend fun resync(): Result<HistoryWindowSnapshot> = guarded {
+        sync.await(chat).getOrThrow()
+        showWindow(rebaseTo(highWater()), revalidatePresent = true)
+    }
+
     /** Расширяет окно вверх одним чанком; без «старше есть» возвращает текущее окно. */
     suspend fun loadOlder(): Result<HistoryWindowSnapshot> = guarded {
         if (window == null) return@guarded showWindow(HistoryWindow.latest(highWater()), revalidatePresent = false)
@@ -85,10 +91,10 @@ class ChatHistoryTimeline(
 
     /**
      * Переход к сообщению: позиция из кеша, иначе ограниченный lookup по ID только ради serverSequence.
-     * Окно строится вокруг позиции и ревалидирует свои чанки.
+     * Окно строится вокруг позиции и ревалидирует свои чанки. Без [requireSync] (офлайн) синхронизации не ждём.
      */
-    suspend fun jumpTo(messageId: Long): Result<HistoryWindowSnapshot> = guarded {
-        sync.await(chat).getOrThrow()
+    suspend fun jumpTo(messageId: Long, requireSync: Boolean = true): Result<HistoryWindowSnapshot> = guarded {
+        if (requireSync) sync.await(chat).getOrThrow()
         val highWater = highWater()
         val sequence = locate(messageId)
         if (sequence > highWater) throw HistoryTargetMissingException(messageId)
