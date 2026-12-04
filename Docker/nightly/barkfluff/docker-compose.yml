@@ -10,8 +10,8 @@ services:
   
   beacon:
     image: docker.barkfluff.com/barkfluff-beacon-nightly:latest
-    container_name: beacon
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${BEACON_LOGNARA_ENABLE:-false}"
@@ -50,8 +50,8 @@ services:
 
   files:
     image: docker.barkfluff.com/barkfluff-files-nightly:latest
-    container_name: files
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${FILES_LOGNARA_ENABLE:-false}"
@@ -64,8 +64,8 @@ services:
 
   identity:
     image: docker.barkfluff.com/barkfluff-identity-nightly:latest
-    container_name: identity
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${IDENTITY_LOGNARA_ENABLE:-false}"
@@ -78,8 +78,8 @@ services:
 
   messages:
     image: docker.barkfluff.com/barkfluff-messages-nightly:latest
-    container_name: messages
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${MESSAGES_LOGNARA_ENABLE:-false}"
@@ -92,8 +92,8 @@ services:
 
   notification:
     image: docker.barkfluff.com/barkfluff-notification-nightly:latest
-    container_name: notification
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${NOTIFICATION_LOGNARA_ENABLE:-false}"
@@ -106,8 +106,8 @@ services:
 
   users:
     image: docker.barkfluff.com/barkfluff-users-nightly:latest
-    container_name: users
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${USERS_LOGNARA_ENABLE:-false}"
@@ -120,8 +120,8 @@ services:
 
   fast-auth:
     image: docker.barkfluff.com/barkfluff-fast-auth-nightly:latest
-    container_name: fast-auth
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${FAST_AUTH_LOGNARA_ENABLE:-false}"
@@ -134,8 +134,8 @@ services:
 
   updates:
     image: docker.barkfluff.com/barkfluff-updates-nightly:latest
-    container_name: updates
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${UPDATES_LOGNARA_ENABLE:-false}"
@@ -148,8 +148,8 @@ services:
 
   onliner:
     image: docker.barkfluff.com/barkfluff-onliner-nightly:latest
-    container_name: onliner
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${ONLINER_LOGNARA_ENABLE:-false}"
@@ -162,8 +162,8 @@ services:
 
   federation:
     image: docker.barkfluff.com/barkfluff-federation-nightly:latest
-    container_name: federation
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${FEDERATION_LOGNARA_ENABLE:-false}"
@@ -176,8 +176,8 @@ services:
 
   cloud-messaging:
     image: docker.barkfluff.com/barkfluff-cloud-messaging-nightly:latest
-    container_name: cloud-messaging
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       Firebase__ProjectId: "${FIREBASE_PROJECT_ID}"
@@ -195,8 +195,8 @@ services:
 
   web:
     image: docker.barkfluff.com/barkfluff-web-nightly:latest
-    container_name: web
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       MessagesService__Host: "http://messages:7007"
@@ -227,8 +227,8 @@ services:
 
   developers:
     image: docker.barkfluff.com/barkfluff-developers-nightly:latest
-    container_name: developers
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${DEVELOPERS_LOGNARA_ENABLE:-false}"
@@ -241,8 +241,8 @@ services:
 
   calls:
     image: docker.barkfluff.com/barkfluff-calls-nightly:latest
-    container_name: calls
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${CALLS_LOGNARA_ENABLE:-false}"
@@ -255,8 +255,8 @@ services:
 
   bots:
     image: docker.barkfluff.com/barkfluff-bots-nightly:latest
-    container_name: bots
     restart: always
+    stop_grace_period: 45s
     environment:
       <<: *common-variables
       LognaraEnable: "${BOTS_LOGNARA_ENABLE:-false}"
@@ -314,6 +314,8 @@ services:
       Mail__Accounts__3__Password: "${MAIL_PRIVACY_PASSWORD:-}"
       Mail__Accounts__4__Address: "security@barkfluff.com"
       Mail__Accounts__4__Password: "${MAIL_SECURITY_PASSWORD:-}"
+      Deploy__ZeroDowntime: "true"
+      Deploy__DnsSettleSeconds: "10"
       LognaraEnable: "${ADMIN_PANEL_LOGNARA_ENABLE:-false}"
       SeqEnable: "${ADMIN_PANEL_SEQ_ENABLE:-true}"
       ConsoleOutput: "${ADMIN_PANEL_CONSOLE_OUTPUT:-true}"
