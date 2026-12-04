@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.withTransaction
+import com.barkfluff.client.history.MessageHistoryStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import barkfluff.shared.Shared
@@ -1129,9 +1130,12 @@ interface ChatCacheDao {
         OutgoingMessageEntity::class,
         OutgoingAttachmentEntity::class,
         PendingMessageReadEntity::class,
-        PendingChatReadRangeEntity::class
+        PendingChatReadRangeEntity::class,
+        CachedHistoryChatStateEntity::class,
+        CachedHistoryChunkEntity::class,
+        CachedHistorySlotEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -1139,6 +1143,7 @@ abstract class ChatCacheDatabase : RoomDatabase() {
     abstract fun outgoingDao(): OutgoingMessageDao
     abstract fun pendingReadDao(): PendingMessageReadDao
     abstract fun pendingChatReadRangeDao(): PendingChatReadRangeDao
+    abstract fun chatHistoryDao(): ChatHistoryDao
 }
 
 class ChatCacheRepository(context: Context, private val secretChats: com.barkfluff.client.repository.SecretChatRepository? = null) : FederatedFirstMessageCache {
@@ -1167,6 +1172,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     private val _clearedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val clearedEvents = _clearedEvents.asSharedFlow()
+
+    /** Постоянная история по чанкам для аккаунта [scope]; записи внутри Room разделены по scope. */
+    fun messageHistoryStore(scope: CacheScope): MessageHistoryStore =
+        RoomMessageHistoryStore(scope.id) { database() }
 
     /**
      * Экран чата подтвердил прочтение. Сервер не рассылает ReadBy для уже прочитанных сообщений,
@@ -3127,6 +3136,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val scope = CacheScope.from(GlobalParam(appContext))
         val db = database()
         db.withTransaction {
+            val historyDao = db.chatHistoryDao()
+            historyDao.deleteAllSlots()
+            historyDao.deleteAllChunks()
+            historyDao.deleteAllStates()
             val dao = db.cacheDao()
             if (dao.legacyMessageEditVersionBackfill()?.legacyPayloadBackfillPending == true) {
                 preserveEditVersionsBeforeHistoryClear(db, dao)
@@ -3271,7 +3284,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12,
+                MIGRATION_11_12, MIGRATION_12_13,
             )
             .build()
     }
@@ -3746,6 +3759,35 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                         "bindingId TEXT NOT NULL, generation INTEGER NOT NULL, deleted INTEGER NOT NULL, " +
                         "plaintext TEXT, ciphertext BLOB, nonce BLOB, " +
                         "PRIMARY KEY(scopeId, deviceId, chatId, kind))"
+                )
+            }
+        }
+
+        /**
+         * Только новые таблицы постоянной истории по чанкам; существующие строки и индексы не меняются.
+         * Схема совпадает с сущностями MessageHistoryCacheEntities.kt (проверяется runMigrationsAndValidate).
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_chat_states (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, " +
+                        "serverScopeId TEXT NOT NULL, lastChunkId INTEGER NOT NULL, lastChunkHash TEXT NOT NULL, " +
+                        "observedRevision INTEGER NOT NULL, highWater INTEGER NOT NULL, ready INTEGER NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_chunks (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, chunkId INTEGER NOT NULL, " +
+                        "firstSequence INTEGER NOT NULL, lastSequence INTEGER NOT NULL, hash TEXT NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType, chunkId))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_slots (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, chunkId INTEGER NOT NULL, " +
+                        "sequence INTEGER NOT NULL, messageId INTEGER NOT NULL, deleted INTEGER NOT NULL, " +
+                        "payloadKind INTEGER NOT NULL, payload BLOB NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType, chunkId, sequence))"
                 )
             }
         }
