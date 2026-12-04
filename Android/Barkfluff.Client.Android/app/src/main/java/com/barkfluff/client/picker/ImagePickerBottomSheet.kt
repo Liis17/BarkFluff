@@ -3,6 +3,7 @@ package com.barkfluff.client.picker
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -24,6 +25,7 @@ import com.barkfluff.client.R
 import com.barkfluff.client.adapter.ImagePickerAdapter
 import com.barkfluff.client.adapter.MediaItem
 import com.barkfluff.client.databinding.BottomSheetImagePickerBinding
+import com.barkfluff.client.editor.EditedVideoSpec
 import com.barkfluff.client.editor.MediaEditCache
 import com.barkfluff.client.editor.MediaEditorActivity
 import com.barkfluff.client.editor.VideoEditCache
@@ -60,8 +62,11 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
     private var sendAsFile: Boolean = false
     private var sendSeparately: Boolean = false
-
-    private var onResult: ((ImagePickerResult) -> Unit)? = null
+    private var restoredFromState = false
+    private var resultPublished = false
+    private var restoredCaption: String? = null
+    private var restoredSelection: List<Uri> = emptyList()
+    private var restoredVideoSpecs: List<com.barkfluff.client.editor.EditedVideoSpec> = emptyList()
 
     // Pending camera URI для full-res capture (FileProvider)
     private var pendingCameraUri: Uri? = null
@@ -71,7 +76,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
     private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var cameraPermissionLauncher: ActivityResultLauncher<String>
     private lateinit var filePickerLauncher: ActivityResultLauncher<Array<String>>
-    private lateinit var editorLauncher: ActivityResultLauncher<android.content.Intent>
+    private lateinit var editorLauncher: ActivityResultLauncher<Intent>
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -85,17 +90,19 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
             val uri = pendingCameraUri ?: storedUri
             pendingCameraUri = null
             if (success && uri != null) {
-                onResult?.invoke(
+                publishResult(
                     ImagePickerResult(
                         uris = listOf(uri),
                         sendAsFile = false,
                         sendSeparately = false,
                         fromCamera = true,
                         captionText = "",
-                        isDocuments = false
-                    )
+                        isDocuments = false,
+                    ),
                 )
                 dismiss()
+            } else {
+                uri?.path?.let(::File)?.delete()
             }
         }
 
@@ -106,19 +113,20 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         ) { uris ->
             val wasLocked = AppLockGate.consumePickerResultWasLocked(activity)
             if (uris.isNotEmpty()) {
+                uris.forEach(::takePersistedReadGrant)
                 if (wasLocked) {
                     adapter.setSelectionFromUris(uris)
                     updateSelectionUI()
                 } else {
-                    onResult?.invoke(
+                    publishResult(
                         ImagePickerResult(
                             uris = uris,
                             sendAsFile = sendAsFile,
                             sendSeparately = sendSeparately,
                             fromCamera = false,
                             captionText = "",
-                            isDocuments = false
-                        )
+                            isDocuments = false,
+                        ),
                     )
                     dismiss()
                 }
@@ -148,15 +156,16 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         ) { uris ->
             AppLockGate.consumePickerResultWasLocked(activity)
             if (uris.isNotEmpty()) {
-                onResult?.invoke(
+                uris.forEach(::takePersistedReadGrant)
+                publishResult(
                     ImagePickerResult(
                         uris = uris,
                         sendAsFile = false,
                         sendSeparately = false,
                         fromCamera = false,
                         captionText = "",
-                        isDocuments = true
-                    )
+                        isDocuments = true,
+                    ),
                 )
                 dismiss()
             }
@@ -169,6 +178,20 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
     companion object {
         private const val TAG = "ImagePickerBottomSheet"
+        const val RESULT_REQUEST_KEY = "image_picker_result"
+        private const val STATE_SELECTION = "picker_selection"
+        private const val STATE_CAPTION = "picker_caption"
+        private const val STATE_SEND_AS_FILE = "picker_send_as_file"
+        private const val STATE_SEND_SEPARATELY = "picker_send_separately"
+        private const val STATE_CAMERA_URI = "picker_camera_uri"
+        private const val STATE_VIDEO_SPECS = "picker_video_specs"
+        private const val RESULT_URIS = "result_uris"
+        private const val RESULT_SEND_AS_FILE = "result_send_as_file"
+        private const val RESULT_SEND_SEPARATELY = "result_send_separately"
+        private const val RESULT_FROM_CAMERA = "result_from_camera"
+        private const val RESULT_CAPTION = "result_caption"
+        private const val RESULT_IS_DOCUMENTS = "result_is_documents"
+        private const val RESULT_HAS_VIDEO = "result_has_video"
         const val MAX_SELECTION = 10
         private const val RESULT_KEY_CAMERA = "barkfluff:image-picker:camera"
         private const val RESULT_KEY_SYSTEM_PICKER = "barkfluff:image-picker:system-picker"
@@ -177,11 +200,54 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         private const val RESULT_KEY_DOCUMENT_PICKER = "barkfluff:image-picker:document-picker"
         private const val RESULT_KEY_EDITOR = "barkfluff:image-picker:editor"
 
-        fun newInstance(onResult: (ImagePickerResult) -> Unit): ImagePickerBottomSheet {
-            return ImagePickerBottomSheet().apply {
-                this.onResult = onResult
-            }
+        fun newInstance(): ImagePickerBottomSheet = ImagePickerBottomSheet()
+
+        fun resultFromBundle(result: Bundle): ImagePickerResult = ImagePickerResult(
+            uris = result.getParcelableArrayList<Uri>(RESULT_URIS).orEmpty(),
+            sendAsFile = result.getBoolean(RESULT_SEND_AS_FILE),
+            sendSeparately = result.getBoolean(RESULT_SEND_SEPARATELY),
+            fromCamera = result.getBoolean(RESULT_FROM_CAMERA),
+            captionText = result.getString(RESULT_CAPTION).orEmpty(),
+            isDocuments = result.getBoolean(RESULT_IS_DOCUMENTS),
+            hasVideo = result.getBoolean(RESULT_HAS_VIDEO),
+        )
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        restoredFromState = savedInstanceState != null
+        savedInstanceState?.let { state ->
+            restoredCaption = state.getString(STATE_CAPTION)
+            restoredSelection = state.getParcelableArrayList<Uri>(STATE_SELECTION).orEmpty()
+            sendAsFile = state.getBoolean(STATE_SEND_AS_FILE)
+            sendSeparately = state.getBoolean(STATE_SEND_SEPARATELY)
+            pendingCameraUri = state.getString(STATE_CAMERA_URI)?.let(Uri::parse)
+            restoredVideoSpecs = state.getParcelableArrayList<Bundle>(STATE_VIDEO_SPECS)
+                .orEmpty()
+                .mapNotNull(::videoSpecFromState)
+            VideoEditCache.restore(restoredVideoSpecs)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::adapter.isInitialized) {
+            outState.putParcelableArrayList(STATE_SELECTION, ArrayList(adapter.getSelectedUrisForSending()))
+        }
+        outState.putString(STATE_CAPTION, _binding?.captionEditText?.text?.toString().orEmpty())
+        outState.putBoolean(STATE_SEND_AS_FILE, sendAsFile)
+        outState.putBoolean(STATE_SEND_SEPARATELY, sendSeparately)
+        outState.putString(STATE_CAMERA_URI, pendingCameraUri?.toString())
+        outState.putParcelableArrayList(
+            STATE_VIDEO_SPECS,
+            ArrayList(VideoEditCache.snapshot().map(::videoSpecToState)),
+        )
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        super.onViewStateRestored(savedInstanceState)
+        restoredCaption?.let(binding.captionEditText::setText)
+        restoredCaption = null
     }
 
     override fun onCreateView(
@@ -378,7 +444,54 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         binding.imagesRecyclerView.visibility = View.VISIBLE
         binding.emptyStateLayout.visibility = View.GONE
         adapter.setMedia(items)
+        if (restoredSelection.isNotEmpty()) {
+            adapter.setSelectionFromUris(restoredSelection)
+            restoredSelection = emptyList()
+            updateSelectionUI()
+        }
     }
+
+    private fun publishResult(result: ImagePickerResult) {
+        resultPublished = true
+        parentFragmentManager.setFragmentResult(
+            RESULT_REQUEST_KEY,
+            Bundle().apply {
+                putParcelableArrayList(RESULT_URIS, ArrayList(result.uris))
+                putBoolean(RESULT_SEND_AS_FILE, result.sendAsFile)
+                putBoolean(RESULT_SEND_SEPARATELY, result.sendSeparately)
+                putBoolean(RESULT_FROM_CAMERA, result.fromCamera)
+                putString(RESULT_CAPTION, result.captionText)
+                putBoolean(RESULT_IS_DOCUMENTS, result.isDocuments)
+                putBoolean(RESULT_HAS_VIDEO, result.hasVideo)
+            },
+        )
+    }
+
+    private fun takePersistedReadGrant(uri: Uri) {
+        runCatching {
+            requireContext().contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+    }
+
+    private fun videoSpecToState(spec: EditedVideoSpec): Bundle = Bundle().apply {
+        putString("uri", spec.uri.toString())
+        putLong("trim_start_ms", spec.trimStartMs)
+        putLong("trim_end_ms", spec.trimEndMs)
+        putBoolean("compress_to_480p", spec.compressTo480p)
+    }
+
+    private fun videoSpecFromState(state: Bundle): EditedVideoSpec? =
+        state.getString("uri")?.let(Uri::parse)?.let { uri ->
+            EditedVideoSpec(
+                uri = uri,
+                trimStartMs = state.getLong("trim_start_ms"),
+                trimEndMs = state.getLong("trim_end_ms", -1L),
+                compressTo480p = state.getBoolean("compress_to_480p", true),
+            )
+        }
 
     private fun showEmptyState() {
         binding.loadingProgress.visibility = View.GONE
@@ -475,7 +588,9 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         adapter.refreshEditedIndicators()
         updateSelectionUI()
 
-        if (send && !wasLocked) sendSelected()
+        val suppressRestoredSend = restoredFromState
+        restoredFromState = false
+        if (send && !wasLocked && !suppressRestoredSend) sendSelected()
     }
 
     private fun openPreview(item: MediaItem) {
@@ -580,7 +695,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         val selectedItems = adapter.getSelectedItems()
         val hasVideo = selectedItems.any { it.isVideo }
 
-        onResult?.invoke(
+        publishResult(
             ImagePickerResult(
                 uris = uris,
                 sendAsFile = sendAsFile,
@@ -601,9 +716,12 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // При закрытии пикера очищаем кеши правок (требование задачи)
-        MediaEditCache.clearAll()
-        VideoEditCache.clearAll()
+        if ((isRemoving || activity?.isFinishing == true) && activity?.isChangingConfigurations != true && !resultPublished) {
+            pendingCameraUri?.path?.let(::File)?.delete()
+            pendingCameraUri = null
+            MediaEditCache.clearAll()
+            VideoEditCache.clearAll()
+        }
     }
 }
 

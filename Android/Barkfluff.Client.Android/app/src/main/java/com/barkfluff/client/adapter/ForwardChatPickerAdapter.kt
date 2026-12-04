@@ -22,6 +22,13 @@ class ForwardChatPickerAdapter(
 
     fun getSelectedIds(): List<String> = selectedIds.toList()
 
+    fun restoreSelectedIds(ids: Collection<String>) {
+        selectedIds.clear()
+        selectedIds.addAll(ids.filter { id -> currentList.any { it.id == id } })
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatViewHolder {
         val binding = ItemChatForwardPickerBinding.inflate(
             LayoutInflater.from(parent.context), parent, false

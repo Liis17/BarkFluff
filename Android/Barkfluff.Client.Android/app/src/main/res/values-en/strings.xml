@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Add a caption…</string>
     <string name="share_btn_send">Send</string>
     <string name="share_sent_toast">Sent to %1$s</string>
+    <string name="share_staging">Adding to outgoing…</string>
+    <string name="share_sent_toast_short">Added</string>
+    <string name="share_result_uncertain">Result is unknown. Check Outgoing messages before trying again.</string>
     <string name="share_file_count">%1$d files</string>
 
     <!-- Welcome Screen -->
@@ -849,6 +852,8 @@
     <string name="create_group_recent_empty">No recent chats with people. Use search to find members</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
     <string name="create_group_avatar_failed">Could not upload cover</string>
+    <string name="create_group_avatar_missing">The cover image is unavailable. Choose it again.</string>
+    <string name="create_group_result_uncertain">Group creation may have completed. Check your chats before trying again.</string>
     <string name="cd_audio_call">Audio call</string>
     <string name="cd_video_call">Video call</string>
     <string name="group_info_title">Group info</string>
@@ -914,6 +919,7 @@
     <string name="call_livekit_connection_error">LiveKit connection error</string>
     <string name="call_reconnect_attempt">%1$s. Retrying %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Couldn\'t restore the connection</string>
+    <string name="call_process_interrupted">The call state could not be restored. Check the conversation before starting another call.</string>
     <string name="call_participant_default">Participant</string>
     <string name="call_mic_disable">Turn off microphone</string>
     <string name="call_mic_enable">Turn on microphone</string>
@@ -959,6 +965,7 @@
     <string name="call_direction_outgoing">Outgoing</string>
     <string name="call_direction_incoming">Incoming</string>
      <string name="call_accept_failed">Couldn\'t answer the call</string>
+    <string name="call_action_result_uncertain">The call action result is unknown. It was not repeated automatically.</string>
     <string name="call_server_not_configured">The call server is not configured</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, video on</string>
@@ -1117,6 +1124,10 @@
     <string name="private_chat_password_description">Both participants need the shared password to decrypt messages.</string>
     <string name="private_chat_password_too_short">The password must contain at least 6 characters</string>
      <string name="private_chat_open_failed">Couldn\'t open the private chat: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Private chat creation status is unknown</string>
+    <string name="private_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
+    <string name="encrypted_chat_create_uncertain_title">Chat creation status is unknown</string>
+    <string name="encrypted_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
 
     <!-- Registration runtime states -->
      <string name="register_crop_error">Couldn\'t crop the photo</string>
@@ -1139,6 +1150,7 @@
     <string name="register_account_confirmed">✓ Account confirmed</string>
      <string name="register_token_error">Couldn\'t create the token</string>
     <string name="register_photo_selected">Photo selected</string>
+    <string name="register_avatar_restore_missing">The photo could not be restored. Choose it again or continue without a photo.</string>
     <string name="register_photo_upload_error">Photo upload error: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Code copied</string>
@@ -1160,6 +1172,8 @@
     <string name="fast_auth_unknown">Unknown</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Error: %1$s</string>
+    <string name="fast_auth_result_uncertain">The Fast Auth result is unknown. Check connected devices before trying again.</string>
+    <string name="fast_auth_qr_expired">Confirmation was interrupted. Scan the QR code again.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">Exit app</string>
     <string name="logout_message">Are you sure you want to exit?</string>
@@ -1236,10 +1250,12 @@
      <string name="privacy_save_error">Couldn\'t save settings</string>
     <string name="folder_chats_empty">No chats selected</string>
      <string name="folder_save_error">Couldn\'t save the folder</string>
+    <string name="folder_save_uncertain">The folder may have been created. Check your folders before trying again.</string>
     <string name="folder_delete_title">Delete folder?</string>
     <string name="folder_delete_message">Chats will not be deleted, only the folder.</string>
      <string name="folder_delete_error">Couldn\'t delete</string>
     <string name="group_member_added">Member added</string>
+    <string name="group_member_result_uncertain">The result could not be confirmed. Check the group members before trying again.</string>
     <string name="group_members_load_error">Failed to load members</string>
     <string name="group_remove_member_message">Remove %1$s from the group?</string>
     <string name="group_name_empty">The name cannot be empty</string>
@@ -1259,6 +1275,7 @@
     <string name="forward_failed">Failed to forward</string>
     <string name="forward_success">Forwarded to %1$s</string>
     <string name="forward_partial">Forwarded: %1$d, errors: %2$d</string>
+    <string name="forward_interrupted">Forwarding was interrupted. Some messages may have been forwarded.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d chat</item>
         <item quantity="other">%1$d chats</item>
@@ -1269,6 +1286,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Failed to load</string>
+    <string name="media_download_interrupted">Download was interrupted. Open the file again to start a new download.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Remove from cache</string>
     <string name="file_not_in_cache">File not found in cache</string>
@@ -1321,6 +1339,7 @@
     <string name="update_invalid_url">Invalid update address</string>
     <string name="update_download_complete">Download complete</string>
     <string name="update_download_error">Download error</string>
+    <string name="update_download_interrupted">Download interrupted. Select an update to start again.</string>
     <string name="update_download_failed">Failed to download the update</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1387,6 +1406,7 @@
     <string name="register_login_mode_password_factor">Password and second factor</string>
     <string name="register_telegram_selected">Telegram will be used for confirmation</string>
     <string name="security_recovery_codes_title">Recovery codes</string>
+    <string name="security_action_result_unknown">The result of this action is unknown. Check your security settings before trying again.</string>
     <string name="login_mode_title">Sign-in method</string>
     <string name="login_mode_password">Password</string>
     <string name="login_mode_telegram">Sign in with Telegram</string>

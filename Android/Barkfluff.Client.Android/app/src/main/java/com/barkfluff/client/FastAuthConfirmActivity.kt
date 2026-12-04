@@ -7,22 +7,24 @@ import android.util.Log
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.databinding.ActivityFastAuthConfirmBinding
-import com.barkfluff.client.domain.gateway.FastAuthGateway
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 @AndroidEntryPoint
 class FastAuthConfirmActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityFastAuthConfirmBinding
-    @javax.inject.Inject lateinit var fastAuthGateway: FastAuthGateway
+    private val actionViewModel: FastAuthConfirmViewModel by viewModels()
 
     private lateinit var fastAuthId: String
-    private lateinit var confirmationCode: String
 
     companion object {
         private const val TAG = "FastAuthConfirmActivity"
@@ -49,7 +51,18 @@ class FastAuthConfirmActivity : AppCompatActivity() {
             finish()
             return
         }
-        confirmationCode = intent.getStringExtra(EXTRA_CONFIRMATION_CODE) ?: run {
+        val initialConfirmationCode = intent.getStringExtra(EXTRA_CONFIRMATION_CODE).orEmpty()
+        if (!actionViewModel.wasRestoredAfterProcessDeath) {
+            if (initialConfirmationCode.isNotBlank()) {
+                actionViewModel.setConfirmationCode(initialConfirmationCode)
+                intent.removeExtra(EXTRA_CONFIRMATION_CODE)
+            }
+            if (actionViewModel.state.value == FastAuthActionState.Idle && !actionViewModel.hasConfirmationCode()) {
+                finish()
+                return
+            }
+        } else if (actionViewModel.state.value == FastAuthActionState.Idle) {
+            Toast.makeText(this, R.string.fast_auth_qr_expired, Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -68,52 +81,47 @@ class FastAuthConfirmActivity : AppCompatActivity() {
 
         binding.buttonAccept.setOnClickListener { onAccept() }
         binding.buttonReject.setOnClickListener { onReject() }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                actionViewModel.state.collect { state ->
+                    val busy = state == FastAuthActionState.Accepting || state == FastAuthActionState.Rejecting
+                    val uncertain = state is FastAuthActionState.Uncertain
+                    setButtonsEnabled(!busy && !uncertain)
+                    binding.progressLoading.visibility = if (busy) View.VISIBLE else View.GONE
+                    when (state) {
+                        FastAuthActionState.Accepted, FastAuthActionState.Rejected -> if (actionViewModel.claimResult()) {
+                            setResult(RESULT_OK)
+                            finish()
+                        }
+                        is FastAuthActionState.Uncertain -> actionViewModel.claimUncertainNotice()?.let { uncertain ->
+                            val error = uncertain.error
+                            if (error != null && exitToLoginIfAccountRestricted(error)) return@collect
+                            Log.e(TAG, "Fast Auth action result is uncertain: ${uncertain.message}")
+                            val message = when {
+                                error == null -> getString(R.string.fast_auth_result_uncertain)
+                                accountRestrictionRpcMessage(error) != null -> accountRestrictionRpcMessage(error)!!
+                                else -> getString(R.string.fast_auth_error, uncertain.message)
+                            }
+                            Toast.makeText(
+                                this@FastAuthConfirmActivity,
+                                message,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
     }
 
     private fun onAccept() {
-        setButtonsEnabled(false)
-        binding.progressLoading.visibility = View.VISIBLE
-
-        lifecycleScope.launch {
-            val result = fastAuthGateway.accept(fastAuthId, confirmationCode)
-            binding.progressLoading.visibility = View.GONE
-
-            if (result.isSuccess) {
-                setResult(RESULT_OK)
-                finish()
-            } else {
-                val error = result.exceptionOrNull()
-                if (error != null && exitToLoginIfAccountRestricted(error)) return@launch
-                val msg = error?.let { accountRestrictionRpcMessage(it) ?: it.message }
-                    ?: getString(R.string.error)
-                Log.e(TAG, "Ошибка acceptFastAuth: $msg")
-                Toast.makeText(
-                    this@FastAuthConfirmActivity,
-                    if (error?.let(::accountRestrictionRpcMessage) != null) msg else getString(R.string.fast_auth_error, msg),
-                    Toast.LENGTH_LONG
-                ).show()
-                setButtonsEnabled(true)
-            }
-        }
+        actionViewModel.accept(fastAuthId)
     }
 
     private fun onReject() {
-        setButtonsEnabled(false)
-        binding.progressLoading.visibility = View.VISIBLE
-
-        lifecycleScope.launch {
-            val result = fastAuthGateway.reject(fastAuthId, confirmationCode)
-            result.onSuccess {
-                setResult(RESULT_OK)
-                finish()
-            }.onFailure { error ->
-                if (exitToLoginIfAccountRestricted(error)) return@onFailure
-                val msg = accountRestrictionRpcMessage(error) ?: error.message ?: getString(R.string.error)
-                Toast.makeText(this@FastAuthConfirmActivity, msg, Toast.LENGTH_LONG).show()
-                setButtonsEnabled(true)
-                binding.progressLoading.visibility = View.GONE
-            }
-        }
+        actionViewModel.reject(fastAuthId)
     }
 
     private fun setButtonsEnabled(enabled: Boolean) {

@@ -12,11 +12,13 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.barkfluff.client.adapter.UserAdapter
 import com.barkfluff.client.databinding.ActivitySearchBinding
-import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.model.UserProfile
@@ -36,8 +38,8 @@ class AddGroupMemberActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySearchBinding
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
-    @javax.inject.Inject lateinit var chatDirectoryGateway: ChatDirectoryGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
+    private val addMemberViewModel: AddGroupMemberViewModel by viewModels()
     private lateinit var userAdapter: UserAdapter
 
     private var chatId: String = ""
@@ -74,6 +76,33 @@ class AddGroupMemberActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
         setupSearchField()
         setupResultsList()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                addMemberViewModel.state.collect { state ->
+                    val adding = state is AddGroupMemberState.Adding
+                    showLoading(adding)
+                    when (state) {
+                        is AddGroupMemberState.Added -> if (!isFinishing) {
+                            if (addMemberViewModel.claimSuccessNotice()) {
+                                Toast.makeText(this@AddGroupMemberActivity, R.string.group_member_added, Toast.LENGTH_SHORT).show()
+                            }
+                            setResult(RESULT_OK)
+                            finish()
+                        }
+                        is AddGroupMemberState.Uncertain -> {
+                            if (addMemberViewModel.claimUncertainNotice()) {
+                                Toast.makeText(this@AddGroupMemberActivity, R.string.group_member_result_uncertain, Toast.LENGTH_LONG).show()
+                            }
+                            if (!isFinishing) {
+                                setResult(RESULT_OK)
+                                finish()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
     }
 
     private fun setupSearchField() {
@@ -140,18 +169,7 @@ class AddGroupMemberActivity : AppCompatActivity() {
     }
 
     private fun addMember(userData: UserProfile) {
-        lifecycleScope.launch {
-            showLoading(true)
-            val result = chatDirectoryGateway.addMember(chatId, userData.userId)
-            showLoading(false)
-            if (result.isSuccess) {
-                Toast.makeText(this@AddGroupMemberActivity, R.string.group_member_added, Toast.LENGTH_SHORT).show()
-                setResult(RESULT_OK)
-                finish()
-            } else {
-                Toast.makeText(this@AddGroupMemberActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-            }
-        }
+        addMemberViewModel.addMember(chatId, userData.userId)
     }
 
     private fun showLoading(show: Boolean) {

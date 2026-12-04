@@ -11,7 +11,9 @@ import android.view.View
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -33,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -46,6 +49,7 @@ class MediaViewerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMediaViewerBinding
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
+    private val viewModel: MediaViewerViewModel by viewModels()
     private var player: ExoPlayer? = null
     private var progressUpdateJob: Job? = null
 
@@ -54,6 +58,11 @@ class MediaViewerActivity : AppCompatActivity() {
     private var sessionToken: MediaSessionToken? = null
     private var isSeeking = false
     private var controlsVisible = true
+    private var restorePlaybackState = false
+    private var restoredPlaybackPosition = 0L
+    private var restoredWasPlaying = false
+    private var restoredControlsVisible = true
+    private var controlsRestorePending = false
 
     private lateinit var swipeHelper: SwipeToDismissHelper
 
@@ -67,6 +76,9 @@ class MediaViewerActivity : AppCompatActivity() {
         private const val EXTRA_CACHED_PATH = "cached_path"
         private const val EXTRA_CACHED_SCOPE = "cached_scope"
         private const val EXTRA_SESSION_GENERATION = "session_generation"
+        private const val STATE_POSITION = "media_viewer_position"
+        private const val STATE_WAS_PLAYING = "media_viewer_was_playing"
+        private const val STATE_CONTROLS_VISIBLE = "media_viewer_controls_visible"
 
         fun createIntent(
             context: Context,
@@ -91,6 +103,12 @@ class MediaViewerActivity : AppCompatActivity() {
             return
         }
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        restorePlaybackState = savedInstanceState != null
+        restoredPlaybackPosition = savedInstanceState?.getLong(STATE_POSITION) ?: 0L
+        restoredWasPlaying = savedInstanceState?.getBoolean(STATE_WAS_PLAYING) == true &&
+            !viewModel.wasRestoredAfterProcessDeath
+        restoredControlsVisible = savedInstanceState?.getBoolean(STATE_CONTROLS_VISIBLE, true) ?: true
+        controlsRestorePending = savedInstanceState != null
         binding = ActivityMediaViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -124,9 +142,19 @@ class MediaViewerActivity : AppCompatActivity() {
 
         if (existingCache != null) {
             setupPlayerWithFile(existingCache)
+        } else if (viewModel.loadState.value == MediaViewerLoadState.Interrupted) {
+            Toast.makeText(this, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
+            finish()
         } else {
             downloadAndPlay()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong(STATE_POSITION, player?.currentPosition ?: restoredPlaybackPosition)
+        outState.putBoolean(STATE_WAS_PLAYING, player?.isPlaying == true)
+        outState.putBoolean(STATE_CONTROLS_VISIBLE, controlsVisible)
+        super.onSaveInstanceState(outState)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -135,7 +163,9 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun setupPlayerWithFile(file: File) {
+        if (player != null) return
         binding.loadingProgress.visibility = View.GONE
+        applyRestoredControls()
         initPlayer(Uri.fromFile(file))
     }
 
@@ -144,19 +174,23 @@ class MediaViewerActivity : AppCompatActivity() {
         binding.loadingProgress.visibility = View.VISIBLE
         binding.controlsCard.visibility = View.INVISIBLE
         controlsVisible = false
+        viewModel.download(fileId, expectedSession)
         lifecycleScope.launch {
-            if (!MediaSessionGate.isCurrent(expectedSession)) return@launch
-            val file = fileMediaGateway.download(fileId)
-            withContext(Dispatchers.Main) {
-                binding.loadingProgress.visibility = View.GONE
-                if (file != null && MediaSessionGate.isCurrent(expectedSession) &&
-                    FileCache.isValidOpenFile(fileId, file, expectedSession.scopeId, expectedSession)
-                ) {
-                    showControls()
-                    setupPlayerWithFile(file)
-                } else {
-                    Toast.makeText(this@MediaViewerActivity, R.string.media_load_failed, Toast.LENGTH_SHORT).show()
-                    finish()
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                viewModel.loadState.collect { state ->
+                    when (state) {
+                        MediaViewerLoadState.Idle, MediaViewerLoadState.Loading -> Unit
+                        is MediaViewerLoadState.Ready -> setupPlayerWithFile(state.file)
+                        MediaViewerLoadState.Interrupted -> {
+                            Toast.makeText(this@MediaViewerActivity, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
+                            finish()
+                        }
+                        MediaViewerLoadState.Failed -> {
+                            binding.loadingProgress.visibility = View.GONE
+                            Toast.makeText(this@MediaViewerActivity, R.string.media_load_failed, Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                    }
                 }
             }
         }
@@ -172,7 +206,7 @@ class MediaViewerActivity : AppCompatActivity() {
             binding.playerView.player = exo
             exo.setMediaItem(MediaItem.fromUri(uri))
             exo.prepare()
-            exo.playWhenReady = true
+            exo.playWhenReady = !restorePlaybackState
 
             exo.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -180,6 +214,11 @@ class MediaViewerActivity : AppCompatActivity() {
                         updatePlayPauseIcon()
                         updatePlaybackProgress()
                         startProgressUpdates()
+                        if (restorePlaybackState) {
+                            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
+                            exo.playWhenReady = restoredWasPlaying
+                            restorePlaybackState = false
+                        }
                     }
                     if (state == Player.STATE_ENDED) {
                         binding.playPauseButton.setIconResource(R.drawable.icon_play)
@@ -195,6 +234,15 @@ class MediaViewerActivity : AppCompatActivity() {
                 }
             })
         }
+    }
+
+    private fun applyRestoredControls() {
+        if (!controlsRestorePending) return
+        controlsRestorePending = false
+        controlsVisible = restoredControlsVisible
+        binding.controlsCard.visibility = if (controlsVisible) View.VISIBLE else View.INVISIBLE
+        binding.controlsCard.alpha = if (controlsVisible) 1f else 0f
+        binding.controlsCard.translationY = if (controlsVisible) 0f else 24f * resources.displayMetrics.density
     }
 
     private fun updatePlayPauseIcon() {

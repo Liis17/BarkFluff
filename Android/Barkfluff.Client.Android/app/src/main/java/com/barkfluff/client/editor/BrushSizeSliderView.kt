@@ -52,6 +52,12 @@ class BrushSizeSliderView @JvmOverloads constructor(
     fun currentWidthPx(): Float =
         minBrushPx + (maxBrushPx - minBrushPx) * position
 
+    fun setCurrentWidthPx(widthPx: Float) {
+        position = ((widthPx - minBrushPx) / (maxBrushPx - minBrushPx)).coerceIn(0f, 1f)
+        invalidate()
+        onWidthChanged?.invoke(currentWidthPx())
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f

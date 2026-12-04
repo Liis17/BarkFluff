@@ -36,7 +36,6 @@ import java.io.File
  */
 @AndroidEntryPoint
 class ImageViewerActivity : AppCompatActivity() {
-
     private lateinit var binding: ActivityImageViewerBinding
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
 
@@ -49,7 +48,7 @@ class ImageViewerActivity : AppCompatActivity() {
     private lateinit var swipeHelper: SwipeToDismissHelper
 
     companion object {
-
+        private const val STATE_PAGE = "image_viewer_page"
         private const val EXTRA_FILE_IDS = "file_ids"
         private const val EXTRA_PREVIEW_URLS = "preview_urls"
         private const val EXTRA_START_POSITION = "start_position"
@@ -88,7 +87,8 @@ class ImageViewerActivity : AppCompatActivity() {
         previewUrls = intent.getStringArrayListExtra(EXTRA_PREVIEW_URLS) ?: emptyList()
         fileNames = intent.getStringArrayListExtra(EXTRA_FILE_NAMES) ?: emptyList()
         sourceMessageIds = intent.getLongArrayExtra(EXTRA_SOURCE_MESSAGE_IDS)?.toList() ?: emptyList()
-        startPosition = intent.getIntExtra(EXTRA_START_POSITION, 0)
+        startPosition = (savedInstanceState?.getInt(STATE_PAGE)
+            ?: intent.getIntExtra(EXTRA_START_POSITION, 0)).coerceIn(0, fileIds.lastIndex.coerceAtLeast(0))
 
         if (fileIds.isEmpty()) {
             finish()
@@ -217,6 +217,15 @@ class ImageViewerActivity : AppCompatActivity() {
 
     private fun updateForwardAvailability(position: Int) {
         binding.forwardButton.isEnabled = sourceMessageIds.getOrNull(position)?.let { it != 0L } == true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
+        outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

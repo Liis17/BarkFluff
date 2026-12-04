@@ -493,6 +493,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        supportFragmentManager.setFragmentResultListener(
+            ImagePickerBottomSheet.RESULT_REQUEST_KEY,
+            this,
+        ) { _, result ->
+            handleSelectedImages(ImagePickerBottomSheet.resultFromBundle(result))
+        }
         chatOpenTracePending = intent.getBooleanExtra(PerfTrace.EXTRA_CHAT_OPEN, false)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -1449,6 +1455,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
 
             result.onSuccess { response ->
+                voiceCallEvents.trackCall(response.callId)
                 startActivity(Intent(this@ChatActivity, CallActivity::class.java).apply {
                     putExtra(CallExtras.EXTRA_CALL_ID, response.callId)
                     putExtra(CallExtras.EXTRA_CALLER_NAME, chatTitle)
@@ -2670,9 +2677,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private fun pickImages() {
         if (!isGroupChat && peerAccountStatus != AccountStatus.ACTIVE) return
-        val imagePicker = ImagePickerBottomSheet.newInstance { result ->
-            handleSelectedImages(result)
-        }
+        val imagePicker = ImagePickerBottomSheet.newInstance()
         imagePicker.show(supportFragmentManager, IMAGE_PICKER_TAG)
     }
 
@@ -2870,6 +2875,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
             }
             updateAttachmentPreview()
+            com.barkfluff.client.editor.MediaEditCache.clearAll()
+            com.barkfluff.client.editor.VideoEditCache.clearAll()
             return
         }
 
@@ -2887,6 +2894,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
             }
             updateAttachmentPreview()
+            com.barkfluff.client.editor.MediaEditCache.clearAll()
+            com.barkfluff.client.editor.VideoEditCache.clearAll()
             return
         }
 
@@ -2924,6 +2933,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             sendSeparately = result.sendSeparately,
             sendAsFile = result.sendAsFile
         )))
+        com.barkfluff.client.editor.MediaEditCache.clearAll()
+        com.barkfluff.client.editor.VideoEditCache.clearAll()
     }
 
     private fun isStickerContent(uri: Uri, clipDescription: android.content.ClipDescription?, index: Int): Boolean {

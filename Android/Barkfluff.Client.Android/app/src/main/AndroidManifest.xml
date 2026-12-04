@@ -82,8 +82,7 @@
         <activity
             android:name=".SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait">
+            android:theme="@style/Theme.BarkfluffClientAndroid">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -94,7 +93,6 @@
             android:name=".DeepLinkActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid.Transparent"
-            android:screenOrientation="portrait"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -119,8 +117,7 @@
         <activity
             android:name=".WelcomeActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".AppLockActivity"
@@ -143,61 +140,52 @@
         <activity
             android:name=".ProxySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".SelectServerActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".LoginActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".RegisterActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"
             android:exported="false"
-            android:theme="@style/UCrop.ActivityTheme"
-            android:screenOrientation="portrait" />
+            android:theme="@style/UCrop.ActivityTheme" />
 
         <activity
             android:name=".MainActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:launchMode="singleTop" />
 
         <activity
             android:name=".OutgoingMessagesActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".ChatSearchActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SearchActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -205,28 +193,24 @@
             android:name=".CreateGroupChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".UserProfileActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".GroupInfoActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".AddGroupMemberActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -234,21 +218,18 @@
             android:name=".calls.IncomingCallActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
         <activity
             android:name=".calls.CallActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -268,144 +249,121 @@
             android:name=".editor.MediaEditorActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".editor.VideoEditorActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".AccountSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".BadgesSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".ResetPasswordActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SecuritySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".StorageSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".DevicesActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".QrScannerActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".FastAuthConfirmActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".NotificationSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".PrivacySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".PersonalizationSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".LanguageSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".UpdateActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".AboutActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".TestingSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".PinnedMessagesActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".CreateEncryptedChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ChatFoldersSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".FolderEditActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".FolderChatPickerActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".WidgetsSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <!-- Получатель системного «Поделиться» (ACTION_SEND / ACTION_SEND_MULTIPLE).
              launchMode=singleTop + документная таска: при свёрнутом приложении система
@@ -415,7 +373,6 @@
             android:name=".share.ShareReceiverActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:launchMode="singleTop"
             android:documentLaunchMode="intoExisting"
             android:excludeFromRecents="true">
@@ -444,7 +401,6 @@
             android:name=".widget.WidgetConfigureActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

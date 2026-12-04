@@ -15,6 +15,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.auth.AuthenticationChallengeDialog
 import com.barkfluff.client.auth.AuthenticationChallengeViewModel
+import com.barkfluff.client.auth.TransientSecretViewModel
 import com.barkfluff.client.databinding.ActivityResetPasswordBinding
 import com.barkfluff.client.domain.gateway.AuthenticationChallengeGateway
 import com.google.android.material.color.MaterialColors
@@ -30,6 +31,7 @@ class ResetPasswordActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityResetPasswordBinding
     private val authenticationChallengeViewModel: AuthenticationChallengeViewModel by viewModels()
+    private val transientSecrets: TransientSecretViewModel by viewModels()
     @javax.inject.Inject lateinit var authenticationChallengeGateway: AuthenticationChallengeGateway
 
     private var currentStep = 1
@@ -39,6 +41,8 @@ class ResetPasswordActivity : AppCompatActivity() {
         private const val TAG = "ResetPasswordActivity"
         private const val CONTENT_TOP_PADDING_DP = 16
         private const val FOOTER_BOTTOM_PADDING_DP = 18
+        private const val STATE_LOGIN = "reset_login"
+        private const val STATE_CHALLENGE_ACTIVE = "reset_challenge_active"
     }
 
     private fun Int.dpToPx(): Int = (this * resources.displayMetrics.density).toInt()
@@ -79,11 +83,27 @@ class ResetPasswordActivity : AppCompatActivity() {
         setupClickListeners()
         setupInputFields()
         setupPasswordWatchers()
+        if (authenticationChallengeViewModel.wasRestoredAfterProcessDeath) transientSecrets.clear()
+        binding.newPasswordEditText.setText(transientSecrets.primary)
+        binding.confirmPasswordEditText.setText(transientSecrets.confirmation)
+        savedInstanceState?.getString(STATE_LOGIN)?.let(binding.emailEditText::setText)
         if (authenticationChallengeViewModel.recoveryProof == null) {
             updateProgressUi(1)
+            val login = binding.emailEditText.text?.toString()?.trim().orEmpty()
+            if (savedInstanceState?.getBoolean(STATE_CHALLENGE_ACTIVE) == true &&
+                authenticationChallengeViewModel.hasActiveChallenge && login.isNotEmpty()
+            ) {
+                beginPasswordRecovery(login)
+            }
         } else {
             goToStep(2)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_LOGIN, binding.emailEditText.text?.toString().orEmpty())
+        outState.putBoolean(STATE_CHALLENGE_ACTIVE, authenticationChallengeViewModel.hasActiveChallenge)
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupClickListeners() {
@@ -153,10 +173,12 @@ class ResetPasswordActivity : AppCompatActivity() {
 
     private fun setupPasswordWatchers() {
         binding.newPasswordEditText.doAfterTextChanged {
+            transientSecrets.primary = it?.toString().orEmpty()
             updatePasswordStrengthUi(it?.toString() ?: "")
             updateConfirmPasswordMatchUi()
         }
         binding.confirmPasswordEditText.doAfterTextChanged {
+            transientSecrets.confirmation = it?.toString().orEmpty()
             updateConfirmPasswordMatchUi()
         }
         // Custom endIcon у TextInputLayout виден по умолчанию, а XML-атрибута видимости нет —
@@ -247,6 +269,7 @@ class ResetPasswordActivity : AppCompatActivity() {
                 this@ResetPasswordActivity,
                 authenticationChallengeGateway,
                 authenticationChallengeViewModel.controller,
+                authenticationChallengeViewModel,
             ).run(title = getString(R.string.reset_password_title)) {
                 authenticationChallengeGateway.beginPasswordRecovery(login)
             }
@@ -280,6 +303,7 @@ class ResetPasswordActivity : AppCompatActivity() {
             setLoading(false)
 
             if (result.isSuccess) {
+                transientSecrets.clear()
                 authenticationChallengeViewModel.recoveryProof = null
                 goToStep(3) // Экран успеха
             } else {

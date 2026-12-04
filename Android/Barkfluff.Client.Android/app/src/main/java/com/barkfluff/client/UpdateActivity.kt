@@ -6,7 +6,6 @@ import com.barkfluff.client.security.AppLockDeferredIntentHost
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
-import android.content.IntentSender
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
@@ -18,35 +17,27 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityUpdateBinding
 import com.barkfluff.client.notifications.NotificationHelper
-import com.barkfluff.client.security.TlsTransportFactory
 import com.barkfluff.client.utils.AppVersion
 import com.barkfluff.client.utils.ChannelVersionInfo
 import com.barkfluff.client.utils.SkeletonPulse
 import com.barkfluff.client.utils.UpdateChecker
-import com.barkfluff.client.utils.UpdateServerTls
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl
+import dagger.hilt.android.AndroidEntryPoint
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun fullScreenIntentPermissionState(canUseFullScreenIntent: Boolean): Int {
@@ -57,42 +48,40 @@ internal fun fullScreenIntentPermissionState(canUseFullScreenIntent: Boolean): I
     }
 }
 
+@AndroidEntryPoint
 class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityUpdateBinding
+    private val viewModel: UpdateActivityViewModel by viewModels()
 
     private var currentVersion: AppVersion? = null
 
     private var pendingDownloadChannel: String? = null
     private val skeletonPulse = SkeletonPulse()
-    private var installTriggered = false
 
     companion object {
         private const val TAG = "UpdateActivity"
 
-        /** Тот же файл чистит BarkFluffApplication.cleanupPendingUpdate() при старте. */
-        private const val UPDATE_FILE_NAME = "update_pending.apk"
         private const val MIN_APK_SIZE_BYTES = 100_000L
-        private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
-        private const val STORAGE_SERVICE_ID = 12
-        private const val PROGRESS_INTERVAL_MS = 100L
         private const val CHANNEL_RELEASE = "release"
         private const val CHANNEL_DEV = "dev"
         private const val CHANNEL_NIGHTLY = "nightly"
         private const val INSTALL_STATUS_ACTION = "com.barkfluff.client.ACTION_INSTALL_STATUS"
         private const val INSTALL_SESSION_ID_EXTRA = "install_session_id"
         private const val APK_SPLIT_NAME = "base.apk"
+        private const val STATE_PENDING_DOWNLOAD_CHANNEL = "update_pending_download_channel"
     }
 
     private val installPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) {
+        val channel = pendingDownloadChannel
+        pendingDownloadChannel = null
         if (packageManager.canRequestPackageInstalls()) {
-            pendingDownloadChannel?.let { startDownload(it) }
+            channel?.let(::startDownload)
         } else {
             Toast.makeText(this, R.string.update_install_permission_denied, Toast.LENGTH_SHORT).show()
         }
-        pendingDownloadChannel = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,15 +91,22 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        pendingDownloadChannel = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_CHANNEL)
         binding = ActivityUpdateBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         setupToolbar()
         setupCurrentVersion()
         setupClickListeners()
+        observeDownloadState()
         if (!handleInstallStatusIntent(intent)) {
             checkUpdates()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_DOWNLOAD_CHANNEL, pendingDownloadChannel)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -316,141 +312,66 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         startDownload(channel)
     }
 
-    /**
-     * Качаем APK сами, а не системным DownloadManager: тот работает в отдельном системном
-     * процессе, в него нельзя подставить SSLSocketFactory, поэтому CA сервера обновлений
-     * (см. [UpdateServerTls]) для него недоступен и TLS-рукопожатие не проходит.
-     */
     private fun startDownload(channel: String) {
-        val url = UpdateChecker.getDownloadUrl(channel).toHttpUrlOrNull()
-        if (url == null) {
+        if (UpdateChecker.getDownloadUrl(channel).toHttpUrlOrNull() == null) {
             Toast.makeText(this, R.string.update_invalid_url, Toast.LENGTH_SHORT).show()
             return
         }
+        viewModel.startDownload(channel)
+    }
 
-        installTriggered = false
-        val destFile = File(cacheDir, UPDATE_FILE_NAME)
-
-        binding.cardProgress.visibility = View.VISIBLE
-        binding.textDownloadStatus.text = getString(R.string.update_downloading)
-        binding.progressDownload.isIndeterminate = false
-        binding.progressDownload.progress = 0
-        binding.textDownloadPercent.text = getString(R.string.update_percent, 0)
-        setChannelButtonsEnabled(false)
-
+    private fun observeDownloadState() {
         lifecycleScope.launch {
-            val result = runCatching { downloadApk(url, destFile) }
-            // runCatching глотает и отмену — пробрасываем её обратно, чтобы не трогать UI
-            // уничтоженной активити.
-            val error = result.exceptionOrNull()
-            if (error is CancellationException) throw error
-
-            setChannelButtonsEnabled(true)
-
-            result
-                .onSuccess {
-                    binding.textDownloadStatus.text = getString(R.string.update_download_complete)
-                    binding.progressDownload.isIndeterminate = false
-                    binding.progressDownload.progress = 100
-                    installDownloadedApk(destFile)
-                }
-                .onFailure { cause ->
-                    Log.e(TAG, "Ошибка загрузки обновления", cause)
-                    runCatching { destFile.delete() }
-                    binding.textDownloadStatus.text = getString(R.string.update_download_error)
-                    Toast.makeText(this@UpdateActivity, R.string.update_download_failed, Toast.LENGTH_SHORT).show()
-                }
-        }
-    }
-
-    private suspend fun downloadApk(url: HttpUrl, destFile: File) = withContext(Dispatchers.IO) {
-        val transport = TlsTransportFactory(applicationContext)
-        if (transport.proxyEnabled) {
-            downloadApkOnce(url, destFile, embeddedTrust = null, transport = transport)
-        } else {
-            UpdateServerTls.withFallback { trust ->
-                downloadApkOnce(url, destFile, trust, transport)
-            }
-        }
-    }
-
-    private suspend fun downloadApkOnce(
-        url: HttpUrl,
-        destFile: File,
-        embeddedTrust: UpdateServerTls.Trust?,
-        transport: TlsTransportFactory
-    ) {
-        val client = transport.createOkHttpClientForService(url, STORAGE_SERVICE_ID) {
-            connectTimeout(30, TimeUnit.SECONDS)
-            readTimeout(60, TimeUnit.SECONDS)
-            // APK крупный — общий таймаут на вызов выключен, ограничиваемся паузами в чтении.
-            callTimeout(0, TimeUnit.MILLISECONDS)
-            embeddedTrust?.let { sslSocketFactory(it.socketFactory, it.trustManager) }
-        }
-
-        val request = Request.Builder().url(url).get().build()
-        val expectedGeneration = transport.transportGeneration
-        val call = client.newCall(request)
-        val generationListener = transport.addTransportGenerationListener { generation ->
-            if (generation != expectedGeneration) call.cancel()
-        }
-        try {
-            if (transport.transportGeneration != expectedGeneration) {
-                throw IOException("Transport configuration changed")
-            }
-            call.execute().use { response ->
-                if (!response.isSuccessful) throw IOException("Сервер обновлений вернул HTTP ${response.code}")
-                val body = response.body ?: throw IOException("Пустой ответ сервера обновлений")
-
-                val total = body.contentLength()
-                withContext(Dispatchers.Main) { binding.progressDownload.isIndeterminate = total <= 0 }
-
-                body.byteStream().use { input ->
-                    destFile.outputStream().use { output ->
-                        copyWithProgress(input, output, total)
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect { state ->
+                    when (state) {
+                        UpdateDownloadState.Idle -> Unit
+                        is UpdateDownloadState.Downloading -> renderDownloadProgress(state)
+                        is UpdateDownloadState.Ready -> {
+                            binding.cardProgress.visibility = View.VISIBLE
+                            binding.textDownloadStatus.setText(R.string.update_download_complete)
+                            binding.progressDownload.isIndeterminate = false
+                            binding.progressDownload.progress = 100
+                            installDownloadedApk(state.file)
+                        }
+                        is UpdateDownloadState.Failed -> {
+                            Log.e(TAG, "Update download failed: ${state.message}")
+                            binding.cardProgress.visibility = View.VISIBLE
+                            binding.textDownloadStatus.setText(R.string.update_download_error)
+                            setChannelButtonsEnabled(true)
+                        }
+                        UpdateDownloadState.Interrupted -> {
+                            binding.cardProgress.visibility = View.VISIBLE
+                            binding.textDownloadStatus.setText(R.string.update_download_interrupted)
+                            setChannelButtonsEnabled(true)
+                        }
+                        UpdateDownloadState.Installing -> scheduleInstallErrorHint()
+                        UpdateDownloadState.InstallInterrupted -> binding.cardInstallError.visibility = View.VISIBLE
+                        UpdateDownloadState.InstallFinished -> binding.cardInstallError.visibility = View.GONE
+                        is UpdateDownloadState.InstallFailed -> binding.cardInstallError.visibility = View.VISIBLE
                     }
                 }
             }
-        } finally {
-            generationListener?.close()
         }
     }
 
-    private suspend fun copyWithProgress(input: InputStream, output: OutputStream, total: Long) {
-        val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-        var downloaded = 0L
-        var lastReportAt = 0L
-
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val read = input.read(buffer)
-            if (read == -1) break
-            output.write(buffer, 0, read)
-            downloaded += read
-
-            val now = System.currentTimeMillis()
-            if (now - lastReportAt >= PROGRESS_INTERVAL_MS) {
-                lastReportAt = now
-                withContext(Dispatchers.Main) { showProgress(downloaded, total) }
-            }
-        }
-
-        withContext(Dispatchers.Main) { showProgress(downloaded, total) }
-    }
-
-    private fun showProgress(downloaded: Long, total: Long) {
-        if (total > 0) {
-            val percent = (downloaded * 100 / total).toInt()
+    private fun renderDownloadProgress(state: UpdateDownloadState.Downloading) {
+        binding.cardProgress.visibility = View.VISIBLE
+        binding.textDownloadStatus.setText(R.string.update_downloading)
+        binding.progressDownload.isIndeterminate = state.total <= 0
+        if (state.total > 0) {
+            val percent = (state.downloaded * 100 / state.total).toInt()
             binding.progressDownload.progress = percent
             binding.textDownloadPercent.text = getString(
                 R.string.update_download_progress,
                 percent,
-                formatSize(downloaded),
-                formatSize(total)
+                formatSize(state.downloaded),
+                formatSize(state.total),
             )
         } else {
-            binding.textDownloadPercent.text = getString(R.string.update_downloaded_size, formatSize(downloaded))
+            binding.textDownloadPercent.text = getString(R.string.update_downloaded_size, formatSize(state.downloaded))
         }
+        setChannelButtonsEnabled(false)
     }
 
     private fun scheduleInstallErrorHint() {
@@ -470,31 +391,18 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun installDownloadedApk(destFile: File) {
-        // Защита от двойного вызова
-        if (installTriggered) return
-        installTriggered = true
+        if (!viewModel.claimInstall()) return
 
         try {
             if (!destFile.exists() || destFile.length() < MIN_APK_SIZE_BYTES) {
                 Log.e(TAG, "APK invalid: size=${destFile.length()} — возможно сервер вернул не APK")
                 Toast.makeText(this, R.string.update_corrupt_file, Toast.LENGTH_SHORT).show()
-                installTriggered = false
+                viewModel.failInstall()
                 return
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                lifecycleScope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            installDownloadedApkWithPackageInstaller(destFile)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error installing APK with PackageInstaller", e)
-                        showInstallError(e.message.orEmpty())
-                    }
-                }
+                viewModel.installWithPackageInstaller(destFile)
                 return
             }
 
@@ -502,7 +410,7 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         } catch (e: Exception) {
             Log.e(TAG, "Error installing APK", e)
             Toast.makeText(this, getString(R.string.update_install_error, e.message.orEmpty()), Toast.LENGTH_SHORT).show()
-            installTriggered = false
+            viewModel.failInstall(e.message.orEmpty())
         }
     }
 
@@ -527,57 +435,9 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         scheduleInstallErrorHint()
     }
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun installDownloadedApkWithPackageInstaller(destFile: File) {
-        // Android 14+ сбрасывает это разрешение для sideload через ACTION_VIEW.
-        // Перед созданием session явно переносим фактическое состояние пользователя.
-        val fullScreenIntentState = fullScreenIntentPermissionState(
-            NotificationHelper.canUseFullScreenIntent(this)
-        )
-
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(packageName)
-            setSize(destFile.length())
-            setPermissionState(Manifest.permission.USE_FULL_SCREEN_INTENT, fullScreenIntentState)
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
-        }
-
-        val packageInstaller = packageManager.packageInstaller
-        var sessionId = -1
-        try {
-            sessionId = packageInstaller.createSession(params)
-            packageInstaller.openSession(sessionId).use { session ->
-                session.openWrite(APK_SPLIT_NAME, 0, destFile.length()).use { output ->
-                    destFile.inputStream().use { input ->
-                        input.copyTo(output, DOWNLOAD_BUFFER_BYTES)
-                    }
-                    session.fsync(output)
-                }
-                session.commit(createInstallStatusIntentSender(sessionId))
-            }
-        } catch (e: Exception) {
-            abandonInstallSessionIfValid(sessionId)
-            throw e
-        }
-    }
-
-    private fun createInstallStatusIntentSender(sessionId: Int): IntentSender {
-        val statusIntent = Intent(this, UpdateActivity::class.java).apply {
-            action = INSTALL_STATUS_ACTION
-            putExtra(INSTALL_SESSION_ID_EXTRA, sessionId)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        val statusPendingIntent = PendingIntent.getActivity(
-            this,
-            sessionId,
-            statusIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-        return statusPendingIntent.intentSender
-    }
-
     private fun handleInstallStatusIntent(intent: Intent?): Boolean {
         if (intent?.action != INSTALL_STATUS_ACTION) return false
+        setIntent(Intent(this, UpdateActivity::class.java))
 
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         when (status) {
@@ -600,12 +460,14 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
             PackageInstaller.STATUS_SUCCESS -> {
                 Log.i(TAG, "APK installation completed")
+                viewModel.completeInstall(success = true)
             }
 
             else -> {
                 abandonInstallSession(intent)
                 val statusMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
                 Log.e(TAG, "APK installation failed: status=$status, message=$statusMessage")
+                viewModel.completeInstall(success = false, message = statusMessage.ifBlank { "status=$status" })
                 showInstallError(statusMessage.ifBlank { "status=$status" })
             }
         }
@@ -623,17 +485,11 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private fun abandonInstallSession(intent: Intent) {
         val sessionId = intent.getIntExtra(INSTALL_SESSION_ID_EXTRA, -1)
-        abandonInstallSessionIfValid(sessionId)
-    }
-
-    private fun abandonInstallSessionIfValid(sessionId: Int) {
-        if (sessionId != -1) {
-            runCatching { packageManager.packageInstaller.abandonSession(sessionId) }
-        }
+        if (sessionId != -1) runCatching { packageManager.packageInstaller.abandonSession(sessionId) }
     }
 
     private fun showInstallError(message: String) {
-        installTriggered = false
+        viewModel.failInstall(message)
         binding.cardInstallError.visibility = View.VISIBLE
         Toast.makeText(
             this,

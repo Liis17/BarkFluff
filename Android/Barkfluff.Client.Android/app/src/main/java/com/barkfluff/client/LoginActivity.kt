@@ -22,6 +22,7 @@ import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.auth.AuthenticationChallengeDialog
 import com.barkfluff.client.auth.AuthenticationChallengeErrorException
 import com.barkfluff.client.auth.AuthenticationChallengeViewModel
+import com.barkfluff.client.auth.TransientSecretViewModel
 import com.barkfluff.client.databinding.ActivityLoginBinding
 import com.barkfluff.client.domain.gateway.AuthenticationChallengeGateway
 import com.barkfluff.client.domain.gateway.AuthGateway
@@ -67,6 +68,11 @@ class LoginActivity : AppCompatActivity() {
         private const val MIN_PASSWORD_LENGTH = 6
         private const val MEDIUM_WINDOW_MIN_WIDTH_DP = 600
         const val EXTRA_ACCOUNT_RESTRICTION_NOTICE = "account_restriction_notice"
+        private const val STATE_SIGN_IN_STAGE = "login_sign_in_stage"
+        private const val STATE_LOGIN_MODE = "login_mode"
+        private const val STATE_LOGIN_IDENTIFIER = "login_identifier"
+        private const val STATE_USE_RECOVERY_CODE = "login_use_recovery_code"
+        private const val STATE_CHALLENGE_ACTIVE = "login_challenge_active"
         /** Отступы hero-блока; складываются с системными инсетами. */
         private const val LOGIN_TOP_PADDING_DP = 20
         private const val LOGIN_BOTTOM_PADDING_DP = 16
@@ -77,6 +83,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var binding: ActivityLoginBinding
     private lateinit var globalParam: GlobalParam
     private val authenticationChallengeViewModel: AuthenticationChallengeViewModel by viewModels()
+    private val transientSecrets: TransientSecretViewModel by viewModels()
     @javax.inject.Inject lateinit var authGateway: AuthGateway
     @javax.inject.Inject lateinit var authenticationChallengeGateway: AuthenticationChallengeGateway
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
@@ -95,6 +102,19 @@ class LoginActivity : AppCompatActivity() {
 
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        savedInstanceState?.let { state ->
+            selectedLoginMode = state.getString(STATE_LOGIN_MODE)?.let { value ->
+                runCatching { AuthenticationLoginMode.valueOf(value) }.getOrDefault(AuthenticationLoginMode.PASSWORD)
+            } ?: AuthenticationLoginMode.PASSWORD
+            val restoredStage = state.getString(STATE_SIGN_IN_STAGE)?.let { value ->
+                runCatching { SignInStage.valueOf(value) }.getOrDefault(SignInStage.IDENTIFIER)
+            } ?: SignInStage.IDENTIFIER
+            signInStage = if (authenticationChallengeViewModel.wasRestoredAfterProcessDeath) {
+                SignInStage.IDENTIFIER
+            } else {
+                restoredStage
+            }
+        }
 
         applyAdaptiveContentWidth()
         globalParam = GlobalParam(this)
@@ -125,7 +145,41 @@ class LoginActivity : AppCompatActivity() {
         initIdentityClient()
         setupClickListeners()
         setupLoginFields()
+        if (authenticationChallengeViewModel.wasRestoredAfterProcessDeath) transientSecrets.clear()
+        binding.passwordEditText.setText(transientSecrets.primary)
+        savedInstanceState?.let { state ->
+            binding.usernameEditText.setText(state.getString(STATE_LOGIN_IDENTIFIER).orEmpty())
+            binding.recoveryCodeCheckBox.isChecked = state.getBoolean(STATE_USE_RECOVERY_CODE)
+        }
+        if (savedInstanceState?.getBoolean(STATE_CHALLENGE_ACTIVE) == true &&
+            !authenticationChallengeViewModel.wasRestoredAfterProcessDeath &&
+            authenticationChallengeViewModel.hasActiveChallenge &&
+            signInStage != SignInStage.IDENTIFIER
+        ) {
+            val login = binding.usernameEditText.text?.toString()?.trim().orEmpty()
+            if (login.isNotEmpty()) {
+                setLoadingState(true)
+                val generation = ++signInGeneration
+                lifecycleScope.launch {
+                    runSignInChallenge(
+                        generation,
+                        login,
+                        if (selectedLoginMode == AuthenticationLoginMode.TELEGRAM_LOGIN) "" else transientSecrets.primary,
+                        selectedLoginMode,
+                    )
+                }
+            }
+        }
         intent.getStringExtra(EXTRA_ACCOUNT_RESTRICTION_NOTICE)?.let(::showError)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SIGN_IN_STAGE, signInStage.name)
+        outState.putString(STATE_LOGIN_MODE, selectedLoginMode.name)
+        outState.putString(STATE_LOGIN_IDENTIFIER, binding.usernameEditText.text?.toString().orEmpty())
+        outState.putBoolean(STATE_USE_RECOVERY_CODE, binding.recoveryCodeCheckBox.isChecked)
+        outState.putBoolean(STATE_CHALLENGE_ACTIVE, authenticationChallengeViewModel.hasActiveChallenge)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -230,6 +284,7 @@ class LoginActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
+                transientSecrets.primary = s?.toString().orEmpty()
                 binding.passwordInputLayout.error = null
                 clearErrorIfNotIdentity()
             }
@@ -391,6 +446,7 @@ class LoginActivity : AppCompatActivity() {
             this,
             authenticationChallengeGateway,
             authenticationChallengeViewModel.controller,
+            authenticationChallengeViewModel,
         ).run(
             title = getString(R.string.login_2fa_title),
             useRecoveryCode = useRecoveryCode,
@@ -447,6 +503,7 @@ class LoginActivity : AppCompatActivity() {
         signInStage = SignInStage.IDENTIFIER
         selectedLoginMode = AuthenticationLoginMode.PASSWORD
         binding.passwordEditText.text?.clear()
+        transientSecrets.clear()
         binding.passwordInputLayout.error = null
         binding.recoveryCodeCheckBox.isChecked = false
         if (clearError) {

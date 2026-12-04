@@ -30,6 +30,7 @@ import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.editor.MediaEditCache
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.grpc.GrpcClientRegistry
 import com.barkfluff.client.grpc.RealtimeService
@@ -196,6 +197,7 @@ class BarkFluffApplication : Application() {
         Trace.beginSection(PerfTrace.APPLICATION_ON_CREATE)
         try {
             super.onCreate()
+            MediaEditCache.initialize(this)
             RuleController.getInstance(this).setRules(RuleController.parseRules(this, R.xml.chat_split_rules))
             onApplicationCreate()
         } finally {

@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Beschriftung hinzufügen…</string>
     <string name="share_btn_send">Senden</string>
     <string name="share_sent_toast">An %1$s gesendet</string>
+    <string name="share_staging">Wird zu den ausgehenden Nachrichten hinzugefügt…</string>
+    <string name="share_sent_toast_short">Hinzugefügt</string>
+    <string name="share_result_uncertain">Ergebnis unbekannt. Prüfe ausgehende Nachrichten, bevor du es erneut sendest.</string>
     <string name="share_file_count">%1$d Dateien</string>
 
     <!-- Welcome Screen -->
@@ -850,6 +853,8 @@
     <string name="create_group_recent_empty">Keine letzten Chats mit Personen. Finde Mitglieder über die Suche</string>
     <string name="create_group_failed">Gruppe konnte nicht erstellt werden: %1$s</string>
     <string name="create_group_avatar_failed">Titelbild konnte nicht hochgeladen werden</string>
+    <string name="create_group_avatar_missing">Das Titelbild ist nicht verfügbar. Wähle es erneut aus.</string>
+    <string name="create_group_result_uncertain">Die Gruppe könnte erstellt worden sein. Prüfen Sie Ihre Chats, bevor Sie es erneut versuchen.</string>
     <string name="cd_audio_call">Audioanruf</string>
     <string name="cd_video_call">Videoanruf</string>
     <string name="group_info_title">Gruppeninfo</string>
@@ -915,6 +920,7 @@
     <string name="call_livekit_connection_error">LiveKit-Verbindungsfehler</string>
     <string name="call_reconnect_attempt">%1$s. Neuer Versuch %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Verbindung konnte nicht wiederhergestellt werden</string>
+    <string name="call_process_interrupted">Der Anrufstatus konnte nicht wiederhergestellt werden. Prüfen Sie den Chat, bevor Sie erneut anrufen.</string>
     <string name="call_participant_default">Teilnehmer</string>
     <string name="call_mic_disable">Mikrofon ausschalten</string>
     <string name="call_mic_enable">Mikrofon einschalten</string>
@@ -960,6 +966,7 @@
     <string name="call_direction_outgoing">Ausgehend</string>
     <string name="call_direction_incoming">Eingehend</string>
     <string name="call_accept_failed">Anruf konnte nicht angenommen werden</string>
+    <string name="call_action_result_uncertain">Der Status der Anrufaktion ist unbekannt. Sie wurde nicht automatisch wiederholt.</string>
     <string name="call_server_not_configured">Der Anrufserver ist nicht konfiguriert</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, Video aktiviert</string>
@@ -1118,6 +1125,10 @@
     <string name="private_chat_password_description">Beide Teilnehmer benötigen das gemeinsame Passwort, um Nachrichten zu entschlüsseln.</string>
     <string name="private_chat_password_too_short">Das Passwort muss mindestens 6 Zeichen enthalten</string>
     <string name="private_chat_open_failed">Privater Chat konnte nicht geöffnet werden: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Status der privaten Chat-Erstellung unbekannt</string>
+    <string name="private_chat_create_uncertain">Der Chat wurde möglicherweise erstellt, aber die Antwort ging verloren. Prüfe deine Chatliste, bevor du es erneut versuchst.</string>
+    <string name="encrypted_chat_create_uncertain_title">Status der Chaterstellung unbekannt</string>
+    <string name="encrypted_chat_create_uncertain">Der Chat wurde möglicherweise erstellt, aber die Antwort ging verloren. Prüfe deine Chatliste, bevor du es erneut versuchst.</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">Foto konnte nicht zugeschnitten werden</string>
@@ -1140,6 +1151,7 @@
     <string name="register_account_confirmed">✓ Konto bestätigt</string>
     <string name="register_token_error">Token konnte nicht erstellt werden</string>
     <string name="register_photo_selected">Foto ausgewählt</string>
+    <string name="register_avatar_restore_missing">Das Foto konnte nicht wiederhergestellt werden. Wähle es erneut aus oder fahre ohne Foto fort.</string>
     <string name="register_photo_upload_error">Fehler beim Hochladen des Fotos: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Code kopiert</string>
@@ -1161,6 +1173,8 @@
     <string name="fast_auth_unknown">Unbekannt</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Fehler: %1$s</string>
+    <string name="fast_auth_result_uncertain">Das Ergebnis von Fast Auth ist unbekannt. Prüfe verbundene Geräte, bevor du es erneut versuchst.</string>
+    <string name="fast_auth_qr_expired">Die Bestätigung wurde unterbrochen. Scanne den QR-Code erneut.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">App beenden</string>
     <string name="logout_message">Möchtest du die App wirklich beenden?</string>
@@ -1237,10 +1251,12 @@
     <string name="privacy_save_error">Einstellungen konnten nicht gespeichert werden</string>
     <string name="folder_chats_empty">Keine Chats ausgewählt</string>
     <string name="folder_save_error">Ordner konnte nicht gespeichert werden</string>
+    <string name="folder_save_uncertain">Der Ordner wurde möglicherweise erstellt. Prüfe deine Ordner, bevor du es erneut versuchst.</string>
     <string name="folder_delete_title">Ordner löschen?</string>
     <string name="folder_delete_message">Chats werden nicht gelöscht, nur der Ordner.</string>
     <string name="folder_delete_error">Löschen nicht möglich</string>
     <string name="group_member_added">Mitglied hinzugefügt</string>
+    <string name="group_member_result_uncertain">Das Ergebnis konnte nicht bestätigt werden. Prüfe die Gruppenmitglieder, bevor du es erneut versuchst.</string>
     <string name="group_members_load_error">Mitglieder konnten nicht geladen werden</string>
     <string name="group_remove_member_message">%1$s aus der Gruppe entfernen?</string>
     <string name="group_name_empty">Der Name darf nicht leer sein</string>
@@ -1260,6 +1276,7 @@
     <string name="forward_failed">Weiterleiten fehlgeschlagen</string>
     <string name="forward_success">Weitergeleitet an %1$s</string>
     <string name="forward_partial">Weitergeleitet: %1$d, Fehler: %2$d</string>
+    <string name="forward_interrupted">Die Weiterleitung wurde unterbrochen. Einige Nachrichten wurden möglicherweise bereits weitergeleitet.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d Chat</item>
         <item quantity="other">%1$d Chats</item>
@@ -1270,6 +1287,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Laden fehlgeschlagen</string>
+    <string name="media_download_interrupted">Der Download wurde unterbrochen. Öffne die Datei erneut, um einen neuen Download zu starten.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Aus dem Cache entfernen</string>
     <string name="file_not_in_cache">Datei nicht im Cache gefunden</string>
@@ -1322,6 +1340,7 @@
     <string name="update_invalid_url">Ungültige Update-Adresse</string>
     <string name="update_download_complete">Download abgeschlossen</string>
     <string name="update_download_error">Download-Fehler</string>
+    <string name="update_download_interrupted">Download unterbrochen. Wähle ein Update, um erneut zu starten.</string>
     <string name="update_download_failed">Update konnte nicht heruntergeladen werden</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1388,6 +1407,7 @@
     <string name="register_login_mode_password_factor">Passwort und zweiter Faktor</string>
     <string name="register_telegram_selected">Telegram wird zur Bestätigung verwendet</string>
     <string name="security_recovery_codes_title">Wiederherstellungscodes</string>
+    <string name="security_action_result_unknown">Das Ergebnis dieser Aktion ist unbekannt. Prüfe deine Sicherheitseinstellungen, bevor du es erneut versuchst.</string>
     <string name="login_mode_title">Anmeldemethode</string>
     <string name="login_mode_password">Passwort</string>
     <string name="login_mode_telegram">Mit Telegram anmelden</string>

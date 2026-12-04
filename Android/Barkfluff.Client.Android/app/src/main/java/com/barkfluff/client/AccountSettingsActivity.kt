@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityAccountSettingsBinding
@@ -42,10 +43,20 @@ class AccountSettingsActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "AccountSettingsActivity"
+        private const val STATE_EDIT_FIELD = "account_settings_edit_field"
+        private const val STATE_EDIT_DRAFT = "account_settings_edit_draft"
     }
+
+    private enum class ProfileField { FIRST_NAME, LAST_NAME, USERNAME, BIO }
+
+    private var activeEditField: ProfileField? = null
+    private var activeEditInput: TextInputEditText? = null
 
     private val pickMedia = AppLockGate.registerActivityResult(this, ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             startUCrop(uri)
         }
     }
@@ -79,6 +90,19 @@ class AccountSettingsActivity : AppCompatActivity() {
         setupToolbar()
         setupClickListeners()
         updateUI()
+        savedInstanceState?.getString(STATE_EDIT_FIELD)?.let { value ->
+            runCatching { ProfileField.valueOf(value) }.getOrNull()?.let { field ->
+                showEditDialog(field, savedInstanceState.getString(STATE_EDIT_DRAFT).orEmpty())
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        activeEditField?.let { field ->
+            outState.putString(STATE_EDIT_FIELD, field.name)
+            outState.putString(STATE_EDIT_DRAFT, activeEditInput?.text?.toString().orEmpty())
+        }
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupToolbar() {
@@ -93,64 +117,19 @@ class AccountSettingsActivity : AppCompatActivity() {
         }
 
         binding.itemFirstName.setOnClickListener {
-            showEditDialog(getString(R.string.account_first_name), globalParam.firstName) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeName(newValue, globalParam.lastName)
-                    if (result.isSuccess) {
-                        globalParam.firstName = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            showEditDialog(ProfileField.FIRST_NAME, globalParam.firstName)
         }
 
         binding.itemLastName.setOnClickListener {
-            showEditDialog(getString(R.string.account_last_name), globalParam.lastName, allowEmpty = true) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeName(globalParam.firstName, newValue)
-                    if (result.isSuccess) {
-                        globalParam.lastName = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            showEditDialog(ProfileField.LAST_NAME, globalParam.lastName)
         }
 
         binding.itemUsername.setOnClickListener {
-            showEditDialog(getString(R.string.account_username), globalParam.userName) { newValue ->
-                lifecycleScope.launch {
-                    val checkResult = userDirectoryGateway.checkUsername(newValue)
-                    if (checkResult.isSuccess && checkResult.getOrNull() == false) {
-                        val result = userProfileGateway.changeUsername(newValue)
-                        if (result.isSuccess) {
-                            globalParam.userName = newValue
-                            updateUI()
-                        } else {
-                            Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, R.string.account_username_taken, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            showEditDialog(ProfileField.USERNAME, globalParam.userName)
         }
 
         binding.itemBio.setOnClickListener {
-            showEditDialog(getString(R.string.account_bio), globalParam.description, allowEmpty = true) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeBio(newValue)
-                    if (result.isSuccess) {
-                        globalParam.description = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            showEditDialog(ProfileField.BIO, globalParam.description)
         }
 
         binding.buttonLogout.setOnClickListener {
@@ -214,7 +193,9 @@ class AccountSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEditDialog(title: String, currentValue: String, allowEmpty: Boolean = false, onSave: (String) -> Unit) {
+    private fun showEditDialog(field: ProfileField, draft: String = profileValue(field)) {
+        val currentValue = profileValue(field)
+        val allowEmpty = field == ProfileField.LAST_NAME || field == ProfileField.BIO
         val inputLayout = TextInputLayout(this).apply {
             setPadding(
                 resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width) / 3,
@@ -224,21 +205,77 @@ class AccountSettingsActivity : AppCompatActivity() {
             )
         }
         val editText = TextInputEditText(inputLayout.context).apply {
-            setText(currentValue)
+            setText(draft)
         }
+        activeEditField = field
+        activeEditInput = editText
+        editText.doAfterTextChanged { activeEditInput = editText }
         inputLayout.addView(editText)
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(profileFieldTitle(field))
             .setView(inputLayout)
             .setPositiveButton(R.string.btn_save) { _, _ ->
                 val newValue = editText.text?.toString()?.trim() ?: ""
                 if ((allowEmpty || newValue.isNotEmpty()) && newValue != currentValue) {
-                    onSave(newValue)
+                    saveProfileField(field, newValue)
                 }
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .showImeAware()
+        dialog.setOnDismissListener {
+            if (activeEditField == field) {
+                activeEditField = null
+                activeEditInput = null
+            }
+        }
+    }
+
+    private fun profileFieldTitle(field: ProfileField): String = getString(when (field) {
+        ProfileField.FIRST_NAME -> R.string.account_first_name
+        ProfileField.LAST_NAME -> R.string.account_last_name
+        ProfileField.USERNAME -> R.string.account_username
+        ProfileField.BIO -> R.string.account_bio
+    })
+
+    private fun profileValue(field: ProfileField): String = when (field) {
+        ProfileField.FIRST_NAME -> globalParam.firstName
+        ProfileField.LAST_NAME -> globalParam.lastName
+        ProfileField.USERNAME -> globalParam.userName
+        ProfileField.BIO -> globalParam.description
+    }
+
+    private fun saveProfileField(field: ProfileField, value: String) {
+        lifecycleScope.launch {
+            val result = when (field) {
+                ProfileField.FIRST_NAME -> userProfileGateway.changeName(value, globalParam.lastName)
+                ProfileField.LAST_NAME -> userProfileGateway.changeName(globalParam.firstName, value)
+                ProfileField.USERNAME -> {
+                    val check = userDirectoryGateway.checkUsername(value)
+                    if (!check.isSuccess || check.getOrNull() != false) {
+                        Toast.makeText(this@AccountSettingsActivity, R.string.account_username_taken, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    userProfileGateway.changeUsername(value)
+                }
+                ProfileField.BIO -> userProfileGateway.changeBio(value)
+            }
+            if (result.isSuccess) {
+                when (field) {
+                    ProfileField.FIRST_NAME -> globalParam.firstName = value
+                    ProfileField.LAST_NAME -> globalParam.lastName = value
+                    ProfileField.USERNAME -> globalParam.userName = value
+                    ProfileField.BIO -> globalParam.description = value
+                }
+                updateUI()
+            } else {
+                Toast.makeText(
+                    this@AccountSettingsActivity,
+                    getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
 
     private fun startUCrop(uri: Uri) {
