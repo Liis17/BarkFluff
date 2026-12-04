@@ -88,22 +88,44 @@ class CallEventsServiceTerminalTest {
         if (incomingCall) runBlocking { service.dispatchEvent(incoming(callId)) }
         val lockField = CallEventsService::class.java.getDeclaredField("terminalCallStatesLock")
         lockField.isAccessible = true
-        val stateLock = lockField.get(service)
+        val stateLock = requireNotNull(lockField.get(service))
+        // Android's compile stubs omit java.management; JVM unit tests can still inspect its monitors.
+        val threadBean = Class.forName("java.lang.management.ManagementFactory")
+            .getMethod("getThreadMXBean").invoke(null)
+        val threadInfoMethod = Class.forName("java.lang.management.ThreadMXBean")
+            .getMethod("getThreadInfo", java.lang.Long.TYPE)
+        val threadInfoClass = Class.forName("java.lang.management.ThreadInfo")
+        val lockInfoMethod = threadInfoClass.getMethod("getLockInfo")
+        val lockOwnerMethod = threadInfoClass.getMethod("getLockOwnerId")
+        val lockInfoClass = Class.forName("java.lang.management.LockInfo")
+        val lockHashMethod = lockInfoClass.getMethod("getIdentityHashCode")
+        val lockClassMethod = lockInfoClass.getMethod("getClassName")
+        val lockIdentity = System.identityHashCode(stateLock)
+        val lockOwnerId = Thread.currentThread().id
+        val callEvent = event(callId)
         val failure = AtomicReference<Throwable?>()
         val worker: Thread
         synchronized(stateLock) {
             worker = thread(name = "blocked-call-terminal") {
                 try {
-                    runBlocking { service.dispatchEvent(event(callId)) }
+                    runBlocking { service.dispatchEvent(callEvent) }
                 } catch (error: Throwable) {
                     failure.set(error)
                 }
             }
+            fun isWaitingForPublicationLock(): Boolean {
+                val info = threadInfoMethod.invoke(threadBean, worker.id) ?: return false
+                val lockInfo = lockInfoMethod.invoke(info) ?: return false
+                return worker.state == Thread.State.BLOCKED &&
+                    lockOwnerMethod.invoke(info) == lockOwnerId &&
+                    lockHashMethod.invoke(lockInfo) == lockIdentity &&
+                    lockClassMethod.invoke(lockInfo) == stateLock.javaClass.name
+            }
             val deadline = System.nanoTime() + 5_000_000_000L
-            while (worker.state != Thread.State.BLOCKED && worker.isAlive && System.nanoTime() < deadline) {
+            while (!isWaitingForPublicationLock() && worker.isAlive && System.nanoTime() < deadline) {
                 Thread.yield()
             }
-            assertEquals("handler must reach the publication lock", Thread.State.BLOCKED, worker.state)
+            assertTrue("handler must wait for this test's publication lock", isWaitingForPublicationLock())
             service.shutdown()
             assertTrue(service.terminalCallStates.value.isEmpty())
             assertEquals(null, service.currentCall.value)
