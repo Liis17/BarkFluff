@@ -24,6 +24,7 @@ import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.repository.PrivateChatRepository
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.barkfluff.client.utils.showImeAware
@@ -508,7 +509,9 @@ class PrivateChatController(
                 }
                 if (!isCurrentHistory(scope, epoch, generation)) return@onSuccess
                 showHistory(accepted, scope, epoch, generation)
-                accepted.maxOfOrNull { it.raw.id }?.let { repo.markMessagesRead(chatId, it) }
+                if (!AppLockGate.isContentLocked(activity)) {
+                    accepted.maxOfOrNull { it.raw.id }?.let { repo.markMessagesRead(chatId, it) }
+                }
             }.onFailure {
                 Log.w(TAG, "Failed to load private history", it)
                 if (adapter.currentList.isNotEmpty() || networkAvailability.value == NetworkAvailability.NONE) return@onFailure
@@ -622,7 +625,9 @@ class PrivateChatController(
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     val newList = adapter.currentList + decrypted.toItem()
                     submitPrivateHistory(newList, scope, epoch, generation, scrollToTarget = false)
-                    repo.markMessagesRead(chatId, event.message.id)
+                    if (!AppLockGate.isContentLocked(activity)) {
+                        repo.markMessagesRead(chatId, event.message.id)
+                    }
                 }
         }
         activity.lifecycleScope.launch {
