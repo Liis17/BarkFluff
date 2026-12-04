@@ -94,8 +94,13 @@ class AppLockLifecycleInstrumentedTest {
                         assertEquals(null, safe.getString("editor-caption"))
                         assertEquals(null, safe.getString("editor-checkpoint"))
 
+                        val reDeferred = requireNotNull(AppLockGate.safeDeferredSavedState(activity, safe))
+                        assertEquals(token, reDeferred.getString(AppLockGate.EXTRA_RESULT_STATE_TOKEN))
+                        assertEquals(1, store.secureKeys("deferred_activity_state_").size - keysBefore.size)
+                        assertNull(reDeferred.getString("editor-caption"))
+
                         activity.intent.removeExtra(AppLockGate.EXTRA_RESULT_STATE_TOKEN)
-                        val restored = requireNotNull(AppLockGate.restoreDeferredSavedState(activity, safe))
+                        val restored = requireNotNull(AppLockGate.restoreDeferredSavedState(activity, reDeferred))
                         assertEquals("caption survives app lock", restored.getString("editor-caption"))
                         assertEquals("/private/checkpoints/editor.jpg", restored.getString("editor-checkpoint"))
                         assertNull(restored.getString("newPassword"))
