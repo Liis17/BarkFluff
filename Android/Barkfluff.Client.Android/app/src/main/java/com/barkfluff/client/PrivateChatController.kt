@@ -41,6 +41,7 @@ import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.grpc.MessageErrorCodes
 import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.repository.PrivateChatRepository
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.barkfluff.client.utils.showImeAware
@@ -1116,7 +1117,8 @@ class PrivateChatController(
     private fun isPrivateReadActive(): Boolean {
         if (activity.isFinishing || activity.isDestroyed ||
             activity.lifecycle.currentState != Lifecycle.State.RESUMED ||
-            !activity.window.decorView.hasWindowFocus()
+            !activity.window.decorView.hasWindowFocus() ||
+            AppLockGate.isContentLocked(activity)
         ) return false
         val scope = cacheScope ?: return false
         val epoch = historyKeyEpoch ?: return false

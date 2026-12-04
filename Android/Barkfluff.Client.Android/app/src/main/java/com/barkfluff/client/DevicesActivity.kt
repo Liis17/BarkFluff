@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -49,7 +51,7 @@ class DevicesActivity : AppCompatActivity() {
 
     private var allSessions: List<SessionData> = emptyList()
 
-    private val qrScannerLauncher = registerForActivityResult(
+    private val qrScannerLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -57,7 +59,7 @@ class DevicesActivity : AppCompatActivity() {
         }
     }
 
-    private val cameraPermissionLauncher = registerForActivityResult(
+    private val cameraPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
@@ -72,7 +74,12 @@ class DevicesActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityDevicesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

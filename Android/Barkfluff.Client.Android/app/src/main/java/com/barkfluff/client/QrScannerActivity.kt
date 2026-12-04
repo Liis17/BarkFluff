@@ -1,5 +1,8 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -38,7 +41,12 @@ class QrScannerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityQrScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -156,7 +164,10 @@ class QrScannerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        cameraExecutor.shutdown()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = { cameraExecutor.shutdown() },
+        )
     }
 }

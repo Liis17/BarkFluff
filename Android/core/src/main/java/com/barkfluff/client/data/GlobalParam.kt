@@ -24,6 +24,11 @@ class GlobalParam(private val context: Context) {
     private val securePreferences: SharedPreferences
         get() = securePreferences(context)
 
+    /** Keystore-backed storage for local lock grants and notification snapshots. */
+    val appLockSecurePreferences: SharedPreferences by lazy {
+        appLockSecurePreferences(context)
+    }
+
     // Приложение
     var autoDownloadSettings: AutoDownloadSettings
         get() = AutoDownloadSettings(
@@ -442,6 +447,8 @@ class GlobalParam(private val context: Context) {
 
         // Полная очистка зашифрованных настроек (токены)
         securePreferences.edit().clear().apply()
+        // A logout revokes local access grants without deleting per-account lock preferences.
+        runCatching { appLockSecurePreferences.edit().clear().commit() }
     }
 
     companion object {
@@ -449,6 +456,9 @@ class GlobalParam(private val context: Context) {
         // created ad hoc in many places, so one instance per process avoids repeating that on every read.
         @Volatile
         private var sharedSecurePreferences: SharedPreferences? = null
+
+        @Volatile
+        private var sharedAppLockSecurePreferences: SharedPreferences? = null
 
         private fun securePreferences(context: Context): SharedPreferences =
             sharedSecurePreferences ?: synchronized(this) {
@@ -459,6 +469,17 @@ class GlobalParam(private val context: Context) {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 ).also { sharedSecurePreferences = it }
+            }
+
+        private fun appLockSecurePreferences(context: Context): SharedPreferences =
+            sharedAppLockSecurePreferences ?: synchronized(this) {
+                sharedAppLockSecurePreferences ?: EncryptedSharedPreferences.create(
+                    "barkfluff_app_lock_secure_prefs",
+                    MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+                    context.applicationContext,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                ).also { sharedAppLockSecurePreferences = it }
             }
 
         const val KEY_AUTO_DOWNLOAD_PREFIX = "auto_download_"

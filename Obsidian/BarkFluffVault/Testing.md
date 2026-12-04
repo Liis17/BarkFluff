@@ -36,6 +36,22 @@ Android instrumented-тесты локально компилируют как �
 
 `Android/Barkfluff.Client.Android/app/src/test/.../cache/UserBadgeRepositoryTest.kt` управляет задержкой ответа fake gateway и проверяет, что refresh, начатый до смены primary, не перезаписывает успешный выбор. `Tests/BarkFluff.Users.Tests/Host/UsersApiServiceBadgeTests.cs` проходит через Host-маппинг и handler и проверяет выдачу всех назначенных активных бейджей при пропуске optional limit.
 
+## Android app lock
+
+Локальная блокировка Android покрыта JVM-тестами `AppLockPolicyTest`, `AppLockEntryPolicyTest` и `AppLockAuthenticationFlowTest`: интервалы по monotonic elapsed time, холодный старт, scope/device/session/boot grant, границы public/call/protected entry points и одиночное завершение системной проверки. `AppLockWindowPolicyTest` проверяет реальные Activity-классы: уведомление с подтверждением защищено, а call и public Activities остаются исключениями. `AppLockWindowCoordinatorTest` проверяет синхронное покрытие нескольких окон, повторный focus и видимость только реально started lock Activities; `AppLockResultLifecycleOwnerTest` ограничивает ActivityResult callback одновременным lifecycle Activity и Fragment и удерживает callback ниже STARTED при lock. `DeferredCreateTeardownTest` воспроизводит снятие deferred marker внутри `super.onDestroy` и проверяет пропуск cleanup неинициализированного контента; `AppLockDeferredTeardownInstrumentedTest` закрывает настоящие deferred `MediaEditorActivity` и `QrScannerActivity`. `AppLockLifecycleInstrumentedTest` проходит через production controller/window cover, проверяет блокировку input/accessibility, безопасный Bundle, encrypted ActivityResult payload и сохранение URI/caption/grant при deferred restore. `PendingActionExecutionGateTest` управляемым барьером проверяет единственное исполнение одного pending ID и освобождение claim после ошибки/отмены. `OutgoingMessageQueueTest` проверяет стабильную идентичность notification reply при конкурентном подтверждении и повторе после пересоздания queue. `MessageNotificationTest` проверяет user-tapped Activity route, scope invalidation, скрытие и восстановление уже показанного reply confirmation при re-lock, отсутствие outbox записи после отмены и durable enqueue с pending ID только после подтверждения. `BftProxyBackupRulesTest` проверяет исключение secure app-lock preferences и local settings из cloud backup и device transfer. `AppLockPersistenceInstrumentedTest` покрывает encrypted reboot grant, отказ повреждённой записи, ограниченный snapshot уведомления и redaction MessagingStyle/history/RemoteInput/publicVersion; instrumented tests требуют Android runtime. Команды:
+
+`AppLockLifecycleInstrumentedTest` повторно defer-ит тот же full snapshot, проверяя что сохранённые экранные поля не заменяются безопасной оболочкой; `AppLockDeferredTeardownInstrumentedTest.actualDeferredEditorsCanSaveStateBeforeTheirBindingsExist` пересоздаёт реальные image/video editor Activities до инициализации binding. `NotificationActionViewModelTest` проверяет single-flight во время config recreation и uncertain process-death результат без повтора.
+
+```bash
+./gradlew :app-v1:testNightlyDebugUnitTest
+./gradlew :app-v1:assembleNightlyDebug
+./gradlew :app-v1:assembleNightlyDebugAndroidTest
+./gradlew :core:testDebugUnitTest
+python3 tools/check_android_ui.py
+```
+
+Instrumentation compile не проверяет системный BiometricPrompt, lifecycle/Recents на реальном устройстве или восстановление карточек через NotificationManager. Runtime smoke требует отдельного тестового Android устройства; он не заменяется unit tests или APK сборкой.
+
 ## Android performance
 
 Измерительная инфраструктура относится к Android V1 (`:app-v1`) и запускается на физическом Pixel 10 Pro с тестовым аккаунтом и одним длинным чатом. Эмулятор не используется. Сборка не запускает задачи установки или подключения к устройству; оба perf-скрипта требуют `--serial` и `--expect-model`, проверяют состояние и модель перед командами замера и всегда добавляют выбранный serial к `adb`.

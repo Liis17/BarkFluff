@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -54,7 +56,7 @@ class ChatSearchActivity : AppCompatActivity() {
     @Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     private var isUserActionInProgress by mutableStateOf(false)
     private var hasResumed = false
-    private val authorPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val authorPicker = AppLockGate.registerActivityResult(this, ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) result.data?.let { data ->
             val id = data.getLongExtra(SearchActivity.EXTRA_AUTHOR_ID, 0)
             if (id > 0) messages.setAuthor(MessageSearchAuthor(userId = id, name = data.getStringExtra(SearchActivity.EXTRA_AUTHOR_NAME).orEmpty()))
@@ -63,7 +65,12 @@ class ChatSearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (messages.uiState.value.query.isEmpty()) messages.onQueryChanged(viewModel.uiState.value.query)
         if (messages.uiState.value.tab == SearchTab.Chats) {
@@ -114,6 +121,7 @@ class ChatSearchActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (hasResumed) {
             viewModel.retry()
             if (messages.uiState.value.tab == SearchTab.Messages) messages.retry()

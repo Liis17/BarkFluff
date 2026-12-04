@@ -1,5 +1,8 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
+
 import android.content.Intent
 import android.app.ActivityManager
 import android.os.Build
@@ -22,7 +25,7 @@ import kotlinx.coroutines.launch
  * Не имеет собственного UI.
  */
 @AndroidEntryPoint
-class DeepLinkActivity : AppCompatActivity() {
+class DeepLinkActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     @javax.inject.Inject lateinit var clientRegistry: GrpcClientRegistry
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
@@ -32,15 +35,23 @@ class DeepLinkActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         handleDeepLink(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLink(intent)
     }
+
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
 
     private fun handleDeepLink(intent: Intent?) {
         val uri = intent?.data
