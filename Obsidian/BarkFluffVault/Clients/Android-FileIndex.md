@@ -34,14 +34,13 @@ Parent: [[Clients/Android]]
 
 | Пакет / вход | Назначение |
 |---|---|
-| Корень package com.barkfluff.client | Activities/Fragments, включая AppLockActivity/AppLockSettingsActivity, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
+| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
-| chat | RegularChatSession, MessageNavigator и timeline coordination |
+| chat | RegularChatSession, PrivateChatTimeline, PrivateHistoryPagination, MessageNavigator и timeline coordination |
 | adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
 | cache | SQLCipher Room v11, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact) |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
-| drafts | ChatDraftRepository и ComposerAttachmentStore |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
@@ -77,7 +76,9 @@ Representative test files:
 - Android/Barkfluff.Client.Android/app/src/androidTest/java/com/barkfluff/client/cache/ChatCacheRepositoryClearTest.kt
 - Android/Barkfluff.Client.Android/app/src/androidTest/java/com/barkfluff/client/cache/ProtectedChatDraftMigrationTest.kt
 - Android/core/src/test/java/com/barkfluff/client/crypto/PrivateChatDraftCryptoTest.kt
+- Android/core/src/androidTest/java/com/barkfluff/client/repository/PrivateChatSearchKeyInstrumentedTest.kt
 - Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/drafts/ProtectedChatDraftEditorStateTest.kt
 - Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/drafts/ProtectedChatDraftWriteQueueTest.kt
+- Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/chat/PrivateChatTimelineTest.kt
 
 Локальный UI-resource checker: Android/tools/check_android_ui.py. Полный актуальный список файлов можно получить командой rg --files Android; каталог не должен превращаться в копию этого вывода.

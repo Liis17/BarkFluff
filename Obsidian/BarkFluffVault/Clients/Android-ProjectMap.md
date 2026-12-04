@@ -73,7 +73,7 @@ Notification actions используют прямой Activity PendingIntent. L
 ### Другие области
 
 - Calls: CallsFragment → CallActivity → LiveKitCallEngine; CallsApi и события принадлежат core/calls и app/calls orchestration. Incoming-call service связывает FCM/realtime, Android Telecom и foreground UI.
-- E2E: PrivateChatRepository обрабатывает passphrase-based private chat; SecretChatRepository содержит libsignal scaffold, но текущий handshake заблокирован отсутствующими Kyber-полями в server prekey proto.
+- Private/E2E: `PrivateChatController` владеет cache/server/realtime лентой приватного чата, видимыми read-through receipts и двунаправленной пагинацией; `PrivateChatRepository` расшифровывает passphrase-based private messages. `SecretChatRepository` и `PrekeyManager` реализуют PQXDH/Double Ratchet через EC и Kyber prekey поля в `users_api.proto`.
 - Поиск: SearchActivity → SearchViewModel/SearchScreen; ограниченные результаты показываются с локальным статусным именем и без username/аватара. Первая вкладка ChatSearchActivity совмещает до пяти глобальных пользователей и локальную выдачу чатов; переход в личный чат общий через SearchUserNavigation. ChatSearchActivity → ChatSearchViewModel/MessageSearchViewModel/ChatSearchScreen.
 - Создание группы: MainActivity → CreateGroupChatActivity → GroupMemberPickerAdapter/SelectedGroupMemberAdapter; фото проходит квадратный uCrop, поиск и выбранные участники отображаются с аватарами.
 - Share: внешний ACTION_SEND → ShareReceiverActivity → ShareConfirmBottomSheet → OutgoingMessageQueue.
@@ -81,6 +81,7 @@ Notification actions используют прямой Activity PendingIntent. L
 ## Границы ответственности
 
 - ChatViewModel — внешний state/effect/intent контракт регулярного чата; ChatActivity не владеет основным timeline/composer/presence state.
+- PrivateChatTimeline владеет immutable snapshots расшифрованных строк одного приватного экрана; PrivateChatController объединяет версии, server tombstones и историю перед передачей снимка в MessageAdapter. PrivateHistoryPagination ведёт раздельные server/cache cursors, выбор fallback источника, строгий progress страниц и bounded продолжение, когда страница не добавляет видимых строк.
 - MessageAdapter только отображает MessageRowUi и поднимает события через MessageRowEventSink. Projector определяет rows, отдельные контроллеры загружают вложения и воспроизводят audio.
 - UI/background adapters зависят от gateways, не от generated RPC stubs.
 - Room v11 владеет scoped cache, AccountStatus профиля чата и `cached_user_badges`, draft/composer metadata, outbox, точным журналом прочтений, федеративным first-message draft и protected private/secret drafts. `MIGRATION_6_7` добавляет кеш бейджей, `MIGRATION_7_8` — статус peer, `MIGRATION_8_9` — per-ID metadata прочтения, `MIGRATION_9_10` — федеративную identity чатов и first-message storage, `MIGRATION_10_11` — таблицу protected drafts; файлы composer/outbox находятся в app-private noBackup staging.
