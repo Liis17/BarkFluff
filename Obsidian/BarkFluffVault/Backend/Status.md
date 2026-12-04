@@ -1,6 +1,6 @@
 # Статус ноды
 
-Parent: [[Architecture]]. Status — отдельный ASP.NET-сервис с одной публичной страницей: доступность публичных компонентов ноды за 90 суток. Он не входит в compose ноды, не использует Settings, Beacon, XAuth, RabbitMQ или gRPC; общий код берёт только из `Backend/BarkFluff.Settings/Catalog/NodeSubdomains.cs` (список хостов).
+Parent: [[Architecture]]. Status — отдельный ASP.NET-сервис с одной публичной страницей: доступность публичных компонентов ноды за 90 суток. Он не входит в compose ноды, не использует Settings, Beacon, XAuth, RabbitMQ или gRPC; общий код берёт только из `Backend/BarkFluff.Settings/Catalog/NodeSubdomains.cs` (список хостов). Адрес страницы нода может указать в необязательной настройке Beacon `ServerProps:StatusEndpoint`; тогда ссылка «Статус» появится в каталоге [[Backend/Navigator]].
 
 ## Точки входа и карта
 
