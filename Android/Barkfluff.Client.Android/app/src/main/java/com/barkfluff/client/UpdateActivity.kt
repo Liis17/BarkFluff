@@ -1,5 +1,10 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
+
+import android.Manifest
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
@@ -44,7 +49,7 @@ internal fun fullScreenIntentPermissionState(canUseFullScreenIntent: Boolean): I
 }
 
 @AndroidEntryPoint
-class UpdateActivity : AppCompatActivity() {
+class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityUpdateBinding
     private val viewModel: UpdateActivityViewModel by viewModels()
@@ -67,7 +72,7 @@ class UpdateActivity : AppCompatActivity() {
         private const val STATE_PENDING_DOWNLOAD_CHANNEL = "update_pending_download_channel"
     }
 
-    private val installPermissionLauncher = registerForActivityResult(
+    private val installPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) {
         val channel = pendingDownloadChannel
@@ -80,7 +85,12 @@ class UpdateActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         pendingDownloadChannel = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_CHANNEL)
         binding = ActivityUpdateBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -100,15 +110,22 @@ class UpdateActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         skeletonPulse.stop()
         super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleInstallStatusIntent(intent)
     }
+
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
 
     private fun setupToolbar() {
         binding.toolbar.setNavigationOnClickListener {

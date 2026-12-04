@@ -1,5 +1,8 @@
 package com.barkfluff.client.editor
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -89,7 +92,12 @@ class VideoEditorActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityVideoEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -367,20 +375,27 @@ class VideoEditorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         mainHandler.post(playPositionTicker)
     }
 
     override fun onPause() {
         super.onPause()
+        if (AppLockGate.isDeferredCreate(this)) return
         mainHandler.removeCallbacks(playPositionTicker)
         player?.pause()
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        mainHandler.removeCallbacks(playPositionTicker)
-        player?.release()
-        player = null
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                mainHandler.removeCallbacks(playPositionTicker)
+                player?.release()
+                player = null
+            },
+        )
     }
 
     private fun finishWithResult(send: Boolean) {

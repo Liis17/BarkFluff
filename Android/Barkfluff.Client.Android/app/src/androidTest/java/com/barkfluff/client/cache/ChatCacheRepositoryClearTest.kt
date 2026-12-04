@@ -109,6 +109,31 @@ class ChatCacheRepositoryClearTest {
     }
 
     @Test
+    fun privateCachePagesTraverseEveryMessageByIdBeforeAndAfterSearchTarget() = runBlocking {
+        val chatId = "private-cache-pages"
+        cache.savePrivateMessages(scope, chatId, (1L..125L).map { encryptedMessage(it, chatId) })
+
+        val traversed = mutableListOf<Long>()
+        var beforeCursor: Long? = null
+        do {
+            val page = cache.cachedPrivateMessagesPage(scope, chatId, beforeCursor, limit = 50)
+            traversed += page.messages.map { it.id }
+            beforeCursor = page.nextBeforeMessageId
+        } while (beforeCursor != null)
+
+        val afterFirst = cache.cachedPrivateMessagesAfterPage(scope, chatId, afterMessageId = 60, limit = 50)
+        val afterSecond = cache.cachedPrivateMessagesAfterPage(
+            scope, chatId, afterMessageId = checkNotNull(afterFirst.nextAfterMessageId), limit = 50,
+        )
+
+        assertEquals((1L..125L).toSet(), traversed.toSet())
+        assertEquals(125, traversed.size)
+        assertEquals((61L..110L).toList(), afterFirst.messages.map { it.id })
+        assertEquals((111L..125L).toList(), afterSecond.messages.map { it.id })
+        assertEquals(null, afterSecond.nextAfterMessageId)
+    }
+
+    @Test
     fun staleChatSnapshotCannotUnhideMessageFromBeforeSearchBackfill() = runBlocking {
         val cachedMessage = message(42L).toBuilder()
             .setSentAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(123L).setNanos(42))
@@ -953,8 +978,9 @@ class ChatCacheRepositoryClearTest {
         .setId(id)
         .build()
 
-    private fun encryptedMessage(id: Long) = barkfluff.shared.Shared.EncryptedMessage.newBuilder()
+    private fun encryptedMessage(id: Long, chatId: String = "chat") = barkfluff.shared.Shared.EncryptedMessage.newBuilder()
         .setId(id)
+        .setChatId(chatId)
         .build()
 
     private fun draft(

@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -95,7 +97,12 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         restorePlaybackState = savedInstanceState != null
         restoredPlaybackPosition = savedInstanceState?.getLong(STATE_POSITION) ?: 0L
         restoredWasPlaying = savedInstanceState?.getBoolean(STATE_WAS_PLAYING) == true &&
@@ -439,6 +446,10 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         progressUpdateJob?.cancel()
         player?.release()
         player = null
@@ -447,6 +458,7 @@ class MediaViewerActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (AppLockGate.isDeferredCreate(this)) return
         player?.pause()
     }
 

@@ -1,5 +1,7 @@
 package com.barkfluff.client.widget
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -39,7 +41,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
         private const val STATE_SELECTED_CHAT_IDS = "widget_selected_chat_ids"
     }
 
-    private val pickChats = registerForActivityResult(
+    private val pickChats = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -68,7 +70,12 @@ class WidgetConfigureActivity : AppCompatActivity() {
     private val selectedChatIds = ArrayList<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         // По умолчанию RESULT_CANCELED — Android удаляет widget если пользователь не сохранил
         setResult(Activity.RESULT_CANCELED)

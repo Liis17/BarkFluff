@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -55,7 +57,7 @@ class CreateGroupChatActivity : AppCompatActivity() {
     private var isSearching = false
     private var isCreating = false
 
-    private val pickAvatar = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val pickAvatar = AppLockGate.registerActivityResult(this, ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             runCatching {
                 contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -64,12 +66,17 @@ class CreateGroupChatActivity : AppCompatActivity() {
         }
     }
 
-    private val cropAvatar = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val cropAvatar = AppLockGate.registerActivityResult(this, ActivityResultContracts.StartActivityForResult()) { result ->
         handleCropResult(result)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityCreateGroupChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
@@ -147,6 +154,10 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putParcelableArrayList(
             STATE_SELECTED_USERS,
             ArrayList(selectedUsers.values.map { it.toStateBundle() }),
@@ -360,6 +371,10 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         searchJob?.cancel()
         if (isFinishing) cleanupCroppedAvatarFiles()
         super.onDestroy()

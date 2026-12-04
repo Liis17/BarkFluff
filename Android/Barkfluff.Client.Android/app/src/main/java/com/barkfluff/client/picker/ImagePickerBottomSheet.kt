@@ -2,6 +2,7 @@ package com.barkfluff.client.picker
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,7 +15,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -27,6 +30,7 @@ import com.barkfluff.client.editor.MediaEditCache
 import com.barkfluff.client.editor.MediaEditorActivity
 import com.barkfluff.client.editor.VideoEditCache
 import com.barkfluff.client.editor.VideoEditorActivity
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.utils.applyImeInsetsToBottomPadding
 import com.barkfluff.client.utils.configureImeInsets
 import com.barkfluff.client.view.M3ContextMenu
@@ -67,86 +71,109 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
     // Pending camera URI для full-res capture (FileProvider)
     private var pendingCameraUri: Uri? = null
 
-    private val cameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCameraUri
-        pendingCameraUri = null
-        if (success && uri != null) {
-            publishResult(
-                ImagePickerResult(
-                    uris = listOf(uri),
-                    sendAsFile = false,
-                    sendSeparately = false,
-                    fromCamera = true,
-                    captionText = "",
-                    isDocuments = false
+    private lateinit var cameraLauncher: ActivityResultLauncher<Uri>
+    private lateinit var systemPickerLauncher: ActivityResultLauncher<PickVisualMediaRequest>
+    private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
+    private lateinit var cameraPermissionLauncher: ActivityResultLauncher<String>
+    private lateinit var filePickerLauncher: ActivityResultLauncher<Array<String>>
+    private lateinit var editorLauncher: ActivityResultLauncher<Intent>
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
+        val activity = context as? ComponentActivity
+            ?: error("Image picker requires a ComponentActivity host")
+        cameraLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_CAMERA, ActivityResultContracts.TakePicture(),
+        ) { success ->
+            AppLockGate.consumePickerResultWasLocked(activity)
+            val storedUri = AppLockGate.consumePendingPickerCameraUri(activity)?.let(Uri::parse)
+            val uri = pendingCameraUri ?: storedUri
+            pendingCameraUri = null
+            if (success && uri != null) {
+                publishResult(
+                    ImagePickerResult(
+                        uris = listOf(uri),
+                        sendAsFile = false,
+                        sendSeparately = false,
+                        fromCamera = true,
+                        captionText = "",
+                        isDocuments = false,
+                    ),
                 )
-            )
-            dismiss()
-        } else {
-            uri?.path?.let(::File)?.delete()
+                dismiss()
+            } else {
+                uri?.path?.let(::File)?.delete()
+            }
         }
-    }
 
-    // Системный photo picker — фото и видео в одном диалоге
-    private val systemPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(MAX_SELECTION)
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach(::takePersistedReadGrant)
-            publishResult(
-                ImagePickerResult(
-                    uris = uris,
-                    sendAsFile = sendAsFile,
-                    sendSeparately = sendSeparately,
-                    fromCamera = false,
-                    captionText = "",
-                    isDocuments = false
+        // Системный photo picker — фото и видео в одном диалоге
+        systemPickerLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_SYSTEM_PICKER,
+            ActivityResultContracts.PickMultipleVisualMedia(MAX_SELECTION),
+        ) { uris ->
+            val wasLocked = AppLockGate.consumePickerResultWasLocked(activity)
+            if (uris.isNotEmpty()) {
+                uris.forEach(::takePersistedReadGrant)
+                if (wasLocked) {
+                    adapter.setSelectionFromUris(uris)
+                    updateSelectionUI()
+                } else {
+                    publishResult(
+                        ImagePickerResult(
+                            uris = uris,
+                            sendAsFile = sendAsFile,
+                            sendSeparately = sendSeparately,
+                            fromCamera = false,
+                            captionText = "",
+                            isDocuments = false,
+                        ),
+                    )
+                    dismiss()
+                }
+            }
+        }
+
+        permissionLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_MEDIA_PERMISSION, ActivityResultContracts.RequestMultiplePermissions(),
+        ) { permissions ->
+            AppLockGate.consumePickerResultWasLocked(activity)
+            if (permissions.entries.all { it.value }) loadMedia() else showPermissionDenied()
+        }
+
+        cameraPermissionLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_CAMERA_PERMISSION, ActivityResultContracts.RequestPermission(),
+        ) { isGranted ->
+            val wasLocked = AppLockGate.consumePickerResultWasLocked(activity)
+            if (isGranted && !wasLocked) {
+                doOpenCamera()
+            } else if (!isGranted) {
+                Toast.makeText(requireContext(), R.string.picker_camera_permission_denied, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        filePickerLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_DOCUMENT_PICKER, ActivityResultContracts.OpenMultipleDocuments(),
+        ) { uris ->
+            AppLockGate.consumePickerResultWasLocked(activity)
+            if (uris.isNotEmpty()) {
+                uris.forEach(::takePersistedReadGrant)
+                publishResult(
+                    ImagePickerResult(
+                        uris = uris,
+                        sendAsFile = false,
+                        sendSeparately = false,
+                        fromCamera = false,
+                        captionText = "",
+                        isDocuments = true,
+                    ),
                 )
-            )
-            dismiss()
+                dismiss()
+            }
         }
-    }
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val allGranted = permissions.entries.all { it.value }
-        if (allGranted) {
-            loadMedia()
-        } else {
-            showPermissionDenied()
-        }
-    }
-
-    private val cameraPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            doOpenCamera()
-        } else {
-            Toast.makeText(requireContext(), R.string.picker_camera_permission_denied, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private val filePickerLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach(::takePersistedReadGrant)
-            publishResult(
-                ImagePickerResult(
-                    uris = uris,
-                    sendAsFile = false,
-                    sendSeparately = false,
-                    fromCamera = false,
-                    captionText = "",
-                    isDocuments = true
-                )
-            )
-            dismiss()
-        }
+        editorLauncher = AppLockGate.registerActivityResult(
+            activity, this, RESULT_KEY_EDITOR, ActivityResultContracts.StartActivityForResult(),
+        ) { res -> onEditorResult(res, AppLockGate.consumePickerResultWasLocked(activity)) }
     }
 
     companion object {
@@ -166,6 +193,12 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         private const val RESULT_IS_DOCUMENTS = "result_is_documents"
         private const val RESULT_HAS_VIDEO = "result_has_video"
         const val MAX_SELECTION = 10
+        private const val RESULT_KEY_CAMERA = "barkfluff:image-picker:camera"
+        private const val RESULT_KEY_SYSTEM_PICKER = "barkfluff:image-picker:system-picker"
+        private const val RESULT_KEY_MEDIA_PERMISSION = "barkfluff:image-picker:media-permission"
+        private const val RESULT_KEY_CAMERA_PERMISSION = "barkfluff:image-picker:camera-permission"
+        private const val RESULT_KEY_DOCUMENT_PICKER = "barkfluff:image-picker:document-picker"
+        private const val RESULT_KEY_EDITOR = "barkfluff:image-picker:editor"
 
         fun newInstance(): ImagePickerBottomSheet = ImagePickerBottomSheet()
 
@@ -235,7 +268,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         updateSelectionUI()
         binding.root.applyImeInsetsToBottomPadding()
 
-        checkPermissionsAndLoad()
+        if (!AppLockGate.hasPendingPickerResult(requireContext())) checkPermissionsAndLoad()
     }
 
     override fun onStart() {
@@ -319,7 +352,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         } else {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        permissionLauncher.launch(permissions)
+        launchPendingResult { permissionLauncher.launch(permissions) }
     }
 
     private fun showPermissionDenied() {
@@ -476,7 +509,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         ) {
             doOpenCamera()
         } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            launchPendingResult { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
         }
     }
 
@@ -492,8 +525,17 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
                 "${requireContext().packageName}.fileprovider",
                 tempFile
             )
-            cameraLauncher.launch(pendingCameraUri)
+            val uri = requireNotNull(pendingCameraUri)
+            if (!AppLockGate.savePendingPickerCameraUri(requireContext(), uri.toString())) {
+                throw IllegalStateException("Unable to keep camera result URI")
+            }
+            if (!launchPendingResult { cameraLauncher.launch(uri) }) {
+                throw IllegalStateException("Unable to launch camera")
+            }
         } catch (e: Exception) {
+            AppLockGate.consumePendingPickerCameraUri(requireContext())
+            AppLockGate.clearPendingPickerResult(requireContext())
+            pendingCameraUri = null
             Log.e(TAG, "Error opening camera", e)
             Toast.makeText(requireContext(), R.string.picker_camera_open_failed, Toast.LENGTH_SHORT).show()
         }
@@ -501,12 +543,13 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
     private fun openSystemPicker() {
         try {
-            systemPickerLauncher.launch(
+            if (!launchPendingResult { systemPickerLauncher.launch(
                 PickVisualMediaRequest(
                     ActivityResultContracts.PickVisualMedia.ImageAndVideo
                 )
-            )
+            ) }) return
         } catch (e: Exception) {
+            AppLockGate.clearPendingPickerResult(requireContext())
             Log.e(TAG, "Error opening system photo picker", e)
             Toast.makeText(requireContext(), R.string.picker_gallery_open_failed, Toast.LENGTH_SHORT).show()
         }
@@ -514,18 +557,17 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
     private fun openFilePicker() {
         try {
-            filePickerLauncher.launch(arrayOf("*/*"))
+            if (!launchPendingResult { filePickerLauncher.launch(arrayOf("*/*")) }) return
         } catch (e: Exception) {
+            AppLockGate.clearPendingPickerResult(requireContext())
             Log.e(TAG, "Error opening file picker", e)
             Toast.makeText(requireContext(), R.string.picker_file_open_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
-    private val editorLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode != android.app.Activity.RESULT_OK) return@registerForActivityResult
-        val data = res.data ?: return@registerForActivityResult
+    private fun onEditorResult(res: androidx.activity.result.ActivityResult, wasLocked: Boolean) {
+        if (res.resultCode != android.app.Activity.RESULT_OK) return
+        val data = res.data ?: return
 
         val uris: ArrayList<android.net.Uri>? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -548,7 +590,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
 
         val suppressRestoredSend = restoredFromState
         restoredFromState = false
-        if (send && !suppressRestoredSend) sendSelected()
+        if (send && !wasLocked && !suppressRestoredSend) sendSelected()
     }
 
     private fun openPreview(item: MediaItem) {
@@ -571,7 +613,18 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
                 caption = caption
             )
         }
-        editorLauncher.launch(intent)
+        launchPendingResult { editorLauncher.launch(intent) }
+    }
+
+    private inline fun launchPendingResult(launch: () -> Unit): Boolean {
+        if (!AppLockGate.markPendingPickerResult(requireContext())) return false
+        try {
+            launch()
+            return true
+        } catch (error: RuntimeException) {
+            AppLockGate.clearPendingPickerResult(requireContext())
+            throw error
+        }
     }
 
     private fun updateSelectionUI() {

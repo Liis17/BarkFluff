@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -68,7 +70,12 @@ class PinnedMessagesActivity : AppCompatActivity() {
     private var currentUserId: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPinnedMessagesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -318,6 +325,10 @@ class PinnedMessagesActivity : AppCompatActivity() {
             .show()
     }
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         binding.pinnedRecyclerView.adapter = null
         super.onDestroy()
     }

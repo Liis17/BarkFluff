@@ -1,5 +1,8 @@
 package com.barkfluff.client.editor
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -105,7 +108,12 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityMediaEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -763,11 +771,16 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        adapter.cancelAll()
-        cropInputFile?.delete()
-        cropOutputFile?.delete()
-        if (isFinishing) editorCheckpointFile?.delete()
-        super.onDestroy()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                adapter.cancelAll()
+                cropInputFile?.delete()
+                cropOutputFile?.delete()
+                if (isFinishing) editorCheckpointFile?.delete()
+            },
+        )
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

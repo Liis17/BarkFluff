@@ -12,5 +12,10 @@
         <activity
             android:name="com.barkfluff.client.chat.MessageScrollHostActivity"
             android:exported="false" />
+        <activity android:name="com.barkfluff.client.security.AppLockProbeActivity" android:exported="false" />
+        <activity android:name="com.barkfluff.client.security.AppLockResultCallerActivity" android:exported="false" />
+        <activity android:name="com.barkfluff.client.security.AppLockResultChildActivity" android:exported="false" />
+        <activity android:name="com.barkfluff.client.security.AppLockDeferredProbeActivity" android:exported="false" />
+        <activity android:name="com.barkfluff.client.security.AppLockFragmentResultProbeActivity" android:exported="false" />
     </application>
 </manifest>
