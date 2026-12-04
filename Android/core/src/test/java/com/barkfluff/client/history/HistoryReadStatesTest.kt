@@ -5,6 +5,7 @@ import barkfluff.messages.MessagesApiOuterClass.MessageHistoryResult
 import barkfluff.messages.MessagesApiOuterClass.MessageReadState
 import barkfluff.shared.Shared
 import io.grpc.Status
+import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -58,6 +59,24 @@ class HistoryReadStatesTest {
 
         assertTrue(changed)
         (1L..100L).forEach { id -> assertEquals(listOf(7L), readBy(states, id)) }
+    }
+
+    @Test
+    fun resourceExhaustedAsCheckedStatusExceptionSplitsBatch() = runBlocking {
+        val remote = ScriptedRemote { _, _, _ -> emptyList() }
+        val requested = mutableListOf<List<Long>>()
+        remote.readStatesHandler = { _, ids ->
+            requested += ids
+            // grpc-kotlin 1.4.1 отдаёт статус как StatusException, а не StatusRuntimeException.
+            if (ids.size > 30) throw StatusException(Status.RESOURCE_EXHAUSTED)
+            snapshotOf(*ids.map { it to listOf(5L) }.toTypedArray())
+        }
+
+        val changed = HistoryReadStates(regular, remote).refresh((1L..100L).toList())
+
+        assertTrue(changed)
+        assertTrue(requested.any { it.size <= 30 })
+        assertEquals((1L..100L).toSet(), requested.filter { it.size <= 30 }.flatten().toSet())
     }
 
     @Test

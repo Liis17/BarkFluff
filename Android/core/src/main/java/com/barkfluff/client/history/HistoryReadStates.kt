@@ -3,7 +3,6 @@ package com.barkfluff.client.history
 import barkfluff.messages.MessagesApiOuterClass.MessageHistoryResult
 import barkfluff.shared.Shared
 import io.grpc.Status
-import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -97,11 +96,11 @@ class HistoryReadStates(
         return (readers[messageId]?.size ?: 0) > localBefore || (federatedReaders[messageId]?.size ?: 0) > federatedBefore
     }
 
-    companion object {
-        /** Предел контракта GetMessageReadStates: 1..100 ID в запросе. */
-        const val MAX_BATCH = 100
+    private companion object {
+        const val MAX_BATCH = HistoryLimits.MAX_READ_STATE_IDS
     }
 }
 
+/** grpc-kotlin отдаёт статус как StatusException, поэтому код берётся из любого исключения статуса. */
 private fun Exception.isResourceExhausted(): Boolean =
-    (this as? StatusRuntimeException)?.status?.code == Status.Code.RESOURCE_EXHAUSTED
+    Status.fromThrowable(this).code == Status.Code.RESOURCE_EXHAUSTED
