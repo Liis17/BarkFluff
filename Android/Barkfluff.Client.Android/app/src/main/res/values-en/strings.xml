@@ -238,7 +238,7 @@
     <string name="reset_otp_digit_description">Digit %1$d of 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Search chats</string>
+    <string name="chat_search_hint">Search</string>
     <string name="chat_empty_title">It\'s empty here so far</string>
     <string name="chat_empty_description">Start a conversation by finding a user via search</string>
     <string name="btn_new_chat">New chat</string>
@@ -336,7 +336,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Search users</string>
-    <string name="search_recent_profiles_title">Recent profiles</string>
+    <string name="search_recent_profiles_title">Recent</string>
     <string name="search_recent_profiles_remove">Remove from recent profiles</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_try_different">Try a different search query</string>
@@ -837,7 +837,6 @@
     <string name="create_group_name_hint">Group name</string>
     <string name="create_group_name_required">Enter a group name</string>
     <string name="create_group_avatar">Add group photo</string>
-    <string name="create_group_search_members">Find members</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Selected: %1$d</string>
     <string name="create_group_selected_title">Selected members</string>
@@ -845,6 +844,9 @@
     <string name="create_group_remove_selected_member">Remove %1$s</string>
     <string name="create_group_members_required">Select at least one member</string>
     <string name="create_group_confirm">Create</string>
+    <string name="create_group_next">Next</string>
+    <string name="create_group_members_title">Members</string>
+    <string name="create_group_recent_empty">No recent chats with people. Use search to find members</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
     <string name="create_group_avatar_failed">Could not upload cover</string>
     <string name="cd_audio_call">Audio call</string>
@@ -1407,8 +1409,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">No second factor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Search chats</string>
-    <string name="search_chats_prompt">Find a conversation</string>
+    <string name="search_chats_hint">Search</string>
+    <string name="search_chats_prompt">Search</string>
     <string name="search_chats_description">Enter a contact’s name or a group title</string>
     <string name="search_chats_updating">Loading all conversations…</string>
     <string name="search_chats_cached">Searching saved and loaded chats. The list may be incomplete.</string>

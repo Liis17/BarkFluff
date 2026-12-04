@@ -31,7 +31,7 @@ public sealed class SettingsCatalogTests
         var expectedCounts = new Dictionary<ServiceId, int>
         {
             [ServiceId.Unknown] = 23, [ServiceId.Identity] = 20, [ServiceId.Users] = 10,
-            [ServiceId.Beacon] = 13, [ServiceId.Notifications] = 8, [ServiceId.Files] = 55,
+            [ServiceId.Beacon] = 14, [ServiceId.Notifications] = 8, [ServiceId.Files] = 55,
             [ServiceId.Messages] = 9, [ServiceId.FastAuth] = 8, [ServiceId.Updates] = 5,
             [ServiceId.Onliner] = 15, [ServiceId.CloudMessaging] = 8, [ServiceId.Web] = 5,
             [ServiceId.Developers] = 7, [ServiceId.Calls] = 15, [ServiceId.Bots] = 16,
@@ -55,7 +55,7 @@ public sealed class SettingsCatalogTests
             .ThenBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => $"{(int)entry.ServiceId}|{entry.Section}|{entry.Key}|{entry.StorageKey}|{entry.IsSensitive}|{entry.RequiresManualValue}"));
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot)));
-        Assert.True(hash == "78882D726532F22BDDDFD0EC266BFF006466238DF75F32893C0780CEEBB59A69", $"Catalog fingerprint: {hash}");
+        Assert.True(hash == "2F835BDD50CAB6647D5CB26657A6AD8140DCF76F82F631D1BFC9296DCF004F3A", $"Catalog fingerprint: {hash}");
     }
 
     [Theory]
