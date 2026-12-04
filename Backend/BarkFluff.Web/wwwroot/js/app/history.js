@@ -83,7 +83,10 @@
         var type = Number(chat.chatType || 0);
         var key = keyOf(chat.id, type);
         if (!eligible(chat)) {
-            if (catalog.delete(key)) cache.purge(chat.id, type);
+            if (catalog.delete(key)) {
+                observed.delete(key);
+                cache.purge(chat.id, type);
+            }
             return;
         }
         var fresh = !catalog.has(key);
@@ -105,6 +108,7 @@
         dirty.delete(key);
         reads.delete(key);
         watermarks.delete(key);
+        observed.delete(key);
         settle(key, failure('unavailable'));
         return cache.purge(id, type).then(function () {
             if (run !== epoch || stopped) return;
@@ -277,6 +281,7 @@
                     }
                     if (data.result === 4) {
                         page.complete = true;
+                        observed.delete(key);
                         await cache.purge(data.chatId, data.chatType);
                         notify(data.chatId, data.chatType);
                         dirty.add(key);
@@ -487,7 +492,12 @@
         };
     }
     async function flush() {
-        if (running || stopped || unsupported || !dirty.size) return;
+        if (running || stopped || unsupported) return;
+        // Ключи вне каталога никогда не выбираются; оставленные в dirty они отменяли бы follow без работы.
+        dirty.forEach(function (key) {
+            if (!catalog.has(key)) dirty.delete(key);
+        });
+        if (!dirty.size) return;
         running = true;
         var run = epoch;
         if (syncHandle) {

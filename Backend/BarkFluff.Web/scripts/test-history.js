@@ -410,6 +410,82 @@ async function main() {
     );
     await staleBundle.BF.history.stop(false);
 
+    // ResetRequired starts a new revision series: the old scope's observed revision must not reject it.
+    const reset = harness();
+    await snapshot(reset, [
+        frame({ revision: 500, chunk: chunk(1, 1, 50, 'one') }),
+        frame({ revision: 500, chunk: chunk(0, 51, 70, 'tail') }),
+        frame({ revision: 500, complete: true }),
+        { allComplete: true }
+    ]);
+    await snapshot(reset, [frame({ result: 4, complete: true }), { allComplete: true }]);
+    let resetState = 'pending';
+    reset.BF.history.sync('chat', 0).then(
+        () => (resetState = 'resolved'),
+        (error) => (resetState = 'rejected ' + error.message)
+    );
+    await until(() => Array.from(reset.timers.values()).some((task) => task.delay === 100));
+    fire(reset, 100);
+    await until(() => reset.streams.length === 1);
+    const resetStream = reset.streams[0];
+    resetStream.onFrame(
+        frame({ scopeId: 'scopeB', revision: 3, highWater: 30, lastFormed: 0, chunk: chunk(0, 1, 30, 'tailB') })
+    );
+    resetStream.onFrame(frame({ scopeId: 'scopeB', revision: 3, highWater: 30, lastFormed: 0, complete: true }));
+    resetStream.onFrame({ allComplete: true });
+    await until(() => resetState !== 'pending');
+    assert.equal(resetState, 'resolved');
+    const resetRecord = await reset.cache().load('chat', 0);
+    assert.equal(resetRecord.scopeId, 'scopeB');
+    assert.equal(resetRecord.revision, 3);
+    await reset.BF.history.stop(false);
+
+    // Invalidating a chat outside the catalog must neither cancel the open follow stream nor re-arm the scheduler.
+    const ghost = harness();
+    const ghostSync = ghost.BF.history.sync('chat', 0);
+    await until(() => Array.from(ghost.timers.values()).some((task) => task.delay === 100));
+    fire(ghost, 100);
+    await until(() => ghost.streams.length === 1);
+    const follow = ghost.streams[0];
+    follow.onFrame(frame({ highWater: 30, lastFormed: 0, chunk: chunk(0, 1, 30, 't') }));
+    follow.onFrame(frame({ highWater: 30, lastFormed: 0, complete: true }));
+    follow.onFrame({ allComplete: true });
+    await ghostSync;
+    ghost.BF.history.invalidate('ghost', 1, 5);
+    await until(() => Array.from(ghost.timers.values()).some((task) => task.delay === 100));
+    fire(ghost, 100);
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(follow.cancelled, false, 'the follow stream of a synced chat survives an unknown invalidation');
+    assert.equal(ghost.streams.length, 1);
+    assert.equal(fire(ghost, 1000), false, 'no backoff flush may be armed when nothing is selected');
+    await ghost.BF.history.stop(false);
+
+    // Another tab committing a newer revision must not make this tab drop chunks already visible in its window.
+    const shared = new IDBFactory();
+    const tabA = harness(shared);
+    await snapshot(tabA, [
+        frame({ highWater: 170, lastFormed: 3, chunk: tabA.dataForChunk(3) }),
+        frame({ highWater: 170, lastFormed: 3, chunk: chunk(0, 151, 170, 'tail') }),
+        frame({ highWater: 170, lastFormed: 3, complete: true }),
+        { allComplete: true }
+    ]);
+    await tabA.BF.history.validate('chat', 0, 2);
+    const windowOf = async (h) =>
+        (await h.BF.history.page('chat', 0, 0, 0, 0, { localOnly: true, firstSequence: 51, lastSequence: 170 }))
+            .messages.length;
+    assert.equal(await windowOf(tabA), 120);
+    const tabB = harness(shared);
+    await snapshot(tabB, [
+        frame({ revision: 2, highWater: 170, lastFormed: 3, chunk: chunk(3, 101, 150, 'hash3') }),
+        frame({ revision: 2, highWater: 170, lastFormed: 3, chunk: chunk(0, 151, 170, 'tail2') }),
+        frame({ revision: 2, highWater: 170, lastFormed: 3, complete: true }),
+        { allComplete: true }
+    ]);
+    await tabA.cache().load('chat', 0, [1]);
+    assert.equal(await windowOf(tabA), 120, 'a chunk loaded after the other tab committed keeps the visible window');
+    await tabA.BF.history.stop(false);
+    await tabB.BF.history.stop(false);
+
     console.log('history: protocol, staging, promotion, tombstones, monotonic reads, sequence order and reset passed');
 }
 main().catch((error) => {

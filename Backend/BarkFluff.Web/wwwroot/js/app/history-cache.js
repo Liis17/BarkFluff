@@ -227,18 +227,23 @@
                         var req = tx.objectStore('meta').get(key);
                         req.onsuccess = function () {
                             var meta = req.result || blank();
-                            meta.chunks =
+                            var sameRevision =
                                 previous &&
                                 previous.cacheToken === meta.cacheToken &&
-                                previous.revision === meta.revision
-                                    ? Object.assign({}, previous.chunks)
-                                    : {};
-                            var remaining = chunkIds.length;
+                                previous.revision === meta.revision;
+                            // После коммита другой вкладки уже видимые чанки перечитываются вместе с запрошенными.
+                            var wanted = sameRevision
+                                ? chunkIds
+                                : Array.from(
+                                      new Set(chunkIds.concat(Object.keys(previous ? previous.chunks : {}).map(Number)))
+                                  );
+                            meta.chunks = sameRevision ? Object.assign({}, previous.chunks) : {};
+                            var remaining = wanted.length;
                             if (!remaining) {
                                 done(meta);
                                 return;
                             }
-                            chunkIds.forEach(function (chunkId) {
+                            wanted.forEach(function (chunkId) {
                                 var chunk = tx.objectStore('chunks').get([key, meta.scopeId, chunkId]);
                                 chunk.onsuccess = function () {
                                     if (chunk.result) meta.chunks[chunkId] = chunk.result;
