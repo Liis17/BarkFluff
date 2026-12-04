@@ -13,6 +13,7 @@ import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.resolveOtherUserId
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.utils.accountStatusLabel
+import com.barkfluff.client.utils.avatarSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -79,8 +80,7 @@ class GrpcSearchChatsGateway @Inject constructor(
                     firstUnreadMessageId = 0L, chatType = Shared.ChatType.CHAT_TYPE_SECRET,
                 ),
                 title = title,
-                avatarFileId = if (restricted) null else profile?.profilePicturePreviewFileId
-                    ?.ifBlank { profile.profilePictureFileId }?.ifBlank { null },
+                avatarFileId = if (restricted) null else profile?.avatarSource(),
                 otherUserId = secret.peerUserId,
                 accountStatus = profile?.accountStatus ?: AccountStatus.ACTIVE,
             )
