@@ -526,7 +526,7 @@ internal fun SearchGroupedItem(
     )
 }
 
-/** Текстовые вкладки без фона и рамки; каждая сохраняет touch target 48dp. */
+/** Вкладки поиска: выбранная выделена фоном primaryContainer, как папки в списке чатов; touch target 48dp. */
 @Composable
 internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (SearchTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -534,7 +534,8 @@ internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (Se
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .selectableGroup()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SearchTab.entries.forEachIndexed { index, tab ->
             val isSelected = tab == selected
@@ -542,6 +543,8 @@ internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (Se
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) colors.primaryContainer else Color.Transparent)
                     .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) }),
                 contentAlignment = Alignment.Center
             ) {
@@ -549,7 +552,7 @@ internal fun SearchTabs(selected: SearchTab, labels: List<String>, onSelect: (Se
                     text = labels[index],
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) colors.primary else colors.onSurfaceVariant
+                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
                 )
             }
         }

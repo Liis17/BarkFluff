@@ -239,7 +239,7 @@
     <string name="reset_otp_digit_description">Dígito %1$d de 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Buscar chats</string>
+    <string name="chat_search_hint">Buscar</string>
     <string name="chat_empty_title">Aún no hay nada aquí</string>
     <string name="chat_empty_description">Inicia una conversación buscando un usuario</string>
     <string name="btn_new_chat">Nuevo chat</string>
@@ -331,7 +331,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Buscar usuarios</string>
-    <string name="search_recent_profiles_title">Perfiles recientes</string>
+    <string name="search_recent_profiles_title">Recientes</string>
     <string name="search_recent_profiles_remove">Quitar de los perfiles recientes</string>
     <string name="search_nothing_found">No se encontró nada</string>
     <string name="search_try_different">Prueba con otra búsqueda</string>
@@ -841,7 +841,6 @@
     <string name="create_group_name_hint">Nombre del grupo</string>
     <string name="create_group_name_required">Introduce el nombre del grupo</string>
     <string name="create_group_avatar">Añadir foto del grupo</string>
-    <string name="create_group_search_members">Buscar miembros</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Seleccionados: %1$d</string>
     <string name="create_group_selected_title">Miembros seleccionados</string>
@@ -849,6 +848,9 @@
     <string name="create_group_remove_selected_member">Quitar %1$s</string>
     <string name="create_group_members_required">Selecciona al menos un miembro</string>
     <string name="create_group_confirm">Crear</string>
+    <string name="create_group_next">Siguiente</string>
+    <string name="create_group_members_title">Miembros</string>
+    <string name="create_group_recent_empty">No hay chats recientes con personas. Busca miembros con la búsqueda</string>
     <string name="create_group_failed">No se pudo crear el grupo: %1$s</string>
     <string name="create_group_avatar_failed">No se pudo subir la portada</string>
     <string name="cd_audio_call">Llamada de audio</string>
@@ -1411,8 +1413,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">Sin segundo factor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Buscar chats</string>
-    <string name="search_chats_prompt">Encontrar una conversación</string>
+    <string name="search_chats_hint">Buscar</string>
+    <string name="search_chats_prompt">Buscar</string>
     <string name="search_chats_description">Introduce el nombre de un contacto o de un grupo</string>
     <string name="search_chats_updating">Cargando todas las conversaciones…</string>
     <string name="search_chats_cached">Buscando en chats guardados y cargados. La lista puede estar incompleta.</string>

@@ -239,7 +239,7 @@
     <string name="reset_otp_digit_description">第 %1$d 位，共 6 位</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">搜索聊天</string>
+    <string name="chat_search_hint">搜索</string>
     <string name="chat_empty_title">这里还空着</string>
     <string name="chat_empty_description">通过搜索找到用户来开始会话</string>
     <string name="btn_new_chat">新建聊天</string>
@@ -331,7 +331,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">搜索用户</string>
-    <string name="search_recent_profiles_title">最近查看的个人资料</string>
+    <string name="search_recent_profiles_title">最近</string>
     <string name="search_recent_profiles_remove">从最近查看中移除</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_try_different">请尝试其他搜索词</string>
@@ -829,7 +829,6 @@
     <string name="create_group_name_hint">群组名称</string>
     <string name="create_group_name_required">请输入群组名称</string>
     <string name="create_group_avatar">添加群组照片</string>
-    <string name="create_group_search_members">搜索成员</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">已选择：%1$d</string>
     <string name="create_group_selected_title">已选成员</string>
@@ -837,6 +836,9 @@
     <string name="create_group_remove_selected_member">移除%1$s</string>
     <string name="create_group_members_required">请至少选择一名成员</string>
     <string name="create_group_confirm">创建</string>
+    <string name="create_group_next">下一步</string>
+    <string name="create_group_members_title">成员</string>
+    <string name="create_group_recent_empty">没有与联系人的最近聊天。请通过搜索查找成员</string>
     <string name="create_group_failed">无法创建群组：%1$s</string>
     <string name="create_group_avatar_failed">无法上传封面</string>
     <string name="cd_audio_call">音频通话</string>
@@ -1397,8 +1399,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">无第二验证因素</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">搜索聊天</string>
-    <string name="search_chats_prompt">查找对话</string>
+    <string name="search_chats_hint">搜索</string>
+    <string name="search_chats_prompt">搜索</string>
     <string name="search_chats_description">输入联系人姓名或群组名称</string>
     <string name="search_chats_updating">正在加载所有对话…</string>
     <string name="search_chats_cached">正在搜索已保存和已加载的聊天。列表可能不完整。</string>
