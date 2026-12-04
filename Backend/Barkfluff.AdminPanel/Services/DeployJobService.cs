@@ -853,7 +853,12 @@ public class DeployJobService : BackgroundService
     private async Task<string> RecoverStepAsync(DeployStep step, CancellationToken ct)
     {
         if (step.Phase == ZeroDowntimePhase.Pulling)
+        {
+            // compose pull мог перемаркировать тег на новый образ: возвращаем ссылку на прежний образ
+            if (step.OldImageId is not null && step.OldReference is not null)
+                await _docker.TagImageAsync(step.OldImageId, step.OldReference);
             return "Прервано перезапуском панели до запуска новой версии; работает прежняя";
+        }
 
         var existingOld = new List<string>();
         var oldRunning = false;

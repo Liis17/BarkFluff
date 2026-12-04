@@ -218,16 +218,19 @@ public class DeployZeroDowntimeTests
     }
 
     [Fact]
-    public async Task Restart_while_pulling_changes_nothing_in_docker()
+    public async Task Restart_while_pulling_restores_old_tag_and_keeps_old()
     {
         using var history = new TempDeployHistory();
         var engine = new FakeDockerEngine();
+        // compose pull уже перемаркировал тег на новый образ до падения панели
+        engine.SetTag(Ref, "sha256:new");
         SeedInterrupted(history.Path, Interrupted("Pulling", candidateId: null));
 
         var (job, _) = await RecoverAsync(engine, history.Path, new ScriptedReadinessProbe(() => null));
 
         Assert.Contains("до запуска новой версии", Assert.Single(job.Steps).Message);
-        Assert.DoesNotContain(engine.Commands, args => args[0] is "stop" or "rm" or "tag");
+        Assert.Equal("sha256:old", engine.ImageOf(Ref));
+        Assert.DoesNotContain(engine.Commands, args => args[0] is "stop" or "rm");
         Assert.True(engine.IsRunning("old000000001"));
     }
 
@@ -418,6 +421,18 @@ public class DeployZeroDowntimeTests
         {
             lock (_sync)
                 return _containers.Any(container => container.Id == id && container.State == "running");
+        }
+
+        public void SetTag(string reference, string imageId)
+        {
+            lock (_sync)
+                _images[reference] = imageId;
+        }
+
+        public string ImageOf(string reference)
+        {
+            lock (_sync)
+                return _images[reference];
         }
 
         /// <summary>Контейнер, появившийся до перезапуска панели (как после compose up --scale)</summary>
