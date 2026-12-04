@@ -82,6 +82,8 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
 
+    @Inject lateinit var messageHistoryHub: com.barkfluff.client.history.MessageHistoryHub
+
     @Inject lateinit var chatRepository: ChatRepository
 
     @Inject lateinit var chatDraftRepository: ChatDraftRepository
@@ -209,6 +211,7 @@ class BarkFluffApplication : Application() {
             }
         }
         System.loadLibrary("sqlcipher")
+        messageHistoryHub.start()
         // Применяем выбранный язык приложения до создания UI.
         // Для "system" сбрасывается override → используется системная локаль.
         LocaleManager.apply(GlobalParam(this).appLanguage)

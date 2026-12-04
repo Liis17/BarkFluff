@@ -63,6 +63,9 @@ object LogoutHelper {
                     }
                 }
                 forgetPrivateKeys(app.privateChatRepository::forgetAll)
+                runCleanupStep("stop chat history sync", "Chat-history sync cleanup failed") {
+                    if (scope != null) app.messageHistoryHub.stopAndPurge(scope)
+                }
                 runCleanupStep("clear chat cache", "Local chat-cache cleanup failed") {
                     app.chatCacheRepository.clearAll()
                 }
@@ -164,6 +167,10 @@ object LogoutHelper {
             cancelOutgoing = outgoingMessageQueue::cancelAllForCurrentScope,
             clearChatCache = {
                 secretChatRepository.awaitHistoryIdle()
+                // Координатор останавливается до удаления базы, иначе он может писать в закрытый кеш.
+                if (scope != null) {
+                    (context.applicationContext as? BarkFluffApplication)?.messageHistoryHub?.stopAndPurge(scope)
+                }
                 chatCacheRepository.clearAll()
             },
             forgetPrivateChats = privateChatRepository::forgetAll,

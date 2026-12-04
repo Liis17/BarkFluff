@@ -7,7 +7,7 @@ import com.barkfluff.client.grpc.GrpcApiTransport
 import kotlinx.coroutines.flow.Flow
 
 /** Сборка proto-запросов истории поверх общего Messages channel; логики состояний здесь нет. */
-internal class GrpcMessageHistoryRemote(private val transport: GrpcApiTransport) : MessageHistoryRemote {
+class GrpcMessageHistoryRemote(private val transport: GrpcApiTransport) : MessageHistoryRemote {
 
     override fun sync(
         cursors: List<HistoryCursorRequest>,
