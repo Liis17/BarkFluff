@@ -141,6 +141,168 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     [SearchPostgresFact]
+    public Task ReappearedRegularChat_IsVisibleToSyncValidationAndFollow() => ReappearedChat(ChatType.Regular);
+
+    [SearchPostgresFact]
+    public Task ReappearedPrivateChat_IsVisibleToSyncValidationAndFollow() => ReappearedChat(ChatType.Private);
+
+    private static async Task ReappearedChat(ChatType type)
+    {
+        await using var database = await HistoryDatabase.Create();
+        await using var context = database.Open();
+        var chat = Chat(type);
+        var initialTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        chat.CreatedAt = initialTime.AddDays(-1);
+        chat.Members![0].HiddenAt = initialTime.AddHours(1);
+        context.Chats.Add(chat);
+        for (var i = 0; i < 70; i++)
+        {
+            if (type == ChatType.Regular) { var message = Message(chat.Id); message.SentAt = initialTime; context.Messages.Add(message); }
+            else context.EncryptedMessages.Add(new EncryptedMessage { ChatId = chat.Id, SenderId = 1, SenderDeviceId = Guid.NewGuid(), SentAt = initialTime, Ciphertext = [1], Nonce = [2] });
+        }
+        await context.SaveChangesAsync();
+        var storage = new MessageHistoryStorage(context);
+        var cursor = Cursor(chat.Id);
+        cursor.ChatType = (BarkFluff.Proto.Shared.ChatType)type;
+        var validation = Validation(chat.Id, 1);
+        validation.ChatType = cursor.ChatType;
+        (await new ChatsStorage(context).GetUserChats(1, 0, 50)).Should().NotContain(x => x.Id == chat.Id);
+        (await storage.ReadPageAsync(1, cursor, 1, default)).Single().Result.Should().Be(MessageHistoryResult.Unavailable);
+        (await storage.ValidateChunkAsync(1, validation, default)).Single().Result.Should().Be(MessageHistoryResult.Unavailable);
+        (await storage.GetRevisionsAsync(1, [cursor], default)).Single().Result.Should().Be(MessageHistoryResult.Unavailable);
+        if (type == ChatType.Regular) { var message = Message(chat.Id); message.SentAt = initialTime.AddHours(2); context.Messages.Add(message); }
+        else context.EncryptedMessages.Add(new EncryptedMessage { ChatId = chat.Id, SenderId = 2, SenderDeviceId = Guid.NewGuid(), SentAt = initialTime.AddHours(2), Ciphertext = [3], Nonce = [4] });
+        await context.SaveChangesAsync();
+        (await new ChatsStorage(context).GetUserChats(1, 0, 50)).Should().Contain(x => x.Id == chat.Id);
+        (await storage.ReadPageAsync(1, cursor, 1, default))[0].Result.Should().Be(MessageHistoryResult.Snapshot);
+        var chunk = await storage.ValidateChunkAsync(1, validation, default);
+        chunk[0].Result.Should().Be(MessageHistoryResult.Snapshot);
+        validation.KnownHash = chunk[0].Chunk.Hash;
+        (await storage.ValidateChunkAsync(1, validation, default))[0].Result.Should().Be(MessageHistoryResult.Unchanged);
+        (await storage.GetRevisionsAsync(1, [cursor], default)).Single().Result.Should().Be(MessageHistoryResult.Snapshot);
+        (await context.ChatMembers.AsNoTracking().SingleAsync()).HiddenAt.Should().Be(initialTime.AddHours(1));
+    }
+
+    [SearchPostgresFact]
+    public Task ExternalTransactionFailedOwnedInsert_RetriesWithoutMissingSlots() => ExternalTransactionRetry(autoSavepoints: true);
+
+    [SearchPostgresFact]
+    public Task ExternalTransactionWithoutEfAutoSavepoints_RetriesWithoutMissingSlots() => ExternalTransactionRetry(autoSavepoints: false);
+
+    private static async Task ExternalTransactionRetry(bool autoSavepoints)
+    {
+        await using var database = await HistoryDatabase.Create();
+        await using var context = database.Open();
+        context.Database.AutoSavepointsEnabled = autoSavepoints;
+        var chat = Chat();
+        context.Chats.Add(chat);
+        await context.SaveChangesAsync();
+        var message = Message(chat.Id);
+        var nested = new ForwardedMessageAttachment { FileId = null!, Type = MessageAttachmentType.Document };
+        var attachment = new MessageAttachment { Type = MessageAttachmentType.ForwardedMessage, ForwardedAttachments = [nested] };
+        message.Content!.Attachments = [attachment];
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            context.Messages.Add(message);
+            var failed = async () => await context.SaveChangesAsync();
+            await failed.Should().ThrowAsync<DbUpdateException>();
+            message.ServerSequence.Should().Be(0);
+            (await context.MessageHistoryStates.AsNoTracking().CountAsync()).Should().Be(0);
+            (await context.Messages.CountAsync()).Should().Be(0);
+            nested.FileId = "repaired";
+            await context.SaveChangesAsync(false);
+            context.Entry(message).State.Should().Be(EntityState.Added);
+            context.Entry(message).Property(x => x.Id).IsTemporary.Should().BeFalse();
+            await transaction.CommitAsync();
+            context.ChangeTracker.AcceptAllChanges();
+        }
+        message.ServerSequence.Should().Be(1);
+        message.Id.Should().BePositive(); attachment.Id.Should().BePositive(); nested.Id.Should().BePositive();
+        var page = await new MessageHistoryStorage(context).ReadPageAsync(1, Cursor(chat.Id), 1, default);
+        page.SelectMany(x => x.Chunk?.Messages.AsEnumerable() ?? []).Single().ServerSequence.Should().Be(1);
+    }
+
+    [SearchPostgresFact]
+    public async Task ExternalTransactionFailure_PreservesPreviousSaveHashAndRevision()
+    {
+        await using var database = await HistoryDatabase.Create();
+        await using var context = database.Open();
+        var chat = Chat();
+        context.Chats.Add(chat);
+        var messages = Enumerable.Range(0, 70).Select(_ => Message(chat.Id)).ToArray();
+        context.Messages.AddRange(messages);
+        await context.SaveChangesAsync();
+        var storage = new MessageHistoryStorage(context);
+        var originalHash = (await storage.ValidateChunkAsync(1, Validation(chat.Id, 1), default))[0].Chunk.Hash;
+        var earlier = Message(chat.Id);
+        var failedMessage = Message(chat.Id);
+        var nested = new ForwardedMessageAttachment { FileId = null!, Type = MessageAttachmentType.Document };
+        failedMessage.Content!.Attachments = [new MessageAttachment { Type = MessageAttachmentType.ForwardedMessage, ForwardedAttachments = [nested] }];
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            context.Messages.Add(earlier);
+            await context.SaveChangesAsync();
+            var previous = await context.MessageHistoryStates.AsNoTracking().SingleAsync();
+            context.Messages.Add(failedMessage);
+            messages[0].Content!.Text = "retry content";
+            var failed = async () => await context.SaveChangesAsync();
+            await failed.Should().ThrowAsync<DbUpdateException>();
+            var after = await context.MessageHistoryStates.AsNoTracking().SingleAsync();
+            after.LastSequence.Should().Be(previous.LastSequence);
+            after.Revision.Should().Be(previous.Revision);
+            (await context.MessageChunkHashes.AsNoTracking().SingleAsync()).Hash.Should().Be(originalHash);
+            (await context.Messages.AsNoTracking().CountAsync()).Should().Be(71);
+            (await context.Messages.AsNoTracking().Where(x => x.Id == messages[0].Id).Select(x => x.Content!.Text).SingleAsync()).Should().Be("original");
+            context.Entry(earlier).State.Should().Be(EntityState.Unchanged);
+            context.Entry(messages[0]).State.Should().Be(EntityState.Unchanged);
+            context.Entry(failedMessage).State.Should().Be(EntityState.Added);
+            context.Entry(messages[0].Content!).Property(x => x.Text).IsModified.Should().BeTrue();
+            nested.FileId = "repaired";
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        (await context.Messages.OrderBy(x => x.ServerSequence).Select(x => x.ServerSequence).ToListAsync()).Should().Equal(Enumerable.Range(1, 72).Select(x => (long)x));
+        (await storage.ValidateChunkAsync(1, Validation(chat.Id, 1, originalHash), default))[0].Chunk.Hash.Should().NotBe(originalHash);
+        (await storage.ReadPageAsync(1, Cursor(chat.Id), 1, default))[^1].HighWaterSequence.Should().Be(72);
+    }
+
+    [SearchPostgresFact]
+    public Task OwnedTransactionTransientFailure_ReplaysWholeHistorySave() => TransientHistorySave(external: false);
+
+    [SearchPostgresFact]
+    public Task ExternalTransactionTransientFailure_ReplaysCallerTransaction() => TransientHistorySave(external: true);
+
+    private static async Task TransientHistorySave(bool external)
+    {
+        await using var database = await HistoryDatabase.Create();
+        var fault = new FirstMessageWriteTimeout();
+        await using var context = database.Open(interceptor: fault, enableRetry: true);
+        var chat = Chat();
+        context.Chats.Add(chat);
+        await context.SaveChangesAsync();
+        var message = Message(chat.Id);
+        message.Content!.Attachments = [new MessageAttachment { Type = MessageAttachmentType.ForwardedMessage, ForwardedAttachments = [new ForwardedMessageAttachment { Type = MessageAttachmentType.Document, FileId = "retry" }] }];
+        context.Messages.Add(message);
+        if (external)
+        {
+            await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
+        }
+        else await context.SaveChangesAsync();
+        fault.Attempts.Should().Be(2);
+        message.Id.Should().BePositive();
+        message.ServerSequence.Should().Be(1);
+        (await context.MessageHistoryStates.AsNoTracking().SingleAsync()).LastSequence.Should().Be(1);
+        (await context.Messages.CountAsync()).Should().Be(1);
+        var saved = await context.Messages.AsNoTracking().Include(x => x.Content!.Attachments!).ThenInclude(x => x.ForwardedAttachments).SingleAsync();
+        saved.Content!.Attachments!.Single().ForwardedAttachments!.Single().FileId.Should().Be("retry");
+    }
+
+    [SearchPostgresFact]
     public async Task PrivateConcurrentSends_HaveContiguousCommittedSlots()
     {
         await using var database = await HistoryDatabase.Create();
@@ -236,6 +398,17 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
         encrypted.ServerSequence.Should().Be(3);
     }
 
+    private sealed class FirstMessageWriteTimeout : DbCommandInterceptor
+    {
+        public int Attempts { get; private set; }
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO \"Messages\"") && ++Attempts == 1)
+                throw new TimeoutException("Injected once after history metadata SQL, before the message write.");
+            return ValueTask.FromResult(result);
+        }
+    }
+
     private sealed class HistoryReaderBarrier : DbCommandInterceptor
     {
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -244,7 +417,7 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
         public int MessageSelects { get; private set; }
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM \"Messages\""))
+            if (command.CommandText.Contains("FROM \"Messages\"") && command.CommandText.Contains("\"HistoryRevision\""))
             {
                 MessageSelects++;
                 Reading.TrySetResult();
@@ -256,10 +429,13 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
 
     private sealed class HistoryDatabase(string root, string name, string connectionString) : IAsyncDisposable
     {
-        public MessagesContext Open(string? applicationName = null, IInterceptor? interceptor = null)
+        public MessagesContext Open(string? applicationName = null, IInterceptor? interceptor = null, bool enableRetry = false)
         {
             var builder = new NpgsqlConnectionStringBuilder(connectionString) { ApplicationName = applicationName ?? "history-tests" };
-            var options = new DbContextOptionsBuilder<MessagesContext>().UseNpgsql(builder.ConnectionString);
+            var options = new DbContextOptionsBuilder<MessagesContext>().UseNpgsql(builder.ConnectionString, npgsql =>
+            {
+                if (enableRetry) npgsql.EnableRetryOnFailure(1, TimeSpan.Zero, null);
+            });
             if (interceptor is not null) options.AddInterceptors(interceptor);
             return new MessagesContext(options.Options);
         }

@@ -95,11 +95,10 @@ public class MessageHistoryStorage(MessagesContext context)
     {
         var ids = cursors.Select(x => Guid.Parse(x.ChatId)).Distinct().ToArray();
         // One bounded query per connection tick, including membership/visibility checks.
-        var visible = await (from chat in context.Chats.AsNoTracking()
+        var visible = await (from chat in new ChatsStorage(context).GetUserVisibleMemberChats(userId)
             where ids.Contains(chat.Id) && (chat.Type == ChatType.Regular || chat.Type == ChatType.Private) &&
                 (!chat.IsFederated || chat.FederatedStatus == FederatedStatus.Active) &&
-                (chat.Type != ChatType.Private || chat.PrivateInviteState == PrivateChatInviteState.Accepted) &&
-                chat.Members!.Any(member => member.UserId == userId && member.HiddenAt == null)
+                (chat.Type != ChatType.Private || chat.PrivateInviteState == PrivateChatInviteState.Accepted)
             join state in context.MessageHistoryStates.AsNoTracking()
                 on new { ChatId = chat.Id, ChatType = chat.Type } equals new { state.ChatId, state.ChatType } into states
             from state in states.DefaultIfEmpty()
@@ -114,10 +113,9 @@ public class MessageHistoryStorage(MessagesContext context)
     }
 
     private Task<bool> HasAccessAsync(long userId, Guid chatId, ChatType type, CancellationToken cancellationToken) =>
-        context.Chats.AsNoTracking().AnyAsync(x => x.Id == chatId && x.Type == type &&
+        new ChatsStorage(context).GetUserVisibleMemberChats(userId).AnyAsync(x => x.Id == chatId && x.Type == type &&
             (!x.IsFederated || x.FederatedStatus == FederatedStatus.Active) &&
-            (type != ChatType.Private || x.PrivateInviteState == PrivateChatInviteState.Accepted) &&
-            x.Members!.Any(member => member.UserId == userId && member.HiddenAt == null), cancellationToken);
+            (type != ChatType.Private || x.PrivateInviteState == PrivateChatInviteState.Accepted), cancellationToken);
 
     private async Task<List<MessageHistoryFrame>> ChunkAsync(MessageHistoryState state, long chunkId, string knownHash, CancellationToken cancellationToken)
     {

@@ -51,6 +51,18 @@ public partial class MessagesContext
         {
             await using var transaction = Database.IsRelational() && Database.CurrentTransaction is null
                 ? await Database.BeginTransactionAsync(cancellationToken) : null;
+            var externalTransaction = transaction is null ? Database.CurrentTransaction : null;
+            string? savepoint = null;
+            if (externalTransaction is not null)
+            {
+                if (!externalTransaction.SupportsSavepoints)
+                    throw new NotSupportedException("History writes require savepoint support inside an external transaction.");
+                savepoint = "MessageHistory_" + Guid.NewGuid().ToString("N");
+                // EF's own SaveChanges savepoint starts after our raw metadata SQL.
+                // Enclose allocation, invalidation and the entire owned graph together.
+                await externalTransaction.CreateSavepointAsync(savepoint, cancellationToken);
+            }
+            int result;
             try
             {
                 var scopes = regular.Select(x => (x.ChatId, Type: ChatType.Regular))
@@ -81,21 +93,29 @@ public partial class MessagesContext
                     if (Database.IsRelational()) await invalid.ExecuteDeleteAsync(cancellationToken);
                     else MessageChunkHashes.RemoveRange(await invalid.ToListAsync(cancellationToken));
                 }
-                var result = await base.SaveChangesAsync(transaction is null && acceptAllChangesOnSuccess, cancellationToken);
+                result = await base.SaveChangesAsync(false, cancellationToken);
                 if (transaction is not null)
-                {
                     await transaction.CommitAsync(cancellationToken);
-                    if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
-                }
-                return result;
+                else if (savepoint is not null)
+                    await externalTransaction!.ReleaseSavepointAsync(savepoint, cancellationToken);
             }
             catch
             {
-                if (transaction is not null) await transaction.RollbackAsync(CancellationToken.None);
                 // Execution strategies may replay after rollback. Restore pending entities and
                 // generated keys as well as sequence values; never reuse an uncommitted allocation.
-                if (transaction is not null)
+                try
                 {
+                    if (transaction is not null) await transaction.RollbackAsync(CancellationToken.None);
+                    else if (savepoint is not null)
+                    {
+                        await externalTransaction!.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                        await externalTransaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                    }
+                }
+                finally
+                {
+                    // Restore even if a broken connection prevents rollback; an outer
+                    // execution strategy may then retry its whole transaction.
                     foreach (var entry in ChangeTracker.Entries().ToArray())
                         if (!checkpoints.Any(x => ReferenceEquals(x.Entity, entry.Entity))) entry.State = EntityState.Detached;
                     foreach (var checkpoint in checkpoints)
@@ -112,6 +132,8 @@ public partial class MessagesContext
                 }
                 throw;
             }
+            if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
+            return result;
         }
 
         return Database.IsRelational() && Database.CurrentTransaction is null
