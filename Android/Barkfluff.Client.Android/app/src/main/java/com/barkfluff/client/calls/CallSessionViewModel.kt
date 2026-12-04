@@ -34,7 +34,11 @@ class CallSessionViewModel @Inject constructor(
 
     val wasRestoredAfterProcessDeath: Boolean = savedStateHandle.get<Boolean>(STATE_ACTIVITY_CREATED) == true
 
-    val engine = LiveKitCallEngine(context.applicationContext, viewModelScope)
+    val engine = LiveKitCallEngine(
+        context.applicationContext,
+        viewModelScope,
+        continueCallSession = { !applyKnownTerminalState() },
+    )
 
     var callId: String = ""
         private set
@@ -63,7 +67,6 @@ class CallSessionViewModel @Inject constructor(
 
     private var reconnectJob: Job? = null
     private val terminalTracker = CallTerminalStateTracker()
-    private var latestCallState: CallEventsService.CallState? = callEventsService.currentCall.value
     private val _remoteEnd = MutableStateFlow<CallEventsService.CallState?>(null)
     val remoteEnd: StateFlow<CallEventsService.CallState?> = _remoteEnd
 
@@ -72,8 +75,12 @@ class CallSessionViewModel @Inject constructor(
         savedStateHandle[STATE_ACTIVITY_CREATED] = true
         viewModelScope.launch {
             callEventsService.currentCall.collect { state ->
-                latestCallState = state
                 observeTerminalState(state)
+            }
+        }
+        viewModelScope.launch {
+            callEventsService.terminalCallStates.collect { states ->
+                states.firstOrNull { it.callId == callId }?.let(::observeTerminalState)
             }
         }
     }
@@ -110,35 +117,40 @@ class CallSessionViewModel @Inject constructor(
         if (callId.isBlank()) return
         if (this.callId.isBlank()) this.callId = callId
         if (this.callId != callId) return
+        callEventsService.trackCall(callId)
         terminalTracker.bind(callId)
-        observeTerminalState(latestCallState)
+        applyKnownTerminalState()
     }
 
     fun connectIfNeeded() {
-        if (callEnded || connectionStarted || engine.isConnected) return
+        if (applyKnownTerminalState() || connectionStarted || engine.isConnected) return
         connectionStarted = true
         viewModelScope.launch {
+            if (applyKnownTerminalState()) {
+                connectionStarted = false
+                return@launch
+            }
             val result = engine.connect(
                 livekitUrl = livekitUrl,
                 accessToken = accessToken,
                 cameraOnStart = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
             )
+            if (applyKnownTerminalState()) return@launch
             result.onSuccess {
-                if (callEnded) {
-                    engine.disconnect()
-                    return@onSuccess
-                }
+                if (callEnded) return@onSuccess
                 if (!desiredMicEnabled) engine.setMicrophoneEnabled(false)
                 reconnectAttempt = 0
             }.onFailure {
-                connectionStarted = false
-                engine.listener?.onError()
+                if (!callEnded) {
+                    connectionStarted = false
+                    engine.listener?.onError()
+                }
             }
         }
     }
 
     fun reconnect(reason: String) {
-        if (callEnded || reconnectJob?.isActive == true) return
+        if (applyKnownTerminalState() || reconnectJob?.isActive == true) return
         reconnectJob = viewModelScope.launch {
             engine.disconnect()
             roomConnected = false
@@ -146,12 +158,15 @@ class CallSessionViewModel @Inject constructor(
             engine.listener?.onReconnecting()
 
             while (!callEnded && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+                if (applyKnownTerminalState()) return@launch
                 reconnectAttempt++
                 engine.listener?.onRetrying(reason, reconnectAttempt, MAX_RECONNECT_ATTEMPTS)
                 delay(reconnectDelayMs(reconnectAttempt))
+                if (applyKnownTerminalState()) return@launch
                 if (!authGateway.ensureValid()) continue
+                if (applyKnownTerminalState()) return@launch
                 val credentials = callGateway.join(callId).getOrNull() ?: continue
-                if (callEnded) return@launch
+                if (applyKnownTerminalState()) return@launch
                 livekitUrl = credentials.livekitUrl.ifBlank {
                     livekitUrl.ifBlank { GlobalParam(context).livekitUrl }
                 }
@@ -162,11 +177,8 @@ class CallSessionViewModel @Inject constructor(
                     accessToken = accessToken,
                     cameraOnStart = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
                 )
+                if (applyKnownTerminalState()) return@launch
                 if (result.isSuccess) {
-                    if (callEnded) {
-                        engine.disconnect()
-                        return@launch
-                    }
                     if (!desiredMicEnabled) engine.setMicrophoneEnabled(false)
                     reconnectAttempt = 0
                     return@launch
@@ -190,8 +202,7 @@ class CallSessionViewModel @Inject constructor(
     }
 
     private fun observeTerminalState(state: CallEventsService.CallState?) {
-        val observation = state?.let { CallTerminalObservation(it.callId, it.isTerminal) }
-        if (!terminalTracker.observe(observation) || state == null) return
+        if (!terminalTracker.observe(state) || state == null) return
         markEnded()
         connectionStarted = false
         roomConnected = false
@@ -201,10 +212,21 @@ class CallSessionViewModel @Inject constructor(
         NotificationHelper.clearIncomingCallAlert(context.applicationContext, state.callId)
         CallTelecomRegistry.disconnect(state.callId, DisconnectCause.REMOTE)
         _remoteEnd.value = state
+        callEventsService.releaseCall(state.callId)
+    }
+
+    private fun applyKnownTerminalState(): Boolean {
+        if (callEnded) return true
+        val terminalState = callEventsService.terminalCallStates.value
+            .firstOrNull { it.callId == callId && it.isTerminal }
+            ?: callEventsService.currentCall.value?.takeIf { it.callId == callId && it.isTerminal }
+        if (terminalState != null) observeTerminalState(terminalState)
+        return callEnded
     }
 
     override fun onCleared() {
         cancelReconnect()
+        if (callId.isNotBlank()) callEventsService.releaseCall(callId)
         if (!callEnded) engine.disconnect()
         accessToken = ""
         super.onCleared()

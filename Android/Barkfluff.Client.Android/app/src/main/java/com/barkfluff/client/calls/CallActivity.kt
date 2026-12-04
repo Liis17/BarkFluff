@@ -148,6 +148,10 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         lifecycleScope.launch {
             callEngine.setScreenShareEnabled(true, data)
                 .onSuccess {
+                    if (callSession.callEnded) {
+                        callEngine.setScreenShareEnabled(false)
+                        return@onSuccess
+                    }
                     desiredScreenShareEnabled = true
                     updateCallForegroundService(
                         cameraEnabled = lastParticipants.firstOrNull { it.isLocal }?.cameraEnabled ?: desiredCameraEnabled,
@@ -607,7 +611,9 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     // endregion
 
     private fun toggleMicrophone() {
+        if (callSession.callEnded) return
         lifecycleScope.launch {
+            if (callSession.callEnded) return@launch
             val enabled = !(lastParticipants.firstOrNull { it.isLocal }?.micEnabled ?: true)
             desiredMicEnabled = enabled
             callEngine.setMicrophoneEnabled(enabled)
@@ -615,6 +621,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     }
 
     private fun toggleCamera() {
+        if (callSession.callEnded) return
         if (!hasPermission(Manifest.permission.CAMERA)) {
             pendingCameraToggleAfterPermission = true
             callSession.permissionRequestInFlight = true
@@ -623,21 +630,26 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         }
 
         lifecycleScope.launch {
+            if (callSession.callEnded) return@launch
             val enabled = !(lastParticipants.firstOrNull { it.isLocal }?.cameraEnabled ?: false)
             desiredCameraEnabled = enabled
             callEngine.setCameraEnabled(enabled)
                 .onFailure {
-                    Toast.makeText(this@CallActivity, R.string.call_camera_toggle_failed, Toast.LENGTH_SHORT).show()
+                    if (!callSession.callEnded) {
+                        Toast.makeText(this@CallActivity, R.string.call_camera_toggle_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
         }
     }
 
     private fun flipCamera() {
+        if (callSession.callEnded) return
         callEngine.flipCamera()
             .onFailure { Toast.makeText(this, R.string.call_camera_flip_failed, Toast.LENGTH_SHORT).show() }
     }
 
     private fun startScreenShare() {
+        if (callSession.callEnded) return
         if (callEngine.isLocalScreenShareEnabled()) {
             lifecycleScope.launch {
                 callEngine.setScreenShareEnabled(false)

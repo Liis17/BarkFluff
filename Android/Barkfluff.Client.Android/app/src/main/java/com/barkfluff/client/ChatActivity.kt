@@ -1443,6 +1443,7 @@ class ChatActivity : AppCompatActivity() {
             }
 
             result.onSuccess { response ->
+                voiceCallEvents.trackCall(response.callId)
                 startActivity(Intent(this@ChatActivity, CallActivity::class.java).apply {
                     putExtra(CallExtras.EXTRA_CALL_ID, response.callId)
                     putExtra(CallExtras.EXTRA_CALLER_NAME, chatTitle)

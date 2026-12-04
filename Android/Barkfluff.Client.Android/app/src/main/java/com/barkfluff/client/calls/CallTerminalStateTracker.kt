@@ -1,7 +1,5 @@
 package com.barkfluff.client.calls
 
-internal data class CallTerminalObservation(val callId: String, val isTerminal: Boolean)
-
 /** Turns the current-call snapshot into one terminal transition for the retained call session. */
 internal class CallTerminalStateTracker {
     private var boundCallId: String? = null
@@ -13,7 +11,7 @@ internal class CallTerminalStateTracker {
         terminalCallId = null
     }
 
-    fun observe(state: CallTerminalObservation?): Boolean {
+    fun observe(state: CallEventsService.CallState?): Boolean {
         val callId = boundCallId ?: return false
         if (state?.callId != callId || !state.isTerminal || terminalCallId == callId) return false
         terminalCallId = callId

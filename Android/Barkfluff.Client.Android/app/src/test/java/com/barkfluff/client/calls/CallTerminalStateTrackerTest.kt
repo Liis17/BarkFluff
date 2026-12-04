@@ -1,7 +1,8 @@
 package com.barkfluff.client.calls
 
-import kotlinx.coroutines.cancelAndJoin
+import barkfluff.calls.CallsApiOuterClass
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -16,7 +17,7 @@ class CallTerminalStateTrackerTest {
     @Test
     fun terminalStatePublishedBetweenActivityCollectorsIsConsumedOnceAfterReattach() = runTest {
         val callId = "call-42"
-        val current = MutableStateFlow(CallTerminalObservation(callId, isTerminal = false))
+        val current = MutableStateFlow(callState(callId, terminal = false))
         val tracker = CallTerminalStateTracker().apply { bind(callId) }
         val terminalTransitions = mutableListOf<String>()
         val collectorDispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -26,7 +27,7 @@ class CallTerminalStateTrackerTest {
         }
         firstActivityCollector.cancelAndJoin()
 
-        current.value = CallTerminalObservation(callId, isTerminal = true)
+        current.value = callState(callId, terminal = true)
         val reattachedActivityCollector = launch(collectorDispatcher) {
             current.collect { if (tracker.observe(it)) terminalTransitions += it.callId }
         }
@@ -39,7 +40,7 @@ class CallTerminalStateTrackerTest {
     @Test
     fun terminalStateAlreadyPresentAtInitialCollectionIsObservedOnce() = runTest {
         val callId = "call-43"
-        val current = MutableStateFlow(CallTerminalObservation(callId, isTerminal = true))
+        val current = MutableStateFlow(callState(callId, terminal = true))
         val tracker = CallTerminalStateTracker().apply { bind(callId) }
         val transitions = mutableListOf<String>()
 
@@ -50,4 +51,10 @@ class CallTerminalStateTrackerTest {
         assertEquals(listOf(callId), transitions)
         collector.cancelAndJoin()
     }
+
+    private fun callState(callId: String, terminal: Boolean) = CallEventsService.CallState(
+        callId = callId,
+        phase = if (terminal) CallEventsService.Phase.ENDED else CallEventsService.Phase.ACTIVE,
+        mediaType = CallsApiOuterClass.CallMediaType.CALL_MEDIA_TYPE_UNKNOWN,
+    )
 }
