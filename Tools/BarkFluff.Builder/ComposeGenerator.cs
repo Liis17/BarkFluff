@@ -111,6 +111,8 @@ public static class ComposeGenerator
                 "./.env:/.env:ro");
         if (model.IncludeSeq)
             admin = admin.WithDependency("seq");
+        if (ZeroDowntimeEnabled(model))
+            admin.WithEnvironment(("Deploy__ZeroDowntime", "true"));
         services.Add(admin);
 
         if (model.IncludeSeq)
@@ -477,14 +479,27 @@ COPY --from=lognara-agent --chmod=0755 /usr/local/bin/lognara-agent /usr/local/b
 
     public static string GenerateSetupToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
+    // Сервисы, которые панель обновляет без простоя: без фиксированного container_name, с паузой на остановку 45 с
+    private static readonly HashSet<string> ZeroDowntimeServices = new(StringComparer.Ordinal)
+    {
+        "beacon", "files", "identity", "messages", "notification", "users", "fast-auth", "updates",
+        "onliner", "federation", "cloud-messaging", "web", "developers", "calls", "bots"
+    };
+
+    // Без Docker DNS nginx не находит кандидата и старый контейнер не может уступить место
+    internal static bool ZeroDowntimeEnabled(BuilderModel model) =>
+        model.NginxMode is NginxMode.Compose or NginxMode.ExternalContainer;
+
     private static ComposeService App(BuilderModel model, string service, string image, string[] dependencies)
     {
         var prefix = service.ToUpperInvariant().Replace('-', '_');
         var target = model.Application(prefix);
-        return ComposeService.New(service, image)
+        var composeService = ComposeService.New(service, image)
             .WithDependencies(dependencies.Select(x => (x, (string?)null)).ToArray())
-            .WithPorts(HostPorts(model, service))
-            .WithAgent(model, target);
+            .WithPorts(HostPorts(model, service));
+        if (ZeroDowntimeEnabled(model) && ZeroDowntimeServices.Contains(service))
+            composeService.WithoutContainerName().WithProperty("stop_grace_period", "45s");
+        return composeService.WithAgent(model, target);
     }
 
     private static IEnumerable<(string Key, string Value)> AppLogging(string prefix)
@@ -701,8 +716,11 @@ done
         private string? _healthcheck;
         private string? _buildFile;
         private bool _commonEnvironment;
+        private bool _containerName = true;
 
         public static ComposeService New(string key, string image) => new(key, image);
+
+        public ComposeService WithoutContainerName() { _containerName = false; return this; }
 
         public IEnumerable<string> NamedVolumes => _volumes
             .Select(volume => volume.Split(':', 2)[0])
@@ -742,7 +760,8 @@ done
         {
             b.AppendLine($"  {key}:");
             b.AppendLine($"    image: {_image}");
-            b.AppendLine($"    container_name: barkfluff-{key}");
+            if (_containerName)
+                b.AppendLine($"    container_name: barkfluff-{key}");
             if (_buildFile is not null)
             {
                 b.AppendLine("    build:");

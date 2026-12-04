@@ -378,6 +378,13 @@ public static class NginxGenerator
         return TlsSite(model, site, "", location);
     }
 
+    // Сайты сервисов из ZeroDowntimeServices (ComposeGenerator); files-media — поддомен files2
+    private static readonly HashSet<string> ZeroDowntimeSites = new(StringComparer.Ordinal)
+    {
+        "beacon", "bots", "calls", "developers", "fast-auth", "federation", "files", "files-media",
+        "identity", "messages", "onliner", "updates", "users", "web"
+    };
+
     private static string TlsSite(
         BuilderModel model,
         string site,
@@ -387,9 +394,14 @@ public static class NginxGenerator
     {
         var host = $"{NodeSubdomains.Get(site)}.{model.PublicDomain}";
         var listen = http2.Length == 0 ? "443 ssl" : $"443 ssl {http2}";
-        var resolver = model.NginxMode is NginxMode.Compose or NginxMode.ExternalContainer
-            ? "    resolver 127.0.0.11 valid=30s ipv6=off;\n"
+        var dockerDns = model.NginxMode is NginxMode.Compose or NginxMode.ExternalContainer;
+        var resolver = dockerDns
+            ? "    resolver 127.0.0.11 valid=5s ipv6=off;\n"
             : "";
+        // Короткий connect timeout: при обновлении без простоя запрос к закрытому порту кандидата уходит на старый адрес
+        if (dockerDns && ZeroDowntimeSites.Contains(site))
+            serverDirectives = string.Join('\n', new[] { serverDirectives, "grpc_connect_timeout 2s;", "proxy_connect_timeout 2s;" }
+                .Where(line => !string.IsNullOrWhiteSpace(line)));
         var directives = string.IsNullOrWhiteSpace(serverDirectives) ? "" : "    " + serverDirectives.Replace("\n", "\n    ", StringComparison.Ordinal) + "\n";
         return $$"""
         # {{host}} node endpoint
