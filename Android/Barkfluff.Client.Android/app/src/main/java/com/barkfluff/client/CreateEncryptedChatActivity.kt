@@ -90,6 +90,10 @@ class CreateEncryptedChatActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putString(STATE_TYPE, type.name)
         outState.putString(
             STATE_PEER_DEVICE_ID,

@@ -49,7 +49,6 @@ import kotlinx.coroutines.launch
 class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
 
     @javax.inject.Inject lateinit var callGateway: CallGateway
-    @javax.inject.Inject lateinit var callEventsService: CallEventsService
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
 
@@ -122,7 +121,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         callSession.permissionRequestInFlight = false
-        if (callSession.wasRestoredAfterProcessDeath) return@registerForActivityResult
+        if (callSession.wasRestoredAfterProcessDeath || callSession.callEnded) return@registerForActivityResult
         val initialGranted = requiredInitialPermissions().all { permissions[it] == true || hasPermission(it) }
         val cameraGranted = hasPermission(Manifest.permission.CAMERA)
 
@@ -142,7 +141,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     private val screenShareLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (callSession.wasRestoredAfterProcessDeath) return@registerForActivityResult
+        if (callSession.wasRestoredAfterProcessDeath || callSession.callEnded) return@registerForActivityResult
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) return@registerForActivityResult
 
@@ -175,6 +174,8 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         if (!callSession.wasRestoredAfterProcessDeath) {
             callSession.configure(callId, livekitUrl, initialAccessToken, mediaType, callTitle)
             intent.removeExtra(CallExtras.EXTRA_ACCESS_TOKEN)
+        } else {
+            callSession.bindCallId(callId)
         }
         if (callId.isBlank()) {
             finish()
@@ -188,7 +189,13 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         setupWindowInsets()
         buildControls()
         observeParticipants()
-        observeCallEvents()
+        observeRemoteEnd()
+
+        if (callSession.remoteEnd.value?.callId == callId) {
+            statusText.setText(R.string.call_ended)
+            finish()
+            return
+        }
 
         if (callSession.wasRestoredAfterProcessDeath) {
             stopRestoredCallSession()
@@ -342,33 +349,20 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         }
     }
 
-    private fun observeCallEvents() {
+    private fun observeRemoteEnd() {
         lifecycleScope.launch {
-            callEventsService.events.collect { event ->
-                val endedId = when (event.eventCase) {
-                    CallsApiOuterClass.CallEvent.EventCase.ENDED -> event.ended.callId
-                    CallsApiOuterClass.CallEvent.EventCase.REJECTED -> event.rejected.callId
-                    else -> null
+            callSession.remoteEnd.collect { state ->
+                if (state?.callId == callId) {
+                    callEnded = true
+                    statusText.setText(R.string.call_ended)
+                    finish()
                 }
-                if (endedId == callId) closeOnRemoteEnd()
             }
         }
     }
 
-    private fun closeOnRemoteEnd() {
-        if (callEnded) return
-        callSession.markEnded()
-        stopCallTimer()
-        callEngine.disconnect()
-        CallForegroundService.stop(this)
-        NotificationHelper.dismissCall(this, callId)
-        CallTelecomRegistry.disconnect(callId, DisconnectCause.REMOTE)
-        statusText.text = getString(R.string.call_ended)
-        finish()
-    }
-
     private fun connectToLiveKit() {
-        if (callSession.connectionStarted || callEngine.isConnected) return
+        if (callSession.callEnded || callSession.connectionStarted || callEngine.isConnected) return
         CallTelecomRegistry.markActive(callId)
         updateCallForegroundService(
             cameraEnabled = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
@@ -769,7 +763,7 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
         stopCallTimer()
         tileViews.values.forEach { it.release() }
         tileViews.clear()
-        if (!isChangingConfigurations) {
+        if (!isChangingConfigurations && !callEnded) {
             callSession.markEnded()
             callEngine.disconnect()
             CallForegroundService.stop(this)
@@ -783,6 +777,10 @@ class CallActivity : AppCompatActivity(), LiveKitCallEngine.Listener {
     }
 
     override fun onConnected(cameraEnabled: Boolean) {
+        if (callSession.callEnded) {
+            callEngine.disconnect()
+            return
+        }
         reconnectAttempt = 0
         roomConnected = true
         CallTelecomRegistry.markActive(callId)

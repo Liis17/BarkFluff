@@ -80,6 +80,10 @@ class FolderChatPickerActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putStringArrayList(STATE_SELECTED_IDS, ArrayList(selectedIds))
         val layoutManager = binding.chatsRecyclerView.layoutManager as? LinearLayoutManager
         val firstPosition = layoutManager?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION

@@ -3,6 +3,7 @@ package com.barkfluff.client.calls
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.telecom.DisconnectCause
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -10,11 +11,15 @@ import androidx.lifecycle.viewModelScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.CallGateway
+import com.barkfluff.client.notifications.NotificationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /** Owns the LiveKit room and call state across Activity configuration changes. */
@@ -23,6 +28,7 @@ class CallSessionViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val authGateway: AuthGateway,
     private val callGateway: CallGateway,
+    private val callEventsService: CallEventsService,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -56,10 +62,20 @@ class CallSessionViewModel @Inject constructor(
     var pendingCameraToggleAfterPermission = false
 
     private var reconnectJob: Job? = null
+    private val terminalTracker = CallTerminalStateTracker()
+    private var latestCallState: CallEventsService.CallState? = callEventsService.currentCall.value
+    private val _remoteEnd = MutableStateFlow<CallEventsService.CallState?>(null)
+    val remoteEnd: StateFlow<CallEventsService.CallState?> = _remoteEnd
 
     init {
         // SavedStateHandle stores only a restoration marker. Call credentials and media state stay in memory.
         savedStateHandle[STATE_ACTIVITY_CREATED] = true
+        viewModelScope.launch {
+            callEventsService.currentCall.collect { state ->
+                latestCallState = state
+                observeTerminalState(state)
+            }
+        }
     }
 
     fun attach(listener: LiveKitCallEngine.Listener) {
@@ -77,13 +93,25 @@ class CallSessionViewModel @Inject constructor(
         mediaType: String,
         callTitle: String,
     ) {
-        if (this.callId.isNotBlank()) return
+        if (this.callId.isNotBlank()) {
+            bindCallId(callId)
+            return
+        }
         this.callId = callId
         this.livekitUrl = livekitUrl
         this.accessToken = accessToken
         this.mediaType = mediaType
         this.callTitle = callTitle
         desiredCameraEnabled = mediaType.equals("video", ignoreCase = true)
+        bindCallId(callId)
+    }
+
+    fun bindCallId(callId: String) {
+        if (callId.isBlank()) return
+        if (this.callId.isBlank()) this.callId = callId
+        if (this.callId != callId) return
+        terminalTracker.bind(callId)
+        observeTerminalState(latestCallState)
     }
 
     fun connectIfNeeded() {
@@ -96,6 +124,10 @@ class CallSessionViewModel @Inject constructor(
                 cameraOnStart = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
             )
             result.onSuccess {
+                if (callEnded) {
+                    engine.disconnect()
+                    return@onSuccess
+                }
                 if (!desiredMicEnabled) engine.setMicrophoneEnabled(false)
                 reconnectAttempt = 0
             }.onFailure {
@@ -119,6 +151,7 @@ class CallSessionViewModel @Inject constructor(
                 delay(reconnectDelayMs(reconnectAttempt))
                 if (!authGateway.ensureValid()) continue
                 val credentials = callGateway.join(callId).getOrNull() ?: continue
+                if (callEnded) return@launch
                 livekitUrl = credentials.livekitUrl.ifBlank {
                     livekitUrl.ifBlank { GlobalParam(context).livekitUrl }
                 }
@@ -130,6 +163,10 @@ class CallSessionViewModel @Inject constructor(
                     cameraOnStart = desiredCameraEnabled && hasPermission(Manifest.permission.CAMERA),
                 )
                 if (result.isSuccess) {
+                    if (callEnded) {
+                        engine.disconnect()
+                        return@launch
+                    }
                     if (!desiredMicEnabled) engine.setMicrophoneEnabled(false)
                     reconnectAttempt = 0
                     return@launch
@@ -152,9 +189,23 @@ class CallSessionViewModel @Inject constructor(
         accessToken = ""
     }
 
+    private fun observeTerminalState(state: CallEventsService.CallState?) {
+        val observation = state?.let { CallTerminalObservation(it.callId, it.isTerminal) }
+        if (!terminalTracker.observe(observation) || state == null) return
+        markEnded()
+        connectionStarted = false
+        roomConnected = false
+        desiredScreenShareEnabled = false
+        engine.disconnect()
+        CallForegroundService.stop(context.applicationContext)
+        NotificationHelper.clearIncomingCallAlert(context.applicationContext, state.callId)
+        CallTelecomRegistry.disconnect(state.callId, DisconnectCause.REMOTE)
+        _remoteEnd.value = state
+    }
+
     override fun onCleared() {
         cancelReconnect()
-        engine.disconnect()
+        if (!callEnded) engine.disconnect()
         accessToken = ""
         super.onCleared()
     }

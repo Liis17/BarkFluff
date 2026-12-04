@@ -150,6 +150,10 @@ class VideoEditorActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putParcelableArrayList(STATE_ALL_URIS, ArrayList(allUris))
         outState.putParcelableArrayList(STATE_SELECTED_URIS, ArrayList(selectedUris))
         outState.putInt(STATE_PAGE, binding.viewPager.currentItem)

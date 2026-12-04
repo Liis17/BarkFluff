@@ -8,9 +8,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.Log
-import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -67,7 +65,8 @@ class MediaEditorActivity : AppCompatActivity() {
     private var editorCheckpointFile: File? = null
     private var restoredBrushColor = 0
     private var restoredBrushWidth = 0f
-    private var restoredCropRect: FloatArray? = null
+    private var restoredCropTransform: CropTransformSnapshot? = null
+    private var cropTransformRestoreRequired = false
     private val failedUris = mutableSetOf<Uri>()
 
     companion object {
@@ -87,7 +86,7 @@ class MediaEditorActivity : AppCompatActivity() {
         private const val STATE_BITMAP_FILE = "media_editor_bitmap_file"
         private const val STATE_BRUSH_COLOR = "media_editor_brush_color"
         private const val STATE_BRUSH_WIDTH = "media_editor_brush_width"
-        private const val STATE_CROP_RECT = "media_editor_crop_rect"
+        private const val STATE_CROP_TRANSFORM = "media_editor_crop_transform"
 
         fun newIntent(
             context: Context,
@@ -161,7 +160,10 @@ class MediaEditorActivity : AppCompatActivity() {
             editorCheckpointFile = savedInstanceState.getString(STATE_BITMAP_FILE)?.let(::File)
             restoredBrushColor = savedInstanceState.getInt(STATE_BRUSH_COLOR)
             restoredBrushWidth = savedInstanceState.getFloat(STATE_BRUSH_WIDTH)
-            restoredCropRect = savedInstanceState.getFloatArray(STATE_CROP_RECT)
+            restoredCropTransform = CropTransformSnapshot.fromStateValues(
+                savedInstanceState.getFloatArray(STATE_CROP_TRANSFORM),
+            )
+            cropTransformRestoreRequired = pendingRestoredTool == Tool.CROP && restoredCropTransform == null
         }
     }
 
@@ -185,6 +187,10 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putParcelableArrayList(STATE_ALL_URIS, ArrayList(allUris))
         outState.putParcelableArrayList(STATE_SELECTED_URIS, ArrayList(selectedUris))
         outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
@@ -194,7 +200,9 @@ class MediaEditorActivity : AppCompatActivity() {
             outState.putInt(STATE_BRUSH_COLOR, binding.colorPalette.selectedColor())
             outState.putFloat(STATE_BRUSH_WIDTH, binding.brushSlider.currentWidthPx())
             savePendingBitmap()?.let { outState.putString(STATE_BITMAP_FILE, it.absolutePath) }
-            if (tool == Tool.CROP) saveCropRect()?.let { outState.putFloatArray(STATE_CROP_RECT, it) }
+            if (tool == Tool.CROP) {
+                saveCropTransform()?.let { outState.putFloatArray(STATE_CROP_TRANSFORM, it.toStateValues()) }
+            }
         }
         super.onSaveInstanceState(outState)
     }
@@ -435,7 +443,8 @@ class MediaEditorActivity : AppCompatActivity() {
         holder?.let { rebindCurrentBitmap(it) }
         currentTool = Tool.NONE
         workingBitmap = null
-        restoredCropRect = null
+        restoredCropTransform = null
+        cropTransformRestoreRequired = false
         showEditModeUi(false)
     }
 
@@ -456,7 +465,8 @@ class MediaEditorActivity : AppCompatActivity() {
     private fun finishToolNonAsync(holder: MediaEditorPagerAdapter.PageHolder) {
         currentTool = Tool.NONE
         workingBitmap = null
-        restoredCropRect = null
+        restoredCropTransform = null
+        cropTransformRestoreRequired = false
         showEditModeUi(false)
         rebindCurrentBitmap(holder)
     }
@@ -479,12 +489,30 @@ class MediaEditorActivity : AppCompatActivity() {
             // Freestyle: каждая сторона/угол двигается независимо, без жёстких пропорций
             overlayView.setFreestyleCropMode(OverlayView.FREESTYLE_CROP_MODE_ENABLE)
             cropImageView.targetAspectRatio = CropImageView.SOURCE_IMAGE_ASPECT_RATIO
-            val cropToRestore = restoredCropRect
-            if (cropToRestore != null) {
+            val cropToRestore = restoredCropTransform
+            if (cropToRestore != null || cropTransformRestoreRequired) {
                 cropImageView.setTransformImageListener(object : TransformImageView.TransformImageListener {
                     override fun onLoadComplete() {
                         uCropView.post {
-                            overlayView.doOnLayout { restoreCropRect(overlayView, cropToRestore) }
+                            overlayView.doOnLayout {
+                                val savedTransform = cropToRestore
+                                if (savedTransform == null) {
+                                    failCropTransformRestore()
+                                    return@doOnLayout
+                                }
+                                overlayView.setTargetAspectRatio(savedTransform.cropAspectRatio)
+                                val cropRect = overlayView.cropViewRect
+                                val matrix = savedTransform.matrixFor(
+                                    floatArrayOf(cropRect.left, cropRect.top, cropRect.right, cropRect.bottom),
+                                )
+                                if (matrix == null) {
+                                    failCropTransformRestore()
+                                    return@doOnLayout
+                                }
+                                cropImageView.cancelAllAnimations()
+                                cropImageView.setImageMatrix(Matrix().apply { setValues(matrix) })
+                                cropTransformRestoreRequired = false
+                            }
                         }
                     }
 
@@ -492,7 +520,7 @@ class MediaEditorActivity : AppCompatActivity() {
                     override fun onRotate(currentAngle: Float) = Unit
                     override fun onScale(currentScale: Float) = Unit
                 })
-                restoredCropRect = null
+                restoredCropTransform = null
             }
             cropImageView.setImageUri(Uri.fromFile(inFile), Uri.fromFile(outFile))
 
@@ -532,45 +560,22 @@ class MediaEditorActivity : AppCompatActivity() {
         activeUCropView = null
     }
 
-    private fun saveCropRect(): FloatArray? {
+    private fun saveCropTransform(): CropTransformSnapshot? {
         val overlay = activeUCropView?.overlayView ?: return null
+        val cropImageView = activeUCropView?.cropImageView ?: return null
         val rect = overlay.cropViewRect
         if (overlay.width <= 0 || overlay.height <= 0 || rect.isEmpty) return null
-        return floatArrayOf(
-            rect.left / overlay.width,
-            rect.top / overlay.height,
-            rect.right / overlay.width,
-            rect.bottom / overlay.height,
+        val matrix = FloatArray(9)
+        cropImageView.imageMatrix.getValues(matrix)
+        return CropTransformSnapshot.capture(
+            matrix,
+            floatArrayOf(rect.left, rect.top, rect.right, rect.bottom),
         )
     }
 
-    private fun restoreCropRect(overlay: OverlayView, normalized: FloatArray) {
-        if (normalized.size != 4 || overlay.width <= 0 || overlay.height <= 0) return
-        val current = overlay.cropViewRect
-        if (current.isEmpty) return
-        val targetLeft = normalized[0] * overlay.width
-        val targetTop = normalized[1] * overlay.height
-        val targetRight = normalized[2] * overlay.width
-        val targetBottom = normalized[3] * overlay.height
-        dragCropCorner(overlay, current.left, current.top, targetLeft, targetTop)
-        val adjusted = overlay.cropViewRect
-        dragCropCorner(overlay, adjusted.right, adjusted.bottom, targetRight, targetBottom)
-    }
-
-    private fun dragCropCorner(overlay: OverlayView, fromX: Float, fromY: Float, toX: Float, toY: Float) {
-        val downTime = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, fromX, fromY, 0)
-        val move = MotionEvent.obtain(downTime, downTime + 1, MotionEvent.ACTION_MOVE, toX, toY, 0)
-        val up = MotionEvent.obtain(downTime, downTime + 2, MotionEvent.ACTION_UP, toX, toY, 0)
-        try {
-            overlay.onTouchEvent(down)
-            overlay.onTouchEvent(move)
-            overlay.onTouchEvent(up)
-        } finally {
-            down.recycle()
-            move.recycle()
-            up.recycle()
-        }
+    private fun failCropTransformRestore() {
+        Toast.makeText(this, R.string.media_load_failed, Toast.LENGTH_LONG).show()
+        cancelTool()
     }
 
     private fun finishCrop(holder: MediaEditorPagerAdapter.PageHolder) {

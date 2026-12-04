@@ -213,6 +213,10 @@ class ImageViewerActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
         super.onSaveInstanceState(outState)
     }
