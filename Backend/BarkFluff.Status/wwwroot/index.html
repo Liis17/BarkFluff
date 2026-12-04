@@ -32,36 +32,14 @@
     <section aria-labelledby="services-heading">
       <div class="section-head">
         <h2 id="services-heading">Сервисы</h2>
-        <p class="section-note">Последние 90 суток по UTC, одна полоса — один день</p>
+        <p class="section-note">90 дней, UTC</p>
       </div>
 
       <ul class="services" id="services" aria-busy="true"></ul>
     </section>
 
-    <section class="legend" aria-labelledby="legend-heading">
-      <h2 id="legend-heading">Обозначения</h2>
-      <ul class="legend-list">
-        <li><span class="swatch" data-state="operational" aria-hidden="true">✓</span>Работает</li>
-        <li><span class="swatch" data-state="degraded" aria-hidden="true">!</span>Работает с ограничениями</li>
-        <li><span class="swatch" data-state="down" aria-hidden="true">✕</span>Недоступен</li>
-        <li><span class="swatch" data-state="starting" aria-hidden="true">↻</span>Прогрев после запуска</li>
-        <li><span class="swatch" data-state="unknown" aria-hidden="true">?</span>Состояние неизвестно</li>
-        <li><span class="swatch" data-state="stale" aria-hidden="true">⌛</span>Данные устарели</li>
-        <li><span class="swatch" data-state="nodata" aria-hidden="true">–</span>Нет данных</li>
-      </ul>
-      <p class="legend-note">
-        Доступность считается по проверкам каждые 30 секунд: «Работает» и «с ограничениями» — доступно,
-        «Недоступен» — нет. Состояния «прогрев», «неизвестно» и «устарело» в расчёт не входят.
-        Покрытие показывает долю ожидаемых проверок, которые были выполнены.
-      </p>
-    </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <span id="footer-updated">—</span>
-    </div>
-  </footer>
 
   <script src="status.js" defer></script>
 </body>

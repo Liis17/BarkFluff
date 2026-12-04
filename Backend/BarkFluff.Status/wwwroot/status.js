@@ -33,9 +33,6 @@
   const timeFormat = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
   });
-  const shortDateFormat = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "UTC", day: "numeric", month: "short",
-  });
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, className, text) => {
@@ -49,17 +46,6 @@
 
   function formatPercent(value) {
     return value === null || value === undefined ? "—" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
-  }
-
-  function formatDay(isoDate) {
-    const [year, month, day] = isoDate.split("-").map(Number);
-    return shortDateFormat.format(new Date(Date.UTC(year, month - 1, day)));
-  }
-
-  function formatLastCheck(iso) {
-    if (!iso) return "нет проверок";
-    const date = new Date(iso);
-    return `${dateFormat.format(date)}, ${timeFormat.format(date)} UTC`;
   }
 
   function dayTitle(day) {
@@ -78,27 +64,17 @@
     const top = el("div", "service-top");
     top.append(el("span", "service-name", service.name));
 
+    const side = el("span", "service-side");
+    side.append(el("span", "uptime", formatPercent(service.uptimePercent)));
     const badge = el("span", "badge");
     badge.append(el("span", "badge-glyph", STATE[state].glyph), el("span", null, STATE[state].label));
-    top.append(badge);
+    side.append(badge);
+    top.append(side);
     item.append(top);
-
-    const metrics = el("ul", "metrics");
-    metrics.setAttribute("aria-label", `Показатели: ${service.name}`);
-    const addMetric = (label, value) => {
-      const li = el("li");
-      li.append(`${label}: `, el("strong", null, value));
-      metrics.append(li);
-    };
-    addMetric("Доступность за 90 дней", formatPercent(service.uptimePercent));
-    addMetric("Покрытие проверками", formatPercent(service.coveragePercent));
-    addMetric("Деградация, проверок", String(service.degradedSlots));
-    addMetric("Последняя проверка", formatLastCheck(service.lastCheckUtc));
-    item.append(metrics);
 
     const days = service.days ?? [];
     const bars = el("div", "bars");
-    const summary = `${service.name}: ${days.length} дней. ${dayTitle(days.at(-1) ?? { state: "nodata", date: "", expected: 0, observed: 0 })}`;
+    const summary = `${service.name}: доступность за 90 дней ${formatPercent(service.uptimePercent)}, ${days.length} дней. ${dayTitle(days.at(-1) ?? { state: "nodata", date: "", expected: 0, observed: 0 })}`;
     bars.setAttribute("role", "img");
     bars.setAttribute("aria-label", summary);
     for (const day of days) {
@@ -110,12 +86,6 @@
     }
     item.append(bars);
 
-    if (days.length > 0) {
-      const scale = el("div", "bars-scale");
-      scale.setAttribute("aria-hidden", "true");
-      scale.append(el("span", null, formatDay(days[0].date)), el("span", null, "сегодня"));
-      item.append(scale);
-    }
     return item;
   }
 
@@ -143,8 +113,6 @@
     const list = $("services");
     list.replaceChildren(...report.services.map(buildService));
     list.setAttribute("aria-busy", "false");
-
-    $("footer-updated").textContent = `Данные за 90 дней (UTC). Проверка каждые ${report.intervalSeconds} секунд.`;
   }
 
   function renderError() {
