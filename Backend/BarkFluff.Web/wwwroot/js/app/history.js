@@ -495,7 +495,9 @@
         if (running || stopped || unsupported) return;
         // Ключи вне каталога никогда не выбираются; оставленные в dirty они отменяли бы follow без работы.
         dirty.forEach(function (key) {
-            if (!catalog.has(key)) dirty.delete(key);
+            if (catalog.has(key)) return;
+            dirty.delete(key);
+            settle(key, failure('unavailable'));
         });
         if (!dirty.size) return;
         running = true;

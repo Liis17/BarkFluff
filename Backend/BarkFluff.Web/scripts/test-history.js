@@ -458,6 +458,11 @@ async function main() {
     assert.equal(follow.cancelled, false, 'the follow stream of a synced chat survives an unknown invalidation');
     assert.equal(ghost.streams.length, 1);
     assert.equal(fire(ghost, 1000), false, 'no backoff flush may be armed when nothing is selected');
+    // A waiter whose chat left the catalog before the flush is rejected instead of hanging.
+    const leaving = ghost.BF.history.sync('leaving', 1);
+    ghost.BF.history.register({ id: 'leaving', chatType: 1, privateInviteState: 2 });
+    assert.ok(fire(ghost, 100), 'the waiter armed a flush');
+    await assert.rejects(leaving, /unavailable/);
     await ghost.BF.history.stop(false);
 
     // Another tab committing a newer revision must not make this tab drop chunks already visible in its window.
@@ -488,7 +493,19 @@ async function main() {
 
     console.log('history: protocol, staging, promotion, tombstones, monotonic reads, sequence order and reset passed');
 }
-main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
+let finished = false;
+// A promise that never settles drains the event loop and would otherwise exit with code 0.
+process.on('exit', () => {
+    if (!finished && !process.exitCode) {
+        console.error('history: test stalled on an unsettled promise');
+        process.exitCode = 1;
+    }
 });
+main()
+    .then(() => {
+        finished = true;
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exitCode = 1;
+    });
