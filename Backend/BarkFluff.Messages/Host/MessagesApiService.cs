@@ -1,4 +1,5 @@
 using BarkFluff.Messages.Features.AcceptPrivateChat;
+using BarkFluff.Messages.Features.MessageHistory;
 using BarkFluff.Messages.Features.AcceptSecretChatInvite;
 using BarkFluff.Messages.Features.AckSecretMessage;
 using BarkFluff.Messages.Features.AddUser;
@@ -66,6 +67,18 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
     {
         _mediator = mediator;
         _configuration = configuration;
+    }
+
+    public override async Task SyncMessageHistory(SyncMessageHistoryRequest request, IServerStreamWriter<MessageHistoryFrame> responseStream, ServerCallContext context)
+    {
+        await foreach (var frame in _mediator.CreateStream(new SyncMessageHistoryQuery(request), context.CancellationToken))
+            await responseStream.WriteAsync(frame, context.CancellationToken);
+    }
+
+    public override async Task ValidateMessageChunk(ValidateMessageChunkRequest request, IServerStreamWriter<MessageHistoryFrame> responseStream, ServerCallContext context)
+    {
+        var frames = await _mediator.Send(new ValidateMessageChunkQuery(request), context.CancellationToken);
+        foreach (var frame in frames) await responseStream.WriteAsync(frame, context.CancellationToken);
     }
 
     public override Task<SearchMessagesResponse> SearchMessages(SearchMessagesRequest request, ServerCallContext context)

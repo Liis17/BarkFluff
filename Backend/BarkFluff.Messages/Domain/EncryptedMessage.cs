@@ -7,6 +7,10 @@ public class EncryptedMessage
     [Key]
     public long Id { get; set; }
 
+    public long ServerSequence { get; set; }
+
+    public long HistoryRevision { get; set; }
+
     public Guid ChatId { get; set; }
 
     public long SenderId { get; set; }

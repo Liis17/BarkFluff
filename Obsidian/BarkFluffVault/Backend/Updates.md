@@ -2,6 +2,8 @@
 
 Updates преобразует RabbitMQ domain events в gRPC-потоки для пользователей и устройств. Состояние сообщений он не хранит и не ведёт журнал повторного воспроизведения; после reconnect клиент догружает состояние через сервисы-владельцы. Пути к коду ниже указаны относительно `Backend/BarkFluff.Updates/`; `Shared/` и `Tests/` — от корня репозитория.
 
+Для persistent chunk cache источником snapshot/continuation служит Messages `SyncMessageHistory` с follow revision invalidations; он закрывает sync/subscribe gap без replay Updates. Chunk-клиенты используют Updates для уведомлений/read state и refresh hints, а контент принимают с revision reconciliation. См. [[Messages-ChunkHistory-ClientGuide]].
+
 ## Потоки событий
 
 `Shared/BarkFluff.Proto/updates_api.proto` объявляет 18 подписок:

@@ -41,6 +41,8 @@ _Избегать:_ инстанс. _В коде:_ `NodeName`; в федерац
 
 **Сообщение** — единица переписки в чате: текст, вложения или системное событие. _В коде:_ `Message`.
 
+**Чанк сообщений** — постоянная группа из 50 слотов серверной истории обычного или приватного чата; при накоплении 70 слотов первые 50 формируют чанк, последние 20 остаются изменяемым хвостом. Правки и удаления не меняют членство слотов; хеш отражает содержимое и tombstones. _В коде:_ `MessageHistoryState`, `MessageChunkHash`, `ServerSequence`. Подробнее — [[Backend/Messages-ChunkHistory-ClientGuide]].
+
 **Голосовое сообщение** — сообщение с записью речи во вложении OGG/Opus. _В коде:_ `MessageAttachmentType.Voice`, `MessageAttachmentVoice`.
 
 **Закреплённое сообщение** — сообщение, которое участник закрепил в чате. _В коде:_ `PinnedMessageInfo`. Подробнее — [[Backend/Messages-PinnedMessages-ClientGuide|PinnedMessages-ClientGuide]].

@@ -41,3 +41,7 @@ Account restriction contracts добавляются без изменения �
 ## Federation и боты
 
 Federation contracts активны. `FederationS2SApi` подписывает межнодовые запросы Ed25519, а не XAuth; `FederationInternalApi` — service-to-service API. Internal methods обслуживают Federation, AdminPanel, Files, Users и Onliner. Federation DTO в `messages_api.proto` плоские и не импортируют `federation_api.proto`, сохраняя границу Messages/Federation. `BotsExternalApi` принимает bot JWT через `x-auth-token`; `IdentityServerApi.CreateBotTokenServer/GetBotTokenServer` выпускают token с идентификатором для отзыва.
+
+## Persistent message-history chunks
+
+Additive `MessagesApi.SyncMessageHistory` и `ValidateMessageChunk` возвращают server-stream `MessageHistoryFrame`: bounded parts сформированного чанка/хвоста, SHA-256, scope, revision/high water, completion/continuation и follow invalidations. Поля `shared.Message`: `server_sequence=14`, `history_revision=15`, `is_deleted=16`, `reply_to_message_id=17`; `shared.EncryptedMessage`: `server_sequence=12`, `history_revision=13`. Старые tags/RPC сохранены. Read receipts и динамические reply previews отделены от chunk cache. Чаты и ciphertext остаются в Messages, secret envelopes в этот контракт не входят. Точный client contract и rollout — [[Backend/Messages-ChunkHistory-ClientGuide]].

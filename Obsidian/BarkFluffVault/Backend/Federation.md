@@ -53,3 +53,7 @@ Users разрешает и хранит ссылки на удалённых п
 ## Trace-контекст outbox
 
 `OutboxWriter` сохраняет nullable `TraceParent`/`TraceState`/`CorrelationId` в `FederationOutbox`, отдельно от подписанного `PayloadBytes`. Миграция `20261019211114_AddOutboxTraceContext` добавляет эти text-колонки; signed payload и публичный S2S-контракт не меняются. Dispatcher группирует выбранные строки по полному контексту перед отправкой: один RPC имеет одного родителя, поэтому смешанные trace дают несколько RPC в пределах прежнего лимита выбранных строк/байтов. `Tracing.TraceContext` восстанавливает исходный TraceId с новым SpanId на каждую попытку; legacy-строки без контекста остаются доставляемыми. Claim, lease, per-chat порядок и retry-классификация сохраняются.
+
+## Порядок локальной истории
+
+Импортированные обычные сообщения получают `ServerSequence` в Messages в node-local commit order наравне с локальными/системными сообщениями. Поздний федеративный импорт добавляется в конец новых chunk API; исходный `SentAt` остаётся timestamp для отображения и LWW-контракты не меняются. Правки/удаления через LWW сохраняют слот и инвалидируют только его чанк. Старые ListMessages/search API сохраняют прежнюю пагинацию. См. [[Messages-ChunkHistory-ClientGuide]].
