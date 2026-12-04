@@ -68,6 +68,24 @@ public sealed class LogBufferSlotTests
         }
     }
 
+    [Fact]
+    public void Held_slot_leaves_agent_lock_file_inside_slot_free()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var slot = LogBufferSlot.Acquire(Path.Combine(root, "logs"), Path.Combine(root, "spool"), _ => { });
+
+            // Агент Lognara берёт эксклюзивную блокировку <LOGNARA_SPOOL_DIR>/.lock в выданном ему каталоге слота
+            using var agentLock = new FileStream(
+                Path.Combine(slot.AgentSpoolDirectory!, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "barkfluff-log-slot-tests", Guid.NewGuid().ToString("N"));

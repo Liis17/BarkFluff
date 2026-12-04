@@ -40,7 +40,8 @@ internal sealed class LogBufferSlot : IDisposable
                 {
                     var slotDirectory = Path.Combine(root, $"slot-{index}");
                     Directory.CreateDirectory(slotDirectory);
-                    locks.Add((openLock ?? OpenLock)(Path.Combine(slotDirectory, ".lock")));
+                    // Блокировка лежит рядом со слотом, а не внутри: агент Lognara сам блокирует <spool>/.lock
+                    locks.Add((openLock ?? OpenLock)(Path.Combine(root, $"slot-{index}.lock")));
                 }
 
                 return new LogBufferSlot(
