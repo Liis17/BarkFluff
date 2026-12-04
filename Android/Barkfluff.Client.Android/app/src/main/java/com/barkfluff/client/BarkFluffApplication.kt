@@ -41,6 +41,7 @@ import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.security.AppLockController
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
@@ -207,6 +208,7 @@ class BarkFluffApplication : Application() {
 
     private fun onApplicationCreate() {
         appLockController = AppLockController(this)
+        AppLockGate.install(appLockController)
         appLockController.initialize()
         registerActivityLifecycleCallbacks(appLockController)
         applicationScope.launch(Dispatchers.IO) {
