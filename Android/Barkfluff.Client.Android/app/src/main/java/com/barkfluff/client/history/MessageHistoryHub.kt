@@ -1,5 +1,6 @@
 package com.barkfluff.client.history
 
+import barkfluff.messages.MessagesApiOuterClass
 import barkfluff.shared.Shared
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -144,7 +145,7 @@ internal suspend fun readHistoryCatalog(
 
 /**
  * Чаты каталога: обычные и принятые приватные (как в вебе). Секретные и непринятые приватные чаты в серверную
- * историю не входят.
+ * историю не входят. Федеративный чат с неактивным статусом сервер не отдаёт (UNAVAILABLE), поэтому в каталог не попадает.
  */
 internal fun historyChatKeys(chats: List<GrpcApiTransport.ChatData>): List<HistoryChatKey> =
     chats.mapNotNull { chat ->
@@ -153,6 +154,9 @@ internal fun historyChatKeys(chats: List<GrpcApiTransport.ChatData>): List<Histo
             Shared.ChatType.CHAT_TYPE_PRIVATE ->
                 chat.privateInviteState == Shared.PrivateChatInviteState.PRIVATE_CHAT_INVITE_STATE_ACCEPTED
             else -> false
-        }
+        } && (!chat.isFederated || chat.federatedStatus == FEDERATED_ACTIVE)
         if (syncable) HistoryChatKey(chat.id, chat.chatType) else null
     }
+
+/** Числовое значение FEDERATED_CHAT_STATUS_ACTIVE: ChatData хранит статус как число, как и сервер в поле Chat. */
+private val FEDERATED_ACTIVE = MessagesApiOuterClass.FederatedChatStatus.FEDERATED_CHAT_STATUS_ACTIVE.number

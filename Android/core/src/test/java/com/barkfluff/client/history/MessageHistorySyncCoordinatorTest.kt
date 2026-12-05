@@ -2,6 +2,7 @@ package com.barkfluff.client.history
 
 import barkfluff.messages.MessagesApiOuterClass.GetMessageReadStatesResponse
 import barkfluff.messages.MessagesApiOuterClass.MessageHistoryFrame
+import barkfluff.messages.MessagesApiOuterClass.MessageHistoryResult
 import barkfluff.shared.Shared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -414,6 +415,42 @@ class MessageHistorySyncCoordinatorTest {
         // За две минуты простоя несколько ротационных пакетов прошло, а каталог загружен один раз.
         assertTrue(remote.syncCalls.value >= 3)
         assertEquals(1, catalogCalls.get())
+    }
+
+    @Test
+    fun repeatedUnavailableChatDoesNotRereadCatalogOnEveryRotation() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalog = catalogOf(101)
+        val unavailableChat = chat(1)
+        val catalogCalls = AtomicInteger(0)
+        val remote = FollowRemote(syncFrames = { cursors ->
+            // Федеративный чат, который сервер не отдаёт: UNAVAILABLE в каждом ротационном пакете.
+            cursors.filter { it.chat == unavailableChat }.map { resultFrame(MessageHistoryResult.MESSAGE_HISTORY_RESULT_UNAVAILABLE, unavailableChat) } +
+                tailPerChat(cursors.filter { it.chat != unavailableChat })
+        })
+        val coordinator = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = {
+                catalogCalls.incrementAndGet()
+                catalog
+            },
+            scope = backgroundScope,
+            random = { 0.0 },
+            clock = { testScheduler.currentTime },
+        )
+
+        coordinator.start()
+        try {
+            advanceTimeBy(120_000L)
+        } finally {
+            coordinator.stop()
+        }
+
+        // Несколько ротаций прошли с недоступным чатом внутри, но каталог не перечитывается на каждой:
+        // первое признание недоступности даёт одно перечитывание, повтор не даёт новых данных.
+        assertTrue("ротация должна пройти несколько раз", remote.syncCalls.value >= 3)
+        assertTrue("каталог перечитан ${catalogCalls.get()} раз", catalogCalls.get() <= 2)
     }
 
     @Test

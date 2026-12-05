@@ -1,5 +1,6 @@
 package com.barkfluff.client.history
 
+import barkfluff.messages.MessagesApiOuterClass
 import barkfluff.shared.Shared
 import com.barkfluff.client.grpc.GrpcApiTransport
 import kotlinx.coroutines.runBlocking
@@ -71,6 +72,28 @@ class MessageHistoryHubTest {
             listOf(
                 HistoryChatKey("regular", Shared.ChatType.CHAT_TYPE_REGULAR),
                 HistoryChatKey("private", Shared.ChatType.CHAT_TYPE_PRIVATE),
+            ),
+            keys,
+        )
+    }
+
+    @Test
+    fun catalogSkipsFederatedChatsWhoseStatusIsNotActive() {
+        val active = MessagesApiOuterClass.FederatedChatStatus.FEDERATED_CHAT_STATUS_ACTIVE.number
+        val rejected = MessagesApiOuterClass.FederatedChatStatus.FEDERATED_CHAT_STATUS_REJECTED.number
+        val keys = historyChatKeys(
+            listOf(
+                chat("federated-active", Shared.ChatType.CHAT_TYPE_REGULAR).copy(isFederated = true, federatedStatus = active),
+                chat("federated-rejected", Shared.ChatType.CHAT_TYPE_REGULAR).copy(isFederated = true, federatedStatus = rejected),
+                chat("federated-unspecified", Shared.ChatType.CHAT_TYPE_PRIVATE).copy(isFederated = true),
+                chat("local", Shared.ChatType.CHAT_TYPE_REGULAR),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                HistoryChatKey("federated-active", Shared.ChatType.CHAT_TYPE_REGULAR),
+                HistoryChatKey("local", Shared.ChatType.CHAT_TYPE_REGULAR),
             ),
             keys,
         )

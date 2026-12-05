@@ -81,6 +81,11 @@ class MessageHistorySyncCoordinator(
     private val chatFailures = mutableMapOf<HistoryChatKey, Int>()
     /** Изолированные чаты: устойчивые ошибки исчерпаны. Они не входят в окно follow и ротацию до снятия изоляции. */
     private val isolated = mutableSetOf<HistoryChatKey>()
+    /**
+     * Чаты, которые сервер уже признал недоступными и которые ещё в каталоге. Повторный UNAVAILABLE для такого чата
+     * не перечитывает каталог: каталог не изменился бы от этого. Снимается успешной синхронизацией и исчезновением из каталога.
+     */
+    private val unavailable = mutableSetOf<HistoryChatKey>()
     private var job: Job? = null
     private var unsupported: MessageHistoryUnsupportedException? = null
 
@@ -118,6 +123,7 @@ class MessageHistorySyncCoordinator(
             synchronized(stateLock) {
                 pending.clear()
                 isolated.clear()
+                unavailable.clear()
                 catalogKeys = emptySet()
                 catalogLoaded = false
                 visible = null
@@ -243,13 +249,16 @@ class MessageHistorySyncCoordinator(
             batch.forEach { chat ->
                 val outcome = outcomes[chat]
                 val result = if (outcome == HistoryChatOutcome.COMMITTED) {
-                    synchronized(stateLock) { settled += chat }
+                    synchronized(stateLock) {
+                        settled += chat
+                        unavailable -= chat
+                    }
                     Result.success(Unit)
                 } else {
-                    // Чат признан недоступным: возможно, он исчез из каталога, поэтому каталог перечитывается.
+                    // Чат признан недоступным впервые: возможно, он исчез из каталога, поэтому каталог перечитывается.
                     synchronized(stateLock) {
                         settled -= chat
-                        catalogStale = true
+                        if (unavailable.add(chat)) catalogStale = true
                     }
                     Result.failure(HistoryChatUnavailableException(chat))
                 }
@@ -359,6 +368,7 @@ class MessageHistorySyncCoordinator(
             val gone = previous - latest
             gone.forEach { chat ->
                 pending -= chat
+                unavailable -= chat
                 failWaitersLocked(chat, HistoryChatUnavailableException(chat))
             }
             // Обновление каталога снимает изоляцию оставшихся чатов: испорченный чат получает новую попытку.
