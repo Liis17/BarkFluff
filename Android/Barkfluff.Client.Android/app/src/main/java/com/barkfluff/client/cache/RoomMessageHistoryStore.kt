@@ -7,6 +7,8 @@ import com.barkfluff.client.history.HistoryChatKey
 import com.barkfluff.client.history.HistoryChunk
 import com.barkfluff.client.history.HistoryPageCommit
 import com.barkfluff.client.history.MessageHistoryStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Постоянный кеш истории по чанкам одного аккаунта ([scopeId] = CacheScope) поверх Room v13.
@@ -30,8 +32,11 @@ internal class RoomMessageHistoryStore(
         val ids = chunkIds.distinct()
         val headers = dao.chunks(scopeId, chat.chatId, chat.chatType.number, ids)
         val slotsByChunk = dao.slots(scopeId, chat.chatId, chat.chatType.number, ids).groupBy { it.chunkId }
-        return headers.sortedBy { it.chunkId }.map { header ->
-            header.toDomain(slotsByChunk[header.chunkId].orEmpty())
+        // Разбор protobuf до 200 слотов не выполняется на вызывающем потоке: экран может быть на Main.
+        return withContext(Dispatchers.Default) {
+            headers.sortedBy { it.chunkId }.map { header ->
+                header.toDomain(slotsByChunk[header.chunkId].orEmpty())
+            }
         }
     }
 
