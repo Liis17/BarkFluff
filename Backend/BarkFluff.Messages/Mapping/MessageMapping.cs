@@ -13,6 +13,10 @@ public static class MessageMapping
         var grpc = new Message
         {
             Id = message.Id,
+            ServerSequence = message.ServerSequence,
+            HistoryRevision = message.HistoryRevision,
+            IsDeleted = message.IsDeleted,
+            ReplyToMessageId = message.ReplyToMessageId ?? 0,
             SentAt = Timestamp.FromDateTime(DateTime.SpecifyKind(message.SentAt, DateTimeKind.Utc)),
             ReadBy = { message.ReadBy },
             SenderId = message.SenderId ?? 0,
@@ -47,6 +51,10 @@ public static class MessageMapping
         var grpc = new Message
         {
             Id = message.Id,
+            ServerSequence = message.ServerSequence,
+            HistoryRevision = message.HistoryRevision,
+            IsDeleted = message.IsDeleted,
+            ReplyToMessageId = message.ReplyToMessageId ?? 0,
             SentAt = Timestamp.FromDateTime(DateTime.SpecifyKind(message.SentAt, DateTimeKind.Utc)),
             ReadBy = { message.ReadBy },
             SenderId = message.SenderId ?? 0,

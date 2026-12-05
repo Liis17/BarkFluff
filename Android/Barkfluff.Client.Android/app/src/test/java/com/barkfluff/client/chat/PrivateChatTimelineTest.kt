@@ -455,6 +455,92 @@ class PrivateChatTimelineTest {
     }
 
     @Test
+    fun windowReplacesLegacyRowsAndKeepsSentOverlayUntilWindowContainsIt() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.upsertAll(listOf(message(1), message(2), message(3)))
+
+        timeline.replaceWindow(listOf(message(2), message(3), message(4)))
+        assertEquals(listOf(2L, 3L, 4L), timeline.snapshot().map { it.raw.id })
+
+        timeline.upsertOverlay(message(5, senderId = USER_ID))
+        assertEquals(listOf(2L, 3L, 4L, 5L), timeline.snapshot().map { it.raw.id })
+
+        timeline.replaceWindow(listOf(message(3), message(4)))
+        assertEquals(listOf(3L, 4L, 5L), timeline.snapshot().map { it.raw.id })
+
+        timeline.replaceWindow(listOf(message(4), message(5, senderId = USER_ID)))
+        assertEquals(listOf(4L, 5L), timeline.snapshot().map { it.raw.id })
+
+        timeline.replaceWindow(listOf(message(4)))
+        assertEquals(listOf(4L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
+    fun overlayIsIgnoredWhenWindowAlreadyContainsTheMessage() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(listOf(message(5, senderId = USER_ID, plaintext = "from window")))
+
+        timeline.upsertOverlay(message(5, senderId = USER_ID, plaintext = "sent"))
+
+        assertEquals("from window", timeline.message(5)?.plaintext)
+    }
+
+    @Test
+    fun windowTombstoneRemovesSentOverlay() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(listOf(message(4)))
+        timeline.upsertOverlay(message(7, senderId = USER_ID))
+        assertTrue(timeline.isOverlay(7))
+
+        timeline.replaceWindow(listOf(message(4)), windowSlotIds = setOf(4L, 7L))
+
+        assertEquals(listOf(4L), timeline.snapshot().map { it.raw.id })
+        assertFalse(timeline.isOverlay(7))
+    }
+
+    @Test
+    fun deletedOverlayIsNotRestoredByWindowReplace() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(emptyList())
+        timeline.upsertOverlay(message(7, senderId = USER_ID))
+
+        timeline.delete(7)
+        timeline.replaceWindow(emptyList())
+
+        assertTrue(timeline.snapshot().isEmpty())
+    }
+
+    @Test
+    fun readCutoffAfterWindowCountsOnlyVisibleDecryptedIncomingRows() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(
+            listOf(
+                message(1),
+                message(2, plaintext = null),
+                message(3, senderId = USER_ID),
+                message(4),
+            ),
+        )
+        timeline.upsertOverlay(message(5, senderId = USER_ID))
+
+        assertEquals(1L, timeline.visibleIncomingReadCutoff(listOf(1, 2, 3, 5), USER_ID))
+        assertEquals(4L, timeline.visibleIncomingReadCutoff(listOf(1, 4), USER_ID))
+        assertNull(timeline.visibleIncomingReadCutoff(listOf(2, 3, 5), USER_ID))
+    }
+
+    @Test
+    fun endingWindowKeepsRowsAsOrdinaryRows() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(listOf(message(1)))
+        timeline.upsertOverlay(message(2, senderId = USER_ID))
+
+        timeline.endWindow()
+
+        assertFalse(timeline.isWindowShown)
+        assertEquals(listOf(1L, 2L), timeline.snapshot().map { it.raw.id })
+    }
+
+    @Test
     fun failedReadCutoffRetriesOnlyAfterNextActivePeriod() {
         val state = PrivateReadReceiptState()
 

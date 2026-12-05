@@ -183,6 +183,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.Property<DateTime?>("EditedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("HistoryRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -206,11 +209,17 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("ServerSequence")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChatId");
 
                     b.HasIndex("ChatId", "SentAt");
+
+                    b.HasIndex("ChatId", "ServerSequence")
+                        .IsUnique();
 
                     b.ToTable("EncryptedMessages");
                 });
@@ -308,6 +317,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.Property<Guid?>("FederatedId")
                         .HasColumnType("uuid");
 
+                    b.Property<long>("HistoryRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -337,6 +349,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("ServerSequence")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Type")
                         .HasColumnType("integer");
 
@@ -348,11 +363,57 @@ namespace BarkFluff.Messages.Persistence.Migrations
 
                     b.HasIndex("ChatId", "SentAt");
 
+                    b.HasIndex("ChatId", "ServerSequence")
+                        .IsUnique();
+
                     b.HasIndex("SenderId", "ClientOperationId")
                         .IsUnique()
                         .HasFilter("\"SenderId\" IS NOT NULL AND \"ClientOperationId\" IS NOT NULL");
 
                     b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("BarkFluff.Messages.Domain.MessageChunkHash", b =>
+                {
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChatType")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ChunkId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("ChatId", "ChatType", "ChunkId");
+
+                    b.ToTable("MessageChunkHashes");
+                });
+
+            modelBuilder.Entity("BarkFluff.Messages.Domain.MessageHistoryState", b =>
+                {
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChatType")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ChatId", "ChatType");
+
+                    b.ToTable("MessageHistoryStates");
                 });
 
             modelBuilder.Entity("BarkFluff.Messages.Domain.MessageOutboxEntry", b =>
@@ -521,20 +582,17 @@ namespace BarkFluff.Messages.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("ChatId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("AttachmentCount")
                         .HasColumnType("integer");
+
+                    b.Property<Guid>("ChatId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime>("EnqueuedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("LocalOriginAtUtc")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("PayloadRetained")
-                        .HasColumnType("boolean");
 
                     b.Property<long>("MessageId")
                         .HasColumnType("bigint");
@@ -543,16 +601,19 @@ namespace BarkFluff.Messages.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
+                    b.Property<bool>("PayloadRetained")
+                        .HasColumnType("boolean");
+
                     b.HasKey("EventId");
 
                     b.HasIndex("EnqueuedAtUtc");
 
                     b.HasIndex("LocalOriginAtUtc");
 
-                    b.HasIndex("PayloadRetained", "EnqueuedAtUtc");
-
                     b.HasIndex("ChatId", "MessageId")
                         .IsUnique();
+
+                    b.HasIndex("PayloadRetained", "EnqueuedAtUtc");
 
                     b.ToTable("ReliableChatPushMessages", (string)null);
                 });

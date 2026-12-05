@@ -142,7 +142,7 @@ public class ListMessagesCommandHandler : IRequestHandler<ListMessagesCommand, L
                         .Select(m => new
                         {
                             m.Id,
-                            Readers = readStates.Where(s => m.SentAt <= s.ReadAt).Select(s => s.UserUuid).ToList()
+                            Readers = FederatedReadStatesStorage.ResolveReaders(m.FederatedId, m.SentAt, readStates)
                         })
                         .Where(x => x.Readers.Count > 0)
                         .ToDictionary(x => x.Id, x => x.Readers);

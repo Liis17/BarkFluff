@@ -13,6 +13,8 @@ public static class EncryptedMessageMapping
         var grpc = new EncryptedMessage
         {
             Id = message.Id,
+            ServerSequence = message.ServerSequence,
+            HistoryRevision = message.HistoryRevision,
             ChatId = message.ChatId.ToString(),
             SenderId = message.SenderId,
             SenderDeviceId = message.SenderDeviceId.ToString(),

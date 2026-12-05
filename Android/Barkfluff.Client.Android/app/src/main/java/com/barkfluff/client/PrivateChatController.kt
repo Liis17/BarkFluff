@@ -24,6 +24,7 @@ import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.ProtectedChatDraftKey
 import com.barkfluff.client.cache.ProtectedChatDraftKind
 import com.barkfluff.client.chat.PrivateChatTimeline
+import com.barkfluff.client.chat.PrivateChunkChatHistory
 import com.barkfluff.client.chat.PrivateHistoryCursor
 import com.barkfluff.client.chat.PrivateHistoryDirection
 import com.barkfluff.client.chat.PrivateHistoryPagination
@@ -40,6 +41,12 @@ import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.grpc.MessageErrorCodes
 import com.barkfluff.client.grpc.grpcErrorCode
+import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistorySnapshotOrder
+import com.barkfluff.client.history.HistoryTargetMissingException
+import com.barkfluff.client.history.HistoryWindowSnapshot
+import com.barkfluff.client.history.MessageHistoryHub
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
@@ -57,7 +64,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
 
 private val privateMessageChronology = compareBy<Shared.EncryptedMessage> { it.sentAt.seconds }
@@ -80,6 +90,7 @@ class PrivateChatController(
     private val globalParam: GlobalParam,
     private val chatId: String,
     private val chatDirectoryGateway: ChatDirectoryGateway,
+    private val messageHistoryHub: MessageHistoryHub,
 ) {
 
     private val cacheScope: CacheScope? = CacheScope.from(globalParam)
@@ -111,9 +122,20 @@ class PrivateChatController(
     private var readReceiptJob: Job? = null
     private var readReceiptAttempt = 0L
     private var readObserversInstalled = false
+    private val privateHistoryLock = Mutex()
+    private var privateHistory: PrivateChunkChatHistory? = null
+    private var privateHistoryUnsupported = false
+    private var privateWindowEdges: PrivateWindowEdges? = null
+    private var privateCommittedCollector: Job? = null
+    private var privateRefreshJob: Job? = null
+    private var privateRefreshPending = false
+    private var privatePagingJob: Job? = null
+    /** Чтение, расшифровка и показ окна выполняются по одному: более старый снимок не перезаписывает новый. */
+    private val privateWindowOrder = HistorySnapshotOrder()
 
     private data class ScrollAnchor(val messageId: Long, val top: Int)
     private data class PageLoadOutcome(val cursorAdvanced: Boolean = false, val addedVisibleRow: Boolean = false)
+    private data class PrivateWindowEdges(val hasOlder: Boolean, val hasNewer: Boolean)
 
     private val privateTimelineScrollListener = object : RecyclerView.OnScrollListener() {
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -154,6 +176,7 @@ class PrivateChatController(
             removePrivateTimelineObservers()
             readReceiptJob?.cancel()
             cancelPrivatePageLoads()
+            cancelPrivateWindowJobs()
             historyLoadJob?.cancel()
             privateRenderGeneration++
             privateTimeline.clear()
@@ -168,6 +191,10 @@ class PrivateChatController(
         private const val PRIVATE_SEARCH_WINDOW_SIZE = 15
         private const val PRIVATE_FALLBACK_ANCHOR_LIMIT = 3
         private const val PRIVATE_PAGE_EDGE_THRESHOLD = 3
+        /** Ожидание синхронизации окна истории по чанкам; по таймауту остаётся уже показанное окно. */
+        private const val WINDOW_SYNC_TIMEOUT_MS = 15_000L
+        /** Прокрутка ближе к краю окна (в сообщениях) догружает соседний чанк. */
+        private const val WINDOW_PAGE_EDGE = 10
     }
 
     fun start(
@@ -489,6 +516,9 @@ class PrivateChatController(
         historyLoadJob?.cancel()
         historyLoadJob = null
         cancelPrivatePageLoads()
+        cancelPrivateWindowJobs()
+        privateHistory = null
+        privateWindowEdges = null
         readReceiptAttempt++
         readReceiptJob?.cancel()
         readReceiptJob = null
@@ -518,6 +548,16 @@ class PrivateChatController(
         loadAfterJob = null
         loadingBefore = false
         loadingAfter = false
+    }
+
+    private fun cancelPrivateWindowJobs() {
+        privateRefreshJob?.cancel()
+        privateRefreshJob = null
+        privateRefreshPending = false
+        privatePagingJob?.cancel()
+        privatePagingJob = null
+        privateCommittedCollector?.cancel()
+        privateCommittedCollector = null
     }
 
     private fun isCurrentHistory(scope: CacheScope, epoch: Long, generation: Long): Boolean {
@@ -599,7 +639,20 @@ class PrivateChatController(
         )
         historyLoadJob = activity.lifecycleScope.launch {
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
-            if (includeCache || isSearchTarget) {
+            // История по чанкам: окно из кеша (или переход к цели) до legacy-кеша и серверного пути.
+            val history = ensurePrivateHistory(scope)
+            var windowCachedShown = false
+            if (history != null) {
+                if (isSearchTarget) {
+                    if (openPrivateWindowTarget(history, scope, epoch, generation, scrollIntent)) {
+                        historyUnlocked = true
+                        return@launch
+                    }
+                } else {
+                    windowCachedShown = showCachedPrivateWindow(history, scope, epoch, generation, scrollIntent)
+                }
+            }
+            if (!windowCachedShown && (includeCache || isSearchTarget)) {
                 val cached = try {
                     if (isSearchTarget) {
                         privateHistoryPagination.setCachedSearchTarget(targetMessageId)
@@ -648,6 +701,9 @@ class PrivateChatController(
             }
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
             historyUnlocked = true
+            if (history != null && !isSearchTarget &&
+                syncPrivateWindow(history, scope, epoch, generation, scrollIntent)
+            ) return@launch
             if (networkAvailability.value == NetworkAvailability.NONE) return@launch
             privateHistoryPagination.networkRestored()
             val result = repo.listEncryptedMessages(
@@ -744,6 +800,227 @@ class PrivateChatController(
         return acceptedMessages.takeIf { isCurrentHistory(scope, epoch, generation) }.orEmpty()
     }
 
+    // ─── История по чанкам ──────────────────────────────────────────────────
+
+    /** Историю по чанкам подключает один раз на экран; unsupported отключает её до конца экрана. */
+    private suspend fun ensurePrivateHistory(scope: CacheScope): PrivateChunkChatHistory? = privateHistoryLock.withLock {
+        if (privateHistoryUnsupported) return@withLock null
+        privateHistory?.let { return@withLock it }
+        val session = messageHistoryHub.sessionFor(scope) ?: return@withLock null
+        PrivateChunkChatHistory(session, chatId, repo).also { history ->
+            privateHistory = history
+            privateCommittedCollector?.cancel()
+            privateCommittedCollector = activity.lifecycleScope.launch {
+                history.committed.collect { onPrivateHistoryCommitted(history) }
+            }
+        }
+    }
+
+    /** Окно из кеша чанков показано: true. Окна в кеше нет или чтение не удалось: false. */
+    private suspend fun showCachedPrivateWindow(
+        history: PrivateChunkChatHistory,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollIntent: PrivateHistoryScrollIntent,
+    ): Boolean = privateWindowOrder.runOrdered {
+        val cached = readCachedPrivateWindow(history) ?: return@runOrdered false
+        showPrivateWindow(cached, scope, epoch, generation, scrollIntent)
+        true
+    }
+
+    private suspend fun readCachedPrivateWindow(
+        history: PrivateChunkChatHistory,
+    ): HistoryWindowSnapshot<Shared.EncryptedMessage>? = try {
+        history.cached()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "Failed to read cached private history window", error)
+        null
+    }
+
+    /**
+     * Переход к цели по окну. true — окно показано либо экран закрыт, потому что цель удалена.
+     * false — окна нет, цели нет в кеше чанков, таймаут или ошибка: работает прежний путь.
+     */
+    private suspend fun openPrivateWindowTarget(
+        history: PrivateChunkChatHistory,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollIntent: PrivateHistoryScrollIntent,
+    ): Boolean = privateWindowOrder.runOrdered {
+        val targetId = targetMessageId
+        val online = networkAvailability.value != NetworkAvailability.NONE
+        val result = if (online) {
+            withTimeoutOrNull(WINDOW_SYNC_TIMEOUT_MS) { history.jumpTo(targetId) }
+        } else {
+            history.jumpTo(targetId, requireSync = false)
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return@runOrdered true
+        when {
+            result == null -> false
+            result.isSuccess -> {
+                val snapshot = result.getOrThrow()
+                if (snapshot.messages.none { it.id == targetId && !it.isDeleted }) {
+                    showSearchTargetUnavailable()
+                } else {
+                    showPrivateWindow(snapshot, scope, epoch, generation, scrollIntent)
+                }
+                true
+            }
+            // Кеш чанков может отставать от сервера (чат вне follow): цель ищет прежний путь, он же сообщит об отсутствии.
+            result.exceptionOrNull() is HistoryTargetMissingException -> false
+            else -> {
+                handlePrivateFailure(result.exceptionOrNull() ?: return@runOrdered false)
+                false
+            }
+        }
+    }
+
+    private fun showSearchTargetUnavailable() {
+        Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+        activity.finish()
+    }
+
+    /**
+     * Синхронизация окна: открытие, если окна на экране нет, иначе перечитывание. true — окно показано, серверный
+     * путь не нужен. По таймауту остаётся уже показанное окно; без окна и при ошибке работает прежний путь.
+     */
+    private suspend fun syncPrivateWindow(
+        history: PrivateChunkChatHistory,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollIntent: PrivateHistoryScrollIntent,
+    ): Boolean = privateWindowOrder.runOrdered {
+        if (networkAvailability.value == NetworkAvailability.NONE) return@runOrdered privateTimeline.isWindowShown
+        val shown = privateTimeline.isWindowShown
+        val result = withTimeoutOrNull(WINDOW_SYNC_TIMEOUT_MS) {
+            if (shown) history.resync() else history.open()
+        }
+        when {
+            result == null -> privateTimeline.isWindowShown
+            result.isSuccess -> {
+                showPrivateWindow(result.getOrThrow(), scope, epoch, generation, scrollIntent)
+                true
+            }
+            else -> {
+                handlePrivateFailure(result.exceptionOrNull() ?: return@runOrdered false)
+                false
+            }
+        }
+    }
+
+    /**
+     * Окно становится строками экрана: расшифровка вне Main, затем замена строк окна. Отправленные сообщения, которых
+     * окно ещё не содержит, остаются поверх него. [scrollIntent] = null: догрузка или коммит, позиция сохраняется.
+     */
+    private suspend fun showPrivateWindow(
+        snapshot: HistoryWindowSnapshot<Shared.EncryptedMessage>,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollIntent: PrivateHistoryScrollIntent?,
+    ) {
+        val rows = decryptPrivateMessages(snapshot.messages.filterNot { it.isDeleted }, scope, epoch, generation)
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        val targetWasMissing = targetMessageId > 0L && privateTimeline.message(targetMessageId) == null
+        val pageContainsTarget = rows.any { it.raw.id == targetMessageId }
+        // Legacy-догрузка, начатая до окна, не должна дописывать строки поверх окна.
+        if (!privateTimeline.isWindowShown) cancelPrivatePageLoads()
+        privateTimeline.replaceWindow(rows, snapshot.messages.mapTo(HashSet()) { it.id })
+        privateWindowEdges = PrivateWindowEdges(hasOlder = snapshot.hasOlder, hasNewer = snapshot.hasNewer)
+        val action = if (scrollIntent == null) {
+            PrivateHistoryScrollAction.PRESERVE
+        } else {
+            historyScrollAction(scrollIntent, targetWasMissing, pageContainsTarget)
+        }
+        renderPrivateTimeline(scope, epoch, generation, action, scrollIntent)
+    }
+
+    private fun maybeLoadPrivateWindowAtEdges(layoutManager: LinearLayoutManager) {
+        val edges = privateWindowEdges ?: return
+        if (privatePagingJob?.isActive == true) return
+        val itemCount = layoutManager.itemCount
+        when {
+            edges.hasOlder && layoutManager.findFirstVisibleItemPosition() < WINDOW_PAGE_EDGE ->
+                pagePrivateWindow { loadOlder() }
+            edges.hasNewer && layoutManager.findLastVisibleItemPosition() >= itemCount - WINDOW_PAGE_EDGE ->
+                pagePrivateWindow { loadNewer() }
+        }
+    }
+
+    private fun pagePrivateWindow(
+        load: suspend PrivateChunkChatHistory.() -> Result<HistoryWindowSnapshot<Shared.EncryptedMessage>>,
+    ) {
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
+        val generation = historyGeneration
+        val history = privateHistory ?: return
+        privatePagingJob = activity.lifecycleScope.launch {
+            applyPrivateWindowRead(history, scope, epoch, generation, load)
+        }
+    }
+
+    /**
+     * Единая точка применения результата окна (коммит, догрузка): чтение, расшифровка и показ идут под замком
+     * [privateWindowOrder], поэтому устаревший снимок не перезапишет более новый.
+     */
+    private suspend fun applyPrivateWindowRead(
+        history: PrivateChunkChatHistory,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        read: suspend PrivateChunkChatHistory.() -> Result<HistoryWindowSnapshot<Shared.EncryptedMessage>>,
+    ) {
+        privateWindowOrder.runOrdered {
+            history.read().fold(
+                onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollIntent = null) },
+                onFailure = { error ->
+                    // Ошибка устаревшего чтения не снимает окно, показанное уже новым поколением.
+                    if (!isCurrentHistory(scope, epoch, generation)) return@runOrdered
+                    handlePrivateFailure(error)
+                    loadHistory(includeCache = true)
+                },
+            )
+        }
+    }
+
+    /** Коммит приватного чата в кеше: окно перечитывается и сохраняет позицию. */
+    private fun onPrivateHistoryCommitted(history: PrivateChunkChatHistory) {
+        if (!privateTimeline.isWindowShown || privateHistory !== history) return
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
+        val generation = historyGeneration
+        // Коммиты схлопываются: идущий refresh не отменяется, после него окно перечитывается ещё один раз.
+        if (privateRefreshJob?.isActive == true) {
+            privateRefreshPending = true
+            return
+        }
+        privateRefreshPending = false
+        privateRefreshJob = activity.lifecycleScope.launch {
+            applyPrivateWindowRead(history, scope, epoch, generation) { refresh() }
+            privateRefreshJob = null
+            if (privateRefreshPending) onPrivateHistoryCommitted(history)
+        }
+    }
+
+    /** Unsupported отключает историю по чанкам на весь экран; прочие ошибки снимают окно и возвращают прежний путь. */
+    private fun handlePrivateFailure(error: Throwable) {
+        privateWindowEdges = null
+        privateTimeline.endWindow()
+        if (error is MessageHistoryUnsupportedException) {
+            privateHistoryUnsupported = true
+            privateHistory = null
+            privateCommittedCollector?.cancel()
+            privateCommittedCollector = null
+        } else {
+            Log.w(TAG, "Private chat history by chunks is unavailable for this request", error)
+        }
+    }
+
     private fun historyScrollAction(
         intent: PrivateHistoryScrollIntent,
         targetWasMissingBeforePage: Boolean,
@@ -777,6 +1054,10 @@ class PrivateChatController(
     private fun maybeLoadPrivateHistoryAtEdges() {
         if (!historyUnlocked) return
         val layoutManager = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        if (privateTimeline.isWindowShown) {
+            maybeLoadPrivateWindowAtEdges(layoutManager)
+            return
+        }
         val itemCount = layoutManager.itemCount
         privateHistoryPagination.directionsAtEdges(
             itemCount = itemCount,
@@ -871,6 +1152,7 @@ class PrivateChatController(
         val decrypted = decryptPrivateMessages(page.messages, scope, epoch, generation)
         if (!isCurrentHistory(scope, epoch, generation)) return PageLoadOutcome()
         val knownIds = privateTimeline.snapshot().map { it.raw.id }.toSet()
+        if (privateTimeline.isWindowShown) return PageLoadOutcome()
         val addedVisibleRow = decrypted.any { !it.raw.isDeleted && it.raw.id !in knownIds }
         privateTimeline.upsertAll(decrypted)
         renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
@@ -907,6 +1189,7 @@ class PrivateChatController(
         val serverPage = result.getOrThrow()
         val accepted = acceptPrivateHistoryPage(serverPage.messages, scope, epoch, generation)
         if (!isCurrentHistory(scope, epoch, generation)) return PageLoadOutcome()
+        if (privateTimeline.isWindowShown) return PageLoadOutcome()
         val knownIds = privateTimeline.snapshot().map { it.raw.id }.toSet()
         privateTimeline.upsertServerPage(serverPage.rawMessages, accepted)
 
@@ -1193,14 +1476,23 @@ class PrivateChatController(
                     if (isCurrentScope(expectedScope, expectedUserId, expectedDeviceId)) {
                         runCatching { chatCacheRepository.savePrivateMessages(expectedScope, chatId, listOf(sent.raw)) }
                     }
-                    withContext(Dispatchers.Main.immediate) {
-                        if (!isUiActive() || !isCurrentPrivateAccess(expectedScope, expectedKeyEpoch)) return@withContext
-                        privateTimeline.upsert(sent)
+                    val windowShown = withContext(Dispatchers.Main.immediate) {
+                        if (!isUiActive() || !isCurrentPrivateAccess(expectedScope, expectedKeyEpoch)) return@withContext false
+                        val shown = privateTimeline.isWindowShown
+                        if (shown) privateTimeline.upsertOverlay(sent) else privateTimeline.upsert(sent)
                         renderPrivateTimeline(
                             expectedScope,
                             expectedKeyEpoch,
                             historyGeneration,
                             PrivateHistoryScrollAction.BOTTOM,
+                        )
+                        shown
+                    }
+                    // В режиме окна сообщение уже показано поверх окна; пересверка заменит его серверным слотом.
+                    if (windowShown) {
+                        messageHistoryHub.invalidate(
+                            HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_PRIVATE),
+                            sent.raw.historyRevision,
                         )
                     }
                 } else {
@@ -1248,6 +1540,8 @@ class PrivateChatController(
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
+                    // При показанном окне новое сообщение приходит инвалидацией хаба и коммитом окна.
+                    if (privateTimeline.isWindowShown) return@collect
                     val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     privateTimeline.upsert(decrypted)
@@ -1262,6 +1556,7 @@ class PrivateChatController(
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
+                    if (privateTimeline.isWindowShown) return@collect
                     val decrypted = repo.decryptIncoming(chatId, event.message, epoch) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     privateTimeline.upsert(decrypted)
@@ -1276,8 +1571,11 @@ class PrivateChatController(
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    privateTimeline.delete(event.messageId)
-                    renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
+                    // При окне удаление приходит коммитом; сразу снимается только оверлей отправленного.
+                    if (!privateTimeline.isWindowShown || privateTimeline.isOverlay(event.messageId)) {
+                        privateTimeline.delete(event.messageId)
+                        renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
+                    }
                     if (event.messageId == targetMessageId) {
                         Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
                         activity.finish()

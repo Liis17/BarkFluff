@@ -604,7 +604,7 @@
                     var statusEl = document.createElement('span');
                     statusEl.className = 'msg-status';
                     statusEl.dataset.msgId = msg.id;
-                    var readCount = (msg.readBy || []).filter(function (id) { return id !== myUserId; }).length;
+                    var readCount = (msg.readBy || []).filter(function (id) { return id !== myUserId; }).length + (msg.federatedReadBy || []).length;
                     updateMessageStatus(statusEl, readCount > 0, !!msg.isPending);
                     meta.appendChild(statusEl);
                 }

@@ -21,6 +21,16 @@ service MessagesApi {
   // Получить список сообщений в чате
   rpc ListMessages(ListMessagesRequest) returns(ListMessagesResponse);
 
+  // Bounded startup pages across chats. With follow=true, completion is followed by
+  // revision invalidations. Reconnect using the last fully persisted formed chunk.
+  rpc SyncMessageHistory(SyncMessageHistoryRequest) returns(stream MessageHistoryFrame);
+
+  // Lazy authoritative validation of one formed chunk, including tombstones.
+  rpc ValidateMessageChunk(ValidateMessageChunkRequest) returns(stream MessageHistoryFrame);
+
+  // Refresh read receipts for a visible cached window without fetching content.
+  rpc GetMessageReadStates(GetMessageReadStatesRequest) returns(GetMessageReadStatesResponse);
+
   // Поиск текста сообщений с фильтрами по автору, дате и вложениям
   rpc SearchMessages(SearchMessagesRequest) returns(SearchMessagesResponse);
   
@@ -1162,4 +1172,79 @@ message CheckFedFileUserAccessResponse {
   string file_name = 2;      // снапшот 3.1 — чтобы скачивание не ходило в Messages второй раз
   int64 size_bytes = 3;
   int32 attachment_type = 4; // значения barkfluff.shared.MessageAttachmentType
+}
+
+// Chunk IDs are 1-based groups of 50 immutable sequence slots. A group forms only
+// when at least 20 newer slots exist. The mutable tail therefore has 0..69 slots.
+message MessageHistoryCursor {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2;
+  string scope_id = 3; // Store under endpoint + account + chat + type + scope
+  int64 last_chunk_id = 4; // Last FULLY saved formed chunk, never the tail
+  string last_chunk_hash = 5;
+  bool has_cache = 6; // false: bounded recent history; true + id=0: all former tail slots
+  int64 expected_revision = 7; // Nonzero for continuation within a snapshot
+}
+message SyncMessageHistoryRequest {
+  repeated MessageHistoryCursor chats = 1; // 1..100 distinct chat/type scopes
+  int32 max_chunks_per_chat = 2; // 0 defaults to 2; maximum 4, anchor validation excluded
+  bool follow = 3; // After all_complete, emit invalidations until cancellation
+}
+message ValidateMessageChunkRequest {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2;
+  string scope_id = 3;
+  int64 chunk_id = 4;
+  string known_hash = 5;
+}
+enum MessageHistoryResult {
+  MESSAGE_HISTORY_RESULT_UNSPECIFIED = 0;
+  MESSAGE_HISTORY_RESULT_SNAPSHOT = 1;
+  MESSAGE_HISTORY_RESULT_UNCHANGED = 2;
+  MESSAGE_HISTORY_RESULT_UNAVAILABLE = 3; // Purge scoped cache; never means unchanged
+  MESSAGE_HISTORY_RESULT_RESET_REQUIRED = 4; // Accessible chat, different scope
+  MESSAGE_HISTORY_RESULT_NOT_FORMED = 5;
+  MESSAGE_HISTORY_RESULT_REVISION_CHANGED = 6; // Discard staged incomplete snapshot, retry
+}
+message MessageHistoryChunkPart {
+  int64 chunk_id = 1; // 0 for mutable tail
+  int64 first_sequence = 2;
+  int64 last_sequence = 3;
+  string hash = 4; // Opaque SHA-256 of full canonical content, not a version counter
+  repeated barkfluff.shared.Message messages = 5;
+  repeated barkfluff.shared.EncryptedMessage private_messages = 6;
+  int32 part_index = 7;
+  bool last_part = 8; // Atomically replace only after every part has been persisted
+}
+message MessageHistoryFrame {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2;
+  MessageHistoryResult result = 3;
+  string scope_id = 4;
+  int64 revision = 5;
+  int64 high_water_sequence = 6;
+  int64 last_formed_chunk_id = 7;
+  MessageHistoryChunkPart chunk = 8;
+  int64 next_chunk_id = 9; // More formed chunks remain; resume with last fully saved anchor
+  bool complete = 10; // This chat page ends here; tail authoritative only if next_chunk_id=0
+  bool invalidated = 11; // Follow hint only; fetch another page, never replace cached content
+  bool all_complete = 12; // All requested chat pages were sent, not necessarily all history
+  bool heartbeat = 13; // Follow keepalive, no chat/history data
+}
+
+message GetMessageReadStatesRequest {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2; // Regular or accepted Private
+  repeated int64 message_ids = 3; // 1..100 positive IDs; duplicates collapse
+}
+message MessageReadState {
+  int64 message_id = 1;
+  repeated int64 read_by = 2; // Complete current local reader set
+  repeated string federated_read_by = 3; // Remote reader UUIDs; Regular only
+}
+message GetMessageReadStatesResponse {
+  string chat_id = 1;
+  barkfluff.shared.ChatType chat_type = 2;
+  MessageHistoryResult result = 3; // Snapshot or Unavailable, never Unchanged
+  repeated MessageReadState read_states = 4; // Missing/foreign/deleted IDs omitted
 }

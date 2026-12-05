@@ -10,6 +10,8 @@ import '../wwwroot/js/app/utils.js';
 import '../wwwroot/js/app/pages.js';
 import '../wwwroot/js/app/sound.js';
 import '../wwwroot/js/app/api.js';
+import '../wwwroot/js/app/history-cache.js';
+import '../wwwroot/js/app/history.js';
 import '../wwwroot/js/app/user-badges.js';
 import '../wwwroot/js/app/auth-challenge.js';
 import '../wwwroot/js/app/auth-confirmation.js';

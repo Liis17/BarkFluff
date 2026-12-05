@@ -35,6 +35,7 @@
     var loadAfterCurrentRequest = false;
     var resetAfterCurrentRequest = false;
     var removedChatIds = new Set();
+    var removedChatActivity = new Map();
     var chatCmTargetId = null;
     var chatCmShownAt = 0;
     var chatCmReturnChatId = null; // открыто с клавиатуры: фокус вернётся на строку чата
@@ -60,6 +61,17 @@
     }
 
     function filterRemovedChats(chats, totalCount, removedIdsAtRequest, totalKnownAtRequest) {
+        chats.forEach(function (chat) {
+            var id = String(chat.id);
+            if (
+                removedIdsAtRequest.has(id) &&
+                removedChatActivity.has(id) &&
+                removedChatActivity.get(id) !== activityVersion(chat)
+            ) {
+                removedChatIds.delete(id);
+                removedChatActivity.delete(id);
+            }
+        });
         var removedDuringRequest = [];
         removedChatIds.forEach(function (id) {
             if (!removedIdsAtRequest.has(id)) removedDuringRequest.push(id);
@@ -84,6 +96,11 @@
             }),
             totalCount: Math.max(0, totalCount)
         };
+    }
+
+    function activityVersion(chat) {
+        var message = chat && chat.lastMessage;
+        return JSON.stringify([message && (message.serverSequence || message.id), chat && chat.lastActivityAt]);
     }
 
     function rememberServerCountedChats(chats, reset) {
@@ -209,6 +226,15 @@
                 return true;
             })
             .catch(function () {
+                if (BF.history && BF.history.cachedCatalog && !deps.getChats().length) {
+                    var cached = BF.history.cachedCatalog().filter(function (chat) {
+                        return !removedChatIds.has(String(chat.id));
+                    });
+                    if (cached.length) {
+                        deps.setChats(cached);
+                        render();
+                    }
+                }
                 return false;
             })
             .then(function (result) {
@@ -231,6 +257,14 @@
         if (!removed && !wasOpen && alreadyRemoved) return false;
 
         if (!alreadyRemoved) {
+            removedChatActivity.set(
+                id,
+                activityVersion(
+                    chats.find(function (chat) {
+                        return String(chat.id) === id;
+                    })
+                )
+            );
             removedChatIds.add(id);
             if (deps.onChatRemoved) deps.onChatRemoved(id);
             if (removed && wasCountedByServer && chatListTotalKnown) chatListTotal = Math.max(0, chatListTotal - 1);

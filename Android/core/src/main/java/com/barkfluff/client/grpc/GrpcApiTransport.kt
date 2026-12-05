@@ -34,11 +34,16 @@ import com.barkfluff.client.domain.model.SearchAttachmentPresence
 import com.barkfluff.client.domain.model.BadgeFeatureUnavailableException
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.domain.model.toDomain
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.google.protobuf.Timestamp
 import kotlinx.coroutines.CancellationException
 import com.barkfluff.client.security.TlsTransportFactory
 import io.grpc.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -1837,6 +1842,45 @@ open class GrpcApiTransport(context: Context) {
                 // Keep StatusRuntimeException intact so legacy fallback is limited to UNIMPLEMENTED.
                 Result.failure(e)
             }
+        }
+
+    /**
+     * Server stream истории чатов по общему Messages channel. Только явный UNIMPLEMENTED становится
+     * [MessageHistoryUnsupportedException]; permission и transport ошибки остаются как есть для backoff.
+     */
+    fun syncMessageHistory(
+        request: MessagesApiOuterClass.SyncMessageHistoryRequest,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = historyStream { client -> client.syncMessageHistory(request) }
+
+    fun validateMessageChunk(
+        request: MessagesApiOuterClass.ValidateMessageChunkRequest,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = historyStream { client -> client.validateMessageChunk(request) }
+
+    suspend fun getMessageReadStates(
+        request: MessagesApiOuterClass.GetMessageReadStatesRequest,
+    ): Result<MessagesApiOuterClass.GetMessageReadStatesResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+            Result.success(client.getMessageReadStates(request))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(historyError(error))
+        }
+    }
+
+    private fun historyStream(
+        call: (MessagesApiGrpcKt.MessagesApiCoroutineStub) -> Flow<MessagesApiOuterClass.MessageHistoryFrame>,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = flow {
+        val client = messagesClient ?: throw IllegalStateException("Messages client not created")
+        emitAll(call(client))
+    }.catch { error -> throw historyError(error) }
+
+    private fun historyError(error: Throwable): Throwable =
+        if (Status.fromThrowable(error).code == Status.Code.UNIMPLEMENTED) {
+            MessageHistoryUnsupportedException("Messages history RPC is not implemented by server")
+        } else {
+            error
         }
 
     data class UploadUrlResult(

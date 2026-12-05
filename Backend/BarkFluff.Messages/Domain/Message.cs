@@ -7,6 +7,10 @@ public class Message
     [Key]
     public long Id { get; set; }
 
+    public long ServerSequence { get; set; }
+
+    public long HistoryRevision { get; set; }
+
     // NULL для импортированных fed-сообщений (этап 2.3) — автор на другой ноде, см. SenderUuid.
     public long? SenderId { get; set; }
 
