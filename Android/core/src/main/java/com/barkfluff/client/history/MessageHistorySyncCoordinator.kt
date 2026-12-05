@@ -299,6 +299,10 @@ class MessageHistorySyncCoordinator(
     }
 
     private suspend fun followWindow(window: List<HistoryChatKey>) {
+        // Сигнал, пришедший во время пакета, уже учтён очередью и флагами: он не должен прервать follow сразу.
+        wake.tryReceive()
+        // Работа в очереди или пересверка каталога важнее follow: поток откроется, когда она будет выполнена.
+        if (synchronized(stateLock) { pending.isNotEmpty() || catalogStale }) return
         try {
             // Прерванный follow не ждёт паузы переподключения: очередь берётся на следующем шаге цикла.
             val changed = followUntilWake(window) ?: return

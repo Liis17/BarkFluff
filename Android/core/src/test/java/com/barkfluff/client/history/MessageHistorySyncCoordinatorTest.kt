@@ -513,6 +513,41 @@ class MessageHistorySyncCoordinatorTest {
     }
 
     @Test
+    fun catalogChangeSignalledDuringBatchIsNotHiddenBehindNextFollow() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalogCalls = AtomicInteger(0)
+        var coordinator: MessageHistorySyncCoordinator? = null
+        val remote = FollowRemote(syncFrames = { cursors ->
+            // Список чатов меняется во время пакета: сигнал приходит, пока очередь занята.
+            coordinator?.catalogChanged()
+            tailPerChat(cursors)
+        })
+        val created = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = {
+                catalogCalls.incrementAndGet()
+                listOf(chat(1))
+            },
+            scope = backgroundScope,
+            random = { 0.0 },
+            clock = { testScheduler.currentTime },
+        )
+        coordinator = created
+
+        created.start()
+        try {
+            withTimeout(1_000L) { created.await(chat(1)) }
+            advanceTimeBy(1_000L)
+        } finally {
+            created.stop()
+        }
+
+        // Пересверка каталога не откладывается на окно follow: после пакета каталог перечитывается сразу.
+        assertEquals(2, catalogCalls.get())
+    }
+
+    @Test
     fun invalidationInterruptsBackoffSoOtherChatSyncsWithoutWaitingForIt() = runTest {
         val store = InMemoryHistoryStore()
         val catalog = listOf(chat(1), chat(2))
