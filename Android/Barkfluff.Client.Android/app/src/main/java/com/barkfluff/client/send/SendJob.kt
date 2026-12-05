@@ -63,4 +63,8 @@ data class SendJob(
     val notificationReply: NotificationReplyMetadata? = null
 )
 
-data class NotificationReplyMetadata(val expectedScopeId: String, val messageId: Long)
+data class NotificationReplyMetadata(
+    val expectedScopeId: String,
+    val messageId: Long,
+    val operationId: String? = null,
+)

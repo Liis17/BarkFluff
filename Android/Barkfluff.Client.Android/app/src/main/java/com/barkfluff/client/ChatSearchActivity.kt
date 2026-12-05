@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -47,6 +49,13 @@ import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class ChatSearchActivity : AppCompatActivity() {
+    companion object {
+        private const val STATE_ATTACHMENT_FILTER_OPEN = "chat_search_attachment_filter_open"
+        private const val STATE_ATTACHMENT_FILTER_PRESENCE = "chat_search_attachment_filter_presence"
+        private const val STATE_ATTACHMENT_FILTER_TYPES = "chat_search_attachment_filter_types"
+        private const val STATE_AUTHOR_FILTER_OPEN = "chat_search_author_filter_open"
+    }
+
     private val viewModel: ChatSearchViewModel by viewModels()
     private val userSearchViewModel: SearchViewModel by viewModels()
     private val messages: MessageSearchViewModel by viewModels()
@@ -54,7 +63,12 @@ class ChatSearchActivity : AppCompatActivity() {
     @Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     private var isUserActionInProgress by mutableStateOf(false)
     private var hasResumed = false
-    private val authorPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private var attachmentFilterDialog: androidx.appcompat.app.AlertDialog? = null
+    private var attachmentFilterChoices: List<MaterialRadioButton> = emptyList()
+    private var attachmentFilterGroup: RadioGroup? = null
+    private var attachmentFilterChecks: List<MaterialCheckBox> = emptyList()
+    private var authorFilterDialog: androidx.appcompat.app.AlertDialog? = null
+    private val authorPicker = AppLockGate.registerActivityResult(this, ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) result.data?.let { data ->
             val id = data.getLongExtra(SearchActivity.EXTRA_AUTHOR_ID, 0)
             if (id > 0) messages.setAuthor(MessageSearchAuthor(userId = id, name = data.getStringExtra(SearchActivity.EXTRA_AUTHOR_NAME).orEmpty()))
@@ -63,11 +77,16 @@ class ChatSearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (messages.uiState.value.query.isEmpty()) messages.onQueryChanged(viewModel.uiState.value.query)
         if (messages.uiState.value.tab == SearchTab.Chats) {
-            updateUserSearchQuery(viewModel.uiState.value.query)
+            updateUserSearchQuery(viewModel.uiState.value.query, forceRefresh = true)
         }
         setContent {
             val state by viewModel.uiState.collectAsState()
@@ -110,10 +129,39 @@ class ChatSearchActivity : AppCompatActivity() {
                 )
             }
         }
+        savedInstanceState?.takeIf { it.getBoolean(STATE_ATTACHMENT_FILTER_OPEN) }?.let { state ->
+            window.decorView.post {
+                if (!isFinishing) showAttachmentFilter(state)
+            }
+        } ?: savedInstanceState?.takeIf { it.getBoolean(STATE_AUTHOR_FILTER_OPEN) }?.let {
+            window.decorView.post {
+                if (!isFinishing) showAuthorFilter()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        val dialogOpen = attachmentFilterDialog != null
+        outState.putBoolean(STATE_ATTACHMENT_FILTER_OPEN, dialogOpen)
+        outState.putBoolean(STATE_AUTHOR_FILTER_OPEN, authorFilterDialog != null)
+        if (dialogOpen) {
+            val selectedIndex = attachmentFilterChoices.indexOfFirst {
+                it.id == attachmentFilterGroup?.checkedRadioButtonId
+            }
+            outState.putInt(STATE_ATTACHMENT_FILTER_PRESENCE, selectedIndex.coerceAtLeast(0))
+            outState.putIntArray(
+                STATE_ATTACHMENT_FILTER_TYPES,
+                searchAttachmentTypes.mapIndexedNotNull { index, (type, _) ->
+                    type.number.takeIf { attachmentFilterChecks.getOrNull(index)?.isChecked == true }
+                }.toIntArray(),
+            )
+        }
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (hasResumed) {
             viewModel.retry()
             if (messages.uiState.value.tab == SearchTab.Messages) messages.retry()
@@ -121,9 +169,11 @@ class ChatSearchActivity : AppCompatActivity() {
         hasResumed = true
     }
 
-    private fun updateUserSearchQuery(query: String) {
+    private fun updateUserSearchQuery(query: String, forceRefresh: Boolean = false) {
         if (userSearchViewModel.uiState.value.query != query) {
             userSearchViewModel.onQueryChanged(query)
+        } else if (forceRefresh) {
+            userSearchViewModel.submitQuery()
         }
     }
 
@@ -133,7 +183,7 @@ class ChatSearchActivity : AppCompatActivity() {
         val authors = (listOf(me) + listOfNotNull(selected) + messages.uiState.value.hits.map { it.author }).distinctBy { it.key }
         val labels = listOf(getString(R.string.search_author_any)) + authors.map { it.name.ifBlank { getString(R.string.search_unknown_author) } } + getString(R.string.search_author_choose)
         val checked = if (selected == null) 0 else authors.indexOfFirst { it.key == selected.key } + 1
-        MaterialAlertDialogBuilder(this).setTitle(R.string.search_filter_author)
+        val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.search_filter_author)
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
                 dialog.dismiss()
                 when (index) {
@@ -142,6 +192,8 @@ class ChatSearchActivity : AppCompatActivity() {
                     else -> messages.setAuthor(authors[index - 1])
                 }
             }.setNegativeButton(R.string.btn_cancel, null).show()
+        authorFilterDialog = dialog
+        dialog.setOnDismissListener { if (authorFilterDialog === dialog) authorFilterDialog = null }
     }
 
     private fun showDateFilter() {
@@ -154,7 +206,7 @@ class ChatSearchActivity : AppCompatActivity() {
         picker.show(supportFragmentManager, "message_search_dates")
     }
 
-    private fun showAttachmentFilter() {
+    private fun showAttachmentFilter(restore: Bundle? = null) {
         val filters = messages.uiState.value.filters
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -174,24 +226,44 @@ class ChatSearchActivity : AppCompatActivity() {
                 group.addView(this)
             }
         }
-        group.check(choices[filters.attachmentPresence.ordinal].id)
+        val selectedPresence = restore?.getInt(STATE_ATTACHMENT_FILTER_PRESENCE)
+            ?.let(SearchAttachmentPresence.entries::getOrNull)
+            ?: filters.attachmentPresence
+        group.check(choices[selectedPresence.ordinal].id)
+        val restoredTypes = restore?.getIntArray(STATE_ATTACHMENT_FILTER_TYPES)
+            ?.asSequence()
+            ?.mapNotNull { Shared.MessageAttachmentType.forNumber(it) }
+            ?.toSet()
+        val selectedTypes = restoredTypes ?: filters.attachmentTypes
         content.addView(group)
         val checks = searchAttachmentTypes.map { (type, label) ->
             MaterialCheckBox(this).apply {
                 text = getString(label)
-                isChecked = type in filters.attachmentTypes
-                isEnabled = filters.attachmentPresence != SearchAttachmentPresence.Without
+                isChecked = type in selectedTypes
+                isEnabled = selectedPresence != SearchAttachmentPresence.Without
                 minimumHeight = (48 * resources.displayMetrics.density).toInt()
                 content.addView(this)
             }
         }
         linkAttachmentTypeChecks(group, choices[SearchAttachmentPresence.With.ordinal].id, choices[SearchAttachmentPresence.Without.ordinal].id, checks)
         val scroll = android.widget.ScrollView(this).apply { addView(content) }
-        MaterialAlertDialogBuilder(this).setTitle(R.string.search_filter_attachments).setView(scroll)
+        attachmentFilterChoices = choices
+        attachmentFilterGroup = group
+        attachmentFilterChecks = checks
+        val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.search_filter_attachments).setView(scroll)
             .setNegativeButton(R.string.btn_cancel, null).setPositiveButton(R.string.search_filter_apply) { _, _ ->
                 val presence = SearchAttachmentPresence.entries[choices.indexOfFirst { it.id == group.checkedRadioButtonId }]
                 messages.setAttachments(presence, searchAttachmentTypes.filterIndexed { index, _ -> checks[index].isChecked }.map { it.first }.toSet())
             }.show()
+        attachmentFilterDialog = dialog
+        dialog.setOnDismissListener {
+            if (attachmentFilterDialog === dialog) {
+                attachmentFilterDialog = null
+                attachmentFilterChoices = emptyList()
+                attachmentFilterGroup = null
+                attachmentFilterChecks = emptyList()
+            }
+        }
     }
 
     private fun openMessage(hit: MessageSearchHit) {

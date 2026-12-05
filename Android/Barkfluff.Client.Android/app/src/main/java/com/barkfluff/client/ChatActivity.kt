@@ -1,5 +1,8 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
+
 import com.barkfluff.client.badges.PrimaryBadgeView
 import barkfluff.calls.CallsApiOuterClass
 import android.Manifest
@@ -154,7 +157,7 @@ import javax.inject.Inject
  * - Профиль чата по клику на кнопку информации
  */
 @AndroidEntryPoint
-class ChatActivity : AppCompatActivity() {
+class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     @javax.inject.Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     @javax.inject.Inject lateinit var voiceCallEvents: com.barkfluff.client.calls.CallEventsService
@@ -281,7 +284,7 @@ class ChatActivity : AppCompatActivity() {
     // Оверлей меню действий над сообщением (Telegram-стиль)
     private lateinit var messageActionsOverlay: MessageActionsOverlay
 
-    private val pasteUCropLauncher = registerForActivityResult(
+    private val pasteUCropLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -302,7 +305,7 @@ class ChatActivity : AppCompatActivity() {
         processNextCropFromQueue()
     }
 
-    private val recordAudioPermissionLauncher = registerForActivityResult(
+    private val recordAudioPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         val messageRes = if (granted) {
@@ -315,6 +318,7 @@ class ChatActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "ChatActivity"
+        private const val IMAGE_PICKER_TAG = "ImagePickerBottomSheet"
         private const val EXTRA_CHAT_ID = "chat_id"
         private const val EXTRA_CHAT_TITLE = "chat_title"
         private const val EXTRA_CHAT_AVATAR_FILE_ID = "chat_avatar_file_id"
@@ -463,6 +467,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         val newChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         if (newChatId != null && newChatId != chatId) {
@@ -481,8 +486,21 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        supportFragmentManager.setFragmentResultListener(
+            ImagePickerBottomSheet.RESULT_REQUEST_KEY,
+            this,
+        ) { _, result ->
+            handleSelectedImages(ImagePickerBottomSheet.resultFromBundle(result))
+        }
         chatOpenTracePending = intent.getBooleanExtra(PerfTrace.EXTRA_CHAT_OPEN, false)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -1145,7 +1163,6 @@ class ChatActivity : AppCompatActivity() {
                     globalParam = globalParam,
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
-                    messageHistoryHub = messageHistoryHub,
                 )
                     .start(
                         inviteState,
@@ -1440,6 +1457,7 @@ class ChatActivity : AppCompatActivity() {
             }
 
             result.onSuccess { response ->
+                voiceCallEvents.trackCall(response.callId)
                 startActivity(Intent(this@ChatActivity, CallActivity::class.java).apply {
                     putExtra(CallExtras.EXTRA_CALL_ID, response.callId)
                     putExtra(CallExtras.EXTRA_CALLER_NAME, chatTitle)
@@ -1908,6 +1926,7 @@ class ChatActivity : AppCompatActivity() {
 
     /** Queues reads for confirmed message rows that occupy the visible RecyclerView positions. */
     private fun markVisibleMessagesAsRead() {
+        if (AppLockGate.isContentLocked(this)) return
         val recycler = binding.messagesRecyclerView
         if (committedItemsVersion != submittedItemsVersion || recycler.hasPendingAdapterUpdates()) return
         val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
@@ -2660,10 +2679,8 @@ class ChatActivity : AppCompatActivity() {
 
     private fun pickImages() {
         if (!isGroupChat && peerAccountStatus != AccountStatus.ACTIVE) return
-        val imagePicker = ImagePickerBottomSheet.newInstance { result ->
-            handleSelectedImages(result)
-        }
-        imagePicker.show(supportFragmentManager, "ImagePickerBottomSheet")
+        val imagePicker = ImagePickerBottomSheet.newInstance()
+        imagePicker.show(supportFragmentManager, IMAGE_PICKER_TAG)
     }
 
     private fun setupKeyboardTracking() {
@@ -2860,6 +2877,8 @@ class ChatActivity : AppCompatActivity() {
                 )
             }
             updateAttachmentPreview()
+            com.barkfluff.client.editor.MediaEditCache.clearAll()
+            com.barkfluff.client.editor.VideoEditCache.clearAll()
             return
         }
 
@@ -2877,6 +2896,8 @@ class ChatActivity : AppCompatActivity() {
                 )
             }
             updateAttachmentPreview()
+            com.barkfluff.client.editor.MediaEditCache.clearAll()
+            com.barkfluff.client.editor.VideoEditCache.clearAll()
             return
         }
 
@@ -2914,6 +2935,8 @@ class ChatActivity : AppCompatActivity() {
             sendSeparately = result.sendSeparately,
             sendAsFile = result.sendAsFile
         )))
+        com.barkfluff.client.editor.MediaEditCache.clearAll()
+        com.barkfluff.client.editor.VideoEditCache.clearAll()
     }
 
     private fun isStickerContent(uri: Uri, clipDescription: android.content.ClipDescription?, index: Int): Boolean {
@@ -4123,7 +4146,7 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
-    private val pinnedListLauncher = registerForActivityResult(
+    private val pinnedListLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -4172,6 +4195,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (federatedScope != null && CacheScope.from(GlobalParam(this)) != federatedScope) {
             finish()
             return
@@ -4187,6 +4211,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         if (federatedScope != null && CacheScope.from(GlobalParam(this)) != federatedScope) {
             finish()
             return
@@ -4205,6 +4230,15 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        if (AppLockGate.isDeferredCreate(this) || !::binding.isInitialized || !isRegularChat) return
+        if (AppLockGate.hasPendingPickerResult(this) && !supportFragmentManager.isStateSaved &&
+            supportFragmentManager.findFragmentByTag(IMAGE_PICKER_TAG) == null) {
+            pickImages()
+        }
+    }
+
     private fun refreshChatBackgroundSettings() {
         if (isFederatedFirstMessage) return
         if ((application as BarkFluffApplication).networkAvailability.value == NetworkAvailability.NONE) return
@@ -4220,6 +4254,10 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onStop()
+            return
+        }
         if (!isFederatedFirstMessage) {
             scheduleDraftSave(immediate = true)
             voiceRecording.cancel()
@@ -4232,6 +4270,10 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         if (chatOpenTracePending && !chatOpenTraceEnded) {
             PerfTrace.endChatOpen()
             chatOpenTraceEnded = true

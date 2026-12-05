@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -26,7 +28,12 @@ class PrivacySettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPrivacySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -34,11 +41,16 @@ class PrivacySettingsActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
+        binding.itemAppLock.setOnClickListener {
+            startActivity(android.content.Intent(this, AppLockSettingsActivity::class.java))
+        }
+
         setupClickListeners()
     }
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         loadPrivacySettings()
     }
 

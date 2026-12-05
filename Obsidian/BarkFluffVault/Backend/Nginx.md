@@ -23,6 +23,8 @@ Parent: [[Architecture]]. Nginx terminates TLS and forwards gRPC, HTTP and WebSo
 
 Порты ниже относятся к upstream этого deployment.
 
+Для плавного обновления ([[Backend/AdminPanel]]) сервисные блоки 14 сервисов — beacon, bots, calls, developers, fast-auth, federation, files, files2, identity, messages, onliner, updates, users, web — используют `resolver 127.0.0.11 valid=5s` и `grpc_connect_timeout` / `proxy_connect_timeout 2s`. Блоки panel, storage, livekit, fluffboard, apex и app не изменены.
+
 | Сервис / host | Маршруты и особенности |
 |---|---|
 | admin-panel — `panel.barkfluff.com` | AdminPanel 51888; `/api/remote/` поддерживает WebSocket Upgrade |
@@ -54,5 +56,6 @@ Parent: [[Architecture]]. Nginx terminates TLS and forwards gRPC, HTTP and WebSo
 - `Docker/nightly/proxy/nginx/sites/proxy.conf` обслуживает отдельный Web Proxy; [[Backend/Web]] описывает выбранную ноду и allowlist media hosts. Медиа звонков идёт напрямую к LiveKit.
 - Federation публикует HTTP `/.well-known/barkfluff` на отдельном listener 7031 (`Backend/BarkFluff.Federation/Program.cs`), но основной ingress не проксирует этот путь туда. См. [[Backend/Federation]].
 - `Tools/BarkFluff.Builder/NginxGenerator.cs` генерирует отдельный набор Nginx-конфигов и пока не генерирует BFT maps, очистку BFT-заголовков или клиентские ключи лимитов. Генератор и `Docker/setup/settings-setup.nginx.conf` не входят в основной ingress; их совместимость с этой раскладкой нужно обновить отдельно.
+- В режимах Compose и ExternalContainer генератор задаёт те же `valid=5s` и connect timeouts для сайтов 14 сервисов плавного обновления; режимы Host и None не меняются.
 
 Контракты приложений: [[Backend/Files]], [[Backend/ClientStorage]], [[Backend/Identity]], [[Backend/Calls]].

@@ -49,7 +49,7 @@ public static class BuilderNextStepsGenerator
                 b.AppendLine("Nginx runs in Compose. The generated nginx configuration and sites are in `nginx/`; the certificate and key are copied to `certs/barkfluff-crt.pem` and `certs/barkfluff-key.pem`.");
                 break;
             case NginxMode.ExternalContainer:
-                b.AppendLine($"Copy `nginx/sites/*.conf` into the external nginx container's conf.d directory. Make the certificate available at `{model.NginxCertificatePath}` and the key at `{model.NginxKeyPath}` inside that container.");
+                b.AppendLine($"Copy `nginx/sites/*.conf` into the external nginx container's conf.d directory before step 4. Make the certificate available at `{model.NginxCertificatePath}` and the key at `{model.NginxKeyPath}` inside that container.");
                 b.AppendLine("The generated sites include `/etc/nginx/conf.d/01-ssl-params.conf`; copy `nginx/sites/01-ssl-params.conf` to that exact path inside the container. Check existing nginx configuration for duplicate `default_server` listeners from `00-default.conf` and duplicate `map $http_upgrade $connection_upgrade` declarations.");
                 break;
             case NginxMode.Host:

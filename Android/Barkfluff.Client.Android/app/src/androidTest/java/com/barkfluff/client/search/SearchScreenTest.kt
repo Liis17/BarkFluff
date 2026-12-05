@@ -132,6 +132,7 @@ class SearchScreenTest {
                     onClear = onClear,
                     onBack = onBack,
                     onUserClick = onUserClick,
+                    onRecentUserLongClick = {},
                     getAvatarUrl = { null }
                 )
             }

@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -94,6 +96,8 @@ class GroupInfoActivity : AppCompatActivity() {
     private lateinit var mediaAttachmentsPanel: AttachmentsPanel
     private lateinit var filesAttachmentsPanel: AttachmentsPanel
     private var selectedAttachmentTab: Tab = Tab.MEMBERS
+    private var nameDialogOpen = false
+    private var nameDialogDraft = ""
     private var fileSearchJob: Job? = null
     private val attachmentLoadVersions = mutableMapOf<Tab, Int>()
 
@@ -105,6 +109,11 @@ class GroupInfoActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "GroupInfoActivity"
+        private const val STATE_ATTACHMENT_TAB = "group_info_attachment_tab"
+        private const val STATE_CHAT_TITLE = "group_info_chat_title"
+        private const val STATE_CHAT_AVATAR = "group_info_chat_avatar"
+        private const val STATE_NAME_DIALOG_OPEN = "group_info_name_dialog_open"
+        private const val STATE_NAME_DIALOG_DRAFT = "group_info_name_dialog_draft"
         private const val EXTRA_CHAT_ID = "chat_id"
         private const val EXTRA_CHAT_TITLE = "chat_title"
         private const val EXTRA_CHAT_AVATAR_FILE_ID = "chat_avatar_file_id"
@@ -123,11 +132,16 @@ class GroupInfoActivity : AppCompatActivity() {
         }
     }
 
-    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) startUCrop(uri)
+    private val pickMedia = AppLockGate.registerActivityResult(this, ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startUCrop(uri)
+        }
     }
 
-    private val ucropLauncher = registerForActivityResult(
+    private val ucropLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -139,14 +153,19 @@ class GroupInfoActivity : AppCompatActivity() {
         }
     }
 
-    private val addMemberLauncher = registerForActivityResult(
+    private val addMemberLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) loadMembers()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityGroupInfoBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
@@ -154,8 +173,10 @@ class GroupInfoActivity : AppCompatActivity() {
         globalParam = GlobalParam(this)
 
         chatId = intent.getStringExtra(EXTRA_CHAT_ID) ?: run { finish(); return }
-        chatTitle = intent.getStringExtra(EXTRA_CHAT_TITLE) ?: ""
-        chatAvatarFileId = intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
+        chatTitle = savedInstanceState?.getString(STATE_CHAT_TITLE)
+            ?: intent.getStringExtra(EXTRA_CHAT_TITLE).orEmpty()
+        chatAvatarFileId = savedInstanceState?.getString(STATE_CHAT_AVATAR)
+            ?: intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
 
         binding.backButton.setOnClickListener { finish() }
         binding.changeAvatarButton.setOnClickListener {
@@ -171,9 +192,21 @@ class GroupInfoActivity : AppCompatActivity() {
 
         setupMembersList()
         setupAttachmentsRecycler()
-        setupTabs()
+        setupTabs(savedInstanceState)
         renderHeader()
         loadMembers()
+        if (savedInstanceState?.getBoolean(STATE_NAME_DIALOG_OPEN) == true) {
+            showChangeNameDialog(savedInstanceState.getString(STATE_NAME_DIALOG_DRAFT).orEmpty())
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ATTACHMENT_TAB, selectedAttachmentTab.name)
+        outState.putString(STATE_CHAT_TITLE, chatTitle)
+        outState.putString(STATE_CHAT_AVATAR, chatAvatarFileId)
+        outState.putBoolean(STATE_NAME_DIALOG_OPEN, nameDialogOpen)
+        if (nameDialogOpen) outState.putString(STATE_NAME_DIALOG_DRAFT, nameDialogDraft)
+        super.onSaveInstanceState(outState)
     }
 
     private fun showChatBackgroundDialog() {
@@ -218,11 +251,14 @@ class GroupInfoActivity : AppCompatActivity() {
 
     // ── Табы ──────────────────────────────────────────────────────────────────
 
-    private fun setupTabs() {
+    private fun setupTabs(savedInstanceState: Bundle?) {
         binding.tabMembers.setOnClickListener { selectTab(Tab.MEMBERS) }
         binding.tabMedia.setOnClickListener { selectTab(Tab.MEDIA) }
         binding.tabFiles.setOnClickListener { selectTab(Tab.FILES) }
-        selectTab(Tab.MEMBERS)
+        val restoredTab = savedInstanceState?.getString(STATE_ATTACHMENT_TAB)?.let {
+            runCatching { Tab.valueOf(it) }.getOrNull()
+        } ?: Tab.MEMBERS
+        selectTab(restoredTab)
     }
 
     private fun selectTab(tab: Tab) {
@@ -603,15 +639,19 @@ class GroupInfoActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showChangeNameDialog() {
+    private fun showChangeNameDialog(restoredDraft: String? = null) {
         val editText = EditText(this).apply {
-            setText(chatTitle)
+            setText(restoredDraft ?: chatTitle)
             setSelection(text.length)
         }
-        MaterialAlertDialogBuilder(this)
+        nameDialogOpen = true
+        nameDialogDraft = editText.text?.toString().orEmpty()
+        editText.doAfterTextChanged { nameDialogDraft = it?.toString().orEmpty() }
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.group_change_name)
             .setView(editText)
             .setPositiveButton(R.string.btn_save) { _, _ ->
+                nameDialogOpen = false
                 val newName = editText.text.toString().trim()
                 if (newName.isEmpty()) {
                     Toast.makeText(this, R.string.group_name_empty, Toast.LENGTH_SHORT).show()
@@ -627,8 +667,9 @@ class GroupInfoActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton(R.string.btn_cancel, null)
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> nameDialogOpen = false }
             .showImeAware()
+        dialog.setOnCancelListener { if (!isChangingConfigurations) nameDialogOpen = false }
     }
 
     private fun startUCrop(uri: Uri) {
@@ -690,6 +731,10 @@ class GroupInfoActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         binding.mediaAttachmentsRecyclerView.adapter = null
         binding.filesAttachmentsRecyclerView.adapter = null
         fileSearchJob?.cancel()

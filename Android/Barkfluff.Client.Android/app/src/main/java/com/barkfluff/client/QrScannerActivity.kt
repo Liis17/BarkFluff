@@ -1,17 +1,22 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.databinding.ActivityQrScannerBinding
-import com.barkfluff.client.domain.gateway.FastAuthGateway
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -28,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class QrScannerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityQrScannerBinding
-    @javax.inject.Inject lateinit var fastAuthGateway: FastAuthGateway
+    private val qrScannerViewModel: QrScannerViewModel by viewModels()
     private lateinit var cameraExecutor: ExecutorService
 
     private val isProcessing = AtomicBoolean(false)
@@ -38,11 +43,60 @@ class QrScannerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityQrScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         cameraExecutor = Executors.newSingleThreadExecutor()
+
+        if (qrScannerViewModel.state.value == QrScanState.Interrupted) {
+            Toast.makeText(this, R.string.fast_auth_qr_expired, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                qrScannerViewModel.state.collect { state ->
+                    when (state) {
+                        QrScanState.Idle -> Unit
+                        QrScanState.Scanning -> {
+                            binding.progressScanning.visibility = View.VISIBLE
+                            binding.textScanHint.text = getString(R.string.qr_device_data_loading)
+                        }
+                        is QrScanState.Scanned -> if (qrScannerViewModel.claimResult()) {
+                            val response = state.response
+                            val intent = Intent(this@QrScannerActivity, FastAuthConfirmActivity::class.java).apply {
+                                putExtra(FastAuthConfirmActivity.EXTRA_FAST_AUTH_ID, state.fastAuthId)
+                                putExtra(FastAuthConfirmActivity.EXTRA_CONFIRMATION_CODE, response.confirmationCode)
+                                putExtra(FastAuthConfirmActivity.EXTRA_DEVICE_NAME, response.deviceName)
+                                putExtra(FastAuthConfirmActivity.EXTRA_OS, response.operationSystem)
+                                putExtra(FastAuthConfirmActivity.EXTRA_APP_NAME, response.appName)
+                                putExtra(FastAuthConfirmActivity.EXTRA_APP_VERSION, response.appVersion)
+                                putExtra(FastAuthConfirmActivity.EXTRA_IP, response.ipAddress)
+                            }
+                            startActivity(intent)
+                            finish()
+                        }
+                        is QrScanState.Failed -> {
+                            val error = state.error
+                            if (error != null && exitToLoginIfAccountRestricted(error)) return@collect
+                            val message = error?.let { accountRestrictionRpcMessage(it) ?: it.message }
+                                ?: getString(R.string.unknown_error)
+                            Log.e(TAG, "Ошибка scanFastAuth: $message")
+                            Toast.makeText(this@QrScannerActivity, message, Toast.LENGTH_LONG).show()
+                            finish()
+                        }
+                        QrScanState.Interrupted -> Unit
+                    }
+                }
+            }
+        }
 
         binding.buttonClose.setOnClickListener { finish() }
 
@@ -122,41 +176,14 @@ class QrScannerActivity : AppCompatActivity() {
     }
 
     private fun onQrDetected(fastAuthId: String) {
-        binding.progressScanning.visibility = View.VISIBLE
-        binding.textScanHint.text = getString(R.string.qr_device_data_loading)
-
-        lifecycleScope.launch {
-            val result = fastAuthGateway.scan(fastAuthId)
-            binding.progressScanning.visibility = View.GONE
-
-            if (result.isSuccess) {
-                val response = result.getOrNull()!!
-                val intent = Intent(this@QrScannerActivity, FastAuthConfirmActivity::class.java).apply {
-                    putExtra(FastAuthConfirmActivity.EXTRA_FAST_AUTH_ID, fastAuthId)
-                    putExtra(FastAuthConfirmActivity.EXTRA_CONFIRMATION_CODE, response.confirmationCode)
-                    putExtra(FastAuthConfirmActivity.EXTRA_DEVICE_NAME, response.deviceName)
-                    putExtra(FastAuthConfirmActivity.EXTRA_OS, response.operationSystem)
-                    putExtra(FastAuthConfirmActivity.EXTRA_APP_NAME, response.appName)
-                    putExtra(FastAuthConfirmActivity.EXTRA_APP_VERSION, response.appVersion)
-                    putExtra(FastAuthConfirmActivity.EXTRA_IP, response.ipAddress)
-                }
-                startActivity(intent)
-                finish()
-            } else {
-                val error = result.exceptionOrNull()
-                if (error != null && exitToLoginIfAccountRestricted(error)) return@launch
-                val msg = error?.let { accountRestrictionRpcMessage(it) ?: it.message }
-                    ?: getString(R.string.unknown_error)
-                Log.e(TAG, "Ошибка scanFastAuth: $msg")
-                Toast.makeText(this@QrScannerActivity, msg, Toast.LENGTH_LONG).show()
-                binding.textScanHint.text = getString(R.string.qr_scanner_hint)
-                isProcessing.set(false)
-            }
-        }
+        qrScannerViewModel.scan(fastAuthId)
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        cameraExecutor.shutdown()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = { cameraExecutor.shutdown() },
+        )
     }
 }

@@ -21,6 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import io.grpc.Metadata
 import io.grpc.Status
 import kotlinx.coroutines.runBlocking
@@ -123,6 +124,52 @@ class OutgoingMessageQueueTest {
         assertTrue(application.chatCacheRepository.outgoingOperationIds(scope()).isEmpty())
         assertTrue(application.chatCacheRepository.readyPendingReads(scope(), Long.MAX_VALUE).isEmpty())
         assertTrue(application.chatCacheRepository.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).isEmpty())
+    }
+
+    @Test
+    fun duplicatePendingReplyConfirmationReusesItsDurableOperationAcrossQueues() = runBlocking {
+        val operationId = UUID.randomUUID().toString()
+        val request = SendJob(
+            chatId = "chat",
+            chatTitle = "Chat",
+            text = "confirmed reply",
+            attachments = emptyList(),
+            notificationReply = NotificationReplyMetadata(scope().id, 42, operationId),
+        )
+        val start = CompletableDeferred<Unit>()
+        val bothReady = CompletableDeferred<Unit>()
+        val ready = AtomicInteger()
+        fun signalReady() {
+            if (ready.incrementAndGet() == 2) bothReady.complete(Unit)
+        }
+        val first = async {
+            val queue = queueWith(TokenValidity.UNAVAILABLE)
+            signalReady()
+            start.await()
+            queue.enqueue(request)
+        }
+        val second = async {
+            val queue = queueWith(TokenValidity.UNAVAILABLE)
+            signalReady()
+            start.await()
+            queue.enqueue(request)
+        }
+        bothReady.await()
+        start.complete(Unit)
+
+        assertEquals(listOf(operationId), first.await())
+        assertEquals(listOf(operationId), second.await())
+        assertEquals(setOf(operationId), application.chatCacheRepository.outgoingOperationIds(scope()))
+        val queued = application.chatCacheRepository.outgoing(scope(), operationId)!!
+        assertEquals("confirmed reply", queued.text)
+        assertEquals(42L, queued.notificationReadMessageId)
+
+        application.chatCacheRepository.saveOutgoing(scope(), queued.copy(state = OutgoingMessageState.SENT))
+        val restoredProcessQueue = queueWith(TokenValidity.UNAVAILABLE)
+        assertEquals(listOf(operationId), restoredProcessQueue.enqueue(request))
+        assertEquals(OutgoingMessageState.SENT,
+            application.chatCacheRepository.outgoing(scope(), operationId)!!.state)
+        assertEquals(setOf(operationId), application.chatCacheRepository.outgoingOperationIds(scope()))
     }
 
     @Test

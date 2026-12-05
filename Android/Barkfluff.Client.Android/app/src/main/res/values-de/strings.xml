@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Beschriftung hinzufügen…</string>
     <string name="share_btn_send">Senden</string>
     <string name="share_sent_toast">An %1$s gesendet</string>
+    <string name="share_staging">Wird zu den ausgehenden Nachrichten hinzugefügt…</string>
+    <string name="share_sent_toast_short">Hinzugefügt</string>
+    <string name="share_result_uncertain">Ergebnis unbekannt. Prüfe ausgehende Nachrichten, bevor du es erneut sendest.</string>
     <string name="share_file_count">%1$d Dateien</string>
 
     <!-- Welcome Screen -->
@@ -239,7 +242,7 @@
     <string name="reset_otp_digit_description">Ziffer %1$d von 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Chats durchsuchen</string>
+    <string name="chat_search_hint">Suchen</string>
     <string name="chat_empty_title">Hier ist es noch leer</string>
     <string name="chat_empty_description">Beginne ein Gespräch, indem du einen Nutzer suchst</string>
     <string name="btn_new_chat">Neuer Chat</string>
@@ -331,7 +334,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Nutzer suchen</string>
-    <string name="search_recent_profiles_title">Zuletzt geöffnete Profile</string>
+    <string name="search_recent_profiles_title">Zuletzt</string>
     <string name="search_recent_profiles_remove">Aus den zuletzt geöffneten Profilen entfernen</string>
     <string name="search_nothing_found">Nichts gefunden</string>
     <string name="search_try_different">Versuche eine andere Suchanfrage</string>
@@ -838,7 +841,6 @@
     <string name="create_group_name_hint">Gruppenname</string>
     <string name="create_group_name_required">Gruppennamen eingeben</string>
     <string name="create_group_avatar">Gruppenfoto hinzufügen</string>
-    <string name="create_group_search_members">Mitglieder suchen</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Ausgewählt: %1$d</string>
     <string name="create_group_selected_title">Ausgewählte Mitglieder</string>
@@ -846,8 +848,13 @@
     <string name="create_group_remove_selected_member">%1$s entfernen</string>
     <string name="create_group_members_required">Mindestens ein Mitglied auswählen</string>
     <string name="create_group_confirm">Erstellen</string>
+    <string name="create_group_next">Weiter</string>
+    <string name="create_group_members_title">Mitglieder</string>
+    <string name="create_group_recent_empty">Keine letzten Chats mit Personen. Finde Mitglieder über die Suche</string>
     <string name="create_group_failed">Gruppe konnte nicht erstellt werden: %1$s</string>
     <string name="create_group_avatar_failed">Titelbild konnte nicht hochgeladen werden</string>
+    <string name="create_group_avatar_missing">Das Titelbild ist nicht verfügbar. Wähle es erneut aus.</string>
+    <string name="create_group_result_uncertain">Die Gruppe könnte erstellt worden sein. Prüfen Sie Ihre Chats, bevor Sie es erneut versuchen.</string>
     <string name="cd_audio_call">Audioanruf</string>
     <string name="cd_video_call">Videoanruf</string>
     <string name="group_info_title">Gruppeninfo</string>
@@ -913,6 +920,7 @@
     <string name="call_livekit_connection_error">LiveKit-Verbindungsfehler</string>
     <string name="call_reconnect_attempt">%1$s. Neuer Versuch %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Verbindung konnte nicht wiederhergestellt werden</string>
+    <string name="call_process_interrupted">Der Anrufstatus konnte nicht wiederhergestellt werden. Prüfen Sie den Chat, bevor Sie erneut anrufen.</string>
     <string name="call_participant_default">Teilnehmer</string>
     <string name="call_mic_disable">Mikrofon ausschalten</string>
     <string name="call_mic_enable">Mikrofon einschalten</string>
@@ -958,6 +966,7 @@
     <string name="call_direction_outgoing">Ausgehend</string>
     <string name="call_direction_incoming">Eingehend</string>
     <string name="call_accept_failed">Anruf konnte nicht angenommen werden</string>
+    <string name="call_action_result_uncertain">Der Status der Anrufaktion ist unbekannt. Sie wurde nicht automatisch wiederholt.</string>
     <string name="call_server_not_configured">Der Anrufserver ist nicht konfiguriert</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, Video aktiviert</string>
@@ -980,6 +989,11 @@
     <string name="notification_me">Ich</string>
     <string name="notification_mark_read">Als gelesen markieren</string>
     <string name="notification_reply">Antworten</string>
+    <string name="notification_reply_confirm_title">Antwort senden?</string>
+    <string name="notification_reply_confirm_message">Diese Antwort senden? %1$s</string>
+    <string name="notification_read_confirm_title">Nachrichten als gelesen markieren?</string>
+    <string name="notification_read_confirm_message">Nachrichten bis zu dieser Benachrichtigung als gelesen markieren?</string>
+    <string name="notification_action_confirm">Bestätigen</string>
     <string name="notification_reply_hint">Nachricht</string>
     <string name="notification_reply_failed">Die Antwort konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="notification_reply_queued">Warteschlange</string>
@@ -1111,6 +1125,10 @@
     <string name="private_chat_password_description">Beide Teilnehmer benötigen das gemeinsame Passwort, um Nachrichten zu entschlüsseln.</string>
     <string name="private_chat_password_too_short">Das Passwort muss mindestens 6 Zeichen enthalten</string>
     <string name="private_chat_open_failed">Privater Chat konnte nicht geöffnet werden: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Status der privaten Chat-Erstellung unbekannt</string>
+    <string name="private_chat_create_uncertain">Der Chat wurde möglicherweise erstellt, aber die Antwort ging verloren. Prüfe deine Chatliste, bevor du es erneut versuchst.</string>
+    <string name="encrypted_chat_create_uncertain_title">Status der Chaterstellung unbekannt</string>
+    <string name="encrypted_chat_create_uncertain">Der Chat wurde möglicherweise erstellt, aber die Antwort ging verloren. Prüfe deine Chatliste, bevor du es erneut versuchst.</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">Foto konnte nicht zugeschnitten werden</string>
@@ -1133,6 +1151,7 @@
     <string name="register_account_confirmed">✓ Konto bestätigt</string>
     <string name="register_token_error">Token konnte nicht erstellt werden</string>
     <string name="register_photo_selected">Foto ausgewählt</string>
+    <string name="register_avatar_restore_missing">Das Foto konnte nicht wiederhergestellt werden. Wähle es erneut aus oder fahre ohne Foto fort.</string>
     <string name="register_photo_upload_error">Fehler beim Hochladen des Fotos: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Code kopiert</string>
@@ -1154,6 +1173,8 @@
     <string name="fast_auth_unknown">Unbekannt</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Fehler: %1$s</string>
+    <string name="fast_auth_result_uncertain">Das Ergebnis von Fast Auth ist unbekannt. Prüfe verbundene Geräte, bevor du es erneut versuchst.</string>
+    <string name="fast_auth_qr_expired">Die Bestätigung wurde unterbrochen. Scanne den QR-Code erneut.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">App beenden</string>
     <string name="logout_message">Möchtest du die App wirklich beenden?</string>
@@ -1230,10 +1251,12 @@
     <string name="privacy_save_error">Einstellungen konnten nicht gespeichert werden</string>
     <string name="folder_chats_empty">Keine Chats ausgewählt</string>
     <string name="folder_save_error">Ordner konnte nicht gespeichert werden</string>
+    <string name="folder_save_uncertain">Der Ordner wurde möglicherweise erstellt. Prüfe deine Ordner, bevor du es erneut versuchst.</string>
     <string name="folder_delete_title">Ordner löschen?</string>
     <string name="folder_delete_message">Chats werden nicht gelöscht, nur der Ordner.</string>
     <string name="folder_delete_error">Löschen nicht möglich</string>
     <string name="group_member_added">Mitglied hinzugefügt</string>
+    <string name="group_member_result_uncertain">Das Ergebnis konnte nicht bestätigt werden. Prüfe die Gruppenmitglieder, bevor du es erneut versuchst.</string>
     <string name="group_members_load_error">Mitglieder konnten nicht geladen werden</string>
     <string name="group_remove_member_message">%1$s aus der Gruppe entfernen?</string>
     <string name="group_name_empty">Der Name darf nicht leer sein</string>
@@ -1253,6 +1276,7 @@
     <string name="forward_failed">Weiterleiten fehlgeschlagen</string>
     <string name="forward_success">Weitergeleitet an %1$s</string>
     <string name="forward_partial">Weitergeleitet: %1$d, Fehler: %2$d</string>
+    <string name="forward_interrupted">Die Weiterleitung wurde unterbrochen. Einige Nachrichten wurden möglicherweise bereits weitergeleitet.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d Chat</item>
         <item quantity="other">%1$d Chats</item>
@@ -1263,6 +1287,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Laden fehlgeschlagen</string>
+    <string name="media_download_interrupted">Der Download wurde unterbrochen. Öffne die Datei erneut, um einen neuen Download zu starten.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Aus dem Cache entfernen</string>
     <string name="file_not_in_cache">Datei nicht im Cache gefunden</string>
@@ -1315,6 +1340,7 @@
     <string name="update_invalid_url">Ungültige Update-Adresse</string>
     <string name="update_download_complete">Download abgeschlossen</string>
     <string name="update_download_error">Download-Fehler</string>
+    <string name="update_download_interrupted">Download unterbrochen. Wähle ein Update, um erneut zu starten.</string>
     <string name="update_download_failed">Update konnte nicht heruntergeladen werden</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1381,6 +1407,7 @@
     <string name="register_login_mode_password_factor">Passwort und zweiter Faktor</string>
     <string name="register_telegram_selected">Telegram wird zur Bestätigung verwendet</string>
     <string name="security_recovery_codes_title">Wiederherstellungscodes</string>
+    <string name="security_action_result_unknown">Das Ergebnis dieser Aktion ist unbekannt. Prüfe deine Sicherheitseinstellungen, bevor du es erneut versuchst.</string>
     <string name="login_mode_title">Anmeldemethode</string>
     <string name="login_mode_password">Passwort</string>
     <string name="login_mode_telegram">Mit Telegram anmelden</string>
@@ -1403,8 +1430,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">Kein zweiter Faktor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Chats suchen</string>
-    <string name="search_chats_prompt">Unterhaltung finden</string>
+    <string name="search_chats_hint">Suchen</string>
+    <string name="search_chats_prompt">Suchen</string>
     <string name="search_chats_description">Gib den Namen eines Kontakts oder einer Gruppe ein</string>
     <string name="search_chats_updating">Alle Unterhaltungen werden geladen…</string>
     <string name="search_chats_cached">Suche in gespeicherten und geladenen Chats. Die Liste kann unvollständig sein.</string>
@@ -1581,4 +1608,37 @@
     <string name="federated_status_unknown">Federationsstatus unbekannt</string>
     <string name="federated_status_active">Federierter Chat ist aktiv</string>
     <string name="federated_status_rejected">Der entfernte Knoten hat den Chat abgelehnt</string>
+    <string name="privacy_section_on_device">Auf diesem Gerät</string>
+    <string name="app_lock_screen_title">App ist gesperrt</string>
+    <string name="app_lock_locked_message">Entsperre die App, um Chats und Kontodaten zu öffnen.</string>
+    <string name="app_lock_unlock">Entsperren</string>
+    <string name="app_lock_open_device_settings">Gerätesicherheit öffnen</string>
+    <string name="app_lock_exit">App schließen</string>
+    <string name="app_lock_auth_title">BarkFluff entsperren</string>
+    <string name="app_lock_auth_subtitle">Biometrie oder Gerätesperre verwenden</string>
+    <string name="app_lock_auth_unavailable">Richte in den Android-Einstellungen eine Gerätesperre oder starke Biometrie ein.</string>
+    <string name="app_lock_auth_in_progress">Bestätige deine Identität im Systemdialog.</string>
+    <string name="app_lock_auth_failed">Bestätigung fehlgeschlagen. Versuche es erneut.</string>
+    <string name="app_lock_auth_cancelled">Bestätigung abgebrochen. Die App bleibt gesperrt.</string>
+    <string name="app_lock_auth_storage_error">Die Freigabe konnte nicht gespeichert werden. Die App bleibt gesperrt.</string>
+    <string name="app_lock_device_security_title">Gerätesicherheit erforderlich</string>
+    <string name="app_lock_settings_title">App-Sperre</string>
+    <string name="app_lock_section_title">Sperreinstellungen</string>
+    <string name="app_lock_enable_title">App sperren</string>
+    <string name="app_lock_enable_summary">Geräteauthentifizierung vor geschützten Ansichten verlangen.</string>
+    <string name="app_lock_timeout_title">Sperren nach</string>
+    <string name="app_lock_timeout_immediately">Sofort</string>
+    <string name="app_lock_timeout_30_seconds">30 Sekunden</string>
+    <string name="app_lock_timeout_1_minute">1 Minute</string>
+    <string name="app_lock_timeout_5_minutes">5 Minuten</string>
+    <string name="app_lock_timeout_until_reboot">Bis zum Neustart</string>
+    <string name="app_lock_hide_text_title">Nachrichtentexte verbergen</string>
+    <string name="app_lock_hide_text_summary">Nachrichtentexte in Benachrichtigungen und der Übersicht verbergen, solange die App gesperrt ist.</string>
+    <string name="app_lock_local_summary">Die App-Sperre wird auf diesem Gerät gespeichert. Anrufe bleiben verfügbar.</string>
+    <string name="app_lock_settings_session_required">Melde dich an, um die App-Sperre zu ändern.</string>
+    <string name="app_lock_settings_save_error">App-Sperreinstellungen konnten nicht gespeichert werden.</string>
+
+    <string name="app_lock_notification_hidden">Nachricht verborgen, solange die App gesperrt ist.</string>
+    <string name="app_lock_notification_action_pending">Entsperre die App, um die Benachrichtigungsaktion zu bestätigen.</string>
+    <string name="widget_app_locked">Entsperre die App, um Chats zu sehen.</string>
 </resources>

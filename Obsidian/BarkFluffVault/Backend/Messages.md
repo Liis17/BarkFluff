@@ -46,6 +46,7 @@ Additive `MessagesApi.MarkChatAsReadUpTo(chat_id, up_to_message_id)` возвр�
 ## Личные и секретные чаты
 
 - Состояние приглашения в зашифрованный личный чат хранится в Messages; pending invitations находятся в Redis до принятия, отказа или истечения срока. `AcceptPrivateChat` добавляет участника; отказ оставляет статус `Rejected`.
+- `ListPrivateMessages` включает опорное сообщение и до 50 элементов с каждой стороны. `EncryptedMessagesStorage.ListByChatAsync` использует стабильный порядок `(SentAt, Id)` во всех направлениях и тот же составной курсор в before/after предикатах, чтобы сообщения с одинаковым временем не пропускались.
 - Секретные чаты привязаны к устройству. Messages хранит только непрозрачный зашифрованный envelope в Redis с TTL 24 часа до подтверждения доставки; plaintext сервис не видит. Этот TTL не удаляет обычные сообщения.
 - Одноразовые prekeys устройств хранятся в Users; Messages не реализует общий KeyStore.
 

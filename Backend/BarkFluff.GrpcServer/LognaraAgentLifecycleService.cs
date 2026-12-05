@@ -18,6 +18,7 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(2);
 
     private readonly BarkFluffLoggingOptions _options;
+    private readonly LogBufferSlot _bufferSlot;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<LognaraAgentLifecycleService> _logger;
     private readonly object _shutdownSync = new();
@@ -31,10 +32,12 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
 
     public LognaraAgentLifecycleService(
         BarkFluffLoggingOptions options,
+        LogBufferSlot bufferSlot,
         IHostApplicationLifetime lifetime,
         ILogger<LognaraAgentLifecycleService> logger)
     {
         _options = options;
+        _bufferSlot = bufferSlot;
         _lifetime = lifetime;
         _logger = logger;
     }
@@ -55,7 +58,7 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
-            ConfigureEnvironment(startInfo.Environment, _options.ServiceName);
+            ConfigureEnvironment(startInfo.Environment, _options.ServiceName, _bufferSlot.AgentSpoolDirectory);
 
             process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             if (!process.Start())
@@ -98,6 +101,7 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
 
         Interlocked.Exchange(ref _stopping, 1);
         await StopAndFlushAsync();
+        _bufferSlot.Dispose();
     }
 
     private Task StopAndFlushAsync()
@@ -255,7 +259,7 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
         }
     }
 
-    private static void ConfigureEnvironment(IDictionary<string, string?> environment, string serviceName)
+    private static void ConfigureEnvironment(IDictionary<string, string?> environment, string serviceName, string? spoolDirectory)
     {
         if (string.IsNullOrWhiteSpace(GetEnvironmentValue(environment, "LOGNARA_RELAY_TOKEN")))
             throw new InvalidOperationException("LOGNARA_RELAY_TOKEN is required when the embedded Lognara agent is enabled.");
@@ -271,6 +275,8 @@ internal sealed class LognaraAgentLifecycleService : IHostedLifecycleService, IA
 
         environment["LOGNARA_RELAY_URL"] = relayUrl;
         environment["LOGNARA_LISTEN_ADDR"] = "127.0.0.1:7400";
+        if (spoolDirectory is not null)
+            environment["LOGNARA_SPOOL_DIR"] = spoolDirectory;
         environment.Remove("LOGNARA_SOURCES_FILE");
         if (string.IsNullOrWhiteSpace(GetEnvironmentValue(environment, "LOGNARA_SERVICE")))
             environment["LOGNARA_SERVICE"] = serviceName;

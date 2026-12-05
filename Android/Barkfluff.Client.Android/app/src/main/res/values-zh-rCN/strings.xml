@@ -18,6 +18,9 @@
     <string name="share_caption_hint">添加说明…</string>
     <string name="share_btn_send">发送</string>
     <string name="share_sent_toast">已发送到 %1$s</string>
+    <string name="share_staging">正在加入发件队列…</string>
+    <string name="share_sent_toast_short">已添加</string>
+    <string name="share_result_uncertain">结果未知。再次发送前请检查发件队列。</string>
     <string name="share_file_count">%1$d 个文件</string>
 
     <!-- Welcome Screen -->
@@ -239,7 +242,7 @@
     <string name="reset_otp_digit_description">第 %1$d 位，共 6 位</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">搜索聊天</string>
+    <string name="chat_search_hint">搜索</string>
     <string name="chat_empty_title">这里还空着</string>
     <string name="chat_empty_description">通过搜索找到用户来开始会话</string>
     <string name="btn_new_chat">新建聊天</string>
@@ -331,7 +334,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">搜索用户</string>
-    <string name="search_recent_profiles_title">最近查看的个人资料</string>
+    <string name="search_recent_profiles_title">最近</string>
     <string name="search_recent_profiles_remove">从最近查看中移除</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_try_different">请尝试其他搜索词</string>
@@ -829,7 +832,6 @@
     <string name="create_group_name_hint">群组名称</string>
     <string name="create_group_name_required">请输入群组名称</string>
     <string name="create_group_avatar">添加群组照片</string>
-    <string name="create_group_search_members">搜索成员</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">已选择：%1$d</string>
     <string name="create_group_selected_title">已选成员</string>
@@ -837,8 +839,13 @@
     <string name="create_group_remove_selected_member">移除%1$s</string>
     <string name="create_group_members_required">请至少选择一名成员</string>
     <string name="create_group_confirm">创建</string>
+    <string name="create_group_next">下一步</string>
+    <string name="create_group_members_title">成员</string>
+    <string name="create_group_recent_empty">没有与联系人的最近聊天。请通过搜索查找成员</string>
     <string name="create_group_failed">无法创建群组：%1$s</string>
     <string name="create_group_avatar_failed">无法上传封面</string>
+    <string name="create_group_avatar_missing">封面图片不可用。请重新选择。</string>
+    <string name="create_group_result_uncertain">群组可能已经创建。再次尝试前请检查聊天列表。</string>
     <string name="cd_audio_call">音频通话</string>
     <string name="cd_video_call">视频通话</string>
     <string name="group_info_title">群组信息</string>
@@ -904,6 +911,7 @@
     <string name="call_livekit_connection_error">LiveKit 连接错误</string>
     <string name="call_reconnect_attempt">%1$s。正在重试 %2$d/%3$d…</string>
     <string name="call_reconnect_failed">无法恢复连接</string>
+    <string name="call_process_interrupted">无法恢复通话状态。开始新通话前请先检查聊天。</string>
     <string name="call_participant_default">参与者</string>
     <string name="call_mic_disable">关闭麦克风</string>
     <string name="call_mic_enable">打开麦克风</string>
@@ -949,6 +957,7 @@
     <string name="call_direction_outgoing">呼出</string>
     <string name="call_direction_incoming">呼入</string>
     <string name="call_accept_failed">无法接听通话</string>
+    <string name="call_action_result_uncertain">通话操作结果未知，系统未自动重试。</string>
     <string name="call_server_not_configured">通话服务器未配置</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s，视频已开启</string>
@@ -971,6 +980,11 @@
     <string name="notification_me">我</string>
     <string name="notification_mark_read">标记为已读</string>
     <string name="notification_reply">回复</string>
+    <string name="notification_reply_confirm_title">发送回复？</string>
+    <string name="notification_reply_confirm_message">发送此回复？%1$s</string>
+    <string name="notification_read_confirm_title">将消息标记为已读？</string>
+    <string name="notification_read_confirm_message">将此通知之前的消息标记为已读？</string>
+    <string name="notification_action_confirm">确认</string>
     <string name="notification_reply_hint">消息</string>
     <string name="notification_reply_failed">无法保存回复，请重试。</string>
     <string name="notification_reply_queued">排队中</string>
@@ -1100,6 +1114,10 @@
     <string name="private_chat_password_description">双方都需要共享密码才能解密消息。</string>
     <string name="private_chat_password_too_short">密码至少需要 6 个字符</string>
     <string name="private_chat_open_failed">无法打开私密聊天：%1$s</string>
+    <string name="private_chat_create_uncertain_title">无法确定私密聊天是否已创建</string>
+    <string name="private_chat_create_uncertain">请求可能已经创建聊天，但响应丢失。再次尝试前请检查聊天列表。</string>
+    <string name="encrypted_chat_create_uncertain_title">无法确定聊天是否已创建</string>
+    <string name="encrypted_chat_create_uncertain">请求可能已经创建聊天，但响应丢失。再次尝试前请检查聊天列表。</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">无法裁剪照片</string>
@@ -1122,6 +1140,7 @@
     <string name="register_account_confirmed">✓ 账号已确认</string>
     <string name="register_token_error">无法创建令牌</string>
     <string name="register_photo_selected">已选择照片</string>
+    <string name="register_avatar_restore_missing">无法恢复照片。请重新选择，或不上传照片继续。</string>
     <string name="register_photo_upload_error">照片上传错误：%1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">验证码已复制</string>
@@ -1143,6 +1162,8 @@
     <string name="fast_auth_unknown">未知</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">错误：%1$s</string>
+    <string name="fast_auth_result_uncertain">Fast Auth 结果未知。再次尝试前请检查已连接的设备。</string>
+    <string name="fast_auth_qr_expired">确认已中断。请重新扫描二维码。</string>
     <string name="dialog_ok">确定</string>
     <string name="logout_title">退出应用</string>
     <string name="logout_message">确定要退出吗？</string>
@@ -1219,10 +1240,12 @@
     <string name="privacy_save_error">无法保存设置</string>
     <string name="folder_chats_empty">未选择聊天</string>
     <string name="folder_save_error">无法保存文件夹</string>
+    <string name="folder_save_uncertain">文件夹可能已创建。再次尝试前请检查文件夹列表。</string>
     <string name="folder_delete_title">删除文件夹？</string>
     <string name="folder_delete_message">不会删除聊天，只会删除文件夹。</string>
     <string name="folder_delete_error">无法删除</string>
     <string name="group_member_added">已添加成员</string>
+    <string name="group_member_result_uncertain">无法确认操作结果。再次尝试前请检查群组成员。</string>
     <string name="group_members_load_error">无法加载成员</string>
     <string name="group_remove_member_message">要将 %1$s 移出群组吗？</string>
     <string name="group_name_empty">名称不能为空</string>
@@ -1242,6 +1265,7 @@
     <string name="forward_failed">转发失败</string>
     <string name="forward_success">已转发到 %1$s</string>
     <string name="forward_partial">已转发：%1$d，失败：%2$d</string>
+    <string name="forward_interrupted">转发已中断，部分消息可能已经转发。</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d 个聊天</item>
         <item quantity="other">%1$d 个聊天</item>
@@ -1252,6 +1276,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">加载失败</string>
+    <string name="media_download_interrupted">下载已中断。请重新打开文件以开始新的下载。</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">从缓存中删除</string>
     <string name="file_not_in_cache">缓存中未找到文件</string>
@@ -1304,6 +1329,7 @@
     <string name="update_invalid_url">更新地址无效</string>
     <string name="update_download_complete">下载完成</string>
     <string name="update_download_error">下载错误</string>
+    <string name="update_download_interrupted">下载已中断。选择一个更新以重新开始。</string>
     <string name="update_download_failed">无法下载更新</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%%（%2$s / %3$s）</string>
@@ -1370,6 +1396,7 @@
     <string name="register_login_mode_password_factor">密码和第二因素</string>
     <string name="register_telegram_selected">Telegram 将用于确认</string>
     <string name="security_recovery_codes_title">恢复代码</string>
+    <string name="security_action_result_unknown">无法确定此操作的结果。再次尝试前，请检查安全设置。</string>
     <string name="login_mode_title">登录方式</string>
     <string name="login_mode_password">密码</string>
     <string name="login_mode_telegram">通过 Telegram 登录</string>
@@ -1392,8 +1419,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">无第二验证因素</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">搜索聊天</string>
-    <string name="search_chats_prompt">查找对话</string>
+    <string name="search_chats_hint">搜索</string>
+    <string name="search_chats_prompt">搜索</string>
     <string name="search_chats_description">输入联系人姓名或群组名称</string>
     <string name="search_chats_updating">正在加载所有对话…</string>
     <string name="search_chats_cached">正在搜索已保存和已加载的聊天。列表可能不完整。</string>
@@ -1570,4 +1597,37 @@
     <string name="federated_status_unknown">联邦状态未知</string>
     <string name="federated_status_active">联邦聊天已启用</string>
     <string name="federated_status_rejected">远程节点拒绝了聊天</string>
+    <string name="privacy_section_on_device">此设备上</string>
+    <string name="app_lock_screen_title">应用已锁定</string>
+    <string name="app_lock_locked_message">解锁后可访问聊天和账户数据。</string>
+    <string name="app_lock_unlock">解锁</string>
+    <string name="app_lock_open_device_settings">打开设备安全设置</string>
+    <string name="app_lock_exit">关闭应用</string>
+    <string name="app_lock_auth_title">解锁 BarkFluff</string>
+    <string name="app_lock_auth_subtitle">使用生物识别或设备屏幕锁</string>
+    <string name="app_lock_auth_unavailable">请在 Android 设置中配置屏幕锁或强生物识别。</string>
+    <string name="app_lock_auth_in_progress">请在系统提示中确认身份。</string>
+    <string name="app_lock_auth_failed">身份验证未通过，请重试。</string>
+    <string name="app_lock_auth_cancelled">验证已取消，应用仍处于锁定状态。</string>
+    <string name="app_lock_auth_storage_error">无法保存解锁授权，应用仍处于锁定状态。</string>
+    <string name="app_lock_device_security_title">需要设备安全保护</string>
+    <string name="app_lock_settings_title">应用锁</string>
+    <string name="app_lock_section_title">锁定设置</string>
+    <string name="app_lock_enable_title">锁定应用</string>
+    <string name="app_lock_enable_summary">打开受保护的页面前需要进行设备验证。</string>
+    <string name="app_lock_timeout_title">锁定时间</string>
+    <string name="app_lock_timeout_immediately">立即</string>
+    <string name="app_lock_timeout_30_seconds">30 秒</string>
+    <string name="app_lock_timeout_1_minute">1 分钟</string>
+    <string name="app_lock_timeout_5_minutes">5 分钟</string>
+    <string name="app_lock_timeout_until_reboot">直到手机重启</string>
+    <string name="app_lock_hide_text_title">隐藏消息文本</string>
+    <string name="app_lock_hide_text_summary">锁定时隐藏通知和最近任务中的消息文本。</string>
+    <string name="app_lock_local_summary">应用锁保存在此设备上。锁定时仍可使用通话。</string>
+    <string name="app_lock_settings_session_required">登录后才能更改应用锁设置。</string>
+    <string name="app_lock_settings_save_error">无法保存应用锁设置。</string>
+
+    <string name="app_lock_notification_hidden">应用锁定时隐藏消息。</string>
+    <string name="app_lock_notification_action_pending">解锁应用以确认通知操作。</string>
+    <string name="widget_app_locked">解锁应用以查看聊天。</string>
 </resources>

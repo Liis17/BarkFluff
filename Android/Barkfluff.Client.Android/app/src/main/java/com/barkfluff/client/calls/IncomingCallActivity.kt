@@ -17,22 +17,24 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.CircleCropTransformation
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.R
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.domain.gateway.AuthGateway
-import com.barkfluff.client.domain.gateway.CallGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.utils.AvatarLoader
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -40,8 +42,7 @@ import kotlin.coroutines.resume
 @AndroidEntryPoint
 class IncomingCallActivity : AppCompatActivity() {
 
-    @javax.inject.Inject lateinit var authGateway: AuthGateway
-    @javax.inject.Inject lateinit var callGateway: CallGateway
+    private val actionViewModel: IncomingCallViewModel by viewModels()
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
 
@@ -50,7 +51,6 @@ class IncomingCallActivity : AppCompatActivity() {
     private lateinit var mediaType: String
     private var callerUserId: Long = 0L
     private var dismissReceiverRegistered = false
-    private var actionTaken = false
     private val ringAnimators = mutableListOf<ValueAnimator>()
 
     private val dismissReceiver = object : BroadcastReceiver() {
@@ -86,6 +86,7 @@ class IncomingCallActivity : AppCompatActivity() {
         startAvatarRingAnimation()
         loadCallerInfo()
         registerDismissReceiver()
+        observeCallActions()
 
         if (intent.action == CallExtras.ACTION_ACCEPT_CALL) {
             acceptCall()
@@ -135,6 +136,47 @@ class IncomingCallActivity : AppCompatActivity() {
 
         findViewById<ImageView>(R.id.rejectButton).setOnClickListener { rejectCall() }
         findViewById<ImageView>(R.id.acceptButton).setOnClickListener { acceptCall() }
+    }
+
+    private fun observeCallActions() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                actionViewModel.state.collect { state ->
+                    val accepting = state == IncomingCallActionState.Accepting || state == IncomingCallActionState.Rejecting
+                    val uncertain = state == IncomingCallActionState.Uncertain
+                    findViewById<ImageView>(R.id.acceptButton).isEnabled = !accepting && !uncertain
+                    findViewById<ImageView>(R.id.rejectButton).isEnabled = !accepting && !uncertain
+
+                    when (state) {
+                        is IncomingCallActionState.Accepted -> actionViewModel.claimAcceptedResult()?.let { response ->
+                            CallTelecomRegistry.markActive(callId)
+                            NotificationHelper.clearIncomingCallAlert(this@IncomingCallActivity, callId)
+                            startActivity(Intent(this@IncomingCallActivity, CallActivity::class.java).apply {
+                                putExtra(CallExtras.EXTRA_CALL_ID, callId)
+                                putExtra(CallExtras.EXTRA_CALLER_NAME, callerName)
+                                putExtra(CallExtras.EXTRA_MEDIA_TYPE, mediaType)
+                                putExtra(CallExtras.EXTRA_LIVEKIT_URL, response.livekitUrl)
+                                putExtra(CallExtras.EXTRA_ACCESS_TOKEN, response.accessToken)
+                            })
+                            finish()
+                        }
+                        IncomingCallActionState.Rejected -> if (actionViewModel.claimRejectedResult()) {
+                            CallTelecomRegistry.disconnect(callId, DisconnectCause.REJECTED)
+                            NotificationHelper.dismissCall(this@IncomingCallActivity, callId)
+                            finish()
+                        }
+                        IncomingCallActionState.Failed -> actionViewModel.claimNotice()?.let {
+                            CallTelecomRegistry.clearAnswering(callId)
+                            Toast.makeText(this@IncomingCallActivity, R.string.call_accept_failed, Toast.LENGTH_SHORT).show()
+                        }
+                        IncomingCallActionState.Uncertain -> actionViewModel.claimNotice()?.let {
+                            Toast.makeText(this@IncomingCallActivity, R.string.call_action_result_uncertain, Toast.LENGTH_LONG).show()
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
     }
 
 
@@ -299,47 +341,12 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     private fun acceptCall() {
-        if (actionTaken) return
-        actionTaken = true
-        lifecycleScope.launch {
-            CallTelecomRegistry.markAnswering(callId)
-            // Обновляем токен до accept() — приложение могло проснуться из фона с истёкшим токеном,
-            // и тогда стрим событий звонка оборвётся на 401 и сервер завершит звонок.
-            if (!authGateway.ensureValid()) {
-                CallTelecomRegistry.clearAnswering(callId)
-                actionTaken = false
-                Toast.makeText(this@IncomingCallActivity, R.string.call_accept_failed, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            val response = callGateway.accept(callId)
-            response.onSuccess {
-                CallTelecomRegistry.markActive(callId)
-                NotificationHelper.clearIncomingCallAlert(this@IncomingCallActivity, callId)
-                startActivity(Intent(this@IncomingCallActivity, CallActivity::class.java).apply {
-                    putExtra(CallExtras.EXTRA_CALL_ID, callId)
-                    putExtra(CallExtras.EXTRA_CALLER_NAME, callerName)
-                    putExtra(CallExtras.EXTRA_MEDIA_TYPE, mediaType)
-                    putExtra(CallExtras.EXTRA_LIVEKIT_URL, it.livekitUrl)
-                    putExtra(CallExtras.EXTRA_ACCESS_TOKEN, it.accessToken)
-                })
-                finish()
-            }.onFailure {
-                CallTelecomRegistry.clearAnswering(callId)
-                actionTaken = false
-                Toast.makeText(this@IncomingCallActivity, R.string.call_accept_failed, Toast.LENGTH_SHORT).show()
-            }
-        }
+        CallTelecomRegistry.markAnswering(callId)
+        actionViewModel.accept(callId)
     }
 
     private fun rejectCall() {
-        if (actionTaken) return
-        actionTaken = true
-        lifecycleScope.launch {
-            callGateway.reject(callId)
-            CallTelecomRegistry.disconnect(callId, DisconnectCause.REJECTED)
-            NotificationHelper.dismissCall(this@IncomingCallActivity, callId)
-            finish()
-        }
+        actionViewModel.reject(callId)
     }
 
     companion object {

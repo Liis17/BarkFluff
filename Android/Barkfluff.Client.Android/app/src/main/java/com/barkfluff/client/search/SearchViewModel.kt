@@ -1,6 +1,7 @@
 package com.barkfluff.client.search
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.FederatedUserProfile
@@ -61,10 +62,21 @@ private data class SearchRequest(
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val searchUsersGateway: SearchUsersGateway
+    private val searchUsersGateway: SearchUsersGateway,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SearchUiState())
+    private val restoredQuery = savedStateHandle.get<String>(KEY_QUERY).orEmpty()
+    private val _uiState = MutableStateFlow(
+        SearchUiState(
+            query = restoredQuery,
+            phase = when {
+                restoredQuery.isBlank() -> SearchPhase.Idle
+                restoredQuery.trim().length < MIN_SEARCH_LENGTH -> SearchPhase.TooShort
+                else -> SearchPhase.Loading
+            },
+        ),
+    )
     val uiState = _uiState.asStateFlow()
 
     /** A StateFlow keeps the latest request available even if the collector is still starting. */
@@ -97,6 +109,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onQueryChanged(query: String) {
+        savedStateHandle[KEY_QUERY] = query
         val normalizedQuery = query.trim()
         val federated = federatedSearchEnabled && isCompleteFederatedAddress(normalizedQuery)
         val phase = when {
@@ -152,7 +165,17 @@ class SearchViewModel @Inject constructor(
 
     fun setFederatedSearchEnabled(enabled: Boolean) {
         federatedSearchEnabled = enabled
-        if (!enabled && _uiState.value.federatedState != null) onQueryChanged(_uiState.value.query)
+        val query = _uiState.value.query
+        if (query.isNotBlank()) {
+            val normalizedQuery = query.trim()
+            val federated = enabled && isCompleteFederatedAddress(normalizedQuery)
+            _uiState.value = _uiState.value.copy(
+                phase = if (normalizedQuery.length < MIN_SEARCH_LENGTH) SearchPhase.TooShort else SearchPhase.Loading,
+                users = emptyList(),
+                federatedState = if (federated) FederatedSearchState.Loading else null,
+            )
+            enqueueSearch(query, useDebounce = false)
+        }
     }
 
     fun submitQuery() {
@@ -293,6 +316,7 @@ class SearchViewModel @Inject constructor(
     }
 
     companion object {
+        private const val KEY_QUERY = "user_search_query"
         const val MIN_SEARCH_LENGTH = 3
         const val SEARCH_DEBOUNCE_MS = 300L
         const val RECENT_PROFILE_LIMIT = 20

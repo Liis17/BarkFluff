@@ -24,7 +24,7 @@ Parent: [[Clients/Android]]
 | domain/auth, domain/model | Challenge controller, AuthenticationChallengeModels, AccountStatus и UserBadgeInfo с маппингом серверных статусов |
 | security | TlsTransportFactory и TlsCallFactory, TlsTrustStore, TlsCertificateProbe, endpoint policy |
 | bft | BftProxyManager, BftServiceRouter, BftReconnectPolicy, BftTunnel и виртуальные сокеты |
-| data | GlobalParam, включая стабильные socket* endpoints и BFT service map |
+| data | GlobalParam, включая стабильные socket* endpoints, BFT service map и отдельные зашифрованные app-lock grants/snapshots |
 | repository | ChatRepository, PrivateChatRepository, SecretChatRepository |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
@@ -34,21 +34,21 @@ Parent: [[Clients/Android]]
 
 | Пакет / вход | Назначение |
 |---|---|
-| Корень package com.barkfluff.client | Activities/Fragments, включая OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
+| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
-| chat | RegularChatSession, MessageNavigator и timeline coordination |
+| chat | RegularChatSession, PrivateChatTimeline, PrivateHistoryPagination, MessageNavigator и timeline coordination |
 | adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
 | cache | SQLCipher Room v13, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11→12→13, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact); история по чанкам: `RoomMessageHistoryStore`, `MessageHistoryCacheEntities` ([[Clients/Android-ChunkHistory]]) |
 | history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote`, окно `HistoryWindow` и `ChatHistoryTimeline<T>`, вид слотов `HistorySlotKinds.kt` (обычный и приватный, `decryptPrivateSlots`), прочтения `HistoryReadStates` (с приватным watermark), превью ответов `HistoryReplyPreviews`, маршрутизация realtime `HistoryRealtimeRoute` |
 | history (app) | `MessageHistoryHub`: координатор на активный аккаунт, realtime-инвалидация, старт из `BarkFluffApplication`, остановка при выходе; `chat/ChunkChatHistory`: окно обычного чата для `ChatViewModel`; `chat/PrivateChunkChatHistory`: окно приватного чата для `PrivateChatController` |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
-| drafts | ChatDraftRepository и ComposerAttachmentStore |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
+| security | AppLockController/AppLockGate lifecycle gate, AppLockResultLifecycleOwner для Activity+Fragment callbacks, AppLockWindowCoordinator/AppLockWindowCover для живых окон, AppLockPolicy и entry-point policy, AppLockStore, platform device authenticator |
 | search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
-| notifications | FCM service, NotificationHelper, receivers, realtime side effects |
+| notifications | FCM service, NotificationHelper, direct Activity notification actions, encrypted PendingNotificationActionStore/LockedNotificationSnapshotStore, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
 | share | ACTION_SEND receiver and confirmation |
@@ -78,7 +78,9 @@ Representative test files:
 - Android/Barkfluff.Client.Android/app/src/androidTest/java/com/barkfluff/client/cache/ChatCacheRepositoryClearTest.kt
 - Android/Barkfluff.Client.Android/app/src/androidTest/java/com/barkfluff/client/cache/ProtectedChatDraftMigrationTest.kt
 - Android/core/src/test/java/com/barkfluff/client/crypto/PrivateChatDraftCryptoTest.kt
+- Android/core/src/androidTest/java/com/barkfluff/client/repository/PrivateChatSearchKeyInstrumentedTest.kt
 - Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/drafts/ProtectedChatDraftEditorStateTest.kt
 - Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/drafts/ProtectedChatDraftWriteQueueTest.kt
+- Android/Barkfluff.Client.Android/app/src/test/java/com/barkfluff/client/chat/PrivateChatTimelineTest.kt
 
 Локальный UI-resource checker: Android/tools/check_android_ui.py. Полный актуальный список файлов можно получить командой rg --files Android; каталог не должен превращаться в копию этого вывода.

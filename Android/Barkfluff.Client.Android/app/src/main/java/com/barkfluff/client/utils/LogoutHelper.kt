@@ -17,6 +17,8 @@ import com.barkfluff.client.crypto.CryptoCleanupJournalException
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.notifications.NotificationHelper
+import com.barkfluff.client.editor.MediaEditCache
+import com.barkfluff.client.editor.VideoEditCache
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.google.firebase.messaging.FirebaseMessaging
@@ -49,6 +51,7 @@ object LogoutHelper {
         return runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
+                clearPendingMediaEdits()
                 if (scope != null) {
                     runCleanupStep("invalidate federated drafts", "Could not invalidate federated drafts") {
                         app.federatedFirstMessageDraftRepository.invalidateScope(scope)
@@ -96,6 +99,7 @@ object LogoutHelper {
         return runCryptoExit(
             cryptoExit = { prepareCryptoExit(context, prekeyManager) },
             localCleanup = {
+                clearPendingMediaEdits()
                 if (scope != null) {
                     runCleanupStep("invalidate federated drafts", "Could not invalidate federated drafts") {
                         app.federatedFirstMessageDraftRepository.invalidateScope(scope)
@@ -276,6 +280,8 @@ object LogoutHelper {
             Log.i(TAG, "Кеш аватаров очищен")
         }
 
+        clearPendingMediaEdits()
+
         runCleanupStep("clear stickers", "Ошибка очистки кеша стикеров") {
             StickerCache.clear()
             Log.i(TAG, "Кеш стикеров очищен")
@@ -307,6 +313,13 @@ object LogoutHelper {
             action()
         } catch (error: Exception) {
             Log.e(TAG, "$name: $message", error)
+        }
+    }
+
+    private suspend fun clearPendingMediaEdits() {
+        runCleanupStep("clear pending media edits", "Could not clear pending media edits") {
+            MediaEditCache.clearAll()
+            VideoEditCache.clearAll()
         }
     }
 

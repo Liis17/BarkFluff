@@ -325,17 +325,20 @@ public class DeployJobServiceTests
         var runner = CreateOperationalRunner("running|healthy");
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var docker = CreateDockerService(runner, cache);
-        DeployJob? cancelled = null;
+        using var historyDb = new DeployJobDbContext(history.Path);
+        using var service = CreateDeployJobService(docker, CreateComposeImageService(), historyDb);
 
-        var job = await RunJobAsync(runner, docker, CreateComposeImageService(), history, jobs =>
-        {
-            cancelled = jobs.EnqueueRestart(["messages"]);
-            Assert.True(jobs.TryCancel(cancelled.Id));
-            return jobs.EnqueueUpdate(["messages"]);
-        });
+        // Отмена до старта очереди: потребитель ещё не может взять задачу, и TryCancel не зависит от гонки
+        var cancelled = service.EnqueueRestart(["messages"]);
+        Assert.True(service.TryCancel(cancelled.Id));
+
+        await service.StartAsync(CancellationToken.None);
+        var job = service.EnqueueUpdate(["messages"]);
+        await runner.PruneCompleted.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await service.StopAsync(CancellationToken.None);
 
         Assert.Equal(DeployJobState.Completed, job.State);
-        Assert.Equal(DeployJobState.Cancelled, cancelled!.State);
+        Assert.Equal(DeployJobState.Cancelled, cancelled.State);
         Assert.Null(cancelled.StartedAtUtc);
         Assert.DoesNotContain(runner.Commands, command => command[0] == "restart");
     }
@@ -356,7 +359,9 @@ public class DeployJobServiceTests
                 Options.Create(new SeqSettings { Enabled = false, ServerUrl = "" }),
                 NullLogger<SeqService>.Instance),
             NullLogger<DeployJobService>.Instance,
-            history);
+            history,
+            Options.Create(new DeployOptions()),
+            new UnexpectedReadinessProbe());
 
     /// <summary>Запустить панель поверх истории, остановить её и проверить состояние уже после остановки</summary>
     private static async Task RestartPanelAsync(

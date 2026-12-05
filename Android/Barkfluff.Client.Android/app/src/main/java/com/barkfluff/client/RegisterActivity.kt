@@ -3,7 +3,6 @@ package com.barkfluff.client
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
@@ -30,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.auth.AuthenticationChallengeDialog
 import com.barkfluff.client.auth.AuthenticationChallengeViewModel
+import com.barkfluff.client.auth.TransientSecretViewModel
 import com.barkfluff.client.databinding.ActivityRegisterBinding
 import com.barkfluff.client.databinding.StepRegister01NameBinding
 import com.barkfluff.client.databinding.StepRegister02UsernameBinding
@@ -46,6 +46,7 @@ import com.barkfluff.client.domain.model.AuthenticationFactor
 import com.barkfluff.client.domain.model.AuthenticationLoginMode
 import com.barkfluff.client.domain.model.RegistrationRequest
 import com.barkfluff.client.grpc.GrpcClientRegistry
+import com.barkfluff.client.security.AppLockStore
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
 import com.google.android.material.color.DynamicColors
@@ -53,9 +54,11 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * Активность регистрации
@@ -86,16 +89,17 @@ class RegisterActivity : AppCompatActivity() {
         private const val KEY_LAST_NAME = "last_name"
         private const val KEY_USERNAME = "username"
         private const val KEY_EMAIL = "email"
-        private const val KEY_PASSWORD = "password"
         private const val KEY_BIO = "bio"
-        private const val KEY_AVATAR_BYTES = "avatar_bytes"
+        private const val KEY_AVATAR_URI = "avatar_uri"
         private const val KEY_CONFIRMATION_METHOD = "confirmation_method"
         private const val KEY_LOGIN_MODE = "login_mode"
+        private const val KEY_CHALLENGE_ACTIVE = "registration_challenge_active"
     }
 
     private lateinit var binding: ActivityRegisterBinding
     private lateinit var globalParam: GlobalParam
     private val authenticationChallengeViewModel: AuthenticationChallengeViewModel by viewModels()
+    private val transientSecrets: TransientSecretViewModel by viewModels()
     @javax.inject.Inject lateinit var authenticationChallengeGateway: AuthenticationChallengeGateway
     @javax.inject.Inject lateinit var userDirectoryGateway: UserDirectoryGateway
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
@@ -109,7 +113,8 @@ class RegisterActivity : AppCompatActivity() {
     private var email = ""
     private var password = ""
     private var bio = ""
-    private var avatarBytes: ByteArray? = null
+    private var avatarUri: Uri? = null
+    private var missingRestoredAvatar = false
     private var confirmationMethod = AuthenticationFactor.EMAIL
     private var registrationLoginMode = AuthenticationLoginMode.PASSWORD
 
@@ -127,6 +132,9 @@ class RegisterActivity : AppCompatActivity() {
     // Photo picker
     private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             startUCrop(uri)
         }
     }
@@ -158,6 +166,9 @@ class RegisterActivity : AppCompatActivity() {
 
         globalParam = GlobalParam(this)
 
+        if (authenticationChallengeViewModel.wasRestoredAfterProcessDeath) transientSecrets.clear()
+        password = transientSecrets.primary
+
         // Создаем gRPC клиенты один раз при старте
         createGrpcClients()
 
@@ -168,7 +179,6 @@ class RegisterActivity : AppCompatActivity() {
             lastName = it.getString(KEY_LAST_NAME, "")
             username = it.getString(KEY_USERNAME, "")
             email = it.getString(KEY_EMAIL, "")
-            password = it.getString(KEY_PASSWORD, "")
             bio = it.getString(KEY_BIO, "")
             confirmationMethod = it.getString(KEY_CONFIRMATION_METHOD)?.let { value ->
                 runCatching { AuthenticationFactor.valueOf(value) }.getOrDefault(AuthenticationFactor.EMAIL)
@@ -176,12 +186,21 @@ class RegisterActivity : AppCompatActivity() {
             registrationLoginMode = it.getString(KEY_LOGIN_MODE)?.let { value ->
                 runCatching { AuthenticationLoginMode.valueOf(value) }.getOrDefault(AuthenticationLoginMode.PASSWORD)
             } ?: AuthenticationLoginMode.PASSWORD
-            avatarBytes = it.getByteArray(KEY_AVATAR_BYTES)
+            val restoredAvatar = it.getString(KEY_AVATAR_URI)?.let(Uri::parse)
+            avatarUri = restoredAvatar?.takeIf(::isCroppedAvatarAvailable)
+            missingRestoredAvatar = restoredAvatar != null && avatarUri == null
             Log.d(TAG, "Состояние восстановлено: шаг $currentStep")
         }
 
         setupClickListeners()
         loadStep(currentStep)
+        if (savedInstanceState?.getBoolean(KEY_CHALLENGE_ACTIVE) == true &&
+            !authenticationChallengeViewModel.wasRestoredAfterProcessDeath &&
+            authenticationChallengeViewModel.hasActiveChallenge &&
+            currentStep == 4
+        ) {
+            beginRegistrationAndProceed()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -196,7 +215,8 @@ class RegisterActivity : AppCompatActivity() {
         outState.putString(KEY_BIO, bio)
         outState.putString(KEY_CONFIRMATION_METHOD, confirmationMethod.name)
         outState.putString(KEY_LOGIN_MODE, registrationLoginMode.name)
-        outState.putByteArray(KEY_AVATAR_BYTES, avatarBytes)
+        outState.putString(KEY_AVATAR_URI, avatarUri?.toString())
+        outState.putBoolean(KEY_CHALLENGE_ACTIVE, authenticationChallengeViewModel.hasActiveChallenge)
         Log.d(TAG, "Состояние сохранено: шаг $currentStep")
     }
 
@@ -301,7 +321,7 @@ class RegisterActivity : AppCompatActivity() {
             setNextButtonEnabled(
                 when (step) {
                     3 -> false
-                    5 -> avatarBytes != null
+                    5 -> avatarUri != null
                     else -> true
                 }
             )
@@ -728,14 +748,18 @@ class RegisterActivity : AppCompatActivity() {
         }
         setupTextField(b.passwordEditText)
         setupTextField(b.confirmPasswordEditText)
+        b.passwordEditText.setText(transientSecrets.primary)
+        b.confirmPasswordEditText.setText(transientSecrets.confirmation)
 
         b.passwordEditText.doAfterTextChanged {
             password = it?.toString() ?: ""
+            transientSecrets.primary = password
             updatePasswordStrength(password)
             validatePasswordStep()
         }
 
         b.confirmPasswordEditText.doAfterTextChanged {
+            transientSecrets.confirmation = it?.toString() ?: ""
             validatePasswordStep()
         }
     }
@@ -795,21 +819,26 @@ class RegisterActivity : AppCompatActivity() {
     private fun setupStep6() {
         val b = step6Binding ?: return
 
+        if (missingRestoredAvatar) {
+            missingRestoredAvatar = false
+            Toast.makeText(this, R.string.register_avatar_restore_missing, Toast.LENGTH_LONG).show()
+        }
+
         b.uploadAvatarButton.setOnClickListener {
             pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
 
         b.skipAvatarButton.setOnClickListener {
-            avatarBytes = null
+            avatarUri?.let(::deleteCroppedAvatar)
+            avatarUri = null
             saveCurrentStepData()
             currentStep++
             loadStep(currentStep)
         }
 
         // Если аватар уже выбран, показываем его
-        avatarBytes?.let { bytes ->
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            b.croppedImageView.setImageBitmap(bitmap)
+        avatarUri?.let { uri ->
+            b.croppedImageView.setImageURI(uri)
             b.croppedImageView.visibility = View.VISIBLE
             b.avatarPlaceholder.visibility = View.GONE
         }
@@ -841,15 +870,11 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun loadCroppedImage(uri: Uri) {
         try {
-            val inputStream = contentResolver.openInputStream(uri)
-            val bitmap = BitmapFactory.decodeStream(inputStream)
-            inputStream?.close()
+            if (!isCroppedAvatarAvailable(uri)) throw IOException("Cropped avatar is unavailable")
+            avatarUri?.takeIf { it != uri }?.let(::deleteCroppedAvatar)
+            avatarUri = uri
 
-            val outputStream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
-            avatarBytes = outputStream.toByteArray()
-
-            step6Binding?.croppedImageView?.setImageBitmap(bitmap)
+            step6Binding?.croppedImageView?.setImageURI(uri)
             step6Binding?.croppedImageView?.visibility = View.VISIBLE
             step6Binding?.avatarPlaceholder?.visibility = View.GONE
 
@@ -870,10 +895,7 @@ class RegisterActivity : AppCompatActivity() {
         b.previewFullName.text = getString(R.string.register_full_name_format, firstName, lastName).trim()
         b.previewUsername.text = getString(R.string.register_username_format, username)
 
-        avatarBytes?.let { bytes ->
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            b.previewAvatar.setImageBitmap(bitmap)
-        }
+        avatarUri?.let(b.previewAvatar::setImageURI)
 
         b.bioEditText.setText(bio)
         b.bioCounterText.text = getString(R.string.register_bio_counter, bio.length, MAX_BIO_LENGTH)
@@ -893,6 +915,7 @@ class RegisterActivity : AppCompatActivity() {
                 this@RegisterActivity,
                 authenticationChallengeGateway,
                 authenticationChallengeViewModel.controller,
+                authenticationChallengeViewModel,
             ).run(
                 title = getString(R.string.register_step4_headline),
             ) {
@@ -915,6 +938,9 @@ class RegisterActivity : AppCompatActivity() {
                     setNextButtonEnabled(true)
                     return@onSuccess
                 }
+                AppLockStore(this@RegisterActivity).beginNewSession()
+                transientSecrets.clear()
+                password = ""
                 globalParam.accessToken = session.accessToken
                 globalParam.accessTokenExpiration = session.accessTokenExpiration
                 globalParam.refreshToken = session.refreshToken
@@ -941,12 +967,15 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun uploadAvatarAndProceed() {
-        val bytes = avatarBytes ?: return
+        val uri = avatarUri ?: return
 
         setNextButtonEnabled(false)
 
         lifecycleScope.launch {
             try {
+                val bytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: throw IOException("Cropped avatar is unavailable")
                 val uploadResult = userProfileGateway.uploadAvatar(bytes)
                 if (uploadResult.isSuccess) {
                     val fileId = uploadResult.getOrNull()!!
@@ -1163,6 +1192,7 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) avatarUri?.let(::deleteCroppedAvatar)
         super.onDestroy()
         step1Binding = null
         step2Binding = null
@@ -1171,5 +1201,14 @@ class RegisterActivity : AppCompatActivity() {
         step6Binding = null
         step7Binding = null
         step9Binding = null
+    }
+
+    private fun isCroppedAvatarAvailable(uri: Uri): Boolean =
+        uri.scheme == "file" && File(uri.path.orEmpty()).isFile
+
+    private fun deleteCroppedAvatar(uri: Uri) {
+        if (uri.scheme == "file") {
+            File(uri.path.orEmpty()).takeIf { it.name.startsWith("cropped_avatar_") }?.delete()
+        }
     }
 }

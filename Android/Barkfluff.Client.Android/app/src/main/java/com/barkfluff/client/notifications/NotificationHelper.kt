@@ -39,6 +39,7 @@ import com.barkfluff.client.calls.IncomingCallActivity
 import com.barkfluff.client.calls.IncomingCallPrefetch
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.utils.MarkdownRenderer
 import java.util.Locale
 
@@ -99,7 +100,7 @@ object NotificationHelper {
     const val EXTRA_CHAT_TITLE_FALLBACK = "extra_notification_chat_title_fallback"
     const val EXTRA_CONTENT_COMPLETE = "extra_notification_content_complete"
     internal const val EXTRA_CARD_GENERATION = "extra_notification_card_generation"
-    private const val EXTRA_MESSAGE_GENERATION = "extra_notification_message_generation"
+    internal const val EXTRA_MESSAGE_GENERATION = "extra_notification_message_generation"
     const val KIND_REGULAR = "regular"
     const val KIND_PRIVATE = "private"
     const val KIND_SECRET = "secret"
@@ -108,6 +109,8 @@ object NotificationHelper {
     const val ACTION_HIDE = "com.barkfluff.client.ACTION_NOTIFICATION_HIDE"
     const val ACTION_DISMISSED = "com.barkfluff.client.ACTION_NOTIFICATION_DISMISSED"
     const val REPLY_INPUT_KEY = "notification_reply_text"
+    internal const val ACTION_PENDING_UNLOCK = "com.barkfluff.client.ACTION_PENDING_UNLOCK"
+    private const val PENDING_ACTION_NOTIFICATION_TAG = "app-lock-pending-action"
 
     // A receiver can start the process before an AppCompat Activity applies the saved locale.
     internal fun localizedContext(context: Context): Context {
@@ -241,9 +244,12 @@ object NotificationHelper {
         val active = manager.activeNotifications.firstOrNull { it.tag == tag && it.id == REGULAR_NOTIFICATION_ID }
             ?: manager.activeNotifications.firstOrNull { isLegacyRegularNotification(it, input.scopeId, input.chatId) }
         val previous = active?.notification
+        val lockedSnapshot = LockedNotificationSnapshotStore.read(context, input.scopeId, input.chatId)
         val previousMessages = recentMessagingHistory[identity]
+            ?: lockedSnapshot?.messages
             ?: previous?.let(::messagingHistoryFromNotification).orEmpty()
         val previousGeneration = recentMessagingHistoryGenerations[identity]
+            ?: lockedSnapshot?.generation
             ?: previous?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
         val recent = readShownKeys(context)
         val messageId = input.messageId.coerceAtLeast(0)
@@ -389,8 +395,8 @@ object NotificationHelper {
             })
 
         if (cutoff > 0) {
-            val replyPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, eventTarget, ACTION_REPLY),
+            val replyPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_REPLY),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
@@ -399,8 +405,8 @@ object NotificationHelper {
                 0, strings.getString(R.string.notification_reply), replyPendingIntent,
             ).addRemoteInput(remoteInput)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, eventTarget, ACTION_MARK_AS_READ),
+            val readPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_MARK_AS_READ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             builder.addAction(0, strings.getString(R.string.notification_mark_read), readPendingIntent)
@@ -414,7 +420,14 @@ object NotificationHelper {
             rememberMessagingHistory(identity, savedMessages)
             recentMessagingHistoryGenerations[identity] = cardGeneration
             rememberRegularNotificationTemplate(identity, notification)
-            NotificationManagerCompat.from(context).notify(tag, REGULAR_NOTIFICATION_ID, notification)
+            val postedNotification = if (AppLockGate.shouldHideMessageText(context)) {
+                saveLockedSnapshot(context, input.scopeId, input.chatId, cardGeneration, savedMessages)
+                redactMessageNotification(context, notification)
+            } else {
+                LockedNotificationSnapshotStore.remove(context, input.scopeId, input.chatId)
+                notification
+            }
+            NotificationManagerCompat.from(context).notify(tag, REGULAR_NOTIFICATION_ID, postedNotification)
             activeNotificationChats.add(identity)
             if (messageId > 0 && !alreadyInHistory) {
                 recent.add(messageKey)
@@ -485,6 +498,55 @@ object NotificationHelper {
             data = actionUri(target, action)
             putExtras(metadata(target))
         }
+
+    internal fun notificationActionIntent(context: Context, target: MessageNotificationTarget, action: String) =
+        Intent(context, NotificationActionActivity::class.java).apply {
+            this.action = action
+            data = actionUri(target, action)
+            putExtras(metadata(target))
+        }
+
+    internal fun showPendingUnlockAction(context: Context, pendingId: String) {
+        if (pendingId.isBlank()) return
+        val strings = localizedContext(context)
+        val intent = pendingUnlockActionIntent(context, pendingId)
+        val pendingIntent = PendingIntent.getActivity(
+            context, pendingId.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(strings, CHANNEL_SYSTEM)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.resources.getColor(R.color.primary, null))
+            .setContentTitle(strings.getString(R.string.app_name))
+            .setContentText(strings.getString(R.string.app_lock_notification_action_pending))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(
+                PENDING_ACTION_NOTIFICATION_TAG, pendingId.hashCode(), notification,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No notification permission for a pending protected action")
+        }
+    }
+
+    internal fun pendingUnlockActionIntent(context: Context, pendingId: String) =
+        Intent(context, NotificationActionActivity::class.java).apply {
+            action = ACTION_PENDING_UNLOCK
+            data = Uri.Builder().scheme("barkfluff").authority("app-lock-action")
+                .appendPath(pendingId).build()
+            putExtra(NotificationActionActivity.EXTRA_PENDING_ACTION_ID, pendingId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+
+    internal fun cancelPendingUnlockAction(context: Context, pendingId: String) {
+        NotificationManagerCompat.from(context).cancel(PENDING_ACTION_NOTIFICATION_TAG, pendingId.hashCode())
+    }
 
     private fun actionUri(target: MessageNotificationTarget, action: String, generation: Long? = null) = Uri.Builder()
         .scheme("barkfluff").authority("message-notification")
@@ -577,7 +639,9 @@ object NotificationHelper {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
         val identity = scopedChatKey(target.scopeId, target.chatId)
-        val messages = (recentMessagingHistory[identity] ?: messagingHistoryFromNotification(active.notification))
+        val messages = (recentMessagingHistory[identity]
+            ?: LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)?.messages
+            ?: messagingHistoryFromNotification(active.notification))
             .map(::copyMessage).toMutableList()
         val existing = messages.indexOfFirst { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
         if (onlyIfPresent && (existing < 0 || messages[existing].extras.getString(EXTRA_REPLY_STATUS) == status)) return
@@ -612,6 +676,7 @@ object NotificationHelper {
         val identity = scopedChatKey(scopeId, chatId)
         val active = findRegularNotification(context, scopeId, chatId)
         val messages = recentMessagingHistory[identity]
+            ?: LockedNotificationSnapshotStore.read(context, scopeId, chatId)?.messages
             ?: active?.let { messagingHistoryFromNotification(it.notification) }
             ?: return
         val remaining = messages.filterNot { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
@@ -651,7 +716,9 @@ object NotificationHelper {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId || target.kind != KIND_REGULAR) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
         val identity = scopedChatKey(target.scopeId, target.chatId)
-        val messages = recentMessagingHistory[identity] ?: messagingHistoryFromNotification(active.notification)
+        val messages = recentMessagingHistory[identity]
+            ?: LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)?.messages
+            ?: messagingHistoryFromNotification(active.notification)
         val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: 0L
         if (exactMessageIds == null && cutoff <= 0) return
         val remaining = messages.filter { message ->
@@ -666,6 +733,7 @@ object NotificationHelper {
             recentMessagingHistoryGenerations.remove(identity)
             recentRegularNotificationTemplates.remove(identity)
             activeNotificationChats.remove(identity)
+            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
         } else {
             repostRegularWithMessages(context, active, remaining)
         }
@@ -681,12 +749,15 @@ object NotificationHelper {
         val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: return
         val identity = scopedChatKey(target.scopeId, target.chatId)
         val active = findRegularNotification(context, target.scopeId, target.chatId)
+        val snapshot = LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)
         val currentGeneration = recentMessagingHistoryGenerations[identity]
+            ?: snapshot?.generation
             ?: active?.notification?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
             ?: return
         val activeGeneration = active?.notification?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
         if (activeGeneration != null && activeGeneration > currentGeneration) return
         val messages = recentMessagingHistory[identity]
+            ?: snapshot?.messages
             ?: active?.let { messagingHistoryFromNotification(it.notification) }
             ?: return
         val remaining = messages.filter { message ->
@@ -700,12 +771,14 @@ object NotificationHelper {
             recentMessagingHistoryGenerations.remove(identity)
             recentRegularNotificationTemplates.remove(identity)
             activeNotificationChats.remove(identity)
+            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
             val manager = context.getSystemService(NotificationManager::class.java)
             active?.let { manager.cancel(it.tag, it.id) }
             manager.cancel(regularTag(target.scopeId, target.chatId), REGULAR_NOTIFICATION_ID)
             return
         }
         rememberMessagingHistory(identity, remaining)
+        saveLockedSnapshot(context, target.scopeId, target.chatId, currentGeneration, remaining)
         val template = recentRegularNotificationTemplates[identity]
         if (template != null) {
             repostRegularWithMessages(context, template, regularTag(target.scopeId, target.chatId), REGULAR_NOTIFICATION_ID, remaining)
@@ -771,8 +844,8 @@ object NotificationHelper {
             })
         if (cutoff > 0) {
             val identity = scopedChatKey(scopeId, chatId)
-            val replyPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, target, ACTION_REPLY),
+            val replyPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_REPLY),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
@@ -781,8 +854,8 @@ object NotificationHelper {
                 0, localizedContext(context).getString(R.string.notification_reply), replyPendingIntent,
             ).addRemoteInput(remoteInput)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getBroadcast(
-                context, identity.hashCode(), actionIntent(context, target, ACTION_MARK_AS_READ),
+            val readPendingIntent = PendingIntent.getActivity(
+                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_MARK_AS_READ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             notificationBuilder.addAction(0, localizedContext(context).getString(R.string.notification_mark_read), readPendingIntent)
@@ -791,7 +864,14 @@ object NotificationHelper {
         rememberMessagingHistory(scopedChatKey(scopeId, chatId), sortedMessages)
         recentMessagingHistoryGenerations[scopedChatKey(scopeId, chatId)] = generation
         rememberRegularNotificationTemplate(scopedChatKey(scopeId, chatId), notification)
-        NotificationManagerCompat.from(context).notify(notificationTag, REGULAR_NOTIFICATION_ID, notification)
+        val postedNotification = if (AppLockGate.shouldHideMessageText(context)) {
+            saveLockedSnapshot(context, scopeId, chatId, generation, sortedMessages)
+            redactMessageNotification(context, notification, onlyAlertOnce = true)
+        } else {
+            LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
+            notification
+        }
+        NotificationManagerCompat.from(context).notify(notificationTag, REGULAR_NOTIFICATION_ID, postedNotification)
         if (legacy) context.getSystemService(NotificationManager::class.java).cancel(tag, id)
         activeNotificationChats.add(scopedChatKey(scopeId, chatId))
     }
@@ -862,22 +942,32 @@ object NotificationHelper {
 
     @Synchronized
     internal fun showReadError(context: Context, target: MessageNotificationTarget) {
-        if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
-        val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
-        val notification = NotificationCompat.Builder(context, active.notification)
-            .setSubText(localizedContext(context).getString(R.string.notification_mark_read_failed))
-            .setOnlyAlertOnce(true).build()
-        NotificationManagerCompat.from(context).notify(active.tag, active.id, notification)
+        showNotificationActionError(context, target, R.string.notification_mark_read_failed)
     }
 
     @Synchronized
     internal fun showReplyError(context: Context, target: MessageNotificationTarget) {
+        showNotificationActionError(context, target, R.string.notification_reply_failed)
+    }
+
+    private fun showNotificationActionError(context: Context, target: MessageNotificationTarget, message: Int) {
         if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
         val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
         val notification = NotificationCompat.Builder(context, active.notification)
-            .setSubText(localizedContext(context).getString(R.string.notification_reply_failed))
+            .setSubText(localizedContext(context).getString(message))
             .setOnlyAlertOnce(true).build()
-        NotificationManagerCompat.from(context).notify(active.tag, active.id, notification)
+        val redacted = if (AppLockGate.shouldHideMessageText(context)) {
+            val identity = scopedChatKey(target.scopeId, target.chatId)
+            val snapshot = LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)
+            val messages = recentMessagingHistory[identity] ?: snapshot?.messages
+                ?: messagingHistoryFromNotification(active.notification)
+            val generation = active.notification.extras.getLong(EXTRA_CARD_GENERATION, 0L)
+                .takeIf { it > 0L } ?: snapshot?.generation
+                ?: recentMessagingHistoryGenerations[identity]
+            if (generation != null) saveLockedSnapshot(context, target.scopeId, target.chatId, generation, messages)
+            redactMessageNotification(context, notification, onlyAlertOnce = true)
+        } else notification
+        NotificationManagerCompat.from(context).notify(active.tag, active.id, redacted)
     }
 
     internal fun hideEncryptedNotification(context: Context, target: MessageNotificationTarget) {
@@ -1214,6 +1304,7 @@ object NotificationHelper {
         recentMessagingHistory.keys.removeAll { it.startsWith("$scopeId|") }
         recentMessagingHistoryGenerations.keys.removeAll { it.startsWith("$scopeId|") }
         recentRegularNotificationTemplates.keys.removeAll { it.startsWith("$scopeId|") }
+        LockedNotificationSnapshotStore.removeScope(context, scopeId)
         activeNotificationChats.removeAll { it.startsWith("$scopeId|") }
         val shortcutIds = ShortcutManagerCompat.getDynamicShortcuts(context)
             .map { it.id }
@@ -1222,6 +1313,130 @@ object NotificationHelper {
             ShortcutManagerCompat.removeDynamicShortcuts(context, shortcutIds)
             ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcutIds)
         }
+    }
+
+    @Synchronized
+    fun onAppLockStateChanged(context: Context, locked: Boolean) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id
+        val shouldRedact = locked && AppLockGate.shouldHideMessageText(context) && scopeId != null
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val activeRegular = manager.activeNotifications.filter { active ->
+            active.notification.extras.getString(EXTRA_SCOPE_ID) == scopeId &&
+                active.notification.extras.getString(EXTRA_KIND) == KIND_REGULAR &&
+                active.notification.extras.getString(EXTRA_CHAT_ID).isNullOrBlank().not()
+        }
+
+        if (shouldRedact) {
+            activeRegular.forEach { active ->
+                val extras = active.notification.extras
+                val chatId = extras.getString(EXTRA_CHAT_ID) ?: return@forEach
+                val generation = extras.getLong(EXTRA_CARD_GENERATION, 0L).takeIf { it > 0L }
+                    ?: recentMessagingHistoryGenerations[scopedChatKey(scopeId!!, chatId)]
+                    ?: return@forEach
+                val identity = scopedChatKey(scopeId!!, chatId)
+                val messages = recentMessagingHistory[identity]
+                    ?: LockedNotificationSnapshotStore.read(context, scopeId, chatId)?.messages
+                    ?: messagingHistoryFromNotification(active.notification)
+                saveLockedSnapshot(context, scopeId, chatId, generation, messages)
+                rememberMessagingHistory(identity, messages)
+                recentMessagingHistoryGenerations[identity] = generation
+                val redacted = redactMessageNotification(context, active.notification, onlyAlertOnce = true)
+                NotificationManagerCompat.from(context).notify(active.tag, active.id, redacted)
+            }
+            return
+        }
+
+        if (scopeId == null || locked) return
+        val activeChatIds = activeRegular.mapNotNullTo(linkedSetOf()) {
+            it.notification.extras.getString(EXTRA_CHAT_ID)
+        }
+        LockedNotificationSnapshotStore.removeOrphans(context, scopeId, activeChatIds)
+        activeRegular.forEach { active ->
+            val extras = active.notification.extras
+            val chatId = extras.getString(EXTRA_CHAT_ID) ?: return@forEach
+            val snapshot = LockedNotificationSnapshotStore.read(context, scopeId, chatId) ?: return@forEach
+            if (extras.getLong(EXTRA_CARD_GENERATION, 0L) != snapshot.generation) {
+                LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
+                return@forEach
+            }
+            val identity = scopedChatKey(scopeId, chatId)
+            rememberMessagingHistory(identity, snapshot.messages)
+            recentMessagingHistoryGenerations[identity] = snapshot.generation
+            repostRegularWithMessages(context, active.notification, active.tag, active.id, snapshot.messages)
+            LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
+        }
+    }
+
+    @Synchronized
+    internal fun onNotificationOpened(context: Context, target: MessageNotificationTarget) {
+        if (target.kind == KIND_REGULAR) {
+            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
+        }
+    }
+
+    private fun saveLockedSnapshot(
+        context: Context,
+        scopeId: String,
+        chatId: String,
+        generation: Long,
+        messages: List<NotificationCompat.MessagingStyle.Message>,
+    ) {
+        if (messages.isNotEmpty()) {
+            LockedNotificationSnapshotStore.save(context, scopeId, chatId, generation, messages)
+        }
+    }
+
+    internal fun redactMessageNotification(
+        context: Context,
+        source: Notification,
+        onlyAlertOnce: Boolean = source.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
+    ): Notification {
+        val genericText = localizedContext(context).getString(R.string.app_lock_notification_hidden)
+        val sourceExtras = source.extras
+        val redacted = NotificationCompat.Builder(context, source)
+            .setContentTitle(sourceExtras.getCharSequence(Notification.EXTRA_TITLE))
+            .setContentText(genericText)
+            .setSubText(null)
+            .setContentInfo(null)
+            .setTicker(null)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(genericText))
+            .setOnlyAlertOnce(onlyAlertOnce)
+            .clearActions()
+            .build()
+        redacted.tickerText = null
+        redacted.publicVersion = source.publicVersion?.let { publicVersion ->
+            NotificationCompat.Builder(context, publicVersion)
+                .setContentTitle(publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE))
+                .setContentText(genericText)
+                .setSubText(null)
+                .setContentInfo(null)
+                .setTicker(null)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(genericText))
+                .clearActions()
+                .build()
+                .also(::clearMessageTextExtras)
+        }
+        clearMessageTextExtras(redacted)
+        sourceExtras.getString(EXTRA_CHAT_TITLE)?.let { redacted.extras.putString(EXTRA_CHAT_TITLE, it) }
+        redacted.extras.putBoolean(EXTRA_GROUP_CHAT, sourceExtras.getBoolean(EXTRA_GROUP_CHAT))
+        redacted.extras.putLong(EXTRA_CARD_GENERATION, sourceExtras.getLong(EXTRA_CARD_GENERATION))
+        redacted.extras.putString(EXTRA_SCOPE_ID, sourceExtras.getString(EXTRA_SCOPE_ID))
+        redacted.extras.putString(EXTRA_KIND, sourceExtras.getString(EXTRA_KIND))
+        redacted.extras.putString(EXTRA_CHAT_ID, sourceExtras.getString(EXTRA_CHAT_ID))
+        redacted.extras.putString(EXTRA_THREAD_ID, sourceExtras.getString(EXTRA_THREAD_ID))
+        redacted.extras.putString(EXTRA_EVENT_ID, sourceExtras.getString(EXTRA_EVENT_ID))
+        redacted.extras.putLong(EXTRA_MESSAGE_ID, sourceExtras.getLong(EXTRA_MESSAGE_ID))
+        redacted.extras.putLong(EXTRA_RECEIVED_CUTOFF, sourceExtras.getLong(EXTRA_RECEIVED_CUTOFF))
+        return redacted
+    }
+
+    private fun clearMessageTextExtras(notification: Notification) {
+        listOf(
+            "android.text", "android.bigText", "android.messages", "android.messages.historic",
+            "android.remoteInputHistory", "android.subText", "android.infoText", "android.summaryText",
+            EXTRA_MESSAGING_HISTORY,
+            "android.title.big",
+        ).forEach(notification.extras::remove)
     }
 
     fun showSystemNotification(

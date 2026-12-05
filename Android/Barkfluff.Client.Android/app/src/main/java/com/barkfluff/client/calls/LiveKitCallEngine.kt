@@ -16,15 +16,17 @@ import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoQuality
 import io.livekit.android.room.track.VideoTrack
 import io.livekit.android.room.track.screencapture.ScreenCaptureParams
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 
 /**
  * Движок звонка поверх LiveKit. Отдаёт UI-модель участников ([participants]) и набор управляющих
@@ -33,7 +35,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 class LiveKitCallEngine(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val listener: Listener
+    private val continueCallSession: () -> Boolean,
+    listener: Listener? = null
 ) {
     interface Listener {
         fun onConnecting()
@@ -41,10 +44,15 @@ class LiveKitCallEngine(
         fun onReconnecting()
         fun onDisconnected()
         fun onError()
+        fun onRetrying(reason: String, attempt: Int, maxAttempts: Int) = Unit
+        fun onReconnectFailed(reason: String) = Unit
     }
 
     private var room: Room? = null
     private var eventsJob: Job? = null
+    private val connectGeneration = AtomicLong()
+    @Volatile
+    var listener: Listener? = listener
 
     private val _participants = MutableStateFlow<List<CallParticipant>>(emptyList())
     val participants: StateFlow<List<CallParticipant>> = _participants.asStateFlow()
@@ -56,69 +64,93 @@ class LiveKitCallEngine(
         livekitUrl: String,
         accessToken: String,
         cameraOnStart: Boolean
-    ): Result<Unit> = runCatching {
-        if (isConnected) return@runCatching
+    ): Result<Unit> {
+        if (isConnected) return Result.success(Unit)
+        val generation = connectGeneration.get()
+        var connectingRoom: Room? = null
+        var connectingEventsJob: Job? = null
 
-        listener.onConnecting()
+        return runCatching {
+            if (!continueCallSession()) throw CancellationException("Call is already terminal")
+            listener?.onConnecting()
 
-        val newRoom = LiveKit.create(
-            context.applicationContext,
-            overrides = LiveKitOverrides(okHttpClient = buildTlsOkHttpClient(livekitUrl))
-        )
-        room = newRoom
+            val newRoom = LiveKit.create(
+                context.applicationContext,
+                overrides = LiveKitOverrides(okHttpClient = buildTlsOkHttpClient(livekitUrl))
+            )
+            connectingRoom = newRoom
+            if (generation != connectGeneration.get()) throw CancellationException("Call ended before connecting")
+            room = newRoom
 
-        eventsJob = scope.launch {
-            newRoom.events.events.collect { event ->
-                when (event) {
-                    is RoomEvent.Reconnecting -> listener.onReconnecting()
-                    is RoomEvent.Reconnected -> {
-                        rebuildParticipants()
-                        listener.onConnected(isLocalCameraEnabled())
+            connectingEventsJob = scope.launch {
+                newRoom.events.events.collect { event ->
+                    if (!continueCallSession()) return@collect
+                    when (event) {
+                        is RoomEvent.Reconnecting -> listener?.onReconnecting()
+                        is RoomEvent.Reconnected -> {
+                            rebuildParticipants()
+                            listener?.onConnected(isLocalCameraEnabled())
+                        }
+                        is RoomEvent.Disconnected -> {
+                            isConnected = false
+                            _participants.value = emptyList()
+                            listener?.onDisconnected()
+                        }
+                        is RoomEvent.FailedToConnect -> {
+                            isConnected = false
+                            _participants.value = emptyList()
+                            android.util.Log.e("LiveKitCallEngine", "FailedToConnect", event.error)
+                            listener?.onError()
+                        }
+                        is RoomEvent.ParticipantConnected,
+                        is RoomEvent.ParticipantDisconnected,
+                        is RoomEvent.ParticipantNameChanged,
+                        is RoomEvent.ActiveSpeakersChanged,
+                        is RoomEvent.ConnectionQualityChanged,
+                        is RoomEvent.TrackPublished,
+                        is RoomEvent.TrackUnpublished,
+                        is RoomEvent.TrackSubscribed,
+                        is RoomEvent.TrackUnsubscribed,
+                        is RoomEvent.LocalTrackSubscribed,
+                        is RoomEvent.TrackMuted,
+                        is RoomEvent.TrackUnmuted -> rebuildParticipants()
+                        else -> Unit
                     }
-                    is RoomEvent.Disconnected -> {
-                        isConnected = false
-                        _participants.value = emptyList()
-                        listener.onDisconnected()
-                    }
-                    is RoomEvent.FailedToConnect -> {
-                        isConnected = false
-                        _participants.value = emptyList()
-                        android.util.Log.e("LiveKitCallEngine", "FailedToConnect", event.error)
-                        listener.onError()
-                    }
-                    is RoomEvent.ParticipantConnected,
-                    is RoomEvent.ParticipantDisconnected,
-                    is RoomEvent.ParticipantNameChanged,
-                    is RoomEvent.ActiveSpeakersChanged,
-                    is RoomEvent.ConnectionQualityChanged,
-                    is RoomEvent.TrackPublished,
-                    is RoomEvent.TrackUnpublished,
-                    is RoomEvent.TrackSubscribed,
-                    is RoomEvent.TrackUnsubscribed,
-                    is RoomEvent.LocalTrackSubscribed,
-                    is RoomEvent.TrackMuted,
-                    is RoomEvent.TrackUnmuted -> rebuildParticipants()
-                    else -> Unit
+                }
+            }
+            eventsJob = connectingEventsJob
+
+            newRoom.connect(livekitUrl, accessToken)
+            ensureCurrentConnection(generation, newRoom)
+            isConnected = true
+            newRoom.localParticipant.setMicrophoneEnabled(true)
+            ensureCurrentConnection(generation, newRoom)
+            if (cameraOnStart) {
+                newRoom.localParticipant.setCameraEnabled(true)
+                ensureCurrentConnection(generation, newRoom)
+            }
+            rebuildParticipants()
+            listener?.onConnected(cameraOnStart)
+            Unit
+        }.onFailure {
+            val failedRoom = connectingRoom
+            if (failedRoom != null) {
+                if (room === failedRoom && generation == connectGeneration.get()) {
+                    connectingEventsJob?.cancel()
+                    if (eventsJob === connectingEventsJob) eventsJob = null
+                    room = null
+                    isConnected = false
+                    _participants.value = emptyList()
+                    runCatching { failedRoom.localParticipant.setCameraEnabled(false) }
+                    runCatching { failedRoom.localParticipant.setMicrophoneEnabled(false) }
+                    runCatching { failedRoom.disconnect() }
+                    runCatching { failedRoom.release() }
+                } else {
+                    runCatching { failedRoom.localParticipant.setCameraEnabled(false) }
+                    runCatching { failedRoom.localParticipant.setMicrophoneEnabled(false) }
                 }
             }
         }
-
-        newRoom.connect(livekitUrl, accessToken)
-        isConnected = true
-        newRoom.localParticipant.setMicrophoneEnabled(true)
-        if (cameraOnStart) {
-            newRoom.localParticipant.setCameraEnabled(true)
-        }
-        rebuildParticipants()
-        listener.onConnected(cameraOnStart)
-    }.onFailure {
-        isConnected = false
-        _participants.value = emptyList()
-        eventsJob?.cancel()
-        eventsJob = null
-        runCatching { room?.disconnect() }
-        runCatching { room?.release() }
-        room = null
     }
 
     /** Инициализирует renderer общим EGL-контекстом Room (обязательно перед привязкой трека). */
@@ -126,25 +158,54 @@ class LiveKitCallEngine(
         room?.initVideoRenderer(view)
     }
 
-    suspend fun setMicrophoneEnabled(enabled: Boolean): Result<Unit> = runCatching {
-        requireRoom().localParticipant.setMicrophoneEnabled(enabled)
-        rebuildParticipants()
-    }
-
-    suspend fun setCameraEnabled(enabled: Boolean): Result<Unit> = runCatching {
-        requireRoom().localParticipant.setCameraEnabled(enabled)
-        rebuildParticipants()
-    }
-
-    suspend fun setScreenShareEnabled(enabled: Boolean, data: Intent? = null): Result<Unit> = runCatching {
-        val currentRoom = requireRoom()
-        if (enabled) {
-            val resultData = requireNotNull(data) { "Screen capture data is required" }
-            currentRoom.localParticipant.setScreenShareEnabled(true, ScreenCaptureParams(resultData))
-        } else {
-            currentRoom.localParticipant.setScreenShareEnabled(false)
+    suspend fun setMicrophoneEnabled(enabled: Boolean): Result<Unit> {
+        var targetRoom: Room? = null
+        return runCatching {
+            if (!continueCallSession()) throw CancellationException("Call is already terminal")
+            val generation = connectGeneration.get()
+            val currentRoom = requireRoom()
+            targetRoom = currentRoom
+            currentRoom.localParticipant.setMicrophoneEnabled(enabled)
+            ensureCurrentConnection(generation, currentRoom)
+            rebuildParticipants()
+        }.onFailure {
+            if (enabled) runCatching { targetRoom?.localParticipant?.setMicrophoneEnabled(false) }
         }
-        rebuildParticipants()
+    }
+
+    suspend fun setCameraEnabled(enabled: Boolean): Result<Unit> {
+        var targetRoom: Room? = null
+        return runCatching {
+            if (!continueCallSession()) throw CancellationException("Call is already terminal")
+            val generation = connectGeneration.get()
+            val currentRoom = requireRoom()
+            targetRoom = currentRoom
+            currentRoom.localParticipant.setCameraEnabled(enabled)
+            ensureCurrentConnection(generation, currentRoom)
+            rebuildParticipants()
+        }.onFailure {
+            if (enabled) runCatching { targetRoom?.localParticipant?.setCameraEnabled(false) }
+        }
+    }
+
+    suspend fun setScreenShareEnabled(enabled: Boolean, data: Intent? = null): Result<Unit> {
+        var targetRoom: Room? = null
+        return runCatching {
+            if (!continueCallSession()) throw CancellationException("Call is already terminal")
+            val generation = connectGeneration.get()
+            val currentRoom = requireRoom()
+            targetRoom = currentRoom
+            if (enabled) {
+                val resultData = requireNotNull(data) { "Screen capture data is required" }
+                currentRoom.localParticipant.setScreenShareEnabled(true, ScreenCaptureParams(resultData))
+            } else {
+                currentRoom.localParticipant.setScreenShareEnabled(false)
+            }
+            ensureCurrentConnection(generation, currentRoom)
+            rebuildParticipants()
+        }.onFailure {
+            if (enabled) runCatching { targetRoom?.localParticipant?.setScreenShareEnabled(false) }
+        }
     }
 
     /** Переключает фронтальную/тыльную камеру (если активна камера и доступно >1 устройства). */
@@ -176,6 +237,7 @@ class LiveKitCallEngine(
     }
 
     fun disconnect() {
+        connectGeneration.incrementAndGet()
         eventsJob?.cancel()
         eventsJob = null
         _participants.value = emptyList()
@@ -183,6 +245,12 @@ class LiveKitCallEngine(
         runCatching { room?.release() }
         room = null
         isConnected = false
+    }
+
+    private fun ensureCurrentConnection(generation: Long, candidate: Room) {
+        if (generation != connectGeneration.get() || room !== candidate || !continueCallSession()) {
+            throw CancellationException("Call ended before media was enabled")
+        }
     }
 
     private fun isLocalCameraEnabled(): Boolean =

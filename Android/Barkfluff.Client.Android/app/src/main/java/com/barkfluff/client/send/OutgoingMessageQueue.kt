@@ -137,6 +137,7 @@ class OutgoingMessageQueue(
             MESSAGE_NOT_FOUND_ERROR_CODE, // Invalid or missing cutoff anchor
         )
         private val drainMutex = Mutex()
+        private val notificationReplyEnqueueMutex = Mutex()
         private val cancellationRequests = ConcurrentHashMap<String, Long>()
     }
 
@@ -146,6 +147,35 @@ class OutgoingMessageQueue(
     private val notificationReplyMutationLock = Any()
 
     suspend fun enqueue(request: SendJob): List<OperationId> {
+        val stableOperationId = request.notificationReply?.operationId ?: return enqueueInternal(request)
+        return notificationReplyEnqueueMutex.withLock {
+            require(runCatching { UUID.fromString(stableOperationId).toString() == stableOperationId }.getOrDefault(false)) {
+                "Invalid notification reply operation id"
+            }
+            val scope = requireScope()
+            val reply = requireNotNull(request.notificationReply)
+            require(reply.expectedScopeId == scope.id && reply.messageId > 0)
+            require(request.text.isNotBlank() && request.attachments.isEmpty() &&
+                request.existingFileIds.isEmpty() && request.replyId == 0L && request.draftGeneration == null)
+            val existing = cache.outgoing(scope, stableOperationId)
+            if (existing != null && existing.state != OutgoingMessageState.STAGING) {
+                require(existing.chatId == request.chatId && existing.text == request.text &&
+                    existing.replyToMessageId == 0L && existing.notificationReadMessageId == reply.messageId &&
+                    existing.draftGeneration == null && existing.attachments.isEmpty())
+                require(currentScopeOrNull() == scope) { "Notification belongs to a different account" }
+                try {
+                    wake()
+                } catch (e: RuntimeException) {
+                    Log.e("OutgoingMessageQueue", "Unable to schedule durable outbox: ${e::class.java.simpleName}")
+                }
+                listOf(stableOperationId)
+            } else {
+                enqueueInternal(request)
+            }
+        }
+    }
+
+    private suspend fun enqueueInternal(request: SendJob): List<OperationId> {
         require(request.chatId.isNotBlank()) { "Chat id is required" }
         val scope = requireScope()
         request.notificationReply?.let { reply ->
@@ -653,7 +683,7 @@ class OutgoingMessageQueue(
         part: SendPart,
         batchId: String?
     ): OperationId {
-        val operationId = UUID.randomUUID().toString()
+        val operationId = request.notificationReply?.operationId ?: UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val staging = OutgoingMessageRecord(
             operationId = operationId,

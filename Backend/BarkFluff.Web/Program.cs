@@ -131,6 +131,7 @@ if (isProxyMode)
 builder.Services.AddHealthChecks();
 
 builder.Services.AddBarkFluffHealth();
+builder.Services.AddBarkFluffStartupGate();
 
 var app = builder.Build();
 

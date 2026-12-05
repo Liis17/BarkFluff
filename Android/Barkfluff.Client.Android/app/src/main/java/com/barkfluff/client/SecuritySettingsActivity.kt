@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -12,9 +14,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.viewModels
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.auth.AuthenticationChallengeDialog
 import com.barkfluff.client.auth.AuthenticationChallengeViewModel
+import com.barkfluff.client.auth.PendingSecurityAction
 import com.barkfluff.client.databinding.ActivitySecuritySettingsBinding
 import com.barkfluff.client.domain.auth.AuthenticationSecurityPolicy
 import com.barkfluff.client.domain.gateway.AuthenticationChallengeGateway
@@ -40,18 +44,55 @@ class SecuritySettingsActivity : AppCompatActivity() {
 
     private var isUpdatingSwitch = false
     private var securitySettings: SecuritySettings? = null
+    private var securityFlowRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivitySecuritySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
         setupClickListeners()
+        if (authenticationChallengeViewModel.wasRestoredAfterProcessDeath) {
+            val hadPendingAction = authenticationChallengeViewModel.pendingSecurityAction != null ||
+                authenticationChallengeViewModel.securityFlowStage != null
+            authenticationChallengeViewModel.clearPendingSecurityAction()
+            if (hadPendingAction) {
+                Toast.makeText(this, R.string.security_action_result_unknown, Toast.LENGTH_LONG).show()
+            }
+        } else if (savedInstanceState?.getBoolean(STATE_SECURITY_ACTION) == true) {
+            when {
+                authenticationChallengeViewModel.securityFlowStage == STAGE_OTP_ENROLLMENT -> restoreOtpEnrollment()
+                authenticationChallengeViewModel.securityFlowStage == STAGE_RECOVERY_CODES ->
+                    authenticationChallengeViewModel.pendingRecoveryCodes?.let(::showRecoveryCodes)
+                        ?: showUnknownSecurityAction()
+                authenticationChallengeViewModel.securityFlowStage == STAGE_DISPATCHING ||
+                    authenticationChallengeViewModel.securityFlowStage == STAGE_OTP_CONFIRM_DISPATCHING -> showUnknownSecurityAction()
+                savedInstanceState.getBoolean(STATE_CHALLENGE_ACTIVE) && authenticationChallengeViewModel.hasActiveChallenge ->
+                    lifecycleScope.launch { resumeSecurityAction() }
+                authenticationChallengeViewModel.pendingSecurityAction != null -> showReauthenticationPrompt()
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         loadSecuritySettings()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(
+            STATE_SECURITY_ACTION,
+            authenticationChallengeViewModel.pendingSecurityAction != null ||
+                authenticationChallengeViewModel.securityFlowStage != null,
+        )
+        outState.putBoolean(STATE_CHALLENGE_ACTIVE, authenticationChallengeViewModel.hasActiveChallenge)
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupClickListeners() {
@@ -111,45 +152,18 @@ class SecuritySettingsActivity : AppCompatActivity() {
     }
 
     private fun changeOtpFactor(factor: AuthenticationFactor, enabled: Boolean) {
-        withSecurityProof { proof, _ ->
-            if (enabled) {
-                authenticationChallengeGateway.enableOtpVerification(factor, proof)
-                    .onSuccess { enrollment ->
-                        if (factor == AuthenticationFactor.AUTHENTICATOR) {
-                            showAuthenticatorEnrollment(enrollment, proof)
-                        } else {
-                            showEmailEnrollment(proof)
-                        }
-                    }
-                    .onFailure {
-                        restoreSwitch(factor, false)
-                        showFailure(it)
-                    }
-            } else {
-                authenticationChallengeGateway.disableOtpVerification(factor, proof)
-                    .onSuccess { loadSecuritySettings() }
-                    .onFailure {
-                        restoreSwitch(factor, true)
-                        showFailure(it)
-                    }
-            }
-        }
+        withSecurityProof(PendingSecurityAction(ACTION_OTP_FACTOR, factor.name, enabled))
     }
 
     private fun updateTelegramFactor(enabled: Boolean) {
-        withSecurityProof { proof, settings ->
-            authenticationChallengeGateway.updateSecuritySettings(
-                proof,
-                AuthenticationSecurityPolicy.update(settings, telegramOtpEnabled = enabled),
-            ).onSuccess(::renderSecuritySettings)
-                .onFailure {
-                    restoreSwitch(AuthenticationFactor.TELEGRAM, !enabled)
-                    showFailure(it)
-                }
-        }
+        withSecurityProof(PendingSecurityAction(ACTION_TELEGRAM_OTP, flag = enabled))
     }
 
     private fun showAuthenticatorEnrollment(enrollment: OtpEnrollment, proof: AuthenticationChallengeReference) {
+        authenticationChallengeViewModel.securityFlowStage = STAGE_OTP_ENROLLMENT
+        authenticationChallengeViewModel.pendingOtpEnrollment = enrollment
+        authenticationChallengeViewModel.pendingOtpFactor = AuthenticationFactor.AUTHENTICATOR
+        authenticationChallengeViewModel.securityProof = proof
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -179,11 +193,19 @@ class SecuritySettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.btn_cancel) { _, _ ->
                 restoreSwitch(AuthenticationFactor.AUTHENTICATOR, false)
+            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
             }
+        .setOnCancelListener {
+            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+        }
             .showImeAware()
     }
 
     private fun showEmailEnrollment(proof: AuthenticationChallengeReference) {
+        authenticationChallengeViewModel.securityFlowStage = STAGE_OTP_ENROLLMENT
+        authenticationChallengeViewModel.pendingOtpEnrollment = null
+        authenticationChallengeViewModel.pendingOtpFactor = AuthenticationFactor.EMAIL
+        authenticationChallengeViewModel.securityProof = proof
         val codeInput = confirmationCodeInput()
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.security_2fa_email_title)
@@ -194,6 +216,10 @@ class SecuritySettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.btn_cancel) { _, _ ->
                 restoreSwitch(AuthenticationFactor.EMAIL, false)
+                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+            }
+            .setOnCancelListener {
+                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
             }
             .showImeAware()
     }
@@ -202,6 +228,9 @@ class SecuritySettingsActivity : AppCompatActivity() {
         val layout = TextInputLayout(this).apply { hint = getString(R.string.auth_confirmation_code) }
         return layout to TextInputEditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
+            isSaveEnabled = false
+            setText(authenticationChallengeViewModel.confirmationCode)
+            doAfterTextChanged { authenticationChallengeViewModel.setConfirmationCode(it?.toString().orEmpty()) }
             layout.addView(this)
         }
     }
@@ -211,13 +240,17 @@ class SecuritySettingsActivity : AppCompatActivity() {
         proof: AuthenticationChallengeReference,
         factor: AuthenticationFactor,
     ) {
+        authenticationChallengeViewModel.securityFlowStage = STAGE_OTP_CONFIRM_DISPATCHING
+        authenticationChallengeViewModel.clearConfirmationCode()
         lifecycleScope.launch {
             authenticationChallengeGateway.confirmOtpVerification(input.text?.toString().orEmpty(), proof)
                 .onSuccess { codes ->
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
                     loadSecuritySettings()
                     if (codes.isNotEmpty()) showRecoveryCodes(codes)
                 }
                 .onFailure {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
                     restoreSwitch(factor, false)
                     showFailure(it)
                 }
@@ -225,28 +258,7 @@ class SecuritySettingsActivity : AppCompatActivity() {
     }
 
     private fun changeTelegramBinding() {
-        withSecurityProof { proof, latest ->
-            if (latest.telegramLinked) {
-                authenticationChallengeGateway.unlinkTelegram(
-                    proof,
-                    AuthenticationSecurityPolicy.update(
-                        latest,
-                        telegramEnabled = false,
-                        telegramOtpEnabled = false,
-                    ),
-                ).onSuccess(::renderSecuritySettings).onFailure(::showFailure)
-            } else {
-                AuthenticationChallengeDialog(
-                    this@SecuritySettingsActivity,
-                    authenticationChallengeGateway,
-                    authenticationChallengeViewModel.controller,
-                ).run(
-                    title = getString(R.string.security_link_telegram),
-                ) { authenticationChallengeGateway.beginTelegramBinding(proof) }
-                    .onSuccess { loadSecuritySettings() }
-                    .onFailure { if (it !is java.util.concurrent.CancellationException) showFailure(it) }
-            }
-        }
+        withSecurityProof(PendingSecurityAction(ACTION_TELEGRAM_BINDING))
     }
 
     private fun showBindEmailDialog() {
@@ -261,17 +273,7 @@ class SecuritySettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.btn_confirm) { _, _ ->
                 val email = input.text?.toString()?.trim().orEmpty()
                 if (email.isBlank()) return@setPositiveButton
-                withSecurityProof { proof, _ ->
-                    AuthenticationChallengeDialog(
-                        this@SecuritySettingsActivity,
-                        authenticationChallengeGateway,
-                        authenticationChallengeViewModel.controller,
-                    ).run(
-                        title = getString(R.string.security_bind_email),
-                    ) { authenticationChallengeGateway.beginEmailBinding(proof, email) }
-                        .onSuccess { loadSecuritySettings() }
-                        .onFailure { if (it !is java.util.concurrent.CancellationException) showFailure(it) }
-                }
+                withSecurityProof(PendingSecurityAction(ACTION_EMAIL_BINDING, email))
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .showImeAware()
@@ -291,41 +293,37 @@ class SecuritySettingsActivity : AppCompatActivity() {
                 modes.indexOf(settings.loginMode),
             ) { dialog, position ->
                 dialog.dismiss()
-                withSecurityProof { proof, latest ->
-                    val mode = modes[position]
-                    val factor = if (mode == AuthenticationLoginMode.TELEGRAM_LOGIN) {
-                        AuthenticationFactor.TELEGRAM
-                    } else {
-                        latest.preferredFactor
-                    }
-                    authenticationChallengeGateway.updateSecuritySettings(
-                        proof,
-                        AuthenticationSecurityPolicy.update(latest, loginMode = mode, preferredFactor = factor),
-                    ).onSuccess(::renderSecuritySettings).onFailure(::showFailure)
-                }
+                withSecurityProof(PendingSecurityAction(ACTION_LOGIN_POLICY, modes[position].name))
             }
             .show()
     }
 
     private fun regenerateRecoveryCodes() {
-        withSecurityProof { proof, _ ->
-            authenticationChallengeGateway.generateRecoveryCodes(proof)
-                .onSuccess(::showRecoveryCodes)
-                .onFailure(::showFailure)
-        }
+        withSecurityProof(PendingSecurityAction(ACTION_RECOVERY_CODES))
     }
 
-    /** Requests a one-time proof without retaining its opaque value outside this callback. */
-    private fun withSecurityProof(action: suspend (AuthenticationChallengeReference, SecuritySettings) -> Unit) {
-        val settings = securitySettings ?: return
+    private fun withSecurityProof(action: PendingSecurityAction) {
+        authenticationChallengeViewModel.pendingSecurityAction = action
+        authenticationChallengeViewModel.securityFlowStage = STAGE_REAUTH_PROMPT
+        showReauthenticationPrompt()
+    }
+
+    private fun showReauthenticationPrompt() {
         val password = TextInputEditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            setText(authenticationChallengeViewModel.reauthenticationPassword)
         }
+        password.doAfterTextChanged { authenticationChallengeViewModel.reauthenticationPassword = it?.toString().orEmpty() }
         val layout = TextInputLayout(this).apply {
             hint = getString(R.string.security_reauthenticate_password)
             addView(password)
         }
-        val recovery = MaterialCheckBox(this).apply { text = getString(R.string.login_use_recovery_code) }
+        val recovery = MaterialCheckBox(this).apply {
+            text = getString(R.string.login_use_recovery_code)
+            isChecked = authenticationChallengeViewModel.useRecoveryCode
+            setOnCheckedChangeListener { _, checked -> authenticationChallengeViewModel.useRecoveryCode = checked }
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), 0, dp(24), 0)
@@ -337,36 +335,227 @@ class SecuritySettingsActivity : AppCompatActivity() {
             .setMessage(R.string.security_reauthenticate_message)
             .setView(content)
             .setPositiveButton(R.string.btn_confirm) { _, _ ->
+                authenticationChallengeViewModel.reauthenticationPassword = password.text?.toString().orEmpty()
+                authenticationChallengeViewModel.useRecoveryCode = recovery.isChecked
+                authenticationChallengeViewModel.securityFlowStage = STAGE_REAUTH
                 lifecycleScope.launch {
+                    resumeSecurityAction()
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> authenticationChallengeViewModel.clearPendingSecurityAction() }
+            .setOnCancelListener {
+                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+            }
+            .showImeAware()
+    }
+
+    private suspend fun resumeSecurityAction() {
+        if (securityFlowRunning) return
+        securityFlowRunning = true
+        try {
+            val action = authenticationChallengeViewModel.pendingSecurityAction ?: return
+            val stage = authenticationChallengeViewModel.securityFlowStage
+            when (stage) {
+                STAGE_OTP_ENROLLMENT -> restoreOtpEnrollment()
+                STAGE_RECOVERY_CODES -> authenticationChallengeViewModel.pendingRecoveryCodes?.let(::showRecoveryCodes)
+                    ?: showUnknownSecurityAction()
+                STAGE_DISPATCHING, STAGE_OTP_CONFIRM_DISPATCHING -> showUnknownSecurityAction()
+                STAGE_TELEGRAM_BINDING, STAGE_EMAIL_BINDING -> {
+                    val proof = authenticationChallengeViewModel.securityProof ?: return showUnknownSecurityAction()
+                    runBindingChallenge(action, proof)
+                }
+                else -> {
+                    val settings = securitySettings ?: authenticationChallengeGateway.securitySettings()
+                        .getOrElse { showFailure(it); return }
+                    securitySettings = settings
+                    val password = authenticationChallengeViewModel.reauthenticationPassword
+                    val recovery = authenticationChallengeViewModel.useRecoveryCode
                     AuthenticationChallengeDialog(
-                        this@SecuritySettingsActivity,
+                        this,
                         authenticationChallengeGateway,
                         authenticationChallengeViewModel.controller,
+                        authenticationChallengeViewModel,
                     ).run(
                         title = getString(R.string.security_reauthenticate),
-                        useRecoveryCode = recovery.isChecked,
+                        useRecoveryCode = recovery,
                         restartWithFactor = { factor ->
-                            authenticationChallengeGateway.beginReauthentication(
-                                password.text?.toString().orEmpty(),
-                                factor,
-                                recovery.isChecked,
-                            )
+                            authenticationChallengeGateway.beginReauthentication(password, factor, recovery)
                         },
                     ) {
                         authenticationChallengeGateway.beginReauthentication(
-                            password.text?.toString().orEmpty(),
+                            password,
                             settings.preferredFactor,
-                            recovery.isChecked,
+                            recovery,
                         )
                     }.onSuccess { completion ->
-                        completion.securityProof?.let { action(it, settings) }
-                            ?: showFailure(IllegalStateException(getString(R.string.auth_error)))
-                    }.onFailure { if (it !is java.util.concurrent.CancellationException) showFailure(it) }
+                        val proof = completion.securityProof
+                        if (proof == null) {
+                            authenticationChallengeViewModel.clearPendingSecurityAction()
+                            showFailure(IllegalStateException(getString(R.string.auth_error)))
+                        } else {
+                            authenticationChallengeViewModel.securityProof = proof
+                            performSecurityAction(action, proof, settings)
+                        }
+                    }.onFailure {
+                        if (it is java.util.concurrent.CancellationException) {
+                            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+                        } else {
+                            authenticationChallengeViewModel.clearPendingSecurityAction()
+                            showFailure(it)
+                        }
+                    }
                 }
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .showImeAware()
+        } finally {
+            securityFlowRunning = false
+        }
     }
+
+    private suspend fun performSecurityAction(
+        action: PendingSecurityAction,
+        proof: AuthenticationChallengeReference,
+        settings: SecuritySettings,
+    ) {
+        when (action.kind) {
+            ACTION_OTP_FACTOR -> {
+                val factor = runCatching { AuthenticationFactor.valueOf(action.argument) }.getOrNull()
+                if (factor == null) return clearAndReportUnknown()
+                if (action.flag) {
+                    authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                    authenticationChallengeGateway.enableOtpVerification(factor, proof)
+                        .onSuccess { enrollment ->
+                            if (factor == AuthenticationFactor.AUTHENTICATOR) showAuthenticatorEnrollment(enrollment, proof)
+                            else showEmailEnrollment(proof)
+                        }
+                        .onFailure {
+                            authenticationChallengeViewModel.clearPendingSecurityAction()
+                            restoreSwitch(factor, false)
+                            showFailure(it)
+                        }
+                } else {
+                    authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                    authenticationChallengeGateway.disableOtpVerification(factor, proof)
+                        .onSuccess {
+                            authenticationChallengeViewModel.clearPendingSecurityAction()
+                            loadSecuritySettings()
+                        }
+                        .onFailure {
+                            authenticationChallengeViewModel.clearPendingSecurityAction()
+                            restoreSwitch(factor, true)
+                            showFailure(it)
+                        }
+                }
+            }
+            ACTION_TELEGRAM_OTP -> {
+                authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                authenticationChallengeGateway.updateSecuritySettings(
+                    proof,
+                    AuthenticationSecurityPolicy.update(settings, telegramOtpEnabled = action.flag),
+                ).onSuccess {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    renderSecuritySettings(it)
+                }.onFailure {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    restoreSwitch(AuthenticationFactor.TELEGRAM, !action.flag)
+                    showFailure(it)
+                }
+            }
+            ACTION_TELEGRAM_BINDING -> if (settings.telegramLinked) {
+                authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                authenticationChallengeGateway.unlinkTelegram(
+                    proof,
+                    AuthenticationSecurityPolicy.update(settings, telegramEnabled = false, telegramOtpEnabled = false),
+                ).onSuccess {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    renderSecuritySettings(it)
+                }.onFailure {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    showFailure(it)
+                }
+            } else {
+                authenticationChallengeViewModel.securityFlowStage = STAGE_TELEGRAM_BINDING
+                runBindingChallenge(action, proof)
+            }
+            ACTION_EMAIL_BINDING -> {
+                authenticationChallengeViewModel.securityFlowStage = STAGE_EMAIL_BINDING
+                runBindingChallenge(action, proof)
+            }
+            ACTION_LOGIN_POLICY -> {
+                val mode = runCatching { AuthenticationLoginMode.valueOf(action.argument) }.getOrNull()
+                    ?: return clearAndReportUnknown()
+                val factor = if (mode == AuthenticationLoginMode.TELEGRAM_LOGIN) AuthenticationFactor.TELEGRAM
+                    else settings.preferredFactor
+                authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                authenticationChallengeGateway.updateSecuritySettings(
+                    proof,
+                    AuthenticationSecurityPolicy.update(settings, loginMode = mode, preferredFactor = factor),
+                ).onSuccess {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    renderSecuritySettings(it)
+                }.onFailure {
+                    authenticationChallengeViewModel.clearPendingSecurityAction()
+                    showFailure(it)
+                }
+            }
+            ACTION_RECOVERY_CODES -> {
+                authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
+                authenticationChallengeGateway.generateRecoveryCodes(proof)
+                    .onSuccess {
+                        authenticationChallengeViewModel.pendingRecoveryCodes = it
+                        authenticationChallengeViewModel.securityFlowStage = STAGE_RECOVERY_CODES
+                        showRecoveryCodes(it)
+                    }
+                    .onFailure {
+                        authenticationChallengeViewModel.clearPendingSecurityAction()
+                        showFailure(it)
+                    }
+            }
+            else -> clearAndReportUnknown()
+        }
+    }
+
+    private suspend fun runBindingChallenge(action: PendingSecurityAction, proof: AuthenticationChallengeReference) {
+        val isTelegram = action.kind == ACTION_TELEGRAM_BINDING
+        AuthenticationChallengeDialog(
+            this,
+            authenticationChallengeGateway,
+            authenticationChallengeViewModel.controller,
+            authenticationChallengeViewModel,
+        ).run(
+            title = getString(if (isTelegram) R.string.security_link_telegram else R.string.security_bind_email),
+        ) {
+            if (isTelegram) authenticationChallengeGateway.beginTelegramBinding(proof)
+            else authenticationChallengeGateway.beginEmailBinding(proof, action.argument)
+        }.onSuccess {
+            authenticationChallengeViewModel.clearPendingSecurityAction()
+            loadSecuritySettings()
+        }.onFailure {
+            if (it is java.util.concurrent.CancellationException) {
+                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+            } else {
+                authenticationChallengeViewModel.clearPendingSecurityAction()
+                showFailure(it)
+            }
+        }
+    }
+
+    private fun restoreOtpEnrollment() {
+        val proof = authenticationChallengeViewModel.securityProof ?: return showUnknownSecurityAction()
+        when (authenticationChallengeViewModel.pendingOtpFactor) {
+            AuthenticationFactor.AUTHENTICATOR -> authenticationChallengeViewModel.pendingOtpEnrollment
+                ?.let { showAuthenticatorEnrollment(it, proof) } ?: showUnknownSecurityAction()
+            AuthenticationFactor.EMAIL -> showEmailEnrollment(proof)
+            else -> showUnknownSecurityAction()
+        }
+    }
+
+    private fun showUnknownSecurityAction() {
+        authenticationChallengeViewModel.clearPendingSecurityAction()
+        Toast.makeText(this, R.string.security_action_result_unknown, Toast.LENGTH_LONG).show()
+        loadSecuritySettings()
+    }
+
+    private fun clearAndReportUnknown() = showUnknownSecurityAction()
 
     private fun restoreSwitch(factor: AuthenticationFactor, value: Boolean) {
         isUpdatingSwitch = true
@@ -380,11 +569,19 @@ class SecuritySettingsActivity : AppCompatActivity() {
     }
 
     private fun showRecoveryCodes(codes: List<String>) {
+        authenticationChallengeViewModel.pendingRecoveryCodes = codes
+        authenticationChallengeViewModel.securityFlowStage = STAGE_RECOVERY_CODES
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.security_recovery_codes_title)
             .setMessage(codes.joinToString("\n"))
             .setPositiveButton(android.R.string.ok, null)
-            .show()
+            .create()
+            .apply {
+                setOnDismissListener {
+                    if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+                }
+                show()
+            }
     }
 
     private fun loginModeLabel(mode: AuthenticationLoginMode): Int = when (mode) {
@@ -398,4 +595,23 @@ class SecuritySettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val STATE_SECURITY_ACTION = "security_action_pending"
+        const val STATE_CHALLENGE_ACTIVE = "security_challenge_active"
+        const val ACTION_OTP_FACTOR = "otp_factor"
+        const val ACTION_TELEGRAM_OTP = "telegram_otp"
+        const val ACTION_TELEGRAM_BINDING = "telegram_binding"
+        const val ACTION_EMAIL_BINDING = "email_binding"
+        const val ACTION_LOGIN_POLICY = "login_policy"
+        const val ACTION_RECOVERY_CODES = "recovery_codes"
+        const val STAGE_REAUTH_PROMPT = "reauth_prompt"
+        const val STAGE_REAUTH = "reauth"
+        const val STAGE_DISPATCHING = "dispatching"
+        const val STAGE_TELEGRAM_BINDING = "telegram_binding"
+        const val STAGE_EMAIL_BINDING = "email_binding"
+        const val STAGE_OTP_ENROLLMENT = "otp_enrollment"
+        const val STAGE_OTP_CONFIRM_DISPATCHING = "otp_confirm_dispatching"
+        const val STAGE_RECOVERY_CODES = "recovery_codes"
+    }
 }

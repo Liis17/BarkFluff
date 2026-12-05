@@ -1,10 +1,12 @@
 package com.barkfluff.client.editor
 
+import android.content.Context
 import android.net.Uri
+import java.io.File
 
 /**
- * In-memory кеш отредактированных версий картинок (crop/rotate/flip/draw).
- * Живёт пока открыт ImagePickerBottomSheet — clearAll() вызывается из его onDestroy.
+ * Хранит отредактированные версии изображений в приватном файле до завершения пикера.
+ * ByteArray остаётся вне Bundle; clearAll() вызывается при отправке, отмене и выходе из аккаунта.
  */
 object MediaEditCache {
 
@@ -35,24 +37,41 @@ object MediaEditCache {
         }
     }
 
-    private val edits: MutableMap<Uri, EditedImage> = mutableMapOf()
+    @Volatile
+    private var store: MediaEditStore? = null
+    private var editorCheckpointDirectory: File? = null
+
+    fun initialize(context: Context) {
+        if (store == null) {
+            synchronized(this) {
+                if (store == null) {
+                    val appContext = context.applicationContext
+                    store = MediaEditStore(File(appContext.noBackupFilesDir, "media-edits"))
+                    editorCheckpointDirectory = File(appContext.noBackupFilesDir, "media-editor-checkpoints")
+                }
+            }
+        }
+    }
 
     @Synchronized
     fun put(uri: Uri, edited: EditedImage) {
-        edits[uri] = edited
+        requireStore().put(uri.toString(), edited)
     }
 
     @Synchronized
-    fun get(uri: Uri): EditedImage? = edits[uri]
+    fun get(uri: Uri): EditedImage? = requireStore().get(uri.toString())
 
     @Synchronized
-    fun has(uri: Uri): Boolean = edits.containsKey(uri)
+    fun has(uri: Uri): Boolean = requireStore().has(uri.toString())
 
     @Synchronized
     fun clearAll() {
-        edits.clear()
+        requireStore().clearAll()
+        editorCheckpointDirectory?.deleteRecursively()
     }
 
     @Synchronized
-    fun snapshot(): Map<Uri, EditedImage> = edits.toMap()
+    private fun requireStore(): MediaEditStore = requireNotNull(store) {
+        "MediaEditCache must be initialized by BarkFluffApplication before use"
+    }
 }

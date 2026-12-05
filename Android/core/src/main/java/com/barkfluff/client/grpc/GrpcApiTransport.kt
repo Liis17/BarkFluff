@@ -404,6 +404,7 @@ open class GrpcApiTransport(context: Context) {
                     profilePosterFileId = user.profilePosterFileId,
                     registrationDate = user.registrationDate.seconds * 1000,
                     accountStatus = user.accountStatus,
+                    isBot = user.isBot,
                 )
             )
         } catch (e: Exception) {
@@ -1062,6 +1063,7 @@ open class GrpcApiTransport(context: Context) {
                     profilePosterFileId = user.profilePosterFileId,
                     registrationDate = user.registrationDate.seconds * 1000,
                     accountStatus = user.accountStatus,
+                    isBot = user.isBot,
                 )
             )
         } catch (e: Exception) {
@@ -1265,6 +1267,7 @@ open class GrpcApiTransport(context: Context) {
         profilePicturePreviewFileId = extractGuidFromUrl(profilePicturePreview),
         registrationDate = registrationDate.seconds * 1000,
         accountStatus = accountStatus,
+        isBot = isBot,
     )
 
     /**
@@ -1898,6 +1901,7 @@ open class GrpcApiTransport(context: Context) {
         val profilePosterFileId: String = "",
         val registrationDate: Long,
         val accountStatus: UsersApiOuterClass.AccountStatus = UsersApiOuterClass.AccountStatus.ACTIVE,
+        val isBot: Boolean = false,
     )
 
     data class ServerInfo(

@@ -43,6 +43,7 @@ public class Program
         builder.Services.AddHostedService<ServerRegistrationService>();
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 

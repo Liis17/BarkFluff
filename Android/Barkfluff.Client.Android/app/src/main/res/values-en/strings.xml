@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Add a caption…</string>
     <string name="share_btn_send">Send</string>
     <string name="share_sent_toast">Sent to %1$s</string>
+    <string name="share_staging">Adding to outgoing…</string>
+    <string name="share_sent_toast_short">Added</string>
+    <string name="share_result_uncertain">Result is unknown. Check Outgoing messages before trying again.</string>
     <string name="share_file_count">%1$d files</string>
 
     <!-- Welcome Screen -->
@@ -238,7 +241,7 @@
     <string name="reset_otp_digit_description">Digit %1$d of 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Search chats</string>
+    <string name="chat_search_hint">Search</string>
     <string name="chat_empty_title">It\'s empty here so far</string>
     <string name="chat_empty_description">Start a conversation by finding a user via search</string>
     <string name="btn_new_chat">New chat</string>
@@ -336,7 +339,7 @@
 
     <!-- Search -->
     <string name="search_users_hint">Search users</string>
-    <string name="search_recent_profiles_title">Recent profiles</string>
+    <string name="search_recent_profiles_title">Recent</string>
     <string name="search_recent_profiles_remove">Remove from recent profiles</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_try_different">Try a different search query</string>
@@ -837,7 +840,6 @@
     <string name="create_group_name_hint">Group name</string>
     <string name="create_group_name_required">Enter a group name</string>
     <string name="create_group_avatar">Add group photo</string>
-    <string name="create_group_search_members">Find members</string>
     <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Selected: %1$d</string>
     <string name="create_group_selected_title">Selected members</string>
@@ -845,8 +847,13 @@
     <string name="create_group_remove_selected_member">Remove %1$s</string>
     <string name="create_group_members_required">Select at least one member</string>
     <string name="create_group_confirm">Create</string>
+    <string name="create_group_next">Next</string>
+    <string name="create_group_members_title">Members</string>
+    <string name="create_group_recent_empty">No recent chats with people. Use search to find members</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
     <string name="create_group_avatar_failed">Could not upload cover</string>
+    <string name="create_group_avatar_missing">The cover image is unavailable. Choose it again.</string>
+    <string name="create_group_result_uncertain">Group creation may have completed. Check your chats before trying again.</string>
     <string name="cd_audio_call">Audio call</string>
     <string name="cd_video_call">Video call</string>
     <string name="group_info_title">Group info</string>
@@ -912,6 +919,7 @@
     <string name="call_livekit_connection_error">LiveKit connection error</string>
     <string name="call_reconnect_attempt">%1$s. Retrying %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Couldn\'t restore the connection</string>
+    <string name="call_process_interrupted">The call state could not be restored. Check the conversation before starting another call.</string>
     <string name="call_participant_default">Participant</string>
     <string name="call_mic_disable">Turn off microphone</string>
     <string name="call_mic_enable">Turn on microphone</string>
@@ -957,6 +965,7 @@
     <string name="call_direction_outgoing">Outgoing</string>
     <string name="call_direction_incoming">Incoming</string>
      <string name="call_accept_failed">Couldn\'t answer the call</string>
+    <string name="call_action_result_uncertain">The call action result is unknown. It was not repeated automatically.</string>
     <string name="call_server_not_configured">The call server is not configured</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, video on</string>
@@ -979,6 +988,11 @@
     <string name="notification_me">Me</string>
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply">Reply</string>
+    <string name="notification_reply_confirm_title">Send reply?</string>
+    <string name="notification_reply_confirm_message">Send this reply? %1$s</string>
+    <string name="notification_read_confirm_title">Mark messages as read?</string>
+    <string name="notification_read_confirm_message">Mark messages up to this notification as read?</string>
+    <string name="notification_action_confirm">Confirm</string>
     <string name="notification_reply_hint">Message</string>
     <string name="notification_reply_failed">Could not save your reply. Please try again.</string>
     <string name="notification_reply_queued">Queued</string>
@@ -1110,6 +1124,10 @@
     <string name="private_chat_password_description">Both participants need the shared password to decrypt messages.</string>
     <string name="private_chat_password_too_short">The password must contain at least 6 characters</string>
      <string name="private_chat_open_failed">Couldn\'t open the private chat: %1$s</string>
+    <string name="private_chat_create_uncertain_title">Private chat creation status is unknown</string>
+    <string name="private_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
+    <string name="encrypted_chat_create_uncertain_title">Chat creation status is unknown</string>
+    <string name="encrypted_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
 
     <!-- Registration runtime states -->
      <string name="register_crop_error">Couldn\'t crop the photo</string>
@@ -1132,6 +1150,7 @@
     <string name="register_account_confirmed">✓ Account confirmed</string>
      <string name="register_token_error">Couldn\'t create the token</string>
     <string name="register_photo_selected">Photo selected</string>
+    <string name="register_avatar_restore_missing">The photo could not be restored. Choose it again or continue without a photo.</string>
     <string name="register_photo_upload_error">Photo upload error: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Code copied</string>
@@ -1153,6 +1172,8 @@
     <string name="fast_auth_unknown">Unknown</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Error: %1$s</string>
+    <string name="fast_auth_result_uncertain">The Fast Auth result is unknown. Check connected devices before trying again.</string>
+    <string name="fast_auth_qr_expired">Confirmation was interrupted. Scan the QR code again.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">Exit app</string>
     <string name="logout_message">Are you sure you want to exit?</string>
@@ -1229,10 +1250,12 @@
      <string name="privacy_save_error">Couldn\'t save settings</string>
     <string name="folder_chats_empty">No chats selected</string>
      <string name="folder_save_error">Couldn\'t save the folder</string>
+    <string name="folder_save_uncertain">The folder may have been created. Check your folders before trying again.</string>
     <string name="folder_delete_title">Delete folder?</string>
     <string name="folder_delete_message">Chats will not be deleted, only the folder.</string>
      <string name="folder_delete_error">Couldn\'t delete</string>
     <string name="group_member_added">Member added</string>
+    <string name="group_member_result_uncertain">The result could not be confirmed. Check the group members before trying again.</string>
     <string name="group_members_load_error">Failed to load members</string>
     <string name="group_remove_member_message">Remove %1$s from the group?</string>
     <string name="group_name_empty">The name cannot be empty</string>
@@ -1252,6 +1275,7 @@
     <string name="forward_failed">Failed to forward</string>
     <string name="forward_success">Forwarded to %1$s</string>
     <string name="forward_partial">Forwarded: %1$d, errors: %2$d</string>
+    <string name="forward_interrupted">Forwarding was interrupted. Some messages may have been forwarded.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d chat</item>
         <item quantity="other">%1$d chats</item>
@@ -1262,6 +1286,7 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Failed to load</string>
+    <string name="media_download_interrupted">Download was interrupted. Open the file again to start a new download.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Remove from cache</string>
     <string name="file_not_in_cache">File not found in cache</string>
@@ -1314,6 +1339,7 @@
     <string name="update_invalid_url">Invalid update address</string>
     <string name="update_download_complete">Download complete</string>
     <string name="update_download_error">Download error</string>
+    <string name="update_download_interrupted">Download interrupted. Select an update to start again.</string>
     <string name="update_download_failed">Failed to download the update</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1380,6 +1406,7 @@
     <string name="register_login_mode_password_factor">Password and second factor</string>
     <string name="register_telegram_selected">Telegram will be used for confirmation</string>
     <string name="security_recovery_codes_title">Recovery codes</string>
+    <string name="security_action_result_unknown">The result of this action is unknown. Check your security settings before trying again.</string>
     <string name="login_mode_title">Sign-in method</string>
     <string name="login_mode_password">Password</string>
     <string name="login_mode_telegram">Sign in with Telegram</string>
@@ -1402,8 +1429,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">No second factor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Search chats</string>
-    <string name="search_chats_prompt">Find a conversation</string>
+    <string name="search_chats_hint">Search</string>
+    <string name="search_chats_prompt">Search</string>
     <string name="search_chats_description">Enter a contact’s name or a group title</string>
     <string name="search_chats_updating">Loading all conversations…</string>
     <string name="search_chats_cached">Searching saved and loaded chats. The list may be incomplete.</string>
@@ -1580,4 +1607,37 @@
     <string name="federated_status_unknown">Federation status unknown</string>
     <string name="federated_status_active">Federated chat is active</string>
     <string name="federated_status_rejected">The remote node rejected the chat</string>
+    <string name="privacy_section_on_device">On this device</string>
+    <string name="app_lock_screen_title">App is locked</string>
+    <string name="app_lock_locked_message">Unlock to access chats and account data.</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_open_device_settings">Open device security settings</string>
+    <string name="app_lock_exit">Close app</string>
+    <string name="app_lock_auth_title">Unlock BarkFluff</string>
+    <string name="app_lock_auth_subtitle">Use biometrics or your device screen lock</string>
+    <string name="app_lock_auth_unavailable">Set up a screen lock or strong biometric in Android Settings to use app lock.</string>
+    <string name="app_lock_auth_in_progress">Confirm your identity on the system prompt.</string>
+    <string name="app_lock_auth_failed">Authentication did not match. Try again.</string>
+    <string name="app_lock_auth_cancelled">Authentication was cancelled. The app remains locked.</string>
+    <string name="app_lock_auth_storage_error">The unlock grant could not be saved. The app remains locked.</string>
+    <string name="app_lock_device_security_title">Device security required</string>
+    <string name="app_lock_settings_title">App lock</string>
+    <string name="app_lock_section_title">Lock settings</string>
+    <string name="app_lock_enable_title">Lock app</string>
+    <string name="app_lock_enable_summary">Require device authentication before opening protected screens.</string>
+    <string name="app_lock_timeout_title">Lock after</string>
+    <string name="app_lock_timeout_immediately">Immediately</string>
+    <string name="app_lock_timeout_30_seconds">30 seconds</string>
+    <string name="app_lock_timeout_1_minute">1 minute</string>
+    <string name="app_lock_timeout_5_minutes">5 minutes</string>
+    <string name="app_lock_timeout_until_reboot">Until phone restarts</string>
+    <string name="app_lock_hide_text_title">Hide message previews</string>
+    <string name="app_lock_hide_text_summary">Hide message text in notifications and Recents while locked.</string>
+    <string name="app_lock_local_summary">App lock is stored on this device. Calls remain available while the app is locked.</string>
+    <string name="app_lock_settings_session_required">Sign in to change app lock settings.</string>
+    <string name="app_lock_settings_save_error">App lock settings could not be saved.</string>
+
+    <string name="app_lock_notification_hidden">Message hidden while the app is locked.</string>
+    <string name="app_lock_notification_action_pending">Unlock the app to confirm a notification action.</string>
+    <string name="widget_app_locked">Unlock the app to view chats.</string>
 </resources>
