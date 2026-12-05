@@ -71,7 +71,7 @@ class ChatHistoryTimelineTest {
         }
     }
 
-    private class FakeLookup(private val messages: List<Shared.Message>) : HistoryTargetLookup {
+    private class FakeLookup(private val messages: List<Shared.Message>) : HistoryTargetLookup<Shared.Message> {
         var calls = 0
         override suspend fun around(messageId: Long): Result<List<Shared.Message>> {
             calls++
@@ -79,8 +79,11 @@ class ChatHistoryTimelineTest {
         }
     }
 
-    private fun timeline(store: InMemoryHistoryStore, sync: HistorySyncPort, lookup: HistoryTargetLookup = FakeLookup(emptyList())) =
-        ChatHistoryTimeline(regular, store, sync, lookup)
+    private fun timeline(
+        store: InMemoryHistoryStore,
+        sync: HistorySyncPort,
+        lookup: HistoryTargetLookup<Shared.Message> = FakeLookup(emptyList()),
+    ) = ChatHistoryTimeline(regular, store, sync, lookup, RegularHistorySlots)
 
     @Test
     fun cachedWindowOpensWithoutAnySyncRequest() = runBlocking {
@@ -136,7 +139,7 @@ class ChatHistoryTimelineTest {
         val timeline = timeline(store, FakeSyncPort(store))
         timeline.openLatest().getOrThrow()
 
-        var snapshot: HistoryWindowSnapshot? = null
+        var snapshot: HistoryWindowSnapshot<Shared.Message>? = null
         repeat(4) { snapshot = timeline.loadOlder().getOrThrow() }
 
         val loaded = snapshot!!

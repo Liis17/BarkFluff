@@ -41,11 +41,17 @@ internal class RoomMessageHistoryStore(
     }
 
     override suspend fun findMessage(chat: HistoryChatKey, messageId: Long): Shared.Message? {
-        val slot = database().chatHistoryDao()
-            .slotByMessageId(scopeId, chat.chatId, chat.chatType.number, messageId)
-            ?: return null
+        val slot = findSlot(chat, messageId, PAYLOAD_REGULAR) ?: return null
         return Shared.Message.parseFrom(slot.payload)
     }
+
+    override suspend fun findPrivateMessage(chat: HistoryChatKey, messageId: Long): Shared.EncryptedMessage? {
+        val slot = findSlot(chat, messageId, PAYLOAD_PRIVATE) ?: return null
+        return Shared.EncryptedMessage.parseFrom(slot.payload)
+    }
+
+    private suspend fun findSlot(chat: HistoryChatKey, messageId: Long, payloadKind: Int): CachedHistorySlotEntity? =
+        database().chatHistoryDao().slotByMessageId(scopeId, chat.chatId, chat.chatType.number, messageId, payloadKind)
 
     override suspend fun commit(chat: HistoryChatKey, commit: HistoryPageCommit) {
         val db = database()

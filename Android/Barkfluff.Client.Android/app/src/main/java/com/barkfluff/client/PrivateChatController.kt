@@ -9,6 +9,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import barkfluff.shared.Shared
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.MessageItem
@@ -17,12 +19,20 @@ import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.ProtectedChatDraftKey
 import com.barkfluff.client.cache.ProtectedChatDraftKind
+import com.barkfluff.client.chat.PrivateChunkChatHistory
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityChatBinding
 import com.barkfluff.client.drafts.ProtectedChatComposerDraft
 import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
+import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistoryTargetMissingException
+import com.barkfluff.client.history.HistoryWindowSnapshot
+import com.barkfluff.client.history.MessageHistoryHub
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
+import com.barkfluff.client.history.PrivateSlotView
+import com.barkfluff.client.history.decryptPrivateSlots
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
@@ -38,6 +48,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
@@ -59,6 +72,7 @@ class PrivateChatController(
     private val globalParam: GlobalParam,
     private val chatId: String,
     private val chatDirectoryGateway: ChatDirectoryGateway,
+    private val messageHistoryHub: MessageHistoryHub,
 ) {
 
     private val cacheScope: CacheScope? = CacheScope.from(globalParam)
@@ -75,9 +89,20 @@ class PrivateChatController(
     private var historyKeyEpoch: Long? = null
     private var historyLoadJob: Job? = null
     private var historyGeneration = 0L
+    private val privateHistoryLock = Mutex()
+    private var privateHistory: PrivateChunkChatHistory? = null
+    private var privateHistoryUnsupported = false
+    private var privateWindow: HistoryWindowSnapshot<Shared.EncryptedMessage>? = null
+    private var privateCommittedCollector: Job? = null
+    private var privateRefreshJob: Job? = null
+    private var privatePagingJob: Job? = null
 
     companion object {
         private const val TAG = "PrivateChatController"
+        /** Ожидание синхронизации окна, как в обычном чате; по таймауту остаётся уже показанное окно. */
+        private const val SYNC_TIMEOUT_MS = 15_000L
+        /** Прокрутка ближе к краю окна (в сообщениях) догружает соседний чанк. */
+        private const val PAGING_EDGE = 10
     }
 
     fun start(
@@ -107,6 +132,7 @@ class PrivateChatController(
         resolveModeAndStart(inviteState, inviterUserId)
         observeRealtime()
         observeAccountScope()
+        observePrivateWindowPaging()
         activity.lifecycleScope.launch {
             var previous = networkAvailability.value
             networkAvailability.collect { availability ->
@@ -395,6 +421,15 @@ class PrivateChatController(
         historyGeneration++
         historyLoadJob?.cancel()
         historyLoadJob = null
+        privateRefreshJob?.cancel()
+        privatePagingJob?.cancel()
+        privateCommittedCollector?.cancel()
+        privateRefreshJob = null
+        privatePagingJob = null
+        privateCommittedCollector = null
+        privateWindow = null
+        privateHistory?.reset()
+        privateHistory = null
         historyUnlocked = false
         historyKeyEpoch = null
         unlockedDraftKeyEpoch = null
@@ -471,6 +506,10 @@ class PrivateChatController(
         val fromLocalSearch = searchTargetKeyEpoch != null
         historyLoadJob = activity.lifecycleScope.launch {
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
+            if (loadPrivateWindow(scope, epoch, generation)) {
+                historyUnlocked = true
+                return@launch
+            }
             if (includeCache || fromLocalSearch) {
                 val cached = try {
                     if (fromLocalSearch) chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
@@ -565,12 +604,18 @@ class PrivateChatController(
                     if (isCurrentScope(expectedScope, expectedUserId, expectedDeviceId)) {
                         runCatching { chatCacheRepository.savePrivateMessages(expectedScope, chatId, listOf(sent.raw)) }
                     }
-                    withContext(Dispatchers.Main.immediate) {
-                        if (!isUiActive()) return@withContext
+                    val windowShown = withContext(Dispatchers.Main.immediate) {
+                        val shown = privateWindowActive()
+                        if (!isUiActive() || shown) return@withContext shown
                         val newList = adapter.currentList + sent.toItem()
                         adapter.submitList(newList) {
                             binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
                         }
+                        shown
+                    }
+                    // В режиме окна отправленное сообщение появится после пересверки, а не добавляется в список.
+                    if (windowShown) {
+                        messageHistoryHub.invalidate(HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_PRIVATE))
                     }
                 } else {
                     val error = result.exceptionOrNull() ?: IllegalStateException("Private message send failed")
@@ -618,6 +663,11 @@ class PrivateChatController(
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     if (event.message.senderId == globalParam.userId) return@collect
+                    if (privateWindowActive()) {
+                        // Окно из чанков: новое сообщение попадёт в список через инвалидацию хаба, не напрямую.
+                        repo.markMessagesRead(chatId, event.message.id)
+                        return@collect
+                    }
                     val decrypted = repo.decryptIncoming(chatId, event.message) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     val newList = adapter.currentList + decrypted.toItem()
@@ -637,6 +687,7 @@ class PrivateChatController(
                     }
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
+                    if (privateWindowActive()) return@collect
                     val decrypted = repo.decryptIncoming(chatId, event.message) ?: return@collect
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
                     val current = adapter.currentList
@@ -655,13 +706,235 @@ class PrivateChatController(
                     if (searchTargetKeyEpoch != null) loadHistory()
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
+                    if (privateWindowActive()) return@collect
                     val updated = adapter.currentList.filterNot {
                         it.type == MessageType.MESSAGE && it.messageId == event.messageId
                     }
                     submitPrivateHistory(updated, scope, epoch, generation, scrollToTarget = false)
                 }
         }
+        activity.lifecycleScope.launch {
+            realtimeService.privateMessagesRead
+                .filter { it.chatId == chatId }
+                .collect { event -> privateHistory?.applyLiveWatermark(event.userId, event.lastReadMessageId) }
+        }
     }
+
+    // ─── История по чанкам ──────────────────────────────────────────────────
+
+    private fun privateWindowActive(): Boolean = privateWindow != null
+
+    /**
+     * Окно приватного чата из чанков: сначала кеш, затем синхронизация с таймаутом. true — окно показано и
+     * legacy-путь не нужен. false — окна нет, ошибка или unsupported: работает прежний путь.
+     */
+    private suspend fun loadPrivateWindow(scope: CacheScope, epoch: Long, generation: Long): Boolean {
+        val history = ensurePrivateHistory(scope) ?: return false
+        val hadWindow = privateWindow != null
+        val target = targetMessageId.takeIf { it > 0L }
+        val online = networkAvailability.value != NetworkAvailability.NONE
+        if (target != null) {
+            val outcome = if (online) {
+                withTimeoutOrNull(SYNC_TIMEOUT_MS) { history.jumpTo(target) }
+            } else {
+                history.jumpTo(target, requireSync = false)
+            }
+            return applyPrivateOutcome(outcome, scope, epoch, generation, scrollToBottom = false, targetId = target)
+        }
+        history.cached()?.let { cached ->
+            showPrivateWindow(cached, scope, epoch, generation, scrollToBottom = !hadWindow)
+        }
+        if (!online) return privateWindowActive()
+        val synced = withTimeoutOrNull(SYNC_TIMEOUT_MS) {
+            if (hadWindow) history.resync() else history.open()
+        }
+        return applyPrivateOutcome(synced, scope, epoch, generation, scrollToBottom = !hadWindow, targetId = null)
+    }
+
+    private suspend fun applyPrivateOutcome(
+        outcome: Result<HistoryWindowSnapshot<Shared.EncryptedMessage>>?,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollToBottom: Boolean,
+        targetId: Long?,
+    ): Boolean {
+        // Таймаут: уже показанное окно остаётся, иначе запрос уходит на legacy-путь.
+        if (outcome == null) return privateWindowActive()
+        return outcome.fold(
+            onSuccess = { snapshot ->
+                showPrivateWindow(snapshot, scope, epoch, generation, scrollToBottom, targetId)
+                if (!snapshot.hasNewer) snapshot.messages.maxOfOrNull { it.id }?.let(::markPrivateRead)
+                true
+            },
+            onFailure = { error ->
+                if (error is HistoryTargetMissingException && targetId != null) {
+                    Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+                    true
+                } else {
+                    handlePrivateFailure(error)
+                    false
+                }
+            },
+        )
+    }
+
+    /** Историю по чанкам подключает один раз на аккаунт; unsupported отключает её до конца экрана. */
+    private suspend fun ensurePrivateHistory(scope: CacheScope): PrivateChunkChatHistory? = privateHistoryLock.withLock {
+        if (privateHistoryUnsupported) return@withLock null
+        privateHistory?.let { return@withLock it }
+        val session = messageHistoryHub.sessionFor(scope) ?: return@withLock null
+        PrivateChunkChatHistory(session, chatId, repo).also { history ->
+            privateHistory = history
+            privateCommittedCollector?.cancel()
+            privateCommittedCollector = activity.lifecycleScope.launch {
+                history.committed.collect { onPrivateHistoryCommitted(history) }
+            }
+        }
+    }
+
+    /**
+     * Расшифровывает слоты окна вне Main и показывает его, если история ещё текущая. Ошибка одного слота
+     * оставляет слот в окне с заглушкой; окно и его соседи не затрагиваются.
+     */
+    private suspend fun showPrivateWindow(
+        snapshot: HistoryWindowSnapshot<Shared.EncryptedMessage>,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        scrollToBottom: Boolean,
+        targetId: Long? = null,
+    ) {
+        val views = withContext(Dispatchers.Default) {
+            decryptPrivateSlots(snapshot.messages) { raw -> repo.decryptIncoming(chatId, raw)?.plaintext }
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return
+        privateWindow = snapshot
+        submitPrivateWindow(views, scrollToBottom, targetId)
+        privateHistory?.let { history -> refreshPrivateReads(history, snapshot) }
+    }
+
+    /**
+     * Список окна. Переход к цели и первая загрузка прокручивают к низу или к цели, иначе первое видимое
+     * сообщение сохраняет позицию при догрузке и коммите.
+     */
+    private fun submitPrivateWindow(views: List<PrivateSlotView>, scrollToBottom: Boolean, targetId: Long?) {
+        val layout = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager
+        val anchorPosition = if (scrollToBottom || targetId != null) -1 else layout?.findFirstVisibleItemPosition() ?: -1
+        val anchorId = adapter.currentList.getOrNull(anchorPosition)?.messageId
+        val anchorOffset = layout?.findViewByPosition(anchorPosition)?.top ?: 0
+        val items = views.map { it.toWindowItem() }
+        adapter.submitList(items) {
+            if (!privateWindowActive()) return@submitList
+            val target = targetId?.let { id -> items.indexOfFirst { it.messageId == id } }?.takeIf { it >= 0 }
+            when {
+                target != null -> binding.messagesRecyclerView.scrollToPosition(target)
+                scrollToBottom -> binding.messagesRecyclerView.scrollToPosition(items.lastIndex.coerceAtLeast(0))
+                anchorId != null -> items.indexOfFirst { it.messageId == anchorId }.takeIf { it >= 0 }
+                    ?.let { layout?.scrollToPositionWithOffset(it, anchorOffset) }
+            }
+        }
+    }
+
+    private fun PrivateSlotView.toWindowItem(): MessageItem {
+        val text = when {
+            message.isDeleted -> activity.getString(R.string.message_deleted)
+            else -> plaintext ?: activity.getString(R.string.private_chat_decryption_failed)
+        }
+        return MessageItem(
+            messageId = message.id,
+            senderId = message.senderId,
+            text = text,
+            timestamp = message.sentAt.seconds * 1000L,
+            attachments = emptyList(),
+            type = MessageType.MESSAGE,
+        )
+    }
+
+    /** Прочтения окна догружаются после показа и не блокируют его. Ошибка не меняет окно. */
+    private fun refreshPrivateReads(history: PrivateChunkChatHistory, snapshot: HistoryWindowSnapshot<Shared.EncryptedMessage>) {
+        val ids = snapshot.messages.map { it.id }
+        activity.lifecycleScope.launch {
+            try {
+                history.refreshReads(ids)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not refresh private read states", error)
+            }
+        }
+    }
+
+    private fun markPrivateRead(lastReadMessageId: Long) {
+        activity.lifecycleScope.launch { repo.markMessagesRead(chatId, lastReadMessageId) }
+    }
+
+    /** Коммит приватного чата в кеше: окно перечитывается и сохраняет позицию. */
+    private fun onPrivateHistoryCommitted(history: PrivateChunkChatHistory) {
+        if (!privateWindowActive() || privateHistory !== history) return
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
+        val generation = historyGeneration
+        privateRefreshJob?.cancel()
+        privateRefreshJob = activity.lifecycleScope.launch {
+            history.refresh().fold(
+                onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollToBottom = false) },
+                onFailure = { error ->
+                    handlePrivateFailure(error)
+                    loadHistory(includeCache = true)
+                },
+            )
+        }
+    }
+
+    /** Прокрутка к краю окна догружает соседний чанк; новый запрос не стартует, пока предыдущий не завершён. */
+    private fun observePrivateWindowPaging() {
+        binding.messagesRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val window = privateWindow ?: return
+                if (privatePagingJob?.isActive == true) return
+                val layout = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                when {
+                    window.hasOlder && layout.findFirstVisibleItemPosition() < PAGING_EDGE ->
+                        pagePrivateWindow { loadOlder() }
+                    window.hasNewer && layout.findLastVisibleItemPosition() >= layout.itemCount - PAGING_EDGE ->
+                        pagePrivateWindow { loadNewer() }
+                }
+            }
+        })
+    }
+
+    private fun pagePrivateWindow(
+        load: suspend PrivateChunkChatHistory.() -> Result<HistoryWindowSnapshot<Shared.EncryptedMessage>>,
+    ) {
+        val scope = cacheScope ?: return
+        val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
+        val generation = historyGeneration
+        val history = privateHistory ?: return
+        privatePagingJob = activity.lifecycleScope.launch {
+            history.load().fold(
+                onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollToBottom = false) },
+                onFailure = { error ->
+                    handlePrivateFailure(error)
+                    loadHistory(includeCache = true)
+                },
+            )
+        }
+    }
+
+    /** Unsupported отключает историю по чанкам на весь экран; прочие ошибки сбрасывают окно до прежнего пути. */
+    private fun handlePrivateFailure(error: Throwable) {
+        privateWindow = null
+        if (error is MessageHistoryUnsupportedException) {
+            privateHistoryUnsupported = true
+            privateHistory = null
+            privateCommittedCollector?.cancel()
+            privateCommittedCollector = null
+        } else {
+            Log.w(TAG, "История приватного чата по чанкам недоступна для этого запроса", error)
+        }
+    }
+
 
     private fun PrivateChatRepository.DecryptedPrivateMessage.toItem(): MessageItem {
         return MessageItem(

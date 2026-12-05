@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.flow
 
 internal val regular = HistoryChatKey("chat-1", Shared.ChatType.CHAT_TYPE_REGULAR)
 
+internal val privateChat = HistoryChatKey("private-1", Shared.ChatType.CHAT_TYPE_PRIVATE)
+
 internal fun msg(sequence: Long, deleted: Boolean = false): Shared.Message =
     Shared.Message.newBuilder().setId(1_000L + sequence).setServerSequence(sequence).setIsDeleted(deleted).build()
 
@@ -98,6 +100,9 @@ internal class InMemoryHistoryStore : MessageHistoryStore {
 
     override suspend fun findMessage(chat: HistoryChatKey, messageId: Long): Shared.Message? =
         chunks[chat]?.values?.firstNotNullOfOrNull { chunk -> chunk.messages.firstOrNull { it.id == messageId } }
+
+    override suspend fun findPrivateMessage(chat: HistoryChatKey, messageId: Long): Shared.EncryptedMessage? =
+        chunks[chat]?.values?.firstNotNullOfOrNull { chunk -> chunk.privateMessages.firstOrNull { it.id == messageId } }
 
     override suspend fun commit(chat: HistoryChatKey, commit: HistoryPageCommit) {
         commitCount++

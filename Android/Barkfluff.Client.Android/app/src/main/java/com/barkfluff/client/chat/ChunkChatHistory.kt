@@ -10,6 +10,7 @@ import com.barkfluff.client.history.HistoryReadStates
 import com.barkfluff.client.history.HistoryReplyPreviews
 import com.barkfluff.client.history.HistoryTargetLookup
 import com.barkfluff.client.history.MessageHistorySession
+import com.barkfluff.client.history.RegularHistorySlots
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -28,8 +29,8 @@ class ChunkChatHistory(
     messages: MessageGateway,
 ) {
     private val chat = HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_REGULAR)
-    private val lookup = HistoryTargetLookup { messageId -> aroundLegacy(messages, chatId, messageId) }
-    private val timeline = ChatHistoryTimeline(chat, session.store, session.coordinator, lookup)
+    private val lookup = HistoryTargetLookup<Shared.Message> { messageId -> aroundLegacy(messages, chatId, messageId) }
+    private val timeline = ChatHistoryTimeline(chat, session.store, session.coordinator, lookup, RegularHistorySlots)
     private val readStates = HistoryReadStates(chat, session.remote)
     private val replyPreviews = HistoryReplyPreviews(chat, session.store, lookup)
 

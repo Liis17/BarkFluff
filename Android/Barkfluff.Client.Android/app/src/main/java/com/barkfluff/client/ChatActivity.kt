@@ -90,6 +90,7 @@ import com.barkfluff.client.domain.model.FederatedChatStatus
 import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.grpc.MediaHttpTransport
 import com.barkfluff.client.grpc.RealtimeService
+import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.adapter.StickerPanelAdapter
@@ -171,6 +172,7 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var globalParam: GlobalParam
     @Inject lateinit var realtimeService: RealtimeService
     @Inject lateinit var privateChatRepository: PrivateChatRepository
+    @Inject lateinit var messageHistoryHub: MessageHistoryHub
     @Inject lateinit var secretChatRepository: SecretChatRepository
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
     @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
@@ -1143,6 +1145,7 @@ class ChatActivity : AppCompatActivity() {
                     globalParam = globalParam,
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
+                    messageHistoryHub = messageHistoryHub,
                 )
                     .start(
                         inviteState,

@@ -37,7 +37,7 @@ class HistoryReplyPreviewsTest {
         return store
     }
 
-    private class CountingLookup(private val answer: suspend (Long) -> Result<List<Shared.Message>>) : HistoryTargetLookup {
+    private class CountingLookup(private val answer: suspend (Long) -> Result<List<Shared.Message>>) : HistoryTargetLookup<Shared.Message> {
         val calls = AtomicInteger()
         override suspend fun around(messageId: Long): Result<List<Shared.Message>> {
             calls.incrementAndGet()

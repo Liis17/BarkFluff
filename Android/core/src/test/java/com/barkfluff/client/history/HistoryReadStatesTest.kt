@@ -126,6 +126,51 @@ class HistoryReadStatesTest {
     }
 
     @Test
+    fun privateWatermarkOnlyMovesForwardPerUser() {
+        val states = HistoryReadStates(privateChat, ScriptedRemote { _, _, _ -> emptyList() })
+
+        states.applyPrivateWatermark(userId = 7L, lastReadMessageId = 10L)
+        states.applyPrivateWatermark(userId = 7L, lastReadMessageId = 4L)
+
+        assertEquals(setOf(7L), states.readersOf(10L))
+        assertEquals("откат watermark не действует", emptySet<Long>(), states.readersOf(11L))
+    }
+
+    @Test
+    fun privateWatermarkCoversOnlyMessageIdsUpToItAndEachUserSeparately() {
+        val states = HistoryReadStates(privateChat, ScriptedRemote { _, _, _ -> emptyList() })
+
+        states.applyPrivateWatermark(userId = 7L, lastReadMessageId = 10L)
+        states.applyPrivateWatermark(userId = 8L, lastReadMessageId = 3L)
+
+        assertEquals(setOf(7L, 8L), states.readersOf(3L))
+        assertEquals(setOf(7L), states.readersOf(9L))
+        assertEquals(emptySet<Long>(), states.readersOf(11L))
+    }
+
+    @Test
+    fun privateWatermarkIsDroppedAfterReset() {
+        val states = HistoryReadStates(privateChat, ScriptedRemote { _, _, _ -> emptyList() })
+        states.applyPrivateWatermark(userId = 7L, lastReadMessageId = 10L)
+
+        states.reset()
+
+        assertEquals(emptySet<Long>(), states.readersOf(5L))
+    }
+
+    @Test
+    fun privateWatermarkIsRejectedForRegularChat() {
+        val states = HistoryReadStates(regular, ScriptedRemote { _, _, _ -> emptyList() })
+
+        try {
+            states.applyPrivateWatermark(userId = 7L, lastReadMessageId = 10L)
+            fail("watermark приватного чата не применяется к обычному")
+        } catch (expected: IllegalArgumentException) {
+            // ожидаемо
+        }
+    }
+
+    @Test
     fun applyLeavesMessagesWithoutKnownReadersUntouched() {
         val states = HistoryReadStates(regular, ScriptedRemote { _, _, _ -> emptyList() })
         val original = message(3L, readBy = listOf(8L))

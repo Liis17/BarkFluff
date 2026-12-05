@@ -1,6 +1,5 @@
 package com.barkfluff.client.history
 
-import barkfluff.shared.Shared
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -12,17 +11,17 @@ interface HistorySyncPort {
 }
 
 /**
- * Legacy ListMessages вокруг ID. Используется только чтобы узнать serverSequence цели, которой нет в кеше,
- * и для превью оригинала ответа. Успех без сообщения с нужным ID означает «нет такого сообщения».
+ * Legacy-запрос вокруг ID (ListMessages или ListPrivateMessages). Используется только чтобы узнать serverSequence
+ * цели, которой нет в кеше, и для превью оригинала ответа. Успех без сообщения с нужным ID означает «нет такого сообщения».
  */
-fun interface HistoryTargetLookup {
-    suspend fun around(messageId: Long): Result<List<Shared.Message>>
+fun interface HistoryTargetLookup<T : Any> {
+    suspend fun around(messageId: Long): Result<List<T>>
 }
 
-/** Окно для UI: сообщения (включая tombstone) по возрастанию sequence и признаки направлений. */
-data class HistoryWindowSnapshot(
+/** Окно для UI: слоты (включая tombstone) по возрастанию sequence и признаки направлений. */
+data class HistoryWindowSnapshot<T : Any>(
     val window: HistoryWindow,
-    val messages: List<Shared.Message>,
+    val messages: List<T>,
 ) {
     val hasOlder: Boolean get() = window.olderExists
     val hasNewer: Boolean get() = window.newerExists
@@ -42,17 +41,18 @@ class HistoryWindowIncompleteException(message: String) : IllegalStateException(
  * Сообщения возвращаются без прочтений и без превью ответа: их добавляют [HistoryReadStates] и
  * [HistoryReplyPreviews], потому что chunk-ответ их не содержит.
  */
-class ChatHistoryTimeline(
+class ChatHistoryTimeline<T : Any>(
     private val chat: HistoryChatKey,
     private val store: MessageHistoryStore,
     private val sync: HistorySyncPort,
-    private val lookup: HistoryTargetLookup,
+    private val lookup: HistoryTargetLookup<T>,
+    private val kind: HistorySlotKind<T>,
 ) {
     private val lock = Mutex()
     private var window: HistoryWindow? = null
 
     /** Окно из кеша без сети: null, если чат не сохранён или кеш неполон. Сеть и валидацию не трогает. */
-    suspend fun cached(): HistoryWindowSnapshot? = lock.withLock {
+    suspend fun cached(): HistoryWindowSnapshot<T>? = lock.withLock {
         val highWater = store.anchor(chat)?.highWater ?: return@withLock null
         val candidate = rebaseTo(highWater)
         val messages = readMessages(candidate) ?: return@withLock null
@@ -61,30 +61,30 @@ class ChatHistoryTimeline(
     }
 
     /** Синхронизирует чат и открывает окно у хвоста. Ошибка синхронизации возвращается как есть. */
-    suspend fun openLatest(): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun openLatest(): Result<HistoryWindowSnapshot<T>> = guarded {
         sync.await(chat).getOrThrow()
         showWindow(HistoryWindow.latest(highWater()), revalidatePresent = true)
     }
 
     /** Перечитывает кеш после коммита: окно переносится на новый high water, видимые чанки ревалидируются. */
-    suspend fun refresh(): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun refresh(): Result<HistoryWindowSnapshot<T>> = guarded {
         showWindow(rebaseTo(highWater()), revalidatePresent = true)
     }
 
     /** После инвалидации или переподключения: дождаться синхронизации, затем перечитать окно, сохранив позицию. */
-    suspend fun resync(): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun resync(): Result<HistoryWindowSnapshot<T>> = guarded {
         sync.await(chat).getOrThrow()
         showWindow(rebaseTo(highWater()), revalidatePresent = true)
     }
 
     /** Расширяет окно вверх одним чанком; без «старше есть» возвращает текущее окно. */
-    suspend fun loadOlder(): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun loadOlder(): Result<HistoryWindowSnapshot<T>> = guarded {
         if (window == null) return@guarded showWindow(HistoryWindow.latest(highWater()), revalidatePresent = false)
         showWindow(rebaseTo(highWater()).withOlderChunk(), revalidatePresent = false)
     }
 
     /** Расширяет окно вниз одним чанком; без «новее есть» возвращает текущее окно. */
-    suspend fun loadNewer(): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun loadNewer(): Result<HistoryWindowSnapshot<T>> = guarded {
         if (window == null) return@guarded showWindow(HistoryWindow.latest(highWater()), revalidatePresent = false)
         showWindow(rebaseTo(highWater()).withNewerChunk(), revalidatePresent = false)
     }
@@ -93,7 +93,7 @@ class ChatHistoryTimeline(
      * Переход к сообщению: позиция из кеша, иначе ограниченный lookup по ID только ради serverSequence.
      * Окно строится вокруг позиции и ревалидирует свои чанки. Без [requireSync] (офлайн) синхронизации не ждём.
      */
-    suspend fun jumpTo(messageId: Long, requireSync: Boolean = true): Result<HistoryWindowSnapshot> = guarded {
+    suspend fun jumpTo(messageId: Long, requireSync: Boolean = true): Result<HistoryWindowSnapshot<T>> = guarded {
         if (requireSync) sync.await(chat).getOrThrow()
         val highWater = highWater()
         val sequence = locate(messageId)
@@ -103,13 +103,15 @@ class ChatHistoryTimeline(
 
     /** Позиция сообщения: из кеша, иначе из lookup. Lookup без нужного ID — цель отсутствует. */
     private suspend fun locate(messageId: Long): Long {
-        store.findMessage(chat, messageId)?.let { cached ->
-            if (cached.serverSequence > 0L) return cached.serverSequence
+        kind.findCached(store, chat, messageId)?.let { cached ->
+            val sequence = kind.sequence(cached)
+            if (sequence > 0L) return sequence
         }
-        val found = lookup.around(messageId).getOrThrow().firstOrNull { it.id == messageId }
+        val found = lookup.around(messageId).getOrThrow().firstOrNull { kind.messageId(it) == messageId }
             ?: throw HistoryTargetMissingException(messageId)
-        if (found.serverSequence <= 0L) throw HistoryWindowIncompleteException("Target $messageId has no server sequence")
-        return found.serverSequence
+        val sequence = kind.sequence(found)
+        if (sequence <= 0L) throw HistoryWindowIncompleteException("Target $messageId has no server sequence")
+        return sequence
     }
 
     private suspend fun highWater(): Long = store.anchor(chat)?.highWater ?: 0L
@@ -125,7 +127,7 @@ class ChatHistoryTimeline(
      * Ревалидирует нужные чанки, перечитывает их из кеша и только тогда объявляет окно текущим.
      * Чанк, который сервер уже отдал как изменённый, не остаётся в окне со старым содержимым.
      */
-    private suspend fun showWindow(target: HistoryWindow, revalidatePresent: Boolean): HistoryWindowSnapshot {
+    private suspend fun showWindow(target: HistoryWindow, revalidatePresent: Boolean): HistoryWindowSnapshot<T> {
         ensureChunks(target, revalidatePresent)
         val messages = readMessages(target)
             ?: throw HistoryWindowIncompleteException("window ${target.firstSequence}..${target.lastSequence} is not cached")
@@ -159,14 +161,14 @@ class ChatHistoryTimeline(
         }
     }
 
-    /** Сообщения окна из кеша; null, если хотя бы один чанк отсутствует или не совпадает с границами. */
-    private suspend fun readMessages(target: HistoryWindow): List<Shared.Message>? {
+    /** Слоты окна из кеша; null, если хотя бы один чанк отсутствует или не совпадает с границами. */
+    private suspend fun readMessages(target: HistoryWindow): List<T>? {
         val ids = target.chunkIds()
         if (ids.isEmpty()) return emptyList()
-        return target.assemble(store.chunks(chat, ids))
+        return target.assembleSlots(store.chunks(chat, ids), kind)
     }
 
-    private suspend fun guarded(block: suspend () -> HistoryWindowSnapshot): Result<HistoryWindowSnapshot> = lock.withLock {
+    private suspend fun guarded(block: suspend () -> HistoryWindowSnapshot<T>): Result<HistoryWindowSnapshot<T>> = lock.withLock {
         try {
             Result.success(block())
         } catch (cancelled: CancellationException) {

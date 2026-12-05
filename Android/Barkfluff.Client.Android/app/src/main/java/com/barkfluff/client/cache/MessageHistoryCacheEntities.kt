@@ -78,12 +78,18 @@ interface ChatHistoryDao {
     )
     suspend fun slots(scopeId: String, chatId: String, chatType: Int, chunkIds: List<Long>): List<CachedHistorySlotEntity>
 
-    /** Слот обычного сообщения по ID. Индекса по messageId нет: поиск идёт внутри префикса одного чата. */
+    /** Слот сообщения заданного вида (обычное или приватное) по ID. Индекса по messageId нет: поиск идёт внутри префикса одного чата. */
     @Query(
         "SELECT * FROM cached_history_slots WHERE scopeId = :scopeId AND chatId = :chatId AND chatType = :chatType " +
-            "AND messageId = :messageId AND payloadKind = 0 LIMIT 1",
+            "AND messageId = :messageId AND payloadKind = :payloadKind LIMIT 1",
     )
-    suspend fun slotByMessageId(scopeId: String, chatId: String, chatType: Int, messageId: Long): CachedHistorySlotEntity?
+    suspend fun slotByMessageId(
+        scopeId: String,
+        chatId: String,
+        chatType: Int,
+        messageId: Long,
+        payloadKind: Int,
+    ): CachedHistorySlotEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChunks(rows: List<CachedHistoryChunkEntity>)

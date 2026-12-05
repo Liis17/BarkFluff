@@ -154,22 +154,28 @@ data class HistoryWindow(
 }
 
 /**
- * Собирает сообщения окна из чанков по возрастанию sequence. Возвращает null, если хотя бы одного чанка
+ * Собирает слоты окна из чанков по возрастанию sequence. Возвращает null, если хотя бы одного чанка
  * окна нет или его слоты не совпадают с границами: такое окно нельзя показать, пока не загружены недостающие чанки.
  */
-internal fun HistoryWindow.assemble(chunks: Collection<HistoryChunk>): List<Shared.Message>? {
+internal fun <T : Any> HistoryWindow.assembleSlots(chunks: Collection<HistoryChunk>, kind: HistorySlotKind<T>): List<T>? {
     if (slotCount <= 0L) return emptyList()
     val byId = chunks.associateBy { it.chunkId }
-    val result = ArrayList<Shared.Message>(slotCount.toInt())
+    val result = ArrayList<T>(slotCount.toInt())
     for (id in chunkIds()) {
         val chunk = byId[id] ?: return null
         val bounds = historyChunkBounds(id, highWater)
         if (chunk.firstSequence != bounds.first || chunk.lastSequence != bounds.last) return null
-        if (chunk.messages.size.toLong() != chunk.slotCount) return null
-        chunk.messages.forEach { message ->
-            if (message.serverSequence !in bounds) return null
-            if (message.serverSequence in firstSequence..lastSequence) result += message
+        val slots = kind.slots(chunk)
+        if (slots.size.toLong() != chunk.slotCount) return null
+        slots.forEach { slot ->
+            val sequence = kind.sequence(slot)
+            if (sequence !in bounds) return null
+            if (sequence in firstSequence..lastSequence) result += slot
         }
     }
     return result
 }
+
+/** Сообщения обычного чата окна; см. [assembleSlots]. */
+internal fun HistoryWindow.assemble(chunks: Collection<HistoryChunk>): List<Shared.Message>? =
+    assembleSlots(chunks, RegularHistorySlots)

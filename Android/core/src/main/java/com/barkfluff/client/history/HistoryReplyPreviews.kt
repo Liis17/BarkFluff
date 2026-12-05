@@ -20,7 +20,7 @@ import kotlinx.coroutines.sync.withPermit
 class HistoryReplyPreviews(
     private val chat: HistoryChatKey,
     private val store: MessageHistoryStore,
-    private val lookup: HistoryTargetLookup,
+    private val lookup: HistoryTargetLookup<Shared.Message>,
     maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
 ) {
     private val gate = Semaphore(maxConcurrent)

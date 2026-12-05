@@ -402,7 +402,7 @@ class ChatViewModel @Inject constructor(
     private val chunkHistoryLock = Mutex()
     private var chunkHistory: ChunkChatHistory? = null
     private var chunkHistoryUnsupported = false
-    private var chunkWindow: HistoryWindowSnapshot? = null
+    private var chunkWindow: HistoryWindowSnapshot<Shared.Message>? = null
     private val chunkReplyPreviews = mutableMapOf<Long, Shared.ReplyInfo>()
 
     private fun emitEffect(effect: ChatEffect) {
@@ -836,18 +836,18 @@ class ChatViewModel @Inject constructor(
     private fun chunkHistoryActive(): Boolean = chunkHistoryEnabled() && chunkWindow != null
 
     /** Показывает окно и запускает догрузку прочтений и превью ответов для него. */
-    private fun showChunkWindow(snapshot: HistoryWindowSnapshot) {
+    private fun showChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         applyChunkWindow(snapshot)
         viewModelScope.launch { refreshChunkExtras() }
     }
 
-    private fun applyChunkWindow(snapshot: HistoryWindowSnapshot) {
+    private fun applyChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         chunkWindow = snapshot
         applyChunkWindowRows(snapshot)
     }
 
     /** Строки окна: прочтения и превью из памяти; tombstone показывается как системная строка «сообщение удалено». */
-    private fun applyChunkWindowRows(snapshot: HistoryWindowSnapshot) {
+    private fun applyChunkWindowRows(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         val history = chunkHistory ?: return
         val messages = history.withKnownReads(snapshot.messages).map { message ->
             val preview = chunkReplyPreviews[message.id]
@@ -938,7 +938,7 @@ class ChatViewModel @Inject constructor(
     private suspend fun loadChunkWindow(version: Long, target: MessageTarget?): Boolean {
         val history = chunkHistory?.takeIf { chunkHistoryEnabled() } ?: return false
         val online = hasNetwork
-        val outcome: Result<HistoryWindowSnapshot>? = when {
+        val outcome: Result<HistoryWindowSnapshot<Shared.Message>>? = when {
             target != null -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) {
                 history.jumpTo(target.messageId, requireSync = online)
             }
