@@ -1163,6 +1163,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     globalParam = globalParam,
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
+                    messageHistoryHub = messageHistoryHub,
                 )
                     .start(
                         inviteState,

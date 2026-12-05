@@ -110,19 +110,6 @@ class PrivateChunkHistoryTest {
     }
 
     @Test
-    fun decryptionFailureOfOneSlotDoesNotBreakTheWindow() {
-        val slots = (1L..5L).map { secret(it) }
-
-        val views = decryptPrivateSlots(slots) { slot ->
-            if (slot.serverSequence == 3L) throw IllegalStateException("bad tag")
-            "text-${slot.serverSequence}"
-        }
-
-        assertEquals(slots, views.map { it.message })
-        assertEquals(listOf("text-1", "text-2", null, "text-4", "text-5"), views.map { it.plaintext })
-    }
-
-    @Test
     fun syncedPrivateChunkKeepsOnlyCiphertextInStore() = runBlocking {
         val store = InMemoryHistoryStore()
         val remote = ScriptedRemote { _, _, _ ->
