@@ -15,7 +15,7 @@ class MessageHistorySyncEngineTest {
     private fun engine(store: InMemoryHistoryStore, remote: ScriptedRemote) = MessageHistorySyncEngine(store, remote)
 
     private fun seedCache(store: InMemoryHistoryStore, scope: String, revision: Long) {
-        store.anchors[regular] = HistoryAnchor(scope, lastChunkId = 1, lastChunkHash = "h1", observedRevision = revision, highWater = 70, ready = true)
+        store.anchors[regular] = HistoryAnchor(scope, lastChunkId = 1, lastChunkHash = "h1", observedRevision = revision, highWater = 70)
         store.chunks[regular] = mutableMapOf(1L to HistoryChunk(1, 1, 50, "h1", messages = msgRange(1, 50)))
     }
 
@@ -33,7 +33,7 @@ class MessageHistorySyncEngineTest {
         val outcomes = engine(store, remote).sync(listOf(regular))
 
         assertEquals(mapOf(regular to HistoryChatOutcome.COMMITTED), outcomes)
-        assertEquals(HistoryAnchor("S", 1, "h1", observedRevision = 5, highWater = 70, ready = true), store.anchors[regular])
+        assertEquals(HistoryAnchor("S", 1, "h1", observedRevision = 5, highWater = 70), store.anchors[regular])
         assertEquals(20, store.chunks[regular]!![0L]!!.messages.size)
         // Первый запрос без кеша: курсора нет, scope пустой.
         val cursor = remote.syncCalls.single().single()
@@ -81,7 +81,7 @@ class MessageHistorySyncEngineTest {
     fun continuationResumesFromSavedAnchorWithPageRevision() = runBlocking {
         val store = InMemoryHistoryStore()
         // Кеш есть, но сформированных чанков ещё нет: сервер начинает с чанка 1 (has_cache=true, id=0).
-        store.anchors[regular] = HistoryAnchor("S", lastChunkId = 0, lastChunkHash = "", observedRevision = 0, highWater = 0, ready = false)
+        store.anchors[regular] = HistoryAnchor("S", lastChunkId = 0, lastChunkHash = "", observedRevision = 0, highWater = 0)
         val remote = ScriptedRemote { call, _, _ ->
             if (call == 0) {
                 listOf(
@@ -109,7 +109,7 @@ class MessageHistorySyncEngineTest {
         assertEquals(1L, second.lastChunkId)
         assertEquals("h1", second.lastChunkHash)
         assertEquals(7L, second.expectedRevision)
-        assertEquals(HistoryAnchor("S", 2, "h2", observedRevision = 7, highWater = 120, ready = true), store.anchors[regular])
+        assertEquals(HistoryAnchor("S", 2, "h2", observedRevision = 7, highWater = 120), store.anchors[regular])
     }
 
     @Test
@@ -133,7 +133,7 @@ class MessageHistorySyncEngineTest {
         assertEquals(HistoryChatOutcome.COMMITTED, outcomes[regular])
         val retry = remote.syncCalls[1].single()
         assertFalse(retry.hasCache)
-        assertEquals(HistoryAnchor("S-new", 0, "", observedRevision = 2, highWater = 10, ready = true), store.anchors[regular])
+        assertEquals(HistoryAnchor("S-new", 0, "", observedRevision = 2, highWater = 10), store.anchors[regular])
         assertNull(store.chunks[regular]!![1L])
     }
 

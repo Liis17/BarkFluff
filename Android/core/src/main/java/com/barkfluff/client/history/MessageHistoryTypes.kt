@@ -23,7 +23,6 @@ data class HistoryChatKey(val chatId: String, val chatType: Shared.ChatType) {
 /**
  * Курсор чата, сохранённый вместе с чанками. [lastChunkId] — последний полностью сохранённый сформированный
  * чанк; хвост им не является. [observedRevision] — наблюдаемая ревизия: более старые кадры отбрасываются.
- * [ready] — хвост авторитетен, последняя страница завершена без продолжения.
  */
 data class HistoryAnchor(
     val serverScopeId: String,
@@ -31,7 +30,6 @@ data class HistoryAnchor(
     val lastChunkHash: String,
     val observedRevision: Long,
     val highWater: Long,
-    val ready: Boolean,
 )
 
 /**

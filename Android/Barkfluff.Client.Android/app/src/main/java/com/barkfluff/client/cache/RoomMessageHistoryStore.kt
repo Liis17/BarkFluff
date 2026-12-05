@@ -132,7 +132,6 @@ internal class RoomMessageHistoryStore(
         lastChunkHash = lastChunkHash,
         observedRevision = observedRevision,
         highWater = highWater,
-        ready = ready,
     )
 
     private fun HistoryAnchor.toEntity(chat: HistoryChatKey) = CachedHistoryChatStateEntity(
@@ -144,7 +143,6 @@ internal class RoomMessageHistoryStore(
         lastChunkHash = lastChunkHash,
         observedRevision = observedRevision,
         highWater = highWater,
-        ready = ready,
     )
 
     private fun CachedHistoryChunkEntity.toDomain(slots: List<CachedHistorySlotEntity>): HistoryChunk {

@@ -35,8 +35,8 @@ class MessageHistoryMigrationTest {
             }
             execSQL(
                 "INSERT INTO cached_history_chat_states(scopeId, chatId, chatType, serverScopeId, lastChunkId, " +
-                    "lastChunkHash, observedRevision, highWater, ready) " +
-                    "VALUES ('scope', 'chat', 0, 'S', 1, 'h1', 5, 70, 1)"
+                    "lastChunkHash, observedRevision, highWater) " +
+                    "VALUES ('scope', 'chat', 0, 'S', 1, 'h1', 5, 70)"
             )
             execSQL(
                 "INSERT INTO cached_history_slots(scopeId, chatId, chatType, chunkId, sequence, messageId, deleted, " +

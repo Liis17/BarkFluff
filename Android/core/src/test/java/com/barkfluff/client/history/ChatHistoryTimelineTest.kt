@@ -36,7 +36,7 @@ class ChatHistoryTimelineTest {
                 formedChunks = chunkIds.filter { it > 0L }.map { chunk(it, highWater, "v") },
                 tail = chunkIds.firstOrNull { it == 0L }?.let { chunk(0, highWater, "v") },
                 dropTail = false,
-                anchor = HistoryAnchor("scope", lastFormedChunkId(highWater), "h", 1, highWater, ready = true),
+                anchor = HistoryAnchor("scope", lastFormedChunkId(highWater), "h", 1, highWater),
             ),
         )
     }

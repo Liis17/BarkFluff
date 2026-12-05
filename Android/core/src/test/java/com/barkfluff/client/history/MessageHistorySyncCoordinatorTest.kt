@@ -249,7 +249,7 @@ class MessageHistorySyncCoordinatorTest {
 
     /** Кеш чата regular: anchor на ревизии [revision] и сформированный чанк 1. */
     private fun seedRegular(store: InMemoryHistoryStore, revision: Long) {
-        store.anchors[regular] = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h1", observedRevision = revision, highWater = 70, ready = true)
+        store.anchors[regular] = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h1", observedRevision = revision, highWater = 70)
         store.chunks[regular] = mutableMapOf(1L to HistoryChunk(1, 1, 50, "h1", messages = msgRange(1, 50)))
     }
 
@@ -323,7 +323,7 @@ class MessageHistorySyncCoordinatorTest {
             coordinator.stop()
         }
 
-        assertEquals(HistoryAnchor("S", 1, "h1", 5, 70, ready = true), store.anchors[regular])
+        assertEquals(HistoryAnchor("S", 1, "h1", 5, 70), store.anchors[regular])
         assertEquals(0, remote.syncCalls.value)
     }
 

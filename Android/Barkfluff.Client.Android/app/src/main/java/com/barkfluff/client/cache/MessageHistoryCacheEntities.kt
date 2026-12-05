@@ -21,7 +21,6 @@ data class CachedHistoryChatStateEntity(
     val lastChunkHash: String,
     val observedRevision: Long,
     val highWater: Long,
-    val ready: Boolean,
 )
 
 /** Заголовок чанка (chunkId = 0 — хвост). Слоты хранятся отдельно и идут по sequence. */

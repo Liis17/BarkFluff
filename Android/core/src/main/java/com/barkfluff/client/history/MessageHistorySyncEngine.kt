@@ -29,11 +29,11 @@ class MessageHistorySyncEngine(
     private data class Work(val chat: HistoryChatKey, val expectedRevision: Long, val restarts: Int)
 
     /**
-     * Синхронизирует до [MAX_BATCH_CHATS] чатов. Возвращает итог только для завершённых чатов; чаты,
+     * Синхронизирует до [HistoryLimits.MAX_BATCH_CHATS] чатов. Возвращает итог только для завершённых чатов; чаты,
      * которым понадобился повтор, доводятся внутри пакета и попадают в результат после последней страницы.
      */
     suspend fun sync(chats: List<HistoryChatKey>): Map<HistoryChatKey, HistoryChatOutcome> {
-        require(chats.isNotEmpty() && chats.size <= MAX_BATCH_CHATS) { "batch size ${chats.size}" }
+        require(chats.isNotEmpty() && chats.size <= HistoryLimits.MAX_BATCH_CHATS) { "batch size ${chats.size}" }
         require(chats.toSet().size == chats.size) { "duplicate chats in batch" }
         val outcomes = linkedMapOf<HistoryChatKey, HistoryChatOutcome>()
         var round = chats.map { Work(it, expectedRevision = 0L, restarts = 0) }
@@ -74,7 +74,7 @@ class MessageHistorySyncEngine(
                 is PageStep.Done -> {
                     finished += key
                     val commit = step.commit
-                    if (commit != null) commitPage(key, anchors.getValue(key), commit)
+                    if (commit != null) commitPage(key, commit)
                     if (step.nextChunkId > 0L) {
                         next += Work(key, expectedRevision = step.revision, restarts = current.restarts)
                     } else {
@@ -110,10 +110,8 @@ class MessageHistorySyncEngine(
         return Work(work.chat, expectedRevision, work.restarts + 1)
     }
 
-    private suspend fun commitPage(chat: HistoryChatKey, previous: HistoryAnchor?, commit: HistoryPageCommit) {
-        val next = commit.anchor
-        // Смена scope внутри одного ответа не объединяется со старыми данными.
-        if (previous != null && next != null && previous.serverScopeId != next.serverScopeId) store.purgeChat(chat)
+    /** Смена scope внутри страницы не доходит сюда: accumulator отвечает на неё RESET до сборки страницы. */
+    private suspend fun commitPage(chat: HistoryChatKey, commit: HistoryPageCommit) {
         store.commit(chat, commit)
     }
 
@@ -171,7 +169,6 @@ class MessageHistorySyncEngine(
     }
 
     companion object {
-        const val MAX_BATCH_CHATS = 100
         const val DEFAULT_MAX_CHUNKS_PER_CHAT = 2
         const val MAX_CHUNKS_PER_CHAT = 4
         private const val MAX_ROUNDS = 1000

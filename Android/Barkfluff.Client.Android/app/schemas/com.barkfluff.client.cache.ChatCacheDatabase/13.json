@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "629c950c62a2215fed1777e4049b0fc2",
+    "identityHash": "7c777305f5143c755911a970fe7af0f8",
     "entities": [
       {
         "tableName": "chat_cache_meta",
@@ -1479,7 +1479,7 @@
       },
       {
         "tableName": "cached_history_chat_states",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `chatType` INTEGER NOT NULL, `serverScopeId` TEXT NOT NULL, `lastChunkId` INTEGER NOT NULL, `lastChunkHash` TEXT NOT NULL, `observedRevision` INTEGER NOT NULL, `highWater` INTEGER NOT NULL, `ready` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `chatId`, `chatType`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `chatType` INTEGER NOT NULL, `serverScopeId` TEXT NOT NULL, `lastChunkId` INTEGER NOT NULL, `lastChunkHash` TEXT NOT NULL, `observedRevision` INTEGER NOT NULL, `highWater` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `chatId`, `chatType`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -1526,12 +1526,6 @@
           {
             "fieldPath": "highWater",
             "columnName": "highWater",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "ready",
-            "columnName": "ready",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -1675,7 +1669,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '629c950c62a2215fed1777e4049b0fc2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7c777305f5143c755911a970fe7af0f8')"
     ]
   }
 }

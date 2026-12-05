@@ -78,7 +78,7 @@ class HistoryReplyPreviewsTest {
                 formedChunks = listOf(HistoryChunk(1, 1, 1, "h$revision", messages = listOf(message))),
                 tail = null,
                 dropTail = false,
-                anchor = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h$revision", observedRevision = revision, highWater = 1, ready = true),
+                anchor = HistoryAnchor("S", lastChunkId = 1, lastChunkHash = "h$revision", observedRevision = revision, highWater = 1),
             ),
         )
         commitChunk(original(5, "old"), revision = 3)

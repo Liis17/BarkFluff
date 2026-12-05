@@ -289,7 +289,6 @@ internal class HistoryPageAccumulator(
             lastChunkHash = lastFormed?.hash ?: sameScope?.lastChunkHash ?: "",
             observedRevision = maxOf(anchor?.observedRevision ?: 0L, frame.revision),
             highWater = frame.highWaterSequence,
-            ready = next == 0L,
         )
         return PageStep.Done(
             commit = HistoryPageCommit(
