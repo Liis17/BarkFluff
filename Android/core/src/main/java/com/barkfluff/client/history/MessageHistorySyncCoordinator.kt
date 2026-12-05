@@ -14,7 +14,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -80,6 +79,8 @@ class MessageHistorySyncCoordinator(
     private var isolating = false
     /** Устойчивые неудачи чата в режиме по одному: после [MAX_CHAT_FAILURES] его ожидания отклоняются. */
     private val chatFailures = mutableMapOf<HistoryChatKey, Int>()
+    /** Изолированные чаты: устойчивые ошибки исчерпаны. Они не входят в окно follow и ротацию до снятия изоляции. */
+    private val isolated = mutableSetOf<HistoryChatKey>()
     private var job: Job? = null
     private var unsupported: MessageHistoryUnsupportedException? = null
 
@@ -116,6 +117,7 @@ class MessageHistorySyncCoordinator(
         engineLock.withLock {
             synchronized(stateLock) {
                 pending.clear()
+                isolated.clear()
                 catalogKeys = emptySet()
                 catalogLoaded = false
                 visible = null
@@ -145,6 +147,8 @@ class MessageHistorySyncCoordinator(
                 }
                 chat in settled -> Result.success(Unit)
                 else -> {
+                    // Явное ожидание снимает изоляцию: чат получает новые попытки.
+                    isolated -= chat
                     waiters.getOrPut(chat) { mutableListOf() } += waiter
                     // Чат из текущего пакета завершит именно этот пакет; повторная постановка не нужна.
                     if (chat !in inFlight) pending += chat
@@ -173,6 +177,8 @@ class MessageHistorySyncCoordinator(
                 catalogStale = true
                 failWaitersLocked(chat, HistoryChatUnavailableException(chat))
             } else {
+                // Инвалидация снимает изоляцию: чат снова синхронизируется и входит в окно follow.
+                isolated -= chat
                 settled -= chat
                 pending += chat
             }
@@ -288,6 +294,7 @@ class MessageHistorySyncCoordinator(
         }
         chatFailures.remove(chat)
         pending -= chat
+        isolated += chat
         failWaitersLocked(chat, error)
     }
 
@@ -350,6 +357,9 @@ class MessageHistorySyncCoordinator(
                 pending -= chat
                 failWaitersLocked(chat, HistoryChatUnavailableException(chat))
             }
+            // Обновление каталога снимает изоляцию оставшихся чатов: испорченный чат получает новую попытку.
+            pending += isolated.filter { it in latest }
+            isolated.clear()
             // Новые чаты, включая все чаты после старта, попадают в очередь первичной сверки.
             pending += latest - previous
             gone
@@ -380,7 +390,8 @@ class MessageHistorySyncCoordinator(
     }
 
     private fun idleWindow(): List<HistoryChatKey> = synchronized(stateLock) {
-        val keys = catalogKeys.sortedWith(compareBy({ it.chatId }, { it.chatType.number }))
+        // Изолированные чаты в окно не входят: иначе их устойчивая ошибка роняет follow всех остальных.
+        val keys = catalogKeys.filter { it !in isolated }.sortedWith(compareBy({ it.chatId }, { it.chatType.number }))
         if (keys.size <= HistoryLimits.MAX_BATCH_CHATS) {
             keys
         } else {
@@ -404,7 +415,8 @@ class MessageHistorySyncCoordinator(
     private suspend fun backoff() {
         val attempt = synchronized(stateLock) { failures.coerceAtLeast(1) }
         val base = min(MAX_BACKOFF_MS.toDouble(), BASE_BACKOFF_MS * 2.0.pow(attempt - 1))
-        delay((base * (0.5 + random() / 2)).toLong())
+        // Пауза прерывается событием (wake): чужая ошибка не задерживает чат, по которому пришла инвалидация.
+        waitForWake((base * (0.5 + random() / 2)).toLong())
     }
 
     private fun completeWaiters(chat: HistoryChatKey, result: Result<Unit>) {

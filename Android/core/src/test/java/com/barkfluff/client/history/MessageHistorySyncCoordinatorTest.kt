@@ -445,6 +445,104 @@ class MessageHistorySyncCoordinatorTest {
 
         assertEquals(2, catalogCalls.get())
     }
+
+    @Test
+    fun isolatedChatIsLeftOutOfFollowWindowSoOtherChatsFollowWithoutRepeatedFailures() = runTest {
+        val store = InMemoryHistoryStore()
+        val poisoned = chat(1)
+        val catalog = listOf(chat(1), chat(2), chat(3))
+        val remote = FollowRemote(
+            syncFrames = { cursors ->
+                if (cursors.any { it.chat == poisoned }) throw StatusException(Status.DATA_LOSS)
+                tailPerChat(cursors)
+            },
+            // Сервер отвечает DATA_LOSS в начальных страницах follow, если окно содержит испорченный чат.
+            followError = { cursors -> if (cursors.any { it.chat == poisoned }) StatusException(Status.DATA_LOSS) else null },
+        )
+        val coordinator = virtualCoordinator(store, remote, backgroundScope, catalog)
+
+        coordinator.start()
+        try {
+            withTimeout(60_000L) {
+                assertEquals(Result.success(Unit), coordinator.await(chat(2)))
+                assertEquals(Result.success(Unit), coordinator.await(chat(3)))
+            }
+            remote.followCalls.first { it >= 1 }
+            advanceTimeBy(60_000L)
+        } finally {
+            coordinator.stop()
+        }
+
+        // Follow не переоткрывался из-за ошибок: испорченный чат из окна исключён после изоляции.
+        assertEquals(1, remote.followCalls.value)
+        assertTrue(remote.followCursors.all { cursors -> cursors.none { it.chat == poisoned } })
+    }
+
+    @Test
+    fun invalidatingIsolatedChatReturnsItToFollowWindow() = runTest {
+        val store = InMemoryHistoryStore()
+        val poisoned = chat(1)
+        var poisonActive = true
+        val remote = FollowRemote(
+            syncFrames = { cursors ->
+                if (poisonActive && cursors.any { it.chat == poisoned }) throw StatusException(Status.DATA_LOSS)
+                tailPerChat(cursors)
+            },
+            followError = { cursors ->
+                if (poisonActive && cursors.any { it.chat == poisoned }) StatusException(Status.DATA_LOSS) else null
+            },
+        )
+        val coordinator = virtualCoordinator(store, remote, backgroundScope, listOf(chat(1), chat(2), chat(3)))
+
+        coordinator.start()
+        try {
+            withTimeout(60_000L) {
+                assertEquals(Result.success(Unit), coordinator.await(chat(2)))
+                assertEquals(Result.success(Unit), coordinator.await(chat(3)))
+            }
+            remote.followCalls.first { it >= 1 }
+            poisonActive = false
+            coordinator.invalidate(poisoned)
+            withTimeout(1_000L) { remote.followCalls.first { it >= 2 } }
+        } finally {
+            coordinator.stop()
+        }
+
+        // Инвалидация сняла изоляцию: чат снова в окне follow.
+        assertTrue(remote.followCursors.last().any { it.chat == poisoned })
+    }
+
+    @Test
+    fun invalidationInterruptsBackoffSoOtherChatSyncsWithoutWaitingForIt() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalog = listOf(chat(1), chat(2))
+        var calls = 0
+        val remote = FollowRemote(syncFrames = { cursors ->
+            if (calls++ == 0) throw IOException("network down")
+            tailPerChat(cursors)
+        })
+        val coordinator = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = { catalog },
+            scope = backgroundScope,
+            // Первая ошибка даёт паузу в 1 с: другой чат не должен ждать её целиком.
+            random = { 1.0 },
+            clock = { testScheduler.currentTime },
+            catalogRefreshMs = 60_000L,
+            followWindowMs = 180_000L,
+            followReopenMs = 10L,
+        )
+
+        coordinator.start()
+        try {
+            remote.syncCalls.first { it >= 1 }
+            coordinator.invalidate(chat(2))
+            assertEquals(Result.success(Unit), withTimeout(500L) { coordinator.await(chat(2)) })
+        } finally {
+            coordinator.stop()
+        }
+    }
 }
 
 /**
@@ -454,8 +552,10 @@ class MessageHistorySyncCoordinatorTest {
 private class FollowRemote(
     private val syncFrames: (List<HistoryCursorRequest>) -> List<MessageHistoryFrame>,
     private val followFrames: (call: Int) -> List<MessageHistoryFrame> = { emptyList() },
+    private val followError: (List<HistoryCursorRequest>) -> Throwable? = { null },
 ) : MessageHistoryRemote {
     val followCalls = MutableStateFlow(0)
+    val followCursors = mutableListOf<List<HistoryCursorRequest>>()
     val syncCalls = MutableStateFlow(0)
     val syncCursors = mutableListOf<List<HistoryCursorRequest>>()
     var validateFrames: (chat: HistoryChatKey, chunkId: Long) -> List<MessageHistoryFrame> = { _, _ -> emptyList() }
@@ -465,6 +565,8 @@ private class FollowRemote(
             if (follow) {
                 val call = followCalls.value
                 followCalls.update { it + 1 }
+                followCursors += cursors
+                followError(cursors)?.let { throw it }
                 followFrames(call).forEach { emit(it) }
                 awaitCancellation()
             } else {
