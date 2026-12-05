@@ -841,8 +841,8 @@ class PrivateChatController(
     }
 
     /**
-     * Переход к цели по окну. true — окно показано либо экран закрыт, потому что цели нет (как в прежнем пути).
-     * false — окна нет, таймаут или ошибка: работает прежний путь.
+     * Переход к цели по окну. true — окно показано либо экран закрыт, потому что цель удалена.
+     * false — окна нет, цели нет в кеше чанков, таймаут или ошибка: работает прежний путь.
      */
     private suspend fun openPrivateWindowTarget(
         history: PrivateChunkChatHistory,
@@ -870,10 +870,8 @@ class PrivateChatController(
                 }
                 true
             }
-            result.exceptionOrNull() is HistoryTargetMissingException -> {
-                showSearchTargetUnavailable()
-                true
-            }
+            // Кеш чанков может отставать от сервера (чат вне follow): цель ищет прежний путь, он же сообщит об отсутствии.
+            result.exceptionOrNull() is HistoryTargetMissingException -> false
             else -> {
                 handlePrivateFailure(result.exceptionOrNull() ?: return@runOrdered false)
                 false
