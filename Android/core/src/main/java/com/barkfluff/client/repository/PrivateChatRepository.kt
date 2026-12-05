@@ -310,6 +310,14 @@ class PrivateChatRepository(
         Result.success(decrypted)
     }
 
+    /** Страница шифротекстов без расшифровки и без ключа: нужна только серверным позициям (lookup цели истории). */
+    suspend fun listEncryptedMessages(
+        chatId: String,
+        fromMessageId: Long,
+        offsetBefore: Int,
+        offsetAfter: Int,
+    ): Result<List<Shared.EncryptedMessage>> = grpc.listPrivateMessages(chatId, fromMessageId, offsetBefore, offsetAfter)
+
     suspend fun markMessagesRead(chatId: String, lastReadMessageId: Long): Result<Unit> =
         grpc.markPrivateMessagesAsRead(chatId, lastReadMessageId)
 

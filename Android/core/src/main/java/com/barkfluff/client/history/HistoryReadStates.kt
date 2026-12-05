@@ -21,34 +21,11 @@ class HistoryReadStates(
     private val readers = mutableMapOf<Long, MutableSet<Long>>()
     private val federatedReaders = mutableMapOf<Long, MutableSet<String>>()
 
-    /** Live-watermark приватного чата по каждому читателю: последний прочитанный ID. Растёт монотонно. */
-    private val privateWatermarks = mutableMapOf<Long, Long>()
-
-    /** Сбрасывает накопленные прочтения и watermark и отменяет незавершённые ответы текущего поколения. */
+    /** Сбрасывает накопленные прочтения и отменяет незавершённые ответы текущего поколения. */
     fun reset() {
         generation++
         readers.clear()
         federatedReaders.clear()
-        privateWatermarks.clear()
-    }
-
-    /**
-     * Live-watermark приватного чата из PrivateMessagesReadEvent: читатель [userId] прочитал все сообщения
-     * с ID ≤ [lastReadMessageId]. Значение только растёт: более старое событие не откатывает прочтение.
-     */
-    fun applyPrivateWatermark(userId: Long, lastReadMessageId: Long) {
-        require(chat.chatType == Shared.ChatType.CHAT_TYPE_PRIVATE) { "watermark applies to private chats only" }
-        if (lastReadMessageId > (privateWatermarks[userId] ?: 0L)) privateWatermarks[userId] = lastReadMessageId
-    }
-
-    /**
-     * Локальные читатели сообщения: накопленные прочтения и, для приватного чата, пользователи, чей watermark
-     * покрывает [messageId]. Ответ сервера уже включён в накопленные прочтения через [refresh].
-     */
-    fun readersOf(messageId: Long): Set<Long> {
-        val result = readers[messageId].orEmpty().toMutableSet()
-        privateWatermarks.forEach { (userId, watermark) -> if (messageId <= watermark) result += userId }
-        return result
     }
 
     /** Live-событие Updates с полным набором локальных читателей: объединяется, не заменяет. */

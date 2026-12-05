@@ -27,6 +27,7 @@ import com.barkfluff.client.drafts.ProtectedChatDraftRepository
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistorySnapshotOrder
 import com.barkfluff.client.history.HistoryTargetMissingException
 import com.barkfluff.client.history.HistoryWindowSnapshot
 import com.barkfluff.client.history.MessageHistoryHub
@@ -96,6 +97,10 @@ class PrivateChatController(
     private var privateCommittedCollector: Job? = null
     private var privateRefreshJob: Job? = null
     private var privatePagingJob: Job? = null
+    /** Чтение, расшифровка и показ окна выполняются по одному: более старый снимок не перезаписывает новый. */
+    private val privateWindowOrder = HistorySnapshotOrder()
+    /** Отправленные сообщения поверх окна до их появления в окне. Живут только в памяти экрана, не в кеше. */
+    private val privateOverlay = mutableListOf<MessageItem>()
 
     companion object {
         private const val TAG = "PrivateChatController"
@@ -428,7 +433,7 @@ class PrivateChatController(
         privatePagingJob = null
         privateCommittedCollector = null
         privateWindow = null
-        privateHistory?.reset()
+        privateOverlay.clear()
         privateHistory = null
         historyUnlocked = false
         historyKeyEpoch = null
@@ -504,33 +509,20 @@ class PrivateChatController(
         val scope = cacheScope ?: return
         val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
         val fromLocalSearch = searchTargetKeyEpoch != null
+        val showCache = includeCache || fromLocalSearch
         historyLoadJob = activity.lifecycleScope.launch {
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
-            if (loadPrivateWindow(scope, epoch, generation)) {
+            var legacyCacheShown = false
+            val windowShown = loadPrivateWindow(scope, epoch, generation) {
+                // Окна в кеше чанков нет: legacy-кеш показывается до синхронизации, окно заменит его.
+                if (includeCache) legacyCacheShown = showCachedLegacyHistory(scope, epoch, generation, fromLocalSearch)
+            }
+            if (windowShown) {
                 historyUnlocked = true
                 return@launch
             }
-            if (includeCache || fromLocalSearch) {
-                val cached = try {
-                    if (fromLocalSearch) chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
-                    else chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Log.w(TAG, "Failed to load cached private history", error)
-                    emptyList()
-                }
-                if (!isCurrentHistory(scope, epoch, generation)) return@launch
-                if (fromLocalSearch && cached.none { it.id == targetMessageId }) {
-                    submitPrivateHistory(emptyList(), scope, epoch, generation, scrollToTarget = false)
-                    Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
-                    return@launch
-                }
-                val messages = withContext(Dispatchers.Default) {
-                    cached.mapNotNull { repo.decryptIncoming(chatId, it) }
-                }
-                if (!isCurrentHistory(scope, epoch, generation)) return@launch
-                if (messages.isNotEmpty()) showHistory(messages, scope, epoch, generation)
+            if (showCache && !legacyCacheShown && !showCachedLegacyHistory(scope, epoch, generation, fromLocalSearch)) {
+                return@launch
             }
             if (!isCurrentHistory(scope, epoch, generation)) return@launch
             historyUnlocked = true
@@ -558,6 +550,38 @@ class PrivateChatController(
                 ).show()
             }
         }
+    }
+
+    /**
+     * Legacy-кеш приватных сообщений. false — дальше не идём: контекст уже не текущий либо цели поиска нет в кеше.
+     */
+    private suspend fun showCachedLegacyHistory(
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        fromLocalSearch: Boolean,
+    ): Boolean {
+        val cached = try {
+            if (fromLocalSearch) chatCacheRepository.cachedPrivateMessagesAround(scope, chatId, targetMessageId)
+            else chatCacheRepository.latestPrivateMessages(scope, chatId, limit = 50)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Failed to load cached private history", error)
+            emptyList()
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return false
+        if (fromLocalSearch && cached.none { it.id == targetMessageId }) {
+            submitPrivateHistory(emptyList(), scope, epoch, generation, scrollToTarget = false)
+            Toast.makeText(activity, R.string.search_message_unavailable, Toast.LENGTH_LONG).show()
+            return false
+        }
+        val messages = withContext(Dispatchers.Default) {
+            cached.mapNotNull { repo.decryptIncoming(chatId, it) }
+        }
+        if (!isCurrentHistory(scope, epoch, generation)) return false
+        if (messages.isNotEmpty()) showHistory(messages, scope, epoch, generation)
+        return true
     }
 
     private fun onSendClicked() {
@@ -606,16 +630,22 @@ class PrivateChatController(
                     }
                     val windowShown = withContext(Dispatchers.Main.immediate) {
                         val shown = privateWindowActive()
-                        if (!isUiActive() || shown) return@withContext shown
-                        val newList = adapter.currentList + sent.toItem()
-                        adapter.submitList(newList) {
-                            binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
+                        if (shown) {
+                            appendPrivateOverlay(sent.toItem())
+                        } else if (isUiActive()) {
+                            val newList = adapter.currentList + sent.toItem()
+                            adapter.submitList(newList) {
+                                binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
+                            }
                         }
                         shown
                     }
-                    // В режиме окна отправленное сообщение появится после пересверки, а не добавляется в список.
+                    // В режиме окна сообщение уже показано поверх окна; пересверка заменит его серверным слотом.
                     if (windowShown) {
-                        messageHistoryHub.invalidate(HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_PRIVATE))
+                        messageHistoryHub.invalidate(
+                            HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_PRIVATE),
+                            sent.raw.historyRevision,
+                        )
                     }
                 } else {
                     val error = result.exceptionOrNull() ?: IllegalStateException("Private message send failed")
@@ -713,11 +743,6 @@ class PrivateChatController(
                     submitPrivateHistory(updated, scope, epoch, generation, scrollToTarget = false)
                 }
         }
-        activity.lifecycleScope.launch {
-            realtimeService.privateMessagesRead
-                .filter { it.chatId == chatId }
-                .collect { event -> privateHistory?.applyLiveWatermark(event.userId, event.lastReadMessageId) }
-        }
     }
 
     // ─── История по чанкам ──────────────────────────────────────────────────
@@ -728,8 +753,13 @@ class PrivateChatController(
      * Окно приватного чата из чанков: сначала кеш, затем синхронизация с таймаутом. true — окно показано и
      * legacy-путь не нужен. false — окна нет, ошибка или unsupported: работает прежний путь.
      */
-    private suspend fun loadPrivateWindow(scope: CacheScope, epoch: Long, generation: Long): Boolean {
-        val history = ensurePrivateHistory(scope) ?: return false
+    private suspend fun loadPrivateWindow(
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        showLegacyCache: suspend () -> Unit,
+    ): Boolean = privateWindowOrder.runOrdered {
+        val history = ensurePrivateHistory(scope) ?: return@runOrdered false
         val hadWindow = privateWindow != null
         val target = targetMessageId.takeIf { it > 0L }
         val online = networkAvailability.value != NetworkAvailability.NONE
@@ -739,16 +769,20 @@ class PrivateChatController(
             } else {
                 history.jumpTo(target, requireSync = false)
             }
-            return applyPrivateOutcome(outcome, scope, epoch, generation, scrollToBottom = false, targetId = target)
+            return@runOrdered applyPrivateOutcome(outcome, scope, epoch, generation, scrollToBottom = false, targetId = target)
         }
-        history.cached()?.let { cached ->
+        val cached = history.cached()
+        if (cached != null) {
             showPrivateWindow(cached, scope, epoch, generation, scrollToBottom = !hadWindow)
+        } else if (!hadWindow) {
+            // Окна в кеше чанков нет (например, первое открытие после обновления): показываем legacy-кеш сразу.
+            showLegacyCache()
         }
-        if (!online) return privateWindowActive()
+        if (!online) return@runOrdered privateWindowActive()
         val synced = withTimeoutOrNull(SYNC_TIMEOUT_MS) {
             if (hadWindow) history.resync() else history.open()
         }
-        return applyPrivateOutcome(synced, scope, epoch, generation, scrollToBottom = !hadWindow, targetId = null)
+        applyPrivateOutcome(synced, scope, epoch, generation, scrollToBottom = !hadWindow, targetId = null)
     }
 
     private suspend fun applyPrivateOutcome(
@@ -805,13 +839,16 @@ class PrivateChatController(
         scrollToBottom: Boolean,
         targetId: Long? = null,
     ) {
+        // Tombstone не показывается, как до истории по чанкам: окно и границы считаются по слотам, скрывается только вид.
+        val visible = snapshot.messages.filterNot { it.isDeleted }
         val views = withContext(Dispatchers.Default) {
-            decryptPrivateSlots(snapshot.messages) { raw -> repo.decryptIncoming(chatId, raw)?.plaintext }
+            decryptPrivateSlots(visible) { raw -> repo.decryptIncoming(chatId, raw)?.plaintext }
         }
         if (!isCurrentHistory(scope, epoch, generation)) return
         privateWindow = snapshot
+        // Оверлей отправленного снимается, когда окно уже содержит сообщение с тем же ID.
+        privateOverlay.removeAll { overlay -> snapshot.messages.any { it.id == overlay.messageId } }
         submitPrivateWindow(views, scrollToBottom, targetId)
-        privateHistory?.let { history -> refreshPrivateReads(history, snapshot) }
     }
 
     /**
@@ -823,7 +860,7 @@ class PrivateChatController(
         val anchorPosition = if (scrollToBottom || targetId != null) -1 else layout?.findFirstVisibleItemPosition() ?: -1
         val anchorId = adapter.currentList.getOrNull(anchorPosition)?.messageId
         val anchorOffset = layout?.findViewByPosition(anchorPosition)?.top ?: 0
-        val items = views.map { it.toWindowItem() }
+        val items = views.map { it.toWindowItem() } + privateOverlay
         adapter.submitList(items) {
             if (!privateWindowActive()) return@submitList
             val target = targetId?.let { id -> items.indexOfFirst { it.messageId == id } }?.takeIf { it >= 0 }
@@ -837,10 +874,7 @@ class PrivateChatController(
     }
 
     private fun PrivateSlotView.toWindowItem(): MessageItem {
-        val text = when {
-            message.isDeleted -> activity.getString(R.string.message_deleted)
-            else -> plaintext ?: activity.getString(R.string.private_chat_decryption_failed)
-        }
+        val text = plaintext ?: activity.getString(R.string.private_chat_decryption_failed)
         return MessageItem(
             messageId = message.id,
             senderId = message.senderId,
@@ -851,17 +885,16 @@ class PrivateChatController(
         )
     }
 
-    /** Прочтения окна догружаются после показа и не блокируют его. Ошибка не меняет окно. */
-    private fun refreshPrivateReads(history: PrivateChunkChatHistory, snapshot: HistoryWindowSnapshot<Shared.EncryptedMessage>) {
-        val ids = snapshot.messages.map { it.id }
-        activity.lifecycleScope.launch {
-            try {
-                history.refreshReads(ids)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not refresh private read states", error)
-            }
+    /**
+     * Отправленное сообщение поверх окна: показывается сразу, без ожидания синхронизации, и снимается, когда
+     * окно получает сообщение с тем же ID. Если окно его уже содержит, оверлей не нужен.
+     */
+    private fun appendPrivateOverlay(item: MessageItem) {
+        if (privateWindow?.messages?.any { it.id == item.messageId } == true) return
+        privateOverlay += item
+        if (!isUiActive()) return
+        adapter.submitList(adapter.currentList + item) {
+            binding.messagesRecyclerView.scrollToPosition(adapter.itemCount.coerceAtLeast(1) - 1)
         }
     }
 
@@ -877,13 +910,7 @@ class PrivateChatController(
         val generation = historyGeneration
         privateRefreshJob?.cancel()
         privateRefreshJob = activity.lifecycleScope.launch {
-            history.refresh().fold(
-                onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollToBottom = false) },
-                onFailure = { error ->
-                    handlePrivateFailure(error)
-                    loadHistory(includeCache = true)
-                },
-            )
+            applyPrivateWindowRead(history, scope, epoch, generation) { refresh() }
         }
     }
 
@@ -912,7 +939,23 @@ class PrivateChatController(
         val generation = historyGeneration
         val history = privateHistory ?: return
         privatePagingJob = activity.lifecycleScope.launch {
-            history.load().fold(
+            applyPrivateWindowRead(history, scope, epoch, generation, load)
+        }
+    }
+
+    /**
+     * Единая точка применения результата окна (коммит, догрузка): чтение, расшифровка и показ идут под замком
+     * [privateWindowOrder], поэтому устаревший снимок не перезапишет более новый.
+     */
+    private suspend fun applyPrivateWindowRead(
+        history: PrivateChunkChatHistory,
+        scope: CacheScope,
+        epoch: Long,
+        generation: Long,
+        read: suspend PrivateChunkChatHistory.() -> Result<HistoryWindowSnapshot<Shared.EncryptedMessage>>,
+    ) {
+        privateWindowOrder.runOrdered {
+            history.read().fold(
                 onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollToBottom = false) },
                 onFailure = { error ->
                     handlePrivateFailure(error)
@@ -925,6 +968,7 @@ class PrivateChatController(
     /** Unsupported отключает историю по чанкам на весь экран; прочие ошибки сбрасывают окно до прежнего пути. */
     private fun handlePrivateFailure(error: Throwable) {
         privateWindow = null
+        privateOverlay.clear()
         if (error is MessageHistoryUnsupportedException) {
             privateHistoryUnsupported = true
             privateHistory = null
