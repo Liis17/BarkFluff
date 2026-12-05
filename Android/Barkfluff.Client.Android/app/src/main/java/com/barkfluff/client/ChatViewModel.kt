@@ -889,24 +889,24 @@ class ChatViewModel @Inject constructor(
             handleChunkFailure(error, dropWindow = false)
             false
         }
+        // Ошибка оставляет прежние превью: пустой результат не должен стирать цитаты окна.
         val previews = try {
             history.replyPreviewsFor(window.messages)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             handleChunkFailure(error, dropWindow = false)
-            emptyMap()
+            null
         }
-        val previewsChanged = previews.any { (id, info) -> chunkReplyPreviews[id] != info }
-        if (previewsChanged) chunkReplyPreviews.putAll(previews)
+        val previewsChanged = previews != null && chunkReplyPreviews.replaceChunkReplyPreviews(previews)
         if ((readsChanged || previewsChanged) && chunkWindow === window) applyChunkWindowRows(window)
         if (chunkHistoryUnsupported) loadMessages()
     }
 
     /** Коммит чата в кеше (синхронизация, ревалидация, очистка): окно перечитывается, позиция сохраняется. */
     private fun onChunkHistoryCommitted() {
-        // Превью ответов могли устареть вместе с оригиналом: перечитываются заново при показе окна.
-        chunkReplyPreviews.clear()
+        // Превью не сбрасываются здесь: окно перерисуется с прежними цитатами, а refreshChunkExtras
+        // заменит их свежими (оригинал удалён → без текста; см. HistoryReplyPreviews по ревизии).
         if (!chunkHistoryActive() || messageNavigator.pending != null) return
         viewModelScope.launch {
             val history = chunkHistory ?: return@launch
