@@ -384,6 +384,67 @@ class MessageHistorySyncCoordinatorTest {
             coordinator.stop()
         }
     }
+
+    @Test
+    fun idleRotationOfLargeCatalogDoesNotRefreshCatalogOnEveryRotation() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalog = catalogOf(150)
+        val catalogCalls = AtomicInteger(0)
+        val remote = FollowRemote(syncFrames = { cursors -> tailPerChat(cursors) })
+        // Периоды по умолчанию: ротация 15 с, каталог реже. Часы — виртуальное время теста.
+        val coordinator = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = {
+                catalogCalls.incrementAndGet()
+                catalog
+            },
+            scope = backgroundScope,
+            random = { 0.0 },
+            clock = { testScheduler.currentTime },
+        )
+
+        coordinator.start()
+        try {
+            advanceTimeBy(120_000L)
+        } finally {
+            coordinator.stop()
+        }
+
+        // За две минуты простоя несколько ротационных пакетов прошло, а каталог загружен один раз.
+        assertTrue(remote.syncCalls.value >= 3)
+        assertEquals(1, catalogCalls.get())
+    }
+
+    @Test
+    fun chatListChangeEventRefreshesCatalogWhileIdle() = runTest {
+        val store = InMemoryHistoryStore()
+        val catalogCalls = AtomicInteger(0)
+        val remote = FollowRemote(syncFrames = { cursors -> tailPerChat(cursors) })
+        val coordinator = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = {
+                catalogCalls.incrementAndGet()
+                catalogOf(1)
+            },
+            scope = backgroundScope,
+            random = { 0.0 },
+            clock = { testScheduler.currentTime },
+        )
+
+        coordinator.start()
+        try {
+            advanceTimeBy(1_000L)
+            assertEquals(1, catalogCalls.get())
+            coordinator.catalogChanged()
+            advanceTimeBy(1_000L)
+        } finally {
+            coordinator.stop()
+        }
+
+        assertEquals(2, catalogCalls.get())
+    }
 }
 
 /**

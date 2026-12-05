@@ -56,6 +56,8 @@ class MessageHistorySyncCoordinator(
     private val catalogRefreshMs: Long = DEFAULT_CATALOG_REFRESH_MS,
     private val followWindowMs: Long = DEFAULT_FOLLOW_WINDOW_MS,
     private val followReopenMs: Long = DEFAULT_FOLLOW_REOPEN_MS,
+    /** Период ротационных пакетов при чатах сверх [HistoryLimits.MAX_BATCH_CHATS]; каталог этим периодом не управляется. */
+    private val rotationMs: Long = DEFAULT_ROTATION_MS,
 ) : HistorySyncPort {
     private val engineLock = Mutex()
     private val stateLock = Any()
@@ -96,6 +98,7 @@ class MessageHistorySyncCoordinator(
         synchronized(stateLock) {
             if (job?.isActive == true) return
             unsupported = null
+            catalogStale = true
         }
         job = scope.launch { run() }
     }
@@ -134,7 +137,12 @@ class MessageHistorySyncCoordinator(
             val stopped = unsupported
             when {
                 stopped != null -> Result.failure(stopped)
-                catalogLoaded && chat !in catalogKeys -> Result.failure(HistoryChatUnavailableException(chat))
+                catalogLoaded && chat !in catalogKeys -> {
+                    // Неизвестный чат мог появиться на сервере: каталог перечитывается на следующем шаге цикла.
+                    catalogStale = true
+                    wake.trySend(Unit)
+                    Result.failure(HistoryChatUnavailableException(chat))
+                }
                 chat in settled -> Result.success(Unit)
                 else -> {
                     waiters.getOrPut(chat) { mutableListOf() } += waiter
@@ -147,6 +155,12 @@ class MessageHistorySyncCoordinator(
         if (immediate != null) return immediate
         wake.trySend(Unit)
         return waiter.await()
+    }
+
+    /** Событие списка чатов (чат скрыт, приватный чат принят): каталог перечитывается на следующем шаге цикла. */
+    fun catalogChanged() {
+        synchronized(stateLock) { catalogStale = true }
+        wake.trySend(Unit)
     }
 
     /**
@@ -204,7 +218,7 @@ class MessageHistorySyncCoordinator(
             }
             if (catalogKeys.size > HistoryLimits.MAX_BATCH_CHATS) {
                 syncBatch(window)
-                waitForWake(catalogRefreshMs)
+                waitForWake(rotationMs)
             } else {
                 followWindow(window)
             }
@@ -226,7 +240,11 @@ class MessageHistorySyncCoordinator(
                     synchronized(stateLock) { settled += chat }
                     Result.success(Unit)
                 } else {
-                    synchronized(stateLock) { settled -= chat }
+                    // Чат признан недоступным: возможно, он исчез из каталога, поэтому каталог перечитывается.
+                    synchronized(stateLock) {
+                        settled -= chat
+                        catalogStale = true
+                    }
                     Result.failure(HistoryChatUnavailableException(chat))
                 }
                 committedEvents.tryEmit(chat)
@@ -410,7 +428,8 @@ class MessageHistorySyncCoordinator(
     companion object {
         const val ISOLATE_AFTER_BATCH_FAILURES = 2
         const val MAX_CHAT_FAILURES = 3
-        const val DEFAULT_CATALOG_REFRESH_MS = 15_000L
+        const val DEFAULT_CATALOG_REFRESH_MS = 300_000L
+        const val DEFAULT_ROTATION_MS = 15_000L
         const val DEFAULT_FOLLOW_WINDOW_MS = 180_000L
         const val DEFAULT_FOLLOW_REOPEN_MS = 1_000L
         private const val BASE_BACKOFF_MS = 1_000.0

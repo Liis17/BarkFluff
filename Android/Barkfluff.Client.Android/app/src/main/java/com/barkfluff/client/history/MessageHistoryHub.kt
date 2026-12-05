@@ -8,6 +8,7 @@ import com.barkfluff.client.grpc.RealtimeService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -51,6 +52,9 @@ class MessageHistoryHub @Inject constructor(
                 invalidate(invalidation.chat, invalidation.revision)
             }
         }
+        scope.launch {
+            realtimeChatListChanges().collect { catalogChanged() }
+        }
     }
 
     /** Сессия аккаунта или null, если аккаунт не активен или история по нему не поддерживается. */
@@ -64,6 +68,12 @@ class MessageHistoryHub @Inject constructor(
     suspend fun invalidate(chat: HistoryChatKey, revision: Long = 0L) {
         val session = lock.withLock { active } ?: return
         session.coordinator.invalidateRevision(chat, revision)
+    }
+
+    /** Изменение списка чатов (чат скрыт, приватный чат принят): каталог перечитывается координатором. */
+    suspend fun catalogChanged() {
+        val session = lock.withLock { active } ?: return
+        session.coordinator.catalogChanged()
     }
 
     /** Выход: останавливает синхронизацию и очищает историю только этого аккаунта. */
@@ -105,6 +115,12 @@ class MessageHistoryHub @Inject constructor(
         realtime.privateMessages.map { it.historyInvalidation() },
         realtime.privateMessageEdits.map { it.historyInvalidation() },
         realtime.privateMessageDeletes.map { it.historyInvalidation() },
+    )
+
+    /** Скрытие чата убирает его из списка; принятие приватного приглашения добавляет чат в каталог. */
+    private fun realtimeChatListChanges(): Flow<Unit> = merge(
+        realtime.chatHidden.map { },
+        realtime.privateChatInviteResolutions.filter { it.accepted }.map { },
     )
 }
 
