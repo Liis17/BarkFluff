@@ -572,6 +572,7 @@
     <string name="security_2fa_setup_title">Настройка 2FA</string>
     <string name="security_enter_code">Введите код</string>
     <string name="security_2fa_enabled">2FA включена</string>
+    <string name="security_second_factor_required">Сначала включите 2FA по приложению, email или Telegram</string>
     <string name="security_2fa_email_title">Подтверждение 2FA по email</string>
     <string name="security_2fa_email_message">Код отправлен на вашу почту</string>
     <string name="security_2fa_email_enabled">2FA по email включена</string>

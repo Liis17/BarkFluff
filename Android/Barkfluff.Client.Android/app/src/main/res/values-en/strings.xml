@@ -799,6 +799,7 @@
     <string name="security_2fa_setup_title">Set up 2FA</string>
     <string name="security_enter_code">Enter the code</string>
     <string name="security_2fa_enabled">2FA enabled</string>
+    <string name="security_second_factor_required">Turn on 2FA with an app, email or Telegram first</string>
     <string name="security_2fa_email_title">Confirm email 2FA</string>
     <string name="security_2fa_email_message">A code was sent to your email</string>
     <string name="security_2fa_email_enabled">Email 2FA enabled</string>
