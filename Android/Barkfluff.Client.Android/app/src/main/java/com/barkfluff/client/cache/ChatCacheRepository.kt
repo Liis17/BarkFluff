@@ -3773,7 +3773,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     "CREATE TABLE IF NOT EXISTS cached_history_chat_states (" +
                         "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, " +
                         "serverScopeId TEXT NOT NULL, lastChunkId INTEGER NOT NULL, lastChunkHash TEXT NOT NULL, " +
-                        "observedRevision INTEGER NOT NULL, highWater INTEGER NOT NULL " +
+                        "observedRevision INTEGER NOT NULL, highWater INTEGER NOT NULL, " +
                         "PRIMARY KEY(scopeId, chatId, chatType))"
                 )
                 db.execSQL(
