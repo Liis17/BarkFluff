@@ -4,7 +4,7 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 
 ## Слои
 
-`core/.../history` содержит чистую логику без Android: типы (`HistoryChatKey`, `HistoryAnchor`, `HistoryChunk`, `HistoryPageCommit`), разбор страницы `HistoryPageAccumulator` (multipart staging только в памяти), движок `MessageHistorySyncEngine` (продолжения с `expected_revision`, reset/revision/unavailable/invalidation, ревалидация чанка), координатор `MessageHistorySyncCoordinator` (один общий Sync stream, батчи до 100 чатов, follow, backoff, ожидания по чатам) и адаптер `GrpcMessageHistoryRemote` поверх `GrpcApiTransport`. `GrpcApiTransport` отвечает за `UNIMPLEMENTED` как единственный сигнал отсутствия поддержки: только он переводит клиент в `MessageHistoryUnsupportedException`. Окно, прочтения, превью ответов и маршрутизация realtime описаны ниже.
+`core/.../history` содержит чистую логику без Android: типы (`HistoryChatKey`, `HistoryAnchor`, `HistoryChunk`, `HistoryPageCommit`), разбор страницы `HistoryPageAccumulator` (multipart staging только в памяти), движок `MessageHistorySyncEngine` (продолжения с `expected_revision`, reset/revision/unavailable/invalidation, ревалидация чанка, follow), координатор `MessageHistorySyncCoordinator` (один общий Sync stream, батчи до 100 чатов, follow, backoff, ожидания по чатам, изоляция чатов с устойчивыми ошибками) и адаптер `GrpcMessageHistoryRemote` поверх `GrpcApiTransport`. Лимиты контракта собраны в `HistoryLimits`. `GrpcApiTransport` отвечает за `UNIMPLEMENTED` как единственный сигнал отсутствия поддержки: только он переводит клиент в `MessageHistoryUnsupportedException`. Окно, прочтения, превью ответов и маршрутизация realtime описаны ниже.
 
 `app` содержит постоянное хранилище и жизненный цикл. `RoomMessageHistoryStore` реализует `MessageHistoryStore` для одного аккаунта (`CacheScope.id`): страница записывается одной транзакцией (хвост, сформированные чанки и курсор), tombstones и приватные слоты хранятся как сериализованные proto (`Shared.Message` / `Shared.EncryptedMessage`); ключей шифрования в кеше нет. `MessageHistoryHub` держит один координатор на активный аккаунт, отдаёт сессию экранам и переводит realtime-события в инвалидацию.
 
@@ -14,7 +14,7 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 
 ## Жизненный цикл аккаунта
 
-`BarkFluffApplication` запускает `MessageHistoryHub.start()`. Хаб следит за `ChatCacheRepository.observeCurrentScope()`: смена аккаунта останавливает прежний координатор без очистки; отсутствие аккаунта останавливает его. Каталог синхронизации берётся из кеша списка чатов (`readChatList`) и включает только `REGULAR` и `PRIVATE`; секретные чаты в серверную историю не входят.
+`BarkFluffApplication` запускает `MessageHistoryHub.start()`. Хаб следит за `ChatCacheRepository.observeCurrentScope()`: смена аккаунта останавливает прежний координатор без очистки; отсутствие аккаунта останавливает его. Каталог синхронизации читается из `ListChats` постранично, как в вебе (`readHistoryCatalog`), и включает `REGULAR` и принятые `PRIVATE`; секретные чаты в серверную историю не входят. Неудачный запрос каталога не очищает историю; успешный каталог без чата очищает его кеш, как в вебе.
 
 Выход (`LogoutHelper`) вызывает `stopAndPurge` для своего аккаунта до `clearAll`: координатор остановлен до удаления базы, а очистка `purgeAll` затрагивает только `scopeId` выходящего аккаунта.
 
@@ -30,7 +30,7 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 
 `HistoryReadStates` запрашивает `GetMessageReadStates` пакетами до 100 ID; при `RESOURCE_EXHAUSTED` пакет делится пополам. Ответы старого поколения (после смены аккаунта или выхода) отбрасываются. Наборы читателей объединяются монотонно: live-прочтение и ответ сервера не откатывают друг друга.
 
-`HistoryReplyPreviews` берёт превью оригинала ответа из кеша; при промахе делает lookup. Запросы по одному ID дедуплицируются, параллелизм ограничен. Удалённый оригинал даёт превью без текста. Chunk-слот не содержит превью ответа, поэтому `replyTo` дополняется на клиенте.
+`HistoryReplyPreviews` берёт превью оригинала ответа из кеша; при промахе делает lookup. Запросы по одному ID дедуплицируются, параллелизм ограничен. Кеш превью привязан к наблюдаемой ревизии чата (`observedRevision` из anchor): её изменение сбрасывает кеш и ожидающие запросы, поэтому коммит удаления не оставляет старый текст. Экран дополнительно очищает свою карту превью при коммите чата. Удалённый оригинал даёт превью без текста. Chunk-слот не содержит превью ответа, поэтому `replyTo` дополняется на клиенте.
 
 ## Экран обычного чата (app)
 
@@ -48,6 +48,14 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 
 `HistoryRealtimeRoute` переводит события в инвалидацию: `NewMessage`, `MessageEdited` и `MessageDeleted` обычного чата идут с типом `REGULAR`, `NewEncryptedMessage`, `EncryptedMessageEdited` и `EncryptedMessageDeleted` — с типом `PRIVATE`. Ревизия берётся из `history_revision` сообщения; для удаления она равна 0, что означает пересверку. Синхронизация запускается, если ревизия неизвестна или новее наблюдаемой (`historyEventNeedsSync`), поэтому событие, уже отражённое в кеше, её не вызывает.
 
+Follow (`MessageHistorySyncEngine.follow`) выполняется вне `engineLock`: ревалидация и синхронизация не ждут окно, а появление работы в очереди (`wake`) прерывает follow без паузы переподключения. Начальные кадры follow сервер отдаёт как базовую наблюдаемую ревизию. Кадр с другим scope, результатом или ревизией больше `observedRevision` ставит чат в пересверку: так учитывается изменение между commit и стартом follow. Поток закрывается после первого такого чата; контент из follow не пишется.
+
+## Ошибки и изоляция чатов (core)
+
+В Sync `UNCHANGED` принимается только для anchor первым чанком страницы: совпадают хеш, scope и границы. Такой чат засчитывается как завершённый в порядке чанков, без записи содержимого. Во validation `UNCHANGED` относится к запрошенному чанку.
+
+Пакет с устойчивой ошибкой (протокол, `DATA_LOSS`, `RESOURCE_EXHAUSTED`, `INTERNAL`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `OUT_OF_RANGE`) повторяется с backoff. После двух подряд неудач многочатового пакета очередь идёт по одному чату. Чат, упавший по одному три раза подряд, отклоняет свои ожидания ошибкой и выходит из очереди до следующей инвалидации или нового ожидания. Временные ошибки (сеть и прочие) только повторяются с backoff.
+
 Пока окно обычного чата показано из чанков, события о новых, изменённых и удалённых сообщениях не меняют список напрямую: контент приходит после коммита чата (`MessageHistorySyncCoordinator.committed`). Прочтения применяются сразу через `applyLiveRead`.
 
 ## Не подключено и не проверено
@@ -59,4 +67,4 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 - Legacy-кеш сообщений при показанном окне из чанков экран не пополняет.
 - `ChatCacheRepository.clearAll()` не менялся: очистка истории по-прежнему идёт через `clearHistoryCache`.
 
-Проверки: JVM-тесты `core` (60 тестов истории) покрывают окно, страницы, продолжения, reset, инвалидацию, ревалидацию, координатор, прочтения, превью и маршрутизацию realtime; `MessageHistoryHubTest` покрывает фильтр каталога. Сборка `assembleStableDebug` и тесты `app` проходят. Room-хранилище и миграция не запускались на устройстве, экран чата на устройстве не проверен.
+Проверки: JVM-тесты `core` (72 теста истории) покрывают окно, страницы, продолжения, UNCHANGED для anchor, reset, инвалидацию, ревалидацию, follow и его взаимодействие с очередью, изоляцию чатов, прочтения, превью с ревизией и маршрутизацию realtime. `MessageHistoryHubTest` покрывает постраничный каталог ListChats и фильтр чатов. Room-хранилище, миграция `MIGRATION_12_13` и разбор protobuf вне Main не запускались на устройстве, экран чата на устройстве не проверен.
