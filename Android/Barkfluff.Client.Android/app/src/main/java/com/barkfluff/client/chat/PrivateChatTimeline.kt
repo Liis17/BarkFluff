@@ -25,14 +25,21 @@ internal class PrivateChatTimeline(private val chatId: String) {
         if (message.raw.id in messagesById) overlayIds += message.raw.id
     }
 
+    fun isOverlay(messageId: Long): Boolean = messageId in overlayIds
+
     /**
      * Окно истории из чанков становится строками экрана: прежние строки кеша и серверных страниц заменяются.
-     * Оверлей отправленного сохраняется, пока окно не содержит его ID.
+     * Оверлей отправленного сохраняется, пока окно не содержит его ID. [windowSlotIds] — ID всех слотов окна,
+     * включая tombstones: удалённое сообщение снимает свой оверлей, хотя строкой не показывается.
      */
-    fun replaceWindow(windowRows: List<PrivateChatRepository.DecryptedPrivateMessage>) {
+    fun replaceWindow(
+        windowRows: List<PrivateChatRepository.DecryptedPrivateMessage>,
+        windowSlotIds: Set<Long> = emptySet(),
+    ) {
         val rows = windowRows.filter { it.raw.chatId == chatId && it.raw.id > 0L && !it.raw.isDeleted }
         val ids = rows.mapTo(linkedSetOf()) { it.raw.id }
-        val overlayRows = overlayIds.mapNotNull(messagesById::get).filterNot { it.raw.id in ids }
+        val overlayRows = overlayIds.mapNotNull(messagesById::get)
+            .filterNot { it.raw.id in ids || it.raw.id in windowSlotIds }
         messagesById.clear()
         rows.forEach { messagesById[it.raw.id] = it }
         overlayIds.clear()
@@ -40,7 +47,7 @@ internal class PrivateChatTimeline(private val chatId: String) {
             messagesById[it.raw.id] = it
             overlayIds += it.raw.id
         }
-        windowIds = ids
+        windowIds = ids + windowSlotIds
     }
 
     /** Окно закрыто (ошибка или неподдерживаемая история): строки остаются обычными, оверлей перестаёт отличаться. */

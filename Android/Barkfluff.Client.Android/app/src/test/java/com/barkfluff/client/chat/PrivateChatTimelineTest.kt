@@ -486,6 +486,19 @@ class PrivateChatTimelineTest {
     }
 
     @Test
+    fun windowTombstoneRemovesSentOverlay() {
+        val timeline = PrivateChatTimeline(CHAT_ID)
+        timeline.replaceWindow(listOf(message(4)))
+        timeline.upsertOverlay(message(7, senderId = USER_ID))
+        assertTrue(timeline.isOverlay(7))
+
+        timeline.replaceWindow(listOf(message(4)), windowSlotIds = setOf(4L, 7L))
+
+        assertEquals(listOf(4L), timeline.snapshot().map { it.raw.id })
+        assertFalse(timeline.isOverlay(7))
+    }
+
+    @Test
     fun deletedOverlayIsNotRestoredByWindowReplace() {
         val timeline = PrivateChatTimeline(CHAT_ID)
         timeline.replaceWindow(emptyList())

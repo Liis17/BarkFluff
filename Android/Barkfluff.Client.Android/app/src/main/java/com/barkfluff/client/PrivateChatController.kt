@@ -128,6 +128,7 @@ class PrivateChatController(
     private var privateWindowEdges: PrivateWindowEdges? = null
     private var privateCommittedCollector: Job? = null
     private var privateRefreshJob: Job? = null
+    private var privateRefreshPending = false
     private var privatePagingJob: Job? = null
     /** Чтение, расшифровка и показ окна выполняются по одному: более старый снимок не перезаписывает новый. */
     private val privateWindowOrder = HistorySnapshotOrder()
@@ -552,6 +553,7 @@ class PrivateChatController(
     private fun cancelPrivateWindowJobs() {
         privateRefreshJob?.cancel()
         privateRefreshJob = null
+        privateRefreshPending = false
         privatePagingJob?.cancel()
         privatePagingJob = null
         privateCommittedCollector?.cancel()
@@ -928,7 +930,9 @@ class PrivateChatController(
         if (!isCurrentHistory(scope, epoch, generation)) return
         val targetWasMissing = targetMessageId > 0L && privateTimeline.message(targetMessageId) == null
         val pageContainsTarget = rows.any { it.raw.id == targetMessageId }
-        privateTimeline.replaceWindow(rows)
+        // Legacy-догрузка, начатая до окна, не должна дописывать строки поверх окна.
+        if (!privateTimeline.isWindowShown) cancelPrivatePageLoads()
+        privateTimeline.replaceWindow(rows, snapshot.messages.mapTo(HashSet()) { it.id })
         privateWindowEdges = PrivateWindowEdges(hasOlder = snapshot.hasOlder, hasNewer = snapshot.hasNewer)
         val action = if (scrollIntent == null) {
             PrivateHistoryScrollAction.PRESERVE
@@ -977,6 +981,8 @@ class PrivateChatController(
             history.read().fold(
                 onSuccess = { snapshot -> showPrivateWindow(snapshot, scope, epoch, generation, scrollIntent = null) },
                 onFailure = { error ->
+                    // Ошибка устаревшего чтения не снимает окно, показанное уже новым поколением.
+                    if (!isCurrentHistory(scope, epoch, generation)) return@runOrdered
                     handlePrivateFailure(error)
                     loadHistory(includeCache = true)
                 },
@@ -990,9 +996,16 @@ class PrivateChatController(
         val scope = cacheScope ?: return
         val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return
         val generation = historyGeneration
-        privateRefreshJob?.cancel()
+        // Коммиты схлопываются: идущий refresh не отменяется, после него окно перечитывается ещё один раз.
+        if (privateRefreshJob?.isActive == true) {
+            privateRefreshPending = true
+            return
+        }
+        privateRefreshPending = false
         privateRefreshJob = activity.lifecycleScope.launch {
             applyPrivateWindowRead(history, scope, epoch, generation) { refresh() }
+            privateRefreshJob = null
+            if (privateRefreshPending) onPrivateHistoryCommitted(history)
         }
     }
 
@@ -1141,6 +1154,7 @@ class PrivateChatController(
         val decrypted = decryptPrivateMessages(page.messages, scope, epoch, generation)
         if (!isCurrentHistory(scope, epoch, generation)) return PageLoadOutcome()
         val knownIds = privateTimeline.snapshot().map { it.raw.id }.toSet()
+        if (privateTimeline.isWindowShown) return PageLoadOutcome()
         val addedVisibleRow = decrypted.any { !it.raw.isDeleted && it.raw.id !in knownIds }
         privateTimeline.upsertAll(decrypted)
         renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
@@ -1177,6 +1191,7 @@ class PrivateChatController(
         val serverPage = result.getOrThrow()
         val accepted = acceptPrivateHistoryPage(serverPage.messages, scope, epoch, generation)
         if (!isCurrentHistory(scope, epoch, generation)) return PageLoadOutcome()
+        if (privateTimeline.isWindowShown) return PageLoadOutcome()
         val knownIds = privateTimeline.snapshot().map { it.raw.id }.toSet()
         privateTimeline.upsertServerPage(serverPage.rawMessages, accepted)
 
@@ -1558,7 +1573,8 @@ class PrivateChatController(
                     val epoch = historyKeyEpoch ?: unlockedDraftKeyEpoch ?: return@collect
                     val generation = historyGeneration
                     if (!isCurrentHistory(scope, epoch, generation)) return@collect
-                    if (!privateTimeline.isWindowShown) {
+                    // При окне удаление приходит коммитом; сразу снимается только оверлей отправленного.
+                    if (!privateTimeline.isWindowShown || privateTimeline.isOverlay(event.messageId)) {
                         privateTimeline.delete(event.messageId)
                         renderPrivateTimeline(scope, epoch, generation, PrivateHistoryScrollAction.PRESERVE)
                     }
