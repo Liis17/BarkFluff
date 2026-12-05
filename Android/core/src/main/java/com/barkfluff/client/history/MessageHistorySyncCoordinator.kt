@@ -212,7 +212,8 @@ class MessageHistorySyncCoordinator(
         }
 
     private suspend fun run() {
-        while (currentCoroutineContext().isActive) {
+        // Unsupported останавливает цикл сам: job может быть ещё не присвоен, если отказ пришёл сразу после start().
+        while (currentCoroutineContext().isActive && synchronized(stateLock) { unsupported == null }) {
             if (catalogDue() && !refreshCatalog()) {
                 synchronized(stateLock) { failures++ }
                 backoff()
@@ -240,28 +241,27 @@ class MessageHistorySyncCoordinator(
     private suspend fun syncBatch(batch: List<HistoryChatKey>) {
         try {
             val outcomes = engineLock.withLock { engine.sync(batch) }
-            synchronized(stateLock) {
+            // Выход из inFlight и итог чата меняются одним блоком: await между ними снова поставил бы чат в очередь.
+            val results = synchronized(stateLock) {
                 failures = 0
                 batchFailures = 0
                 batch.forEach { chatFailures.remove(it) }
                 inFlight.removeAll(batch.toSet())
-            }
-            batch.forEach { chat ->
-                val outcome = outcomes[chat]
-                val result = if (outcome == HistoryChatOutcome.COMMITTED) {
-                    synchronized(stateLock) {
+                batch.associateWith { chat ->
+                    if (outcomes[chat] == HistoryChatOutcome.COMMITTED) {
                         settled += chat
                         unavailable -= chat
-                    }
-                    Result.success(Unit)
-                } else {
-                    // Чат признан недоступным впервые: возможно, он исчез из каталога, поэтому каталог перечитывается.
-                    synchronized(stateLock) {
+                        Result.success(Unit)
+                    } else {
+                        // Чат признан недоступным впервые: возможно, он исчез из каталога, поэтому каталог перечитывается.
                         settled -= chat
                         if (unavailable.add(chat)) catalogStale = true
+                        Result.failure<Unit>(HistoryChatUnavailableException(chat))
                     }
-                    Result.failure(HistoryChatUnavailableException(chat))
                 }
+            }
+            batch.forEach { chat ->
+                val result = results.getValue(chat)
                 committedEvents.tryEmit(chat)
                 completeWaiters(chat, result)
             }
@@ -269,10 +269,9 @@ class MessageHistorySyncCoordinator(
             requeue(batch)
             throw cancelled
         } catch (unsupportedError: MessageHistoryUnsupportedException) {
-            unsupported = unsupportedError
+            synchronized(stateLock) { unsupported = unsupportedError }
             requeue(batch)
             failAllWaiters(unsupportedError)
-            job?.cancel()
         } catch (error: Exception) {
             requeue(batch)
             synchronized(stateLock) {
@@ -322,9 +321,8 @@ class MessageHistorySyncCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unsupportedError: MessageHistoryUnsupportedException) {
-            unsupported = unsupportedError
+            synchronized(stateLock) { unsupported = unsupportedError }
             failAllWaiters(unsupportedError)
-            job?.cancel()
         } catch (error: Exception) {
             synchronized(stateLock) { failures++ }
             backoff()
