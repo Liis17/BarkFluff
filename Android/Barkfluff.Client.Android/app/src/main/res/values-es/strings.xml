@@ -797,6 +797,7 @@
     <string name="security_2fa_setup_title">Configurar 2FA</string>
     <string name="security_enter_code">Introduce el código</string>
     <string name="security_2fa_enabled">2FA activada</string>
+    <string name="security_second_factor_required">Primero activa la 2FA por aplicación, correo o Telegram</string>
     <string name="security_2fa_email_title">Confirmar 2FA por correo</string>
     <string name="security_2fa_email_message">Se ha enviado un código a tu correo</string>
     <string name="security_2fa_email_enabled">2FA por correo activada</string>
