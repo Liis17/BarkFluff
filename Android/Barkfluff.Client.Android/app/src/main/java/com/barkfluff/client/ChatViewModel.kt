@@ -13,6 +13,7 @@ import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
 import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.adapter.ReadStatus
+import com.barkfluff.client.chat.ChunkChatHistory
 import com.barkfluff.client.chat.ConfirmedMessageTimeline
 import com.barkfluff.client.chat.MessageNavigator
 import com.barkfluff.client.chat.findOutgoingEchoMatch
@@ -22,12 +23,6 @@ import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.chat.RegularChatSession
 import com.barkfluff.client.chat.messageChronologicalOrder
-import com.barkfluff.client.chat.ChunkChatHistory
-import com.barkfluff.client.history.HistoryChatKey
-import com.barkfluff.client.history.HistoryTargetMissingException
-import com.barkfluff.client.history.HistoryWindowSnapshot
-import com.barkfluff.client.history.MessageHistoryHub
-import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -46,6 +41,11 @@ import com.barkfluff.client.domain.gateway.PresenceGateway
 import com.barkfluff.client.domain.gateway.RealtimeGateway
 import com.barkfluff.client.domain.model.PinErrorException
 import com.barkfluff.client.domain.model.FederatedChatStatus
+import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistoryTargetMissingException
+import com.barkfluff.client.history.HistoryWindowSnapshot
+import com.barkfluff.client.history.MessageHistoryHub
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.send.OutgoingMessageSnapshot
 import com.barkfluff.client.send.AttachmentSpec

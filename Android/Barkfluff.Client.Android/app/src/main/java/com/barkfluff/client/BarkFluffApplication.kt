@@ -40,6 +40,7 @@ import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
+import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.OfflineMediaStore
@@ -82,7 +83,7 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
 
-    @Inject lateinit var messageHistoryHub: com.barkfluff.client.history.MessageHistoryHub
+    @Inject lateinit var messageHistoryHub: MessageHistoryHub
 
     @Inject lateinit var chatRepository: ChatRepository
 
