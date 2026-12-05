@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -296,6 +297,34 @@ class MessageHistorySyncCoordinatorTest {
         } finally {
             coordinator.stop()
         }
+    }
+
+    @Test
+    fun failedCatalogRefreshNeverPurgesCachedHistory() = runTest {
+        val store = InMemoryHistoryStore()
+        seedRegular(store, revision = 5)
+        val remote = FollowRemote(syncFrames = { tailSync() })
+        val coordinator = MessageHistorySyncCoordinator(
+            engine = MessageHistorySyncEngine(store, remote),
+            store = store,
+            catalog = { throw IOException("ListChats unavailable") },
+            scope = backgroundScope,
+            random = { 0.0 },
+            catalogRefreshMs = 60_000L,
+            followWindowMs = 180_000L,
+            followReopenMs = 10L,
+        )
+
+        coordinator.start()
+        try {
+            // Каталог не загружен: повторы идут с backoff, очистка не происходит ни на одном шаге.
+            advanceTimeBy(30_000L)
+        } finally {
+            coordinator.stop()
+        }
+
+        assertEquals(HistoryAnchor("S", 1, "h1", 5, 70, ready = true), store.anchors[regular])
+        assertEquals(0, remote.syncCalls.value)
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.barkfluff.client.history
 import barkfluff.shared.Shared
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
-import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.RealtimeService
 import kotlinx.coroutines.CoroutineScope
@@ -93,7 +92,7 @@ class MessageHistoryHub @Inject constructor(
         val coordinator = MessageHistorySyncCoordinator(
             engine = MessageHistorySyncEngine(store, remote),
             store = store,
-            catalog = { historyChatKeys(cache.readChatList(cacheScope)?.chats.orEmpty()) },
+            catalog = { readHistoryCatalog { offset, size -> transport.getChatsPage(offset, size) } },
             scope = scope,
         )
         return MessageHistorySession(cacheScope, coordinator, store, remote)
@@ -109,11 +108,35 @@ class MessageHistoryHub @Inject constructor(
     )
 }
 
-/** Каталог синхронизации: обычные и приватные чаты. Секретные чаты в серверной истории не синхронизируются. */
-internal fun historyChatKeys(chats: List<ChatSummary>): List<HistoryChatKey> =
+private const val HISTORY_CATALOG_PAGE_SIZE = 50
+
+/**
+ * Каталог синхронизации из ListChats, страница за страницей, как в вебе: не зависит от пагинации списка чатов
+ * в UI и от кеша. Ошибка страницы бросает исключение, а не даёт пустой каталог: координатор тогда не очищает историю.
+ */
+internal suspend fun readHistoryCatalog(
+    fetchPage: suspend (offset: Int, size: Int) -> Result<GrpcApiTransport.ChatPage>,
+): List<HistoryChatKey> {
+    val chats = mutableListOf<GrpcApiTransport.ChatData>()
+    while (true) {
+        val page = fetchPage(chats.size, HISTORY_CATALOG_PAGE_SIZE).getOrThrow()
+        chats += page.chats
+        if (page.chats.isEmpty() || chats.size >= page.totalCount) break
+    }
+    return historyChatKeys(chats)
+}
+
+/**
+ * Чаты каталога: обычные и принятые приватные (как в вебе). Секретные и непринятые приватные чаты в серверную
+ * историю не входят.
+ */
+internal fun historyChatKeys(chats: List<GrpcApiTransport.ChatData>): List<HistoryChatKey> =
     chats.mapNotNull { chat ->
-        when (chat.chatType) {
-            Shared.ChatType.CHAT_TYPE_REGULAR, Shared.ChatType.CHAT_TYPE_PRIVATE -> HistoryChatKey(chat.id, chat.chatType)
-            else -> null
+        val syncable = when (chat.chatType) {
+            Shared.ChatType.CHAT_TYPE_REGULAR -> true
+            Shared.ChatType.CHAT_TYPE_PRIVATE ->
+                chat.privateInviteState == Shared.PrivateChatInviteState.PRIVATE_CHAT_INVITE_STATE_ACCEPTED
+            else -> false
         }
+        if (syncable) HistoryChatKey(chat.id, chat.chatType) else null
     }
