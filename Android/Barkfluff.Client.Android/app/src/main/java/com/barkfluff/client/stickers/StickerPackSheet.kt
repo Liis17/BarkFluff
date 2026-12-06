@@ -34,7 +34,7 @@ import javax.inject.Inject
 /**
  * Окно набора стикеров: обложка, описание, сетка стикеров, добавление/удаление набора и ссылка.
  * Открывается по клику на стикер в чате, из вкладки панели или по ссылке /addstickers/<имя>.
- * Результаты уходят в host через [RESULT_KEY]: отправленный стикер и изменение списка наборов.
+ * Результаты уходят в host: отправленный стикер — через [RESULT_KEY], изменение списка наборов — через [PACKS_CHANGED_KEY].
  */
 @AndroidEntryPoint
 class StickerPackSheet : BottomSheetDialogFragment() {
@@ -203,32 +203,36 @@ class StickerPackSheet : BottomSheetDialogFragment() {
     private fun addPack() {
         val packId = response?.pack?.id ?: return
         binding.stickerPackAddButton.isEnabled = false
-        viewLifecycleOwner.lifecycleScope.launch {
-            stickerGateway.addPack(packId)
-                .onSuccess {
-                    packAdded = true
-                    notifyPacksChanged()
-                    toast(R.string.sticker_pack_added)
-                }
-                .onFailure { error ->
-                    val limitReached = (error as? StickerPackErrorException)?.isLimitExceeded == true
-                    toast(if (limitReached) R.string.sticker_pack_limit_exceeded else R.string.sticker_pack_action_failed)
-                }
-            updateActions()
-        }
+        changePack(packId, add = true)
     }
 
     private fun removePack() {
         val packId = response?.pack?.id ?: return
-        viewLifecycleOwner.lifecycleScope.launch {
-            stickerGateway.removePack(packId)
+        changePack(packId, add = false)
+    }
+
+    /**
+     * Запрос идёт в scope активности: закрытие окна во время запроса не отменяет его, и список наборов
+     * в чате всё равно обновляется. Поэтому сообщения идут через активность, а вид обновляется только если он жив.
+     */
+    private fun changePack(packId: String, add: Boolean) {
+        val activity = requireActivity()
+        val fragmentManager = parentFragmentManager
+        activity.lifecycleScope.launch {
+            val result = if (add) stickerGateway.addPack(packId) else stickerGateway.removePack(packId)
+            result
                 .onSuccess {
-                    packAdded = false
-                    notifyPacksChanged()
-                    toast(R.string.sticker_pack_removed)
+                    packAdded = add
+                    fragmentManager.setFragmentResult(PACKS_CHANGED_KEY, bundleOf())
+                    val messageRes = if (add) R.string.sticker_pack_added else R.string.sticker_pack_removed
+                    Toast.makeText(activity, messageRes, Toast.LENGTH_SHORT).show()
                 }
-                .onFailure { toast(R.string.sticker_pack_action_failed) }
-            updateActions()
+                .onFailure { error ->
+                    val limitReached = (error as? StickerPackErrorException)?.isLimitExceeded == true
+                    val messageRes = if (limitReached) R.string.sticker_pack_limit_exceeded else R.string.sticker_pack_action_failed
+                    Toast.makeText(activity, messageRes, Toast.LENGTH_SHORT).show()
+                }
+            if (_binding != null) updateActions()
         }
     }
 
@@ -238,14 +242,6 @@ class StickerPackSheet : BottomSheetDialogFragment() {
             bundleOf(RESULT_STICKER to sticker.toByteArray()),
         )
         dismiss()
-    }
-
-    private fun notifyPacksChanged() {
-        parentFragmentManager.setFragmentResult(RESULT_KEY, bundleOf(RESULT_PACKS_CHANGED to true))
-    }
-
-    private fun toast(messageRes: Int) {
-        Toast.makeText(requireContext(), messageRes, Toast.LENGTH_SHORT).show()
     }
 
     private fun loadStickerImage(imageView: android.widget.ImageView, fileId: String) {
@@ -260,7 +256,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         const val TAG = "sticker_pack_sheet"
         const val RESULT_KEY = "sticker_pack_sheet_result"
         const val RESULT_STICKER = "sticker"
-        const val RESULT_PACKS_CHANGED = "packs_changed"
+        const val PACKS_CHANGED_KEY = "sticker_pack_sheet_packs_changed"
 
         private const val ARG_SOURCE = "source"
         private const val ARG_VALUE = "value"

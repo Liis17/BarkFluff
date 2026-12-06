@@ -2763,14 +2763,15 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             stickerPanelController.setQuery(text?.toString().orEmpty())
         }
 
-        // Результат окна набора: стикер уходит в чат, список наборов перечитывается.
+        // Результат окна набора: стикер уходит в чат.
         supportFragmentManager.setFragmentResultListener(StickerPackSheet.RESULT_KEY, this) { _, result ->
             result.getByteArray(StickerPackSheet.RESULT_STICKER)?.let { bytes ->
                 sendStickerFromPanel(barkfluff.files.FilesApiOuterClass.StickerInfo.parseFrom(bytes))
             }
-            if (result.getBoolean(StickerPackSheet.RESULT_PACKS_CHANGED)) {
-                stickerPanelController.onPacksChanged()
-            }
+        }
+        // Изменение списка добавленных наборов: панель перечитывает их. Отдельный ключ, чтобы не терять сигнал при отправке стикера.
+        supportFragmentManager.setFragmentResultListener(StickerPackSheet.PACKS_CHANGED_KEY, this) { _, _ ->
+            stickerPanelController.onPacksChanged()
         }
 
         binding.stickerPreviewOverlay.setOnClickListener {
