@@ -15,7 +15,6 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.barkfluff.client.ChatsViewModel
 import com.barkfluff.client.R
 import com.barkfluff.client.domain.model.ChatSummary
 
@@ -93,49 +92,64 @@ private fun ChatListAction.labelRes(): Int = when (this) {
     ChatListAction.LEAVE_GROUP -> R.string.chat_action_leave
 }
 
+/** Действия над чатом в списке, которые вызывают меню, свайпы и диалоги: главный список или архив. */
+interface ChatListActionTarget {
+    /** false, когда нода не поддерживает состояние чата: пункты меню скрываются. */
+    val chatListStateSupported: Boolean
+    fun chatById(chatId: String): ChatSummary?
+    fun displayTitle(chatId: String): String
+    fun setArchived(chatId: String, archived: Boolean)
+    fun setPinned(chatId: String, pinned: Boolean)
+    fun setMarkedUnread(chatId: String, markedUnread: Boolean)
+    fun markChatRead(chatId: String)
+    fun setMuted(chatId: String, muted: Boolean)
+    fun deleteChat(chatId: String, deleteForEveryone: Boolean)
+    fun leaveChat(chatId: String)
+}
+
 /**
  * Общие действия списка чатов для главного экрана и архива: меню, свайпы и диалоги
- * удаления и выхода. Результаты действий идут в [ChatsViewModel] с откатом при ошибке.
+ * удаления и выхода. Результаты действий идут в [ChatListActionTarget].
  */
 internal class ChatListActions(
     private val context: Context,
     private val fragmentManager: FragmentManager,
     lifecycleOwner: LifecycleOwner,
-    private val viewModel: ChatsViewModel,
+    private val target: ChatListActionTarget,
 ) {
     init {
         fragmentManager.setFragmentResultListener(CHAT_ACTIONS_RESULT_KEY, lifecycleOwner) { _, bundle ->
             val chatId = bundle.getString(RESULT_CHAT_ID) ?: return@setFragmentResultListener
             val action = bundle.getString(RESULT_ACTION)?.let { ChatListAction.valueOf(it) }
                 ?: return@setFragmentResultListener
-            val chat = viewModel.chatById(chatId) ?: return@setFragmentResultListener
+            val chat = target.chatById(chatId) ?: return@setFragmentResultListener
             perform(chat, action)
         }
     }
 
     fun showMenu(chat: ChatSummary) {
-        val actions = chatActionsFor(chat, viewModel.isChatMuted(chat.id), viewModel.chatListStateSupported)
+        val actions = chatActionsFor(chat, target.chatListStateSupported)
         ChatActionsBottomSheet.newInstance(chat.id, actions).show(fragmentManager, SHEET_TAG)
     }
 
     fun onSwipe(chat: ChatSummary, action: ChatSwipeAction) {
         when (action) {
-            ChatSwipeAction.ARCHIVE -> viewModel.setArchived(chat.id, true)
-            ChatSwipeAction.UNARCHIVE -> viewModel.setArchived(chat.id, false)
+            ChatSwipeAction.ARCHIVE -> target.setArchived(chat.id, true)
+            ChatSwipeAction.UNARCHIVE -> target.setArchived(chat.id, false)
             ChatSwipeAction.DELETE -> confirmDelete(chat)
         }
     }
 
     private fun perform(chat: ChatSummary, action: ChatListAction) {
         when (action) {
-            ChatListAction.PIN -> viewModel.setPinned(chat.id, true)
-            ChatListAction.UNPIN -> viewModel.setPinned(chat.id, false)
-            ChatListAction.MARK_READ -> viewModel.markChatRead(chat.id)
-            ChatListAction.MARK_UNREAD -> viewModel.setMarkedUnread(chat.id, true)
-            ChatListAction.MUTE -> viewModel.setMuted(chat.id, true)
-            ChatListAction.UNMUTE -> viewModel.setMuted(chat.id, false)
-            ChatListAction.ARCHIVE -> viewModel.setArchived(chat.id, true)
-            ChatListAction.UNARCHIVE -> viewModel.setArchived(chat.id, false)
+            ChatListAction.PIN -> target.setPinned(chat.id, true)
+            ChatListAction.UNPIN -> target.setPinned(chat.id, false)
+            ChatListAction.MARK_READ -> target.markChatRead(chat.id)
+            ChatListAction.MARK_UNREAD -> target.setMarkedUnread(chat.id, true)
+            ChatListAction.MUTE -> target.setMuted(chat.id, true)
+            ChatListAction.UNMUTE -> target.setMuted(chat.id, false)
+            ChatListAction.ARCHIVE -> target.setArchived(chat.id, true)
+            ChatListAction.UNARCHIVE -> target.setArchived(chat.id, false)
             ChatListAction.DELETE_CHAT -> confirmDelete(chat)
             ChatListAction.LEAVE_GROUP -> confirmLeave(chat)
         }
@@ -148,7 +162,7 @@ internal class ChatListActions(
         }
         val padding = (20 * context.resources.displayMetrics.density).toInt()
         val checkBox = MaterialCheckBox(context).apply {
-            text = context.getString(R.string.chat_delete_for_both, viewModel.displayTitle(chat.id))
+            text = context.getString(R.string.chat_delete_for_both, target.displayTitle(chat.id))
             isChecked = false
             // У федеративного чата удаление у собеседника недоступно.
             visibility = if (chat.isFederated) View.GONE else View.VISIBLE
@@ -162,7 +176,7 @@ internal class ChatListActions(
             .setMessage(R.string.chat_delete_message)
             .setView(content)
             .setPositiveButton(R.string.chat_delete_action) { _, _ ->
-                viewModel.deleteChat(chat.id, deleteForEveryone = checkBox.isVisible && checkBox.isChecked)
+                target.deleteChat(chat.id, deleteForEveryone = checkBox.isVisible && checkBox.isChecked)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -172,7 +186,7 @@ internal class ChatListActions(
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.chat_leave_title)
             .setMessage(R.string.chat_leave_message)
-            .setPositiveButton(R.string.chat_leave_action) { _, _ -> viewModel.leaveChat(chat.id) }
+            .setPositiveButton(R.string.chat_leave_action) { _, _ -> target.leaveChat(chat.id) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

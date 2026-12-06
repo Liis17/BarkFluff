@@ -23,8 +23,50 @@ internal fun chatGestureZoneForStart(startX: Float, width: Float): ChatGestureZo
     }
 }
 
-internal fun isChatSwipeCommitted(offsetPx: Float, rowWidthPx: Float): Boolean =
-    rowWidthPx > 0f && abs(offsetPx) >= rowWidthPx * CHAT_SWIPE_COMMIT_FRACTION
+/**
+ * Изменение состояния чата в списке. Заданы только изменяемые поля: остальные (последнее сообщение,
+ * счётчики) берутся из текущего чата, поэтому откат и применение не затирают чужие изменения.
+ */
+internal data class ChatStatePatch(
+    val archived: Boolean? = null,
+    val pinned: Boolean? = null,
+    val pinnedAt: Long? = null,
+    val markedUnread: Boolean? = null,
+    val muted: Boolean? = null,
+    val mutedUntil: Long? = null,
+) {
+    fun applyTo(chat: ChatSummary): ChatSummary = chat.copy(
+        archived = archived ?: chat.archived,
+        pinned = pinned ?: chat.pinned,
+        pinnedAt = pinnedAt ?: chat.pinnedAt,
+        markedUnread = markedUnread ?: chat.markedUnread,
+        muted = muted ?: chat.muted,
+        mutedUntil = mutedUntil ?: chat.mutedUntil,
+    )
+
+    /** Патч, который возвращает поля, затронутые этим патчем, к значениям [chat] до изменения. */
+    fun rollbackFor(chat: ChatSummary): ChatStatePatch = ChatStatePatch(
+        archived = archived?.let { chat.archived },
+        pinned = pinned?.let { chat.pinned },
+        pinnedAt = if (pinned != null || pinnedAt != null) chat.pinnedAt else null,
+        markedUnread = markedUnread?.let { chat.markedUnread },
+        muted = muted?.let { chat.muted },
+        mutedUntil = if (muted != null || mutedUntil != null) chat.mutedUntil else null,
+    )
+}
+
+/** Полное состояние списка с сервера (событие ChatListStateChanged): без закрепления время сбрасывается. */
+internal fun chatStateFromRemote(
+    archived: Boolean,
+    pinned: Boolean,
+    pinnedAtMillis: Long,
+    markedUnread: Boolean,
+): ChatStatePatch = ChatStatePatch(
+    archived = archived,
+    pinned = pinned,
+    pinnedAt = if (pinned) pinnedAtMillis else 0L,
+    markedUnread = markedUnread,
+)
 
 /** Вытянутую строку архива оставляем открытой, если она раскрыта больше чем наполовину. */
 internal fun isArchiveRowExpanded(revealPx: Float, fullHeightPx: Float): Boolean =
@@ -68,13 +110,10 @@ internal fun chatUnreadBadgeCount(chat: ChatSummary): Long = when {
 /**
  * Входящее сообщение возвращает архивный чат из архива, если его уведомления не выключены.
  * Своё сообщение чат из архива не возвращает: так же, как ListChats на сервере.
+ * Возврат только локальный: сервер фиксирует его сам при следующем чтении списка, RPC не нужен.
  */
-internal fun returnsFromArchiveOnNewMessage(
-    chat: ChatSummary,
-    muted: Boolean,
-    senderId: Long,
-    currentUserId: Long,
-): Boolean = chat.archived && !muted && senderId != currentUserId
+internal fun archiveReturnOnNewMessage(chat: ChatSummary, senderId: Long, currentUserId: Long): ChatStatePatch? =
+    if (chat.archived && !chat.muted && senderId != currentUserId) ChatStatePatch(archived = false) else null
 
 /**
  * Чаты одной страницы списка: «Все» (без архивных и, если включено, без чатов из папок) либо папка.
@@ -107,7 +146,6 @@ internal enum class ChatListAction {
  */
 internal fun chatActionsFor(
     chat: ChatSummary,
-    muted: Boolean,
     chatListStateSupported: Boolean,
 ): List<ChatListAction> {
     val stateSupported = chatListStateSupported && chat.chatType != Shared.ChatType.CHAT_TYPE_SECRET
@@ -117,7 +155,7 @@ internal fun chatActionsFor(
         // Прочитанным можно пометить и без сервера состояния: чтение идёт обычным путём.
         if (hasUnread && (chat.countUnread > 0L || stateSupported)) add(ChatListAction.MARK_READ)
         if (!hasUnread && stateSupported) add(ChatListAction.MARK_UNREAD)
-        add(if (muted) ChatListAction.UNMUTE else ChatListAction.MUTE)
+        add(if (chat.muted) ChatListAction.UNMUTE else ChatListAction.MUTE)
         if (stateSupported) add(if (chat.archived) ChatListAction.UNARCHIVE else ChatListAction.ARCHIVE)
         add(if (chat.isGroupChat) ChatListAction.LEAVE_GROUP else ChatListAction.DELETE_CHAT)
     }

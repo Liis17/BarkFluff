@@ -30,7 +30,10 @@ import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.PinnedChatLimitException
 import com.barkfluff.client.chatlist.chatUnreadBadgeCount
 import com.barkfluff.client.chatlist.chatsForPage
-import com.barkfluff.client.chatlist.returnsFromArchiveOnNewMessage
+import com.barkfluff.client.chatlist.ChatListActionTarget
+import com.barkfluff.client.chatlist.ChatStatePatch
+import com.barkfluff.client.chatlist.archiveReturnOnNewMessage
+import com.barkfluff.client.chatlist.chatStateFromRemote
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
@@ -67,7 +70,7 @@ data class ChatsUiState(
     val totalChatsCount: Int = 0,
     /** Список выбранной страницы (тот же, что в [pageDisplayItems] под её ключом). */
     val displayItems: List<ChatAdapter.ChatDisplayItem> = emptyList(),
-    /** Списки всех страниц: ключ — id папки, null — «Все». Пусто в режиме архива. */
+    /** Списки всех страниц: ключ — id папки, null — «Все». */
     val pageDisplayItems: Map<String?, List<ChatAdapter.ChatDisplayItem>> = emptyMap(),
     val syncStatus: ChatsSyncStatus? = null,
     val isRealtimeReconnecting: Boolean = false,
@@ -75,10 +78,17 @@ data class ChatsUiState(
     /** false, пока нет ни кэша, ни серверного списка — UI показывает скелетон. */
     val contentAvailable: Boolean = false,
     val isLoadingNextPage: Boolean = false,
-    /** Архив: количество чатов и суммарный счётчик непрочитанного (для строки «Архив»). */
+    /** Архив: количество загруженных архивных чатов и их счётчик непрочитанного (для строки «Архив»). */
     val archivedCount: Int = 0,
     val archivedUnreadCount: Int = 0,
 )
+
+/** Строка сообщения о неудачном действии над чатом в списке (главный список и архив). */
+internal fun chatActionFailureMessageRes(error: Throwable): Int = when (error) {
+    is ChatListActionUnsupportedException -> R.string.chat_list_action_unsupported
+    is PinnedChatLimitException -> R.string.chat_pin_limit
+    else -> R.string.chat_action_failed
+}
 
 sealed interface ChatsEvent {
     data object NavigateToLogin : ChatsEvent
@@ -231,6 +241,9 @@ internal sealed interface ChatListRealtimeEvent {
         val occurredAtMillis: Long = System.currentTimeMillis(),
     ) : ChatListRealtimeEvent
     data class Hidden(override val chatId: String) : ChatListRealtimeEvent
+
+    /** Состояние чата в списке: с сервера (ChatListStateChanged) или локальное, оптимистичное и откат. */
+    data class ChatStateChanged(override val chatId: String, val patch: ChatStatePatch) : ChatListRealtimeEvent
 }
 
 internal class ChatListEventJournal(initialEvents: List<ChatListRealtimeEvent> = emptyList()) {
@@ -292,6 +305,11 @@ internal fun reduceChatListRealtimeEvents(
                 chats.remove(event.chatId)
                 activeLocalReadBadgeOwners.removeAll { it.chatId == event.chatId }
                 locallyAppliedBadgeIds.keys.removeAll { it.second == event.chatId }
+            }
+
+            is ChatListRealtimeEvent.ChatStateChanged -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                chats[event.chatId] = event.patch.applyTo(chat)
             }
 
             is ChatListRealtimeEvent.Read -> {
@@ -690,7 +708,7 @@ class ChatsViewModel @Inject constructor(
     private val chatDraftRepository: ChatDraftRepository,
     private val userSettingsGateway: UserSettingsGateway,
     private val chatRepository: ChatRepository,
-) : ViewModel() {
+) : ViewModel(), ChatListActionTarget {
 
     companion object {
         private const val TAG = "ChatsViewModel"
@@ -1114,18 +1132,14 @@ class ChatsViewModel @Inject constructor(
     // Папки и отображаемый список
     // ═══════════════════════════════════════════════════════════════
 
-    /** Экран архива показывает те же данные, но только архивные чаты. */
-    fun setArchiveMode(enabled: Boolean) {
-        if (archiveMode == enabled) return
-        archiveMode = enabled
-        applyFolderFilter()
-    }
-
+    /** Выбор папки меняет только показанную страницу: списки всех страниц уже посчитаны в [applyFolderFilter]. */
     fun selectFolder(folderId: String?) {
         val state = _uiState.value
         if (state.selectedFolderId == folderId) return
-        _uiState.value = state.copy(selectedFolderId = folderId)
-        applyFolderFilter()
+        _uiState.value = state.copy(
+            selectedFolderId = folderId,
+            displayItems = state.pageDisplayItems[folderId] ?: resolveCachedDisplayItems(filteredChats(state, folderId)),
+        )
     }
 
     /** Пересчитывает отображаемый список (фильтр папки + черновики + разрешение имён). */
@@ -1162,9 +1176,8 @@ class ChatsViewModel @Inject constructor(
         }
     }
 
-    /** Списки всех страниц списка (фильтр папки + черновики + порядок). В режиме архива страниц нет. */
+    /** Списки всех страниц списка (фильтр папки + черновики + порядок). */
     private fun pageDisplayItemsFor(state: ChatsUiState): Map<String?, List<ChatAdapter.ChatDisplayItem>> {
-        if (archiveMode) return emptyMap()
         val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
         return keys.associateWith { key -> resolveCachedDisplayItems(filteredChats(state, key)) }
     }
@@ -1176,20 +1189,15 @@ class ChatsViewModel @Inject constructor(
         pages[state.selectedFolderId] ?: resolveCachedDisplayItems(filteredChats(state))
 
     /** Чаты, у которых нужно разрешить имена: все страницы, чтобы соседняя папка не показывала заглушки. */
-    private fun profileChats(state: ChatsUiState): List<ChatSummary> =
-        if (archiveMode) filteredChats(state) else state.allChats.filterNot { it.archived }
+    private fun profileChats(state: ChatsUiState): List<ChatSummary> = state.allChats.filterNot { it.archived }
 
     private fun filteredChats(state: ChatsUiState, folderId: String? = state.selectedFolderId): List<ChatSummary> {
-        val page = if (archiveMode) {
-            state.allChats.filter { it.archived }
-        } else {
-            chatsForPage(
-                allChats = state.allChats,
-                folders = state.folders,
-                folderId = folderId,
-                excludeFolderChatsFromAll = globalParam.excludeFolderChatsFromAll,
-            )
-        }
+        val page = chatsForPage(
+            allChats = state.allChats,
+            folders = state.folders,
+            folderId = folderId,
+            excludeFolderChatsFromAll = globalParam.excludeFolderChatsFromAll,
+        )
         return page.map { chat ->
             localDraftStates[chat.id]?.let { chat.copy(hasDraft = it) } ?: chat
         }.sortedWith(chatDisplayOrder)
@@ -1367,36 +1375,32 @@ class ChatsViewModel @Inject constructor(
     // Состояние чата в списке: архив, закрепление, отметка, мьют, удаление
     // ═══════════════════════════════════════════════════════════════
 
-    private var archiveMode = false
-
     /** false, когда нода не поддерживает состояние чата: пункты меню скрываются. */
-    var chatListStateSupported: Boolean = true
+    override var chatListStateSupported: Boolean = true
         private set
 
-    fun chatById(chatId: String): ChatSummary? = _uiState.value.allChats.firstOrNull { it.id == chatId }
+    override fun chatById(chatId: String): ChatSummary? = _uiState.value.allChats.firstOrNull { it.id == chatId }
 
     /** Название чата, как его видит пользователь (для личных чатов — имя собеседника). */
-    fun displayTitle(chatId: String): String =
+    override fun displayTitle(chatId: String): String =
         _uiState.value.displayItems.firstOrNull { it.chatData.id == chatId }?.displayTitle
             ?: chatById(chatId)?.title.orEmpty()
 
-    fun isChatMuted(chatId: String): Boolean = globalParam.mutedChatIds.contains(chatId)
-
-    fun setArchived(chatId: String, archived: Boolean) {
-        updateChatStateOptimistically(chatId, { it.copy(archived = archived) }) {
+    override fun setArchived(chatId: String, archived: Boolean) {
+        changeChatState(chatId, ChatStatePatch(archived = archived)) {
             chatDirectoryGateway.setArchived(chatId, archived)
         }
     }
 
-    fun setPinned(chatId: String, pinned: Boolean) {
-        updateChatStateOptimistically(
+    override fun setPinned(chatId: String, pinned: Boolean) {
+        changeChatState(
             chatId,
-            { it.copy(pinned = pinned, pinnedAt = if (pinned) System.currentTimeMillis() else 0L) },
+            ChatStatePatch(pinned = pinned, pinnedAt = if (pinned) System.currentTimeMillis() else 0L),
         ) { chatDirectoryGateway.setPinned(chatId, pinned) }
     }
 
-    fun setMarkedUnread(chatId: String, markedUnread: Boolean) {
-        updateChatStateOptimistically(chatId, { it.copy(markedUnread = markedUnread) }) {
+    override fun setMarkedUnread(chatId: String, markedUnread: Boolean) {
+        changeChatState(chatId, ChatStatePatch(markedUnread = markedUnread)) {
             chatDirectoryGateway.setMarkedUnread(chatId, markedUnread)
         }
     }
@@ -1406,8 +1410,11 @@ class ChatsViewModel @Inject constructor(
         if (chatById(chatId)?.markedUnread == true) setMarkedUnread(chatId, false)
     }
 
-    /** Пункт «Прочитано»: отмечаем чат прочитанным до последнего сообщения на сервере. */
-    fun markChatRead(chatId: String) {
+    /**
+     * Пункт «Прочитано»: отмечаем чат прочитанным до последнего сообщения на сервере. Состояние меняется
+     * только после ответа, но через журнал, поэтому снимок списка, начатый раньше, его не откатит.
+     */
+    override fun markChatRead(chatId: String) {
         val chat = chatById(chatId) ?: return
         val upToMessageId = chat.lastMessage?.id ?: run {
             if (chat.markedUnread) setMarkedUnread(chatId, false)
@@ -1415,19 +1422,24 @@ class ChatsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             chatRepository.markChatAsReadUpTo(chatId, upToMessageId).fold(
-                onSuccess = { replaceChat(chat.copy(countUnread = 0L, markedUnread = false)) },
+                onSuccess = {
+                    applyChatListChange(
+                        ChatListRealtimeEvent.Read(chatId, upToMessageId),
+                        ChatListRealtimeEvent.ChatStateChanged(chatId, ChatStatePatch(markedUnread = false)),
+                    )
+                },
                 onFailure = { reportChatActionFailure(it) },
             )
         }
     }
 
-    fun setMuted(chatId: String, muted: Boolean) {
-        val previous = isChatMuted(chatId)
-        globalParam.setChatMutedLocal(chatId, muted)
-        viewModelScope.launch {
-            userSettingsGateway.setChatMuted(chatId, muted).onFailure { error ->
-                globalParam.setChatMutedLocal(chatId, previous)
-                reportChatActionFailure(error)
+    override fun setMuted(chatId: String, muted: Boolean) {
+        changeChatState(chatId, ChatStatePatch(muted = muted, mutedUntil = 0L)) {
+            // Локальный набор мьютов нужен уведомлениям: он меняется вместе со списком и откатывается с ним.
+            val previousLocal = globalParam.mutedChatIds.contains(chatId)
+            globalParam.setChatMutedLocal(chatId, muted)
+            userSettingsGateway.setChatMuted(chatId, muted).onFailure {
+                globalParam.setChatMutedLocal(chatId, previousLocal)
             }
         }
     }
@@ -1436,7 +1448,7 @@ class ChatsViewModel @Inject constructor(
      * Удаление и выход выполняются после ответа сервера: чат убирается из списка и кеша
      * тем же путём, что и DeleteChat с другого устройства.
      */
-    fun deleteChat(chatId: String, deleteForEveryone: Boolean) {
+    override fun deleteChat(chatId: String, deleteForEveryone: Boolean) {
         viewModelScope.launch {
             chatDirectoryGateway.deleteChat(chatId, deleteForEveryone).fold(
                 onSuccess = { handleChatHidden(chatId, contentWiped = deleteForEveryone) },
@@ -1445,7 +1457,7 @@ class ChatsViewModel @Inject constructor(
         }
     }
 
-    fun leaveChat(chatId: String) {
+    override fun leaveChat(chatId: String) {
         viewModelScope.launch {
             chatDirectoryGateway.leaveChat(chatId).fold(
                 onSuccess = { handleChatHidden(chatId, contentWiped = false) },
@@ -1454,68 +1466,54 @@ class ChatsViewModel @Inject constructor(
         }
     }
 
-    /** Чужое изменение состояния (с другого устройства) применяется к списку и кешу. */
+    /** Чужое изменение состояния (с другого устройства) применяется через журнал: к списку и кешу. */
     private fun applyRemoteChatListState(event: barkfluff.updates.UpdatesApiOuterClass.ChatListStateChangedEvent) {
-        val chat = chatById(event.chatId) ?: return
-        val pinnedAtMillis = if (event.pinned) event.pinnedAt.seconds * 1000L + event.pinnedAt.nanos / 1_000_000L else 0L
-        replaceChat(
-            chat.copy(
-                archived = event.archived,
-                pinned = event.pinned,
-                pinnedAt = pinnedAtMillis,
-                markedUnread = event.markedUnread,
-            )
+        val pinnedAtMillis = event.pinnedAt.seconds * 1000L + event.pinnedAt.nanos / 1_000_000L
+        applyChatListChange(
+            ChatListRealtimeEvent.ChatStateChanged(
+                event.chatId,
+                chatStateFromRemote(event.archived, event.pinned, pinnedAtMillis, event.markedUnread),
+            ),
         )
     }
 
-    /** Сначала показываем изменение, при ошибке сервера возвращаем прежнее состояние чата. */
-    private fun updateChatStateOptimistically(
-        chatId: String,
-        change: (ChatSummary) -> ChatSummary,
-        request: suspend () -> Result<Unit>,
-    ) {
-        val original = chatById(chatId) ?: return
-        replaceChat(change(original))
+    /**
+     * Сначала показываем изменение, при ошибке сервера откатываем только изменённые поля. Патч применяется
+     * к текущему чату, поэтому последнее сообщение и счётчики, пришедшие во время вызова, не затираются.
+     */
+    private fun changeChatState(chatId: String, patch: ChatStatePatch, request: suspend () -> Result<Unit>) {
+        val chat = chatById(chatId) ?: return
+        val rollback = patch.rollbackFor(chat)
+        applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, patch))
         viewModelScope.launch {
             request().onFailure { error ->
-                replaceChat(original)
+                applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, rollback))
                 reportChatActionFailure(error)
             }
         }
     }
 
-    private fun replaceChat(chat: ChatSummary) {
-        val state = _uiState.value
-        _uiState.value = state.copy(allChats = state.allChats.map { if (it.id == chat.id) chat else it })
+    /** Событие журнала: пересчитывает список и сохраняет его в кеш. */
+    private fun applyChatListChange(vararg events: ChatListRealtimeEvent) {
+        events.forEach(::recordAndApplyRealtimeEvent)
         applyFolderFilter()
         persistChatList()
     }
 
     private fun reportChatActionFailure(error: Throwable) {
-        val messageRes = when (error) {
-            is ChatListActionUnsupportedException -> {
-                chatListStateSupported = false
-                R.string.chat_list_action_unsupported
-            }
-            is PinnedChatLimitException -> R.string.chat_pin_limit
-            else -> R.string.chat_action_failed
-        }
+        if (error is ChatListActionUnsupportedException) chatListStateSupported = false
         Log.w(TAG, "Действие над чатом в списке не выполнено", error)
-        _events.tryEmit(ChatsEvent.ChatActionFailed(messageRes))
+        _events.tryEmit(ChatsEvent.ChatActionFailed(chatActionFailureMessageRes(error)))
     }
 
-    /** Входящее сообщение возвращает архивный чат в список, если его уведомления не выключены. */
+    /**
+     * Входящее сообщение возвращает архивный чат в список, если его уведомления не выключены. Возврат только
+     * локальный: RPC не шлём, сервер зафиксирует его при следующем ListChats.
+     */
     private fun returnFromArchiveIfNeeded(chatId: String, senderId: Long) {
         val chat = chatById(chatId) ?: return
-        val incoming = returnsFromArchiveOnNewMessage(
-            chat = chat,
-            muted = isChatMuted(chatId),
-            senderId = senderId,
-            currentUserId = globalParam.userId,
-        )
-        if (chatListStateSupported && incoming) {
-            setArchived(chatId, false)
-        }
+        val patch = archiveReturnOnNewMessage(chat, senderId, globalParam.userId) ?: return
+        applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, patch))
     }
 
     /** DeleteChat на другом устройстве: чат исчезает из списка и кеша, как в веб-клиенте. */

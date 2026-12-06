@@ -36,17 +36,8 @@ class ChatAdapter(
 
     var currentUserId: Long = 0
 
-    private var mutedChatIds: Set<String> = emptySet()
-
     /** Элемент списка по позиции для жестов и меню (без спейсера). */
     fun displayItemAt(position: Int): ChatDisplayItem = getItem(position)
-
-    /** Обновляет значок уведомлений у строк; сами элементы списка не меняются. */
-    fun updateMutedChats(ids: Set<String>) {
-        if (ids == mutedChatIds) return
-        mutedChatIds = ids
-        notifyItemRangeChanged(0, itemCount)
-    }
 
     data class ChatDisplayItem(
         val chatData: ChatSummary,
@@ -144,7 +135,7 @@ class ChatAdapter(
             } ?: 0L
             PrimaryBadgeView.bind(binding.chatPrimaryBadge, badgeUserId)
             binding.chatPinnedIcon.visibility = if (chat.pinned) View.VISIBLE else View.GONE
-            binding.chatMutedIcon.visibility = if (mutedChatIds.contains(chat.id)) View.VISIBLE else View.GONE
+            binding.chatMutedIcon.visibility = if (chat.muted) View.VISIBLE else View.GONE
 
             // Аватар через AvatarLoader с fileId
             if (savedMessages) {

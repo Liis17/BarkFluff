@@ -20,13 +20,6 @@ class ChatListLogicTest {
     }
 
     @Test
-    fun `chat swipe commits only after the committed fraction of the row`() {
-        assertFalse(isChatSwipeCommitted(offsetPx = 300f, rowWidthPx = 1000f))
-        assertTrue(isChatSwipeCommitted(offsetPx = 350f, rowWidthPx = 1000f))
-        assertFalse(isChatSwipeCommitted(offsetPx = 500f, rowWidthPx = 0f))
-    }
-
-    @Test
     fun `archive row stays open only when more than half is revealed`() {
         assertTrue(isArchiveRowExpanded(revealPx = 60f, fullHeightPx = 100f))
         assertFalse(isArchiveRowExpanded(revealPx = 40f, fullHeightPx = 100f))
@@ -78,15 +71,22 @@ class ChatListLogicTest {
     @Test
     fun `incoming message returns an archived chat unless its notifications are muted`() {
         val archived = chat("a", archived = true)
-        assertTrue(returnsFromArchiveOnNewMessage(archived, muted = false, senderId = 2L, currentUserId = 1L))
-        assertFalse(returnsFromArchiveOnNewMessage(archived, muted = true, senderId = 2L, currentUserId = 1L))
-        assertFalse(returnsFromArchiveOnNewMessage(chat("b"), muted = false, senderId = 2L, currentUserId = 1L))
+        // Возврат локальный: только смена archived, никакого запроса на сервер здесь не формируется.
+        assertEquals(ChatStatePatch(archived = false), archiveReturnOnNewMessage(archived, senderId = 2L, currentUserId = 1L))
+        assertNull(archiveReturnOnNewMessage(chat("a", archived = true, muted = true), senderId = 2L, currentUserId = 1L))
+        assertNull(archiveReturnOnNewMessage(chat("b"), senderId = 2L, currentUserId = 1L))
     }
 
     @Test
     fun `own message does not return an archived chat`() {
         val archived = chat("a", archived = true)
-        assertFalse(returnsFromArchiveOnNewMessage(archived, muted = false, senderId = 1L, currentUserId = 1L))
+        assertNull(archiveReturnOnNewMessage(archived, senderId = 1L, currentUserId = 1L))
+    }
+
+    @Test
+    fun `mute menu item follows the chat state from the server`() {
+        assertTrue(ChatListAction.UNMUTE in chatActionsFor(chat("a", muted = true), chatListStateSupported = true))
+        assertTrue(ChatListAction.MUTE in chatActionsFor(chat("a"), chatListStateSupported = true))
     }
 
     @Test
@@ -114,17 +114,17 @@ class ChatListLogicTest {
 
     @Test
     fun `group chat offers leave, private chat offers delete`() {
-        val group = chatActionsFor(chat("g", isGroup = true), muted = false, chatListStateSupported = true)
+        val group = chatActionsFor(chat("g", isGroup = true), chatListStateSupported = true)
         assertTrue(ChatListAction.LEAVE_GROUP in group)
         assertFalse(ChatListAction.DELETE_CHAT in group)
 
-        val direct = chatActionsFor(chat("d"), muted = false, chatListStateSupported = true)
+        val direct = chatActionsFor(chat("d"), chatListStateSupported = true)
         assertTrue(ChatListAction.DELETE_CHAT in direct)
     }
 
     @Test
     fun `unsupported nodes hide pin, archive and mark-unread actions`() {
-        val actions = chatActionsFor(chat("a"), muted = false, chatListStateSupported = false)
+        val actions = chatActionsFor(chat("a"), chatListStateSupported = false)
         assertFalse(ChatListAction.PIN in actions)
         assertFalse(ChatListAction.ARCHIVE in actions)
         assertFalse(ChatListAction.MARK_UNREAD in actions)
@@ -135,7 +135,6 @@ class ChatListLogicTest {
     fun `secret chats have no pin or archive actions`() {
         val actions = chatActionsFor(
             chat("s", type = Shared.ChatType.CHAT_TYPE_SECRET),
-            muted = false,
             chatListStateSupported = true,
         )
         assertFalse(ChatListAction.PIN in actions)
@@ -144,7 +143,7 @@ class ChatListLogicTest {
 
     @Test
     fun `unread chat offers mark read instead of mark unread`() {
-        val actions = chatActionsFor(chat("a", countUnread = 2L), muted = false, chatListStateSupported = true)
+        val actions = chatActionsFor(chat("a", countUnread = 2L), chatListStateSupported = true)
         assertTrue(ChatListAction.MARK_READ in actions)
         assertFalse(ChatListAction.MARK_UNREAD in actions)
     }
@@ -169,6 +168,7 @@ class ChatListLogicTest {
         archived: Boolean = false,
         countUnread: Long = 0L,
         markedUnread: Boolean = false,
+        muted: Boolean = false,
         isGroup: Boolean = false,
         type: Shared.ChatType = Shared.ChatType.CHAT_TYPE_REGULAR,
     ) = ChatSummary(
@@ -183,5 +183,6 @@ class ChatListLogicTest {
         chatType = type,
         archived = archived,
         markedUnread = markedUnread,
+        muted = muted,
     )
 }

@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.chatlist.ChatListActions
 import com.barkfluff.client.chatlist.ChatRowGestures
@@ -23,17 +24,19 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Архив чатов. Список тот же, что на главном экране: данные берутся из [ChatsViewModel]
- * в режиме архива. Открытие чата возвращается в [ChatsFragment] результатом активности.
+ * Архив чатов. Данные берутся из [ArchiveViewModel]: кеш, затем страницы ListChats по мере прокрутки.
+ * Открытие чата возвращается в [ChatsFragment] результатом активности.
  */
 @AndroidEntryPoint
 class ArchiveActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_OPEN_CHAT_ID = "open_chat_id"
+        /** За сколько строк до конца списка догружаем следующую страницу. */
+        private const val PREFETCH_DISTANCE = 5
     }
 
-    private val viewModel: ChatsViewModel by viewModels()
+    private val viewModel: ArchiveViewModel by viewModels()
     @Inject lateinit var fileMediaGateway: FileMediaGateway
     private lateinit var binding: ActivityArchiveBinding
     private lateinit var adapter: ChatAdapter
@@ -57,6 +60,12 @@ class ArchiveActivity : AppCompatActivity() {
         adapter.currentUserId = globalParam.userId
         binding.archiveList.layoutManager = LinearLayoutManager(this)
         binding.archiveList.adapter = adapter
+        binding.archiveList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val lastVisible = (recyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+                if (lastVisible >= adapter.itemCount - PREFETCH_DISTANCE) viewModel.loadNextPage()
+            }
+        })
         ChatRowGestures(
             recyclerView = binding.archiveList,
             chatAt = ::chatAtPosition,
@@ -64,26 +73,22 @@ class ArchiveActivity : AppCompatActivity() {
             onSwipeAction = { chat, action -> chatListActions.onSwipe(chat, action) },
         )
 
-        viewModel.setArchiveMode(true)
         viewModel.initialize()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     adapter.submitList(state.displayItems)
-                    adapter.updateMutedChats(globalParam.mutedChatIds)
-                    binding.archiveEmpty.isVisible = state.contentAvailable && state.displayItems.isEmpty()
+                    binding.archiveEmpty.isVisible = state.contentAvailable && state.displayItems.isEmpty() &&
+                        !state.hasMorePages
                 }
             }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
-                    when (event) {
-                        ChatsEvent.NavigateToLogin, is ChatsEvent.SessionRejected -> finish()
-                        is ChatsEvent.ChatLoadError -> Snackbar.make(binding.root, event.message, Snackbar.LENGTH_LONG).show()
-                        is ChatsEvent.ChatActionFailed -> Snackbar.make(binding.root, getString(event.messageRes), Snackbar.LENGTH_LONG).show()
-                        ChatsEvent.RefreshUserAvatar -> Unit
+                    if (event is ChatsEvent.ChatActionFailed) {
+                        Snackbar.make(binding.root, getString(event.messageRes), Snackbar.LENGTH_LONG).show()
                     }
                 }
             }

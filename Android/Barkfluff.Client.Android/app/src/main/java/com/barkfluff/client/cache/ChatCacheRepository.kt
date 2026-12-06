@@ -296,6 +296,8 @@ data class CachedChatEntity(
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     @ColumnInfo(defaultValue = "0") val pinnedAt: Long = 0L,
     @ColumnInfo(defaultValue = "0") val markedUnread: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val muted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val mutedUntil: Long = 0L,
 )
 
 @Entity(tableName = "federated_first_messages", primaryKeys = ["scopeId", "targetUuid"])
@@ -803,19 +805,6 @@ interface ChatCacheDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFolders(folders: List<CachedChatFolderEntity>)
 
-    @Query(
-        "UPDATE cached_chats SET archived = :archived, pinned = :pinned, pinnedAt = :pinnedAt, " +
-            "markedUnread = :markedUnread WHERE scopeId = :scopeId AND chatId = :chatId"
-    )
-    suspend fun updateChatListState(
-        scopeId: String,
-        chatId: String,
-        archived: Boolean,
-        pinned: Boolean,
-        pinnedAt: Long,
-        markedUnread: Boolean,
-    ): Int
-
     @Query("DELETE FROM cached_chat_folders WHERE scopeId = :scopeId")
     suspend fun deleteFolders(scopeId: String)
 
@@ -1157,7 +1146,7 @@ interface ChatCacheDao {
         CachedHistoryChunkEntity::class,
         CachedHistorySlotEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -1366,19 +1355,6 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 )
             )
         }
-    }
-
-    /** Точечно сохраняет архив, закрепление и отметку чата, не трогая остальной список. */
-    suspend fun updateChatListState(scope: CacheScope, chat: ChatSummary) = withContext(Dispatchers.IO) {
-        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
-        database().cacheDao().updateChatListState(
-            scopeId = scope.id,
-            chatId = chat.id,
-            archived = chat.archived,
-            pinned = chat.pinned,
-            pinnedAt = chat.pinnedAt,
-            markedUnread = chat.markedUnread,
-        )
     }
 
     suspend fun readChatList(scope: CacheScope): CachedChatList? = withContext(Dispatchers.IO) {
@@ -3340,7 +3316,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             )
             .build()
     }
@@ -3572,6 +3548,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             pinned = pinned,
             pinnedAt = pinnedAt,
             markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
 
     private fun CachedChatEntity.toChatData(): ChatSummary {
@@ -3616,6 +3594,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             pinned = pinned,
             pinnedAt = pinnedAt,
             markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
     }
 
@@ -3829,10 +3809,6 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             }
         }
 
-        /**
-         * Только новые таблицы постоянной истории по чанкам; существующие строки и индексы не меняются.
-         * Схема совпадает с сущностями MessageHistoryCacheEntities.kt (проверяется runMigrationsAndValidate).
-         */
         /** Архив, закрепление и отметка «непрочитанный» чатов, иконка папки. */
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -3844,6 +3820,18 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             }
         }
 
+        /** Уведомления чата и срок отключения: значок заглушения и правило возврата из архива. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN mutedUntil INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * Только новые таблицы постоянной истории по чанкам; существующие строки и индексы не меняются.
+         * Схема совпадает с сущностями MessageHistoryCacheEntities.kt (проверяется runMigrationsAndValidate).
+         */
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

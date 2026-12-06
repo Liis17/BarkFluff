@@ -238,7 +238,6 @@ class ChatsFragment : Fragment() {
                     if (state.syncStatus == ChatsSyncStatus.OFFLINE) View.VISIBLE else View.GONE
                 updateOfflineBanner()
                 renderArchiveRow(state)
-                pageAdapters.values.forEach { it.updateMutedChats(globalParam.mutedChatIds) }
 
                 previousState = state
             }
@@ -581,7 +580,6 @@ class ChatsFragment : Fragment() {
         }
     }, onChatLongClick = { chat -> chatListActions.showMenu(chat) }).apply {
         currentUserId = globalParam.userId
-        updateMutedChats(globalParam.mutedChatIds)
     }
 
     /** Страница: свой RecyclerView, общий пул строк, жесты строки и вытягивание архива у верха «Все». */
@@ -704,6 +702,9 @@ class ChatsFragment : Fragment() {
             foldersAdapter.setIndicatorPosition(position + positionOffset)
             val nearest = if (positionOffset > 0.5f) position + 1 else position
             if (nearest in pageKeys.indices) foldersAdapter.updateSelection(pageKeys[nearest])
+            // Полоса рисуется по вкладкам текущей и следующей страницы: они должны оставаться на экране.
+            val next = if (positionOffset > 0f) position + 1 else position
+            if (next in pageKeys.indices) revealFolderTabs(position, next)
             // Полоса перерисовывается без перекладки: invalidateItemDecorations() запускает layout на каждом кадре.
             binding.foldersRecyclerView.invalidate()
             if (positionOffsetPixels != 0) hideArchiveRow()
@@ -712,7 +713,20 @@ class ChatsFragment : Fragment() {
         override fun onPageSelected(position: Int) {
             if (_binding == null) return
             viewModel.selectFolder(pageKeys.getOrNull(position))
+            revealFolderTabs(position, position)
         }
+    }
+
+    /**
+     * Прокручивает полосу вкладок, если вкладки [lo]…[hi] не видны целиком. Левая вкладка ставится к краю,
+     * правая идёт за ней: при листании вперёд обе остаются на экране, а не только частично видимая.
+     */
+    private fun revealFolderTabs(lo: Int, hi: Int) {
+        val layoutManager = binding.foldersRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        val firstFull = layoutManager.findFirstCompletelyVisibleItemPosition()
+        val lastFull = layoutManager.findLastCompletelyVisibleItemPosition()
+        if (lo >= firstFull && hi <= lastFull) return
+        layoutManager.scrollToPositionWithOffset(minOf(lo, hi), 0)
     }
 
     /** Полосы у краёв, где свайпается строка, не отдаём системному жесту «назад» (верхние до 200dp списка). */
