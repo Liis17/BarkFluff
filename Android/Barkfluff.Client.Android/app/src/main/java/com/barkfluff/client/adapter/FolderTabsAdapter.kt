@@ -49,6 +49,10 @@ class FolderTabsAdapter(
     }
 
     fun submit(newItems: List<Item>, style: FolderTabStyle, selected: String?) {
+        if (newItems == items && style == this.style) {
+            updateSelection(selected)
+            return
+        }
         items.clear()
         items.addAll(newItems)
         this.style = style
@@ -56,10 +60,22 @@ class FolderTabsAdapter(
         notifyDataSetChanged()
     }
 
+    /** Меняем только две вкладки: старую и новую выбранную. Полная перерисовка рвёт жест листания. */
     fun updateSelection(selected: String?) {
         if (selectedId == selected) return
+        val previous = items.indexOfFirst { it.id == selectedId }
+        val next = items.indexOfFirst { it.id == selected }
         selectedId = selected
-        notifyDataSetChanged()
+        if (previous >= 0) notifyItemChanged(previous, PAYLOAD_SELECTION)
+        if (next >= 0) notifyItemChanged(next, PAYLOAD_SELECTION)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_SELECTION)) {
+            holder.root.isSelected = items[position].id == selectedId
+            return
+        }
+        super.onBindViewHolder(holder, position, payloads)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -83,6 +99,8 @@ class FolderTabsAdapter(
         holder.iconImage.imageTintList = labelColors
         holder.name.text = item.name
         holder.name.setTextColor(labelColors)
+        // В стиле «Только иконки» название не выводится: TalkBack читает его из описания вкладки.
+        holder.root.contentDescription = if (style == FolderTabStyle.ICON_ONLY) item.name else null
 
         val showIconBadge = style == FolderTabStyle.ICON_ABOVE || style == FolderTabStyle.ICON_ONLY
         bindBadge(holder.iconBadge, if (showIconBadge) item.unreadCount else 0)
@@ -116,6 +134,10 @@ class FolderTabsAdapter(
     private fun bindBadge(badge: TextView, count: Int) {
         badge.isVisible = count > 0
         if (count > 0) badge.text = if (count > 99) "99+" else count.toString()
+    }
+
+    private companion object {
+        const val PAYLOAD_SELECTION = "selection"
     }
 
     class VH(itemView: android.view.View) : RecyclerView.ViewHolder(itemView) {

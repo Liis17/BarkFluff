@@ -26,6 +26,16 @@ internal class ChatRowGestures(
     private val deleteIcon = ContextCompat.getDrawable(recyclerView.context, R.drawable.icon_delete)
     private val iconSizePx = (24 * recyclerView.resources.displayMetrics.density).toInt()
     private val revealPaint = Paint()
+    // Цвета темы не меняются во время жеста: вычисляем один раз, а не на каждом кадре onChildDraw.
+    private val deleteColor by lazy {
+        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorErrorContainer)
+    }
+    private val archiveColor by lazy {
+        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorSecondaryContainer)
+    }
+    private val iconTint by lazy {
+        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorOnSurface)
+    }
 
     private val touchListener = object : RecyclerView.OnItemTouchListener {
         override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
@@ -43,6 +53,9 @@ internal class ChatRowGestures(
     }
 
     private val swipeHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, 0) {
+        /** Свайп выполняет действие, только когда строка сдвинута на [CHAT_SWIPE_COMMIT_FRACTION] ширины. */
+        override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = CHAT_SWIPE_COMMIT_FRACTION
+
         override fun getSwipeDirs(rv: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
             val chat = chatAt(viewHolder.bindingAdapterPosition) ?: return 0
             return when (chatSwipeActionFor(touchZone, chat, isChatListStateSupported())) {
@@ -96,14 +109,9 @@ internal class ChatRowGestures(
     /** Подложка и значок видны только в той части строки, которую открыл свайп. */
     private fun drawRevealedBackground(canvas: Canvas, row: View, dX: Float) {
         val isDelete = dX > 0f
-        val color = MaterialColors.getColor(
-            row,
-            if (isDelete) com.google.android.material.R.attr.colorErrorContainer
-            else com.google.android.material.R.attr.colorSecondaryContainer,
-        )
         val left = if (isDelete) row.left.toFloat() else row.right + dX
         val right = if (isDelete) row.left + dX else row.right.toFloat()
-        revealPaint.color = color
+        revealPaint.color = if (isDelete) deleteColor else archiveColor
         canvas.drawRect(left, row.top.toFloat(), right, row.bottom.toFloat(), revealPaint)
 
         val icon = (if (isDelete) deleteIcon else archiveIcon) ?: return
@@ -115,7 +123,7 @@ internal class ChatRowGestures(
             (centerX + iconSizePx / 2f).toInt(),
             (centerY + iconSizePx / 2f).toInt(),
         )
-        icon.setTint(MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurface))
+        icon.setTint(iconTint)
         icon.draw(canvas)
     }
 
