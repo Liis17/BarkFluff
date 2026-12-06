@@ -84,6 +84,12 @@ class DeepLinkActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 Toast.makeText(this, R.string.deep_link_unknown_command, Toast.LENGTH_SHORT).show()
                 finish()
             }
+            is DeepLinkCommand.OpenStickerPack -> {
+                // Окно набора открывает MainActivity из pendingDeepLink, как и отложенные ссылки на чат.
+                (applicationContext as BarkFluffApplication).pendingDeepLink = uri
+                startActivity(Intent(this, SplashActivity::class.java))
+                finish()
+            }
             is DeepLinkCommand.OpenUserChat -> {
                 val app = applicationContext as BarkFluffApplication
                 val globalParam = GlobalParam(this)

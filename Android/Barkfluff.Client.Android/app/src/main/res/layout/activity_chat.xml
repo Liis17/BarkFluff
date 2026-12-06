@@ -906,13 +906,55 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/stickerPanelRecyclerView"
+        <!-- Порядок и ориентация (вкладки снизу/слева) переставляются в StickerPanelTabs.applyLayout -->
+        <LinearLayout
+            android:id="@+id/stickerPanelBody"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingHorizontal="4dp"
-            android:paddingBottom="4dp" />
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/stickerPanelMain"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <EditText
+                    android:id="@+id/stickerSearchInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_sticker_search"
+                    android:hint="@string/sticker_search_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
+                    android:singleLine="true"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/stickerPanelRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="4dp"
+                    android:paddingBottom="4dp" />
+
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/stickerTabsRecyclerView"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:clipToPadding="false"
+                android:paddingHorizontal="4dp" />
+
+        </LinearLayout>
 
     </FrameLayout>
 

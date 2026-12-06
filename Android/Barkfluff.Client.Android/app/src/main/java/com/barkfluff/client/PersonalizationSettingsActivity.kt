@@ -20,6 +20,7 @@ import coil.load
 import com.barkfluff.client.adapter.ChatBackgroundAdapter
 import com.barkfluff.client.adapter.ChatBackgroundItem
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.StickerTabsLayout
 import com.barkfluff.client.databinding.ActivityPersonalizationSettingsBinding
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
@@ -121,6 +122,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupMainTabSettings()
         setupOnlineTimeSettings()
         setupStickerSizeSlider()
+        setupStickerTabsSettings()
         setupBackgroundsGrid()
         loadPersonalizationFromServer()
     }
@@ -172,6 +174,18 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             val size = value.toInt()
             updateStickerSizePreview(size)
             if (fromUser) globalParam.chatStickerSizeDp = size
+        }
+    }
+
+    private fun setupStickerTabsSettings() {
+        binding.stickerTabsToggle.check(
+            if (globalParam.stickerTabsLayout == StickerTabsLayout.SIDE) binding.stickerTabsSide.id else binding.stickerTabsBottom.id,
+        )
+        binding.stickerTabsToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                globalParam.stickerTabsLayout =
+                    if (checkedId == binding.stickerTabsSide.id) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+            }
         }
     }
 

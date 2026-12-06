@@ -260,8 +260,13 @@ interface FileMediaGateway {
 }
 
 interface StickerGateway {
-    suspend fun packs(offset: Int = 0, size: Int = 50): Result<List<barkfluff.files.FilesApiOuterClass.StickerPackInfo>>
-    suspend fun stickerPack(packId: String): Result<List<barkfluff.files.FilesApiOuterClass.StickerInfo>>
+    /** Добавленные пользователем наборы со стикерами, недавно добавленные первыми. */
+    suspend fun myPacks(): Result<List<barkfluff.files.FilesApiOuterClass.StickerPackContent>>
+    suspend fun packById(packId: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun packByFile(fileId: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun packByShortName(shortName: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun addPack(packId: String): Result<Unit>
+    suspend fun removePack(packId: String): Result<Unit>
 }
 
 interface RealtimeGateway {

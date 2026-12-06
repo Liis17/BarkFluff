@@ -688,9 +688,29 @@
     <string name="group_members_count">%1$d miembros</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">Sin stickers</string>
-    <string name="stickers_empty_subtitle">Aún no se han añadido paquetes de stickers</string>
     <string name="stickers_load_failed">No se pudieron cargar los stickers</string>
+    <string name="sticker_recent">Recientes</string>
+    <string name="sticker_add_by_link">Añadir por enlace</string>
+    <string name="sticker_link_hint">Enlace o nombre corto del paquete</string>
+    <string name="sticker_empty_title">Aún no hay stickers</string>
+    <string name="sticker_empty_hint">Toca un sticker en un chat para abrir su paquete o pega un enlace a un paquete.</string>
+    <string name="sticker_no_matches">No hay stickers</string>
+    <string name="sticker_open_pack">Abrir paquete</string>
+    <string name="sticker_add_pack">Añadir paquete</string>
+    <string name="sticker_remove_pack">Quitar paquete</string>
+    <string name="sticker_copy_link">Copiar enlace</string>
+    <string name="sticker_link_copied">Copiado</string>
+    <string name="sticker_pack_added">Paquete añadido</string>
+    <string name="sticker_pack_removed">Paquete quitado</string>
+    <string name="sticker_pack_action_failed">No se pudo cambiar el paquete</string>
+    <string name="sticker_pack_limit_exceeded">Has alcanzado el límite de paquetes de stickers añadidos</string>
+    <string name="sticker_pack_not_found">Paquete de stickers no encontrado</string>
+    <string name="sticker_pack_empty">Este paquete no tiene stickers</string>
+    <string name="sticker_pack_menu">Acciones del paquete</string>
+    <string name="sticker_search_hint">Buscar por emoji…</string>
+    <string name="sticker_tabs_title">Pestañas de paquetes de stickers</string>
+    <string name="sticker_tabs_bottom">Abajo</string>
+    <string name="sticker_tabs_side">Izquierda</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Responder</string>

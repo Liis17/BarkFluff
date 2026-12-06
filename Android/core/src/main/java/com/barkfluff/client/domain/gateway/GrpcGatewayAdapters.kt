@@ -592,13 +592,20 @@ class GrpcFileMediaGateway(private val repository: ChatRepository) : FileMediaGa
 }
 
 class GrpcStickerGateway(private val grpc: GrpcApiTransport) : StickerGateway {
-    override suspend fun packs(offset: Int, size: Int): Result<List<FilesApiOuterClass.StickerPackInfo>> =
-        grpc.listStickerPacks(offset, size)?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("Sticker packs are unavailable"))
+    override suspend fun myPacks(): Result<List<FilesApiOuterClass.StickerPackContent>> = grpc.listMyStickerPacks()
 
-    override suspend fun stickerPack(packId: String): Result<List<FilesApiOuterClass.StickerInfo>> =
-        grpc.getStickerPack(packId)?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("Sticker pack is unavailable"))
+    override suspend fun packById(packId: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPack(packId)
+
+    override suspend fun packByFile(fileId: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPackByFile(fileId)
+
+    override suspend fun packByShortName(shortName: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPackByName(shortName)
+
+    override suspend fun addPack(packId: String): Result<Unit> = grpc.addMyStickerPack(packId)
+
+    override suspend fun removePack(packId: String): Result<Unit> = grpc.removeMyStickerPack(packId)
 }
 
 private fun toDomain(value: GrpcApiTransport.SessionData): SessionData = SessionData(

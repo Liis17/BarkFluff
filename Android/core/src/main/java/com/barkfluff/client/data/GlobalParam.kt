@@ -346,6 +346,19 @@ class GlobalParam(private val context: Context) {
             .putInt(KEY_CHAT_STICKER_SIZE_DP, value.coerceIn(MIN_STICKER_SIZE_DP, MAX_STICKER_SIZE_DP))
             .apply()
 
+    /**
+     * Вкладки наборов стикеров в панели: снизу (по умолчанию) или слева.
+     * Прежний булев ключ [KEY_STICKER_TABS_SIDE] читается, пока новый ключ не записан.
+     */
+    var stickerTabsLayout: StickerTabsLayout
+        get() {
+            sharedPreferences.getString(KEY_STICKER_TABS_LAYOUT, null)?.let { stored ->
+                return runCatching { StickerTabsLayout.valueOf(stored) }.getOrDefault(StickerTabsLayout.BOTTOM)
+            }
+            return if (sharedPreferences.getBoolean(KEY_STICKER_TABS_SIDE, false)) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+        }
+        set(value) = sharedPreferences.edit().putString(KEY_STICKER_TABS_LAYOUT, value.name).apply()
+
     /** Язык приложения: "system" (по умолчанию) — использовать локаль устройства, "ru" / "en" / "de" / "es" / "zh-CN" — переопределение. */
     var appLanguage: String
         get() = sharedPreferences.getString(KEY_APP_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
@@ -540,6 +553,8 @@ class GlobalParam(private val context: Context) {
         private const val KEY_MAIN_TAB_PROFILE_VISIBLE = "main_tab_profile_visible"
         private const val KEY_RELATIVE_ONLINE_TIME = "relative_online_time"
         private const val KEY_CHAT_STICKER_SIZE_DP = "chat_sticker_size_dp"
+        private const val KEY_STICKER_TABS_SIDE = "sticker_tabs_side"
+        private const val KEY_STICKER_TABS_LAYOUT = "sticker_tabs_layout"
 
         const val MIN_STICKER_SIZE_DP = 96
         const val DEFAULT_STICKER_SIZE_DP = 160
