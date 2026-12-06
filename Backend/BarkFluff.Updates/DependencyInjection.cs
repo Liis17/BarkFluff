@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddSingleton<Features.SubscribeAllMessagesUnpinned.StreamSubscriptionsManager>();
         services.AddSingleton<Features.SubscribeChatHidden.StreamSubscriptionsManager>();
         services.AddSingleton<Features.SubscribeChatFoldersChanged.StreamSubscriptionsManager>();
+        services.AddSingleton<Features.SubscribeChatListStateChanged.StreamSubscriptionsManager>();
         services.AddSingleton<Features.SubscribePrivateMessages.StreamSubscriptionsManager>();
         services.AddSingleton<Features.SubscribePrivateMessageEdits.StreamSubscriptionsManager>();
         services.AddSingleton<Features.SubscribePrivateMessageDeletes.StreamSubscriptionsManager>();

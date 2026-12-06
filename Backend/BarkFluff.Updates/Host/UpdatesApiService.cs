@@ -33,6 +33,7 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
     private readonly Features.SubscribeAllMessagesUnpinned.StreamSubscriptionsManager _allUnpinnedSubscriptionsManager;
     private readonly Features.SubscribeChatHidden.StreamSubscriptionsManager _chatHiddenSubscriptionsManager;
     private readonly Features.SubscribeChatFoldersChanged.StreamSubscriptionsManager _chatFoldersChangedSubscriptionsManager;
+    private readonly Features.SubscribeChatListStateChanged.StreamSubscriptionsManager _chatListStateChangedSubscriptionsManager;
     private readonly Features.SubscribePrivateMessages.StreamSubscriptionsManager _privateMessagesSubscriptionsManager;
     private readonly Features.SubscribePrivateMessageEdits.StreamSubscriptionsManager _privateMessageEditsSubscriptionsManager;
     private readonly Features.SubscribePrivateMessageDeletes.StreamSubscriptionsManager _privateMessageDeletesSubscriptionsManager;
@@ -57,6 +58,7 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         Features.SubscribeAllMessagesUnpinned.StreamSubscriptionsManager allUnpinnedSubscriptionsManager,
         Features.SubscribeChatHidden.StreamSubscriptionsManager chatHiddenSubscriptionsManager,
         Features.SubscribeChatFoldersChanged.StreamSubscriptionsManager chatFoldersChangedSubscriptionsManager,
+        Features.SubscribeChatListStateChanged.StreamSubscriptionsManager chatListStateChangedSubscriptionsManager,
         Features.SubscribePrivateMessages.StreamSubscriptionsManager privateMessagesSubscriptionsManager,
         Features.SubscribePrivateMessageEdits.StreamSubscriptionsManager privateMessageEditsSubscriptionsManager,
         Features.SubscribePrivateMessageDeletes.StreamSubscriptionsManager privateMessageDeletesSubscriptionsManager,
@@ -79,6 +81,7 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         _unpinnedSubscriptionsManager = unpinnedSubscriptionsManager;
         _allUnpinnedSubscriptionsManager = allUnpinnedSubscriptionsManager;
         _chatHiddenSubscriptionsManager = chatHiddenSubscriptionsManager;
+        _chatListStateChangedSubscriptionsManager = chatListStateChangedSubscriptionsManager;
         _chatFoldersChangedSubscriptionsManager = chatFoldersChangedSubscriptionsManager;
         _privateMessagesSubscriptionsManager = privateMessagesSubscriptionsManager;
         _privateMessageEditsSubscriptionsManager = privateMessageEditsSubscriptionsManager;
@@ -104,6 +107,7 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
         + _allUnpinnedSubscriptionsManager.ActiveCount
         + _chatHiddenSubscriptionsManager.ActiveCount
         + _chatFoldersChangedSubscriptionsManager.ActiveCount
+        + _chatListStateChangedSubscriptionsManager.ActiveCount
         + _privateMessagesSubscriptionsManager.ActiveCount
         + _privateMessageEditsSubscriptionsManager.ActiveCount
         + _privateMessageDeletesSubscriptionsManager.ActiveCount
@@ -199,6 +203,14 @@ public class UpdatesApiService : BarkFluff.Proto.Updates.UpdatesApi.UpdatesApiBa
             _chatHiddenSubscriptionsManager, _userContext.UserId, responseStream, context,
             "chats_hidden_subscriptions_opened", "chats_hidden_subscriptions_closed", "chats_hidden_subscriptions_active",
             hasLegacyCounters: true);
+
+    public override Task SubscribeChatListStateChanged(
+        SubscribeChatListStateChangedRequest request,
+        IServerStreamWriter<ChatListStateChangedEvent> responseStream,
+        ServerCallContext context)
+        => RunUserSubscriptionAsync(
+            _chatListStateChangedSubscriptionsManager, _userContext.UserId, responseStream, context,
+            "chat_list_state_changed_subscriptions_opened", "chat_list_state_changed_subscriptions_closed", "chat_list_state_changed_subscriptions_active");
 
     public override Task SubscribeChatFoldersChanged(
         SubscribeChatFoldersChangedRequest request,
