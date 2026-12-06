@@ -30,10 +30,23 @@ import java.util.Locale
 
 class ChatAdapter(
     private val onChatClick: (ChatSummary) -> Unit,
-    private val getFileUrl: suspend (String) -> String?
+    private val getFileUrl: suspend (String) -> String?,
+    private val onChatLongClick: (ChatSummary) -> Unit = {},
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
+
+    private var mutedChatIds: Set<String> = emptySet()
+
+    /** Элемент списка по позиции для жестов и меню (без спейсера). */
+    fun displayItemAt(position: Int): ChatDisplayItem = getItem(position)
+
+    /** Обновляет значок уведомлений у строк; сами элементы списка не меняются. */
+    fun updateMutedChats(ids: Set<String>) {
+        if (ids == mutedChatIds) return
+        mutedChatIds = ids
+        notifyItemRangeChanged(0, itemCount)
+    }
 
     data class ChatDisplayItem(
         val chatData: ChatSummary,
@@ -130,6 +143,8 @@ class ChatAdapter(
                 !savedMessages && !chat.isGroupChat && item.accountStatus == AccountStatus.ACTIVE
             } ?: 0L
             PrimaryBadgeView.bind(binding.chatPrimaryBadge, badgeUserId)
+            binding.chatPinnedIcon.visibility = if (chat.pinned) View.VISIBLE else View.GONE
+            binding.chatMutedIcon.visibility = if (mutedChatIds.contains(chat.id)) View.VISIBLE else View.GONE
 
             // Аватар через AvatarLoader с fileId
             if (savedMessages) {
@@ -194,15 +209,23 @@ class ChatAdapter(
                 binding.messageTime.visibility = View.GONE
             }
 
-            // Непрочитанные
-            if (chat.countUnread > 0) {
-                binding.unreadBadgeCard.visibility = View.VISIBLE
-                binding.unreadBadge.text = when {
-                    chat.countUnread > 99 -> "99+"
-                    else -> chat.countUnread.toString()
+            // Непрочитанные: счётчик, либо точка для отметки «непрочитанный» без сообщений
+            when {
+                chat.countUnread > 0 -> {
+                    bindUnreadBadgeSize(dot = false)
+                    binding.unreadBadgeCard.visibility = View.VISIBLE
+                    binding.unreadBadge.visibility = View.VISIBLE
+                    binding.unreadBadge.text = when {
+                        chat.countUnread > 99 -> "99+"
+                        else -> chat.countUnread.toString()
+                    }
                 }
-            } else {
-                binding.unreadBadgeCard.visibility = View.GONE
+                chat.markedUnread -> {
+                    bindUnreadBadgeSize(dot = true)
+                    binding.unreadBadgeCard.visibility = View.VISIBLE
+                    binding.unreadBadge.visibility = View.GONE
+                }
+                else -> binding.unreadBadgeCard.visibility = View.GONE
             }
 
             // Статус прочтения (галочки)
@@ -222,6 +245,21 @@ class ChatAdapter(
             binding.root.setOnClickListener {
                 onChatClick(chat)
             }
+            binding.root.setOnLongClickListener {
+                onChatLongClick(chat)
+                true
+            }
+        }
+
+        /** Точка для «непрочитанного» — маленький круг; со счётчиком — обычная пилюля. */
+        private fun bindUnreadBadgeSize(dot: Boolean) {
+            val density = binding.root.resources.displayMetrics.density
+            val card = binding.unreadBadgeCard
+            card.updateLayoutParams<ViewGroup.LayoutParams> {
+                width = if (dot) (12 * density).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+                height = if (dot) (12 * density).toInt() else (26 * density).toInt()
+            }
+            card.minimumWidth = if (dot) 0 else (26 * density).toInt()
         }
 
         /**

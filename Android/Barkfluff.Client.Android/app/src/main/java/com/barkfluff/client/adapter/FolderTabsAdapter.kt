@@ -1,38 +1,52 @@
 package com.barkfluff.client.adapter
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
+import com.barkfluff.client.chatlist.bindFolderIcon
+import com.barkfluff.client.data.FolderTabStyle
+import com.google.android.material.color.MaterialColors
 
+/**
+ * Вкладки папок в выбранном стиле: подчёркивание, иконка над названием, только иконки, плитки.
+ * Все стили используют один layout; размеры и видимость частей задаёт [FolderTabStyle].
+ */
 class FolderTabsAdapter(
     private val onSelect: (folderId: String?) -> Unit
 ) : RecyclerView.Adapter<FolderTabsAdapter.VH>() {
 
     data class Item(
         val id: String?,
+        val iconKey: String,
         val icon: String,
         val name: String,
         val unreadCount: Int
     )
 
     private val items = mutableListOf<Item>()
-    private var compactMode: Boolean = false
-    private var noOutlineMode: Boolean = false
+    private var style: FolderTabStyle = FolderTabStyle.DEFAULT
     private var selectedId: String? = null
 
-    fun submit(newItems: List<Item>, compact: Boolean, noOutline: Boolean, selected: String?) {
+    fun submit(newItems: List<Item>, style: FolderTabStyle, selected: String?) {
         items.clear()
         items.addAll(newItems)
-        compactMode = compact
-        noOutlineMode = noOutline
+        this.style = style
         selectedId = selected
         notifyDataSetChanged()
     }
 
     fun updateSelection(selected: String?) {
+        if (selectedId == selected) return
         selectedId = selected
         notifyDataSetChanged()
     }
@@ -47,23 +61,24 @@ class FolderTabsAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
-        val displayIcon = if (item.icon.isBlank()) DEFAULT_ICON else item.icon
-        holder.icon.text = displayIcon
+        val isSelected = item.id == selectedId
+        val context = holder.root.context
+        val primary = MaterialColors.getColor(holder.root, androidx.appcompat.R.attr.colorPrimary)
+        val labelColors = ContextCompat.getColorStateList(context, R.color.folder_tab_text_color)
 
+        holder.root.isSelected = isSelected
+        applyStyle(holder)
+
+        bindFolderIcon(holder.iconImage, holder.iconEmoji, item.iconKey, item.icon)
+        holder.iconImage.imageTintList = labelColors
         holder.name.text = item.name
-        holder.name.visibility = if (compactMode) View.GONE else View.VISIBLE
+        holder.name.setTextColor(labelColors)
+        holder.indicator.setBackgroundColor(if (isSelected) primary else Color.TRANSPARENT)
 
-        if (item.unreadCount > 0) {
-            holder.badge.visibility = View.VISIBLE
-            holder.badge.text = if (item.unreadCount > 99) "99+" else item.unreadCount.toString()
-        } else {
-            holder.badge.visibility = View.GONE
-        }
+        val showIconBadge = style == FolderTabStyle.ICON_ABOVE || style == FolderTabStyle.ICON_ONLY
+        bindBadge(holder.iconBadge, if (showIconBadge) item.unreadCount else 0)
+        bindBadge(holder.labelBadge, if (showIconBadge) 0 else item.unreadCount)
 
-        holder.root.setBackgroundResource(
-            if (noOutlineMode) R.drawable.bg_folder_tab_no_outline else R.drawable.bg_folder_tab
-        )
-        holder.root.isSelected = item.id == selectedId
         holder.root.setOnClickListener {
             if (item.id != selectedId) {
                 onSelect(item.id)
@@ -71,14 +86,37 @@ class FolderTabsAdapter(
         }
     }
 
-    class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        val root: View = itemView.findViewById(R.id.folderTabRoot)
-        val icon: TextView = itemView.findViewById(R.id.folderIcon)
-        val name: TextView = itemView.findViewById(R.id.folderName)
-        val badge: TextView = itemView.findViewById(R.id.folderUnreadBadge)
+    private fun applyStyle(holder: VH) {
+        val isTiles = style == FolderTabStyle.TILES
+        val isUnderline = style == FolderTabStyle.UNDERLINE
+        val isIconOnly = style == FolderTabStyle.ICON_ONLY
+        val density = holder.root.resources.displayMetrics.density
+
+        holder.root.orientation = if (isTiles) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        holder.root.setBackgroundResource(if (isTiles) R.drawable.bg_folder_tab else 0)
+        holder.iconArea.isVisible = !isUnderline
+        holder.label.isVisible = !isIconOnly
+        holder.indicator.isVisible = isUnderline
+        holder.label.updateLayoutParams<LinearLayout.LayoutParams> {
+            topMargin = (if (isTiles) 0f else 2 * density).toInt()
+            marginStart = (if (isTiles) 6 * density else 0f).toInt()
+        }
     }
 
-    companion object {
-        private const val DEFAULT_ICON = "📋"
+    private fun bindBadge(badge: TextView, count: Int) {
+        badge.isVisible = count > 0
+        if (count > 0) badge.text = if (count > 99) "99+" else count.toString()
+    }
+
+    class VH(itemView: android.view.View) : RecyclerView.ViewHolder(itemView) {
+        val root: LinearLayout = itemView.findViewById(R.id.folderTabRoot)
+        val iconArea: FrameLayout = itemView.findViewById(R.id.folderIconArea)
+        val iconImage: ImageView = itemView.findViewById(R.id.folderIconImage)
+        val iconEmoji: TextView = itemView.findViewById(R.id.folderIcon)
+        val iconBadge: TextView = itemView.findViewById(R.id.folderIconBadge)
+        val label: LinearLayout = itemView.findViewById(R.id.folderLabelRow)
+        val name: TextView = itemView.findViewById(R.id.folderName)
+        val labelBadge: TextView = itemView.findViewById(R.id.folderUnreadBadge)
+        val indicator: android.view.View = itemView.findViewById(R.id.folderIndicator)
     }
 }

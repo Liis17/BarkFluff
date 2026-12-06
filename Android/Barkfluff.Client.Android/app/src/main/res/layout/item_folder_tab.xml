@@ -1,48 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/folderTabRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_marginEnd="6dp"
-    android:background="@drawable/bg_folder_tab"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center_vertical"
+    android:gravity="center"
     android:minHeight="32dp"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingHorizontal="12dp"
     android:paddingVertical="6dp">
 
-    <TextView
-        android:id="@+id/folderIcon"
+    <FrameLayout
+        android:id="@+id/folderIconArea"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/folderIconImage"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:id="@+id/folderIcon"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:includeFontPadding="false"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/folderIconBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="18dp"
+            android:layout_gravity="top|end"
+            android:background="@drawable/bg_folder_unread_badge"
+            android:gravity="center"
+            android:minWidth="18dp"
+            android:paddingHorizontal="6dp"
+            android:textAppearance="?attr/textAppearanceLabelSmall"
+            android:textColor="?attr/colorOnPrimary"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/folderLabelRow"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:includeFontPadding="false"
-        android:textSize="16sp" />
+        android:layout_marginTop="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/folderName"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:maxWidth="160dp"
-        android:textAppearance="?attr/textAppearanceLabelLarge"
-        android:textColor="@color/folder_tab_text_color" />
+        <TextView
+            android:id="@+id/folderName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="160dp"
+            android:textAppearance="?attr/textAppearanceLabelLarge"
+            android:textColor="@color/folder_tab_text_color" />
 
-    <TextView
-        android:id="@+id/folderUnreadBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="18dp"
-        android:layout_marginStart="6dp"
-        android:background="@drawable/bg_folder_unread_badge"
-        android:gravity="center"
-        android:minWidth="18dp"
-        android:paddingHorizontal="6dp"
-        android:textAppearance="?attr/textAppearanceLabelSmall"
-        android:textColor="?attr/colorOnPrimary"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/folderUnreadBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="18dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_folder_unread_badge"
+            android:gravity="center"
+            android:minWidth="18dp"
+            android:paddingHorizontal="6dp"
+            android:textAppearance="?attr/textAppearanceLabelSmall"
+            android:textColor="?attr/colorOnPrimary"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <View
+        android:id="@+id/folderIndicator"
+        android:layout_width="24dp"
+        android:layout_height="3dp"
+        android:layout_marginTop="4dp" />
 
 </LinearLayout>

@@ -11,6 +11,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.util.Log
 import android.view.View
+import android.widget.GridLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -19,6 +20,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import coil.load
 import com.barkfluff.client.adapter.ChatBackgroundAdapter
 import com.barkfluff.client.adapter.ChatBackgroundItem
+import com.barkfluff.client.chatlist.folderTabStyleOption
+import com.barkfluff.client.data.FolderTabStyle
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityPersonalizationSettingsBinding
 import com.barkfluff.client.domain.gateway.FileMediaGateway
@@ -126,14 +129,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupFolderSettings() {
-        binding.switchCompactFolders.isChecked = globalParam.compactFolders
-        binding.switchCompactFolders.setOnCheckedChangeListener { _, isChecked ->
-            globalParam.compactFolders = isChecked
-        }
-        binding.switchFolderTabsNoOutline.isChecked = globalParam.folderTabsNoOutline
-        binding.switchFolderTabsNoOutline.setOnCheckedChangeListener { _, isChecked ->
-            globalParam.folderTabsNoOutline = isChecked
-        }
+        renderFolderTabStyleOptions()
         binding.switchExcludeFromAll.isChecked = globalParam.excludeFolderChatsFromAll
         binding.switchExcludeFromAll.setOnCheckedChangeListener { _, isChecked ->
             globalParam.excludeFolderChatsFromAll = isChecked
@@ -161,6 +157,42 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         binding.switchRelativeOnlineTime.setOnCheckedChangeListener { _, isChecked ->
             globalParam.relativeOnlineTime = isChecked
         }
+    }
+
+    /** Варианты вида вкладок папок с мини-образцами; выбор сохраняется сразу. */
+    private fun renderFolderTabStyleOptions() {
+        val container = binding.folderTabStyleOptions
+        container.removeAllViews()
+        val current = globalParam.folderTabStyle
+        val margin = (4 * resources.displayMetrics.density).toInt()
+        FolderTabStyle.entries.forEach { style ->
+            val option = folderTabStyleOption(
+                context = this,
+                style = style,
+                label = getString(folderTabStyleLabelRes(style)),
+                selected = style == current,
+            ) {
+                globalParam.folderTabStyle = style
+                renderFolderTabStyleOptions()
+            }
+            container.addView(
+                option,
+                GridLayout.LayoutParams(
+                    GridLayout.spec(GridLayout.UNDEFINED),
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                ).apply {
+                    width = 0
+                    setMargins(margin, margin, margin, margin)
+                },
+            )
+        }
+    }
+
+    private fun folderTabStyleLabelRes(style: FolderTabStyle): Int = when (style) {
+        FolderTabStyle.UNDERLINE -> R.string.folder_tab_style_underline
+        FolderTabStyle.ICON_ABOVE -> R.string.folder_tab_style_icon_above
+        FolderTabStyle.ICON_ONLY -> R.string.folder_tab_style_icon_only
+        FolderTabStyle.TILES -> R.string.folder_tab_style_tiles
     }
 
     private fun setupStickerSizeSlider() {

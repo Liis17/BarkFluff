@@ -146,6 +146,12 @@ class RealtimeService(
     )
     val chatFoldersChanged: SharedFlow<Unit> = _chatFoldersChanged
 
+    // Архив, закрепление и «непрочитанный» на любом устройстве. Событие несёт состояние чата целиком.
+    private val _chatListStateChanged = MutableSharedFlow<UpdatesApiOuterClass.ChatListStateChangedEvent>(
+        extraBufferCapacity = 64,
+    )
+    val chatListStateChanged: SharedFlow<UpdatesApiOuterClass.ChatListStateChangedEvent> = _chatListStateChanged
+
     // --- Приватные чаты (user-scope) ---
     private val _privateMessages = MutableSharedFlow<UpdatesApiOuterClass.NewEncryptedMessageEvent>(extraBufferCapacity = 64)
     val privateMessages: SharedFlow<UpdatesApiOuterClass.NewEncryptedMessageEvent> = _privateMessages
@@ -260,6 +266,8 @@ class RealtimeService(
         scope.launch { streamWithReconnect("ChatHidden", stopOnUnimplemented = true) { collectChatHidden() } }
         // Ноды без синхронизации папок не знают этот RPC — UNIMPLEMENTED завершает только этот стрим.
         scope.launch { streamWithReconnect("ChatFoldersChanged", stopOnUnimplemented = true) { collectChatFoldersChanged() } }
+        // Ноды без архива и закрепления не знают этот RPC — UNIMPLEMENTED завершает только этот стрим.
+        scope.launch { streamWithReconnect("ChatListStateChanged", stopOnUnimplemented = true) { collectChatListStateChanged() } }
         scope.launch { streamWithReconnect("OnlineStatus") { collectOnlineStatus() } }
         scope.launch { streamWithReconnect("Typing") { collectTyping() } }
         // E2E приватные чаты (user-scope)
@@ -575,6 +583,15 @@ class RealtimeService(
         client.subscribeChatFoldersChanged(request).collect {
             Log.d(TAG, "Chat folders changed")
             _chatFoldersChanged.tryEmit(Unit)
+        }
+    }
+
+    private suspend fun collectChatListStateChanged() {
+        val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
+        val request = UpdatesApiOuterClass.SubscribeChatListStateChangedRequest.getDefaultInstance()
+        client.subscribeChatListStateChanged(request).collect { event ->
+            Log.d(TAG, "Chat list state changed: chatId=${event.chatId}")
+            _chatListStateChanged.emit(event)
         }
     }
 

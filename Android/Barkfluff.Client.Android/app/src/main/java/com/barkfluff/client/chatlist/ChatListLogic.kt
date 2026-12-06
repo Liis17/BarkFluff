@@ -1,0 +1,172 @@
+package com.barkfluff.client.chatlist
+
+import barkfluff.shared.Shared
+import com.barkfluff.client.domain.model.ChatFolder
+import com.barkfluff.client.domain.model.ChatSummary
+import kotlin.math.abs
+
+/** Доля ширины экрана у каждого края, с которой начинается свайп по чату, а не листание папок. */
+internal const val CHAT_SWIPE_EDGE_FRACTION = 0.15f
+
+/** Сдвиг строки, после которого свайп по чату выполняет действие (доля ширины строки). */
+internal const val CHAT_SWIPE_COMMIT_FRACTION = 0.35f
+
+internal enum class ChatGestureZone { FOLDER_PAGING, CHAT_ARCHIVE, CHAT_DELETE }
+
+/** Жест, начатый у правого края, — архив; у левого — удаление; в центральных 70% — листание папок. */
+internal fun chatGestureZoneForStart(startX: Float, width: Float): ChatGestureZone {
+    if (width <= 0f) return ChatGestureZone.FOLDER_PAGING
+    return when {
+        startX < width * CHAT_SWIPE_EDGE_FRACTION -> ChatGestureZone.CHAT_DELETE
+        startX > width * (1f - CHAT_SWIPE_EDGE_FRACTION) -> ChatGestureZone.CHAT_ARCHIVE
+        else -> ChatGestureZone.FOLDER_PAGING
+    }
+}
+
+internal fun isChatSwipeCommitted(offsetPx: Float, rowWidthPx: Float): Boolean =
+    rowWidthPx > 0f && abs(offsetPx) >= rowWidthPx * CHAT_SWIPE_COMMIT_FRACTION
+
+/** Вытянутую строку архива оставляем открытой, если она раскрыта больше чем наполовину. */
+internal fun isArchiveRowExpanded(revealPx: Float, fullHeightPx: Float): Boolean =
+    fullHeightPx > 0f && revealPx >= fullHeightPx / 2f
+
+internal enum class ChatSwipeAction { ARCHIVE, UNARCHIVE, DELETE }
+
+/**
+ * Действие свайпа по чату. Архив работает только тогда, когда нода поддерживает состояние чата;
+ * секретные чаты состояние списка не поддерживают вовсе.
+ */
+internal fun chatSwipeActionFor(zone: ChatGestureZone, chat: ChatSummary, chatListStateSupported: Boolean): ChatSwipeAction? =
+    when (zone) {
+        ChatGestureZone.FOLDER_PAGING -> null
+        ChatGestureZone.CHAT_DELETE -> ChatSwipeAction.DELETE
+        ChatGestureZone.CHAT_ARCHIVE -> when {
+            !chatListStateSupported || chat.chatType == Shared.ChatType.CHAT_TYPE_SECRET -> null
+            chat.archived -> ChatSwipeAction.UNARCHIVE
+            else -> ChatSwipeAction.ARCHIVE
+        }
+    }
+
+/** Счётчик непрочитанного для папок и архива: отметка «непрочитанный» без сообщений даёт одну точку. */
+internal fun chatUnreadBadgeCount(chat: ChatSummary): Long = when {
+    chat.countUnread > 0L -> chat.countUnread
+    chat.markedUnread -> 1L
+    else -> 0L
+}
+
+/** Новое сообщение возвращает архивный чат из архива, если его уведомления не выключены. */
+internal fun returnsFromArchiveOnNewMessage(chat: ChatSummary, muted: Boolean): Boolean =
+    chat.archived && !muted
+
+/**
+ * Чаты одной страницы списка: «Все» (без архивных и, если включено, без чатов из папок) либо папка.
+ * Архивные чаты не попадают ни в «Все», ни в папки.
+ */
+internal fun chatsForPage(
+    allChats: List<ChatSummary>,
+    folders: List<ChatFolder>,
+    folderId: String?,
+    excludeFolderChatsFromAll: Boolean,
+): List<ChatSummary> {
+    val visible = allChats.filterNot { it.archived }
+    if (folderId == null) {
+        if (!excludeFolderChatsFromAll || folders.isEmpty()) return visible
+        val inFolders = folders.flatMapTo(HashSet()) { it.chatIds }
+        return visible.filter { it.id !in inFolders }
+    }
+    val folder = folders.firstOrNull { it.folderId == folderId } ?: return visible
+    val ids = folder.chatIds.toSet()
+    return visible.filter { it.id in ids }
+}
+
+internal enum class ChatListAction {
+    PIN, UNPIN, MARK_READ, MARK_UNREAD, MUTE, UNMUTE, ARCHIVE, UNARCHIVE, DELETE_CHAT, LEAVE_GROUP,
+}
+
+/**
+ * Пункты меню долгого нажатия. Закрепление, архив и отметка «непрочитанный» скрыты для секретных
+ * чатов и для нод без RPC состояния; остальные действия доступны всегда.
+ */
+internal fun chatActionsFor(
+    chat: ChatSummary,
+    muted: Boolean,
+    chatListStateSupported: Boolean,
+): List<ChatListAction> {
+    val stateSupported = chatListStateSupported && chat.chatType != Shared.ChatType.CHAT_TYPE_SECRET
+    val hasUnread = chat.countUnread > 0L || chat.markedUnread
+    return buildList {
+        if (stateSupported) add(if (chat.pinned) ChatListAction.UNPIN else ChatListAction.PIN)
+        // Прочитанным можно пометить и без сервера состояния: чтение идёт обычным путём.
+        if (hasUnread && (chat.countUnread > 0L || stateSupported)) add(ChatListAction.MARK_READ)
+        if (!hasUnread && stateSupported) add(ChatListAction.MARK_UNREAD)
+        add(if (muted) ChatListAction.UNMUTE else ChatListAction.MUTE)
+        if (stateSupported) add(if (chat.archived) ChatListAction.UNARCHIVE else ChatListAction.ARCHIVE)
+        add(if (chat.isGroupChat) ChatListAction.LEAVE_GROUP else ChatListAction.DELETE_CHAT)
+    }
+}
+
+/** Представление иконки папки: векторная из пака, emoji старого клиента или нейтральная folder. */
+internal sealed interface FolderIconPresentation {
+    data class Vector(val key: String) : FolderIconPresentation
+    data class Emoji(val text: String) : FolderIconPresentation
+    data object Neutral : FolderIconPresentation
+}
+
+internal fun folderIconPresentation(
+    iconKey: String,
+    legacyIcon: String,
+    hasVector: (String) -> Boolean,
+): FolderIconPresentation = when {
+    iconKey.isNotBlank() && hasVector(iconKey) -> FolderIconPresentation.Vector(iconKey)
+    legacyIcon.isNotBlank() -> FolderIconPresentation.Emoji(legacyIcon)
+    else -> FolderIconPresentation.Neutral
+}
+
+/** Выбираемые иконки папок: имена файлов корневого пака Icons/ без расширения и emoji-фолбэк. */
+internal object FolderIconCatalog {
+    /** Ключ пакета для папки без иконки. */
+    const val NEUTRAL_KEY = "folder"
+
+    private val emojiByKey: Map<String, String> = linkedMapOf(
+        "all-chats" to "💬",
+        "folder" to "📁",
+        "work" to "💼",
+        "personal" to "👤",
+        "family" to "👨‍👩‍👧",
+        "friends" to "🧑‍🤝‍🧑",
+        "groups" to "👥",
+        "channels" to "📢",
+        "bots" to "🤖",
+        "unread" to "✉️",
+        "favorites" to "⭐",
+        "important" to "❗",
+        "news" to "📰",
+        "gaming" to "🎮",
+        "music" to "🎵",
+        "study" to "🎓",
+        "travel" to "✈️",
+        "finance" to "💰",
+        "shopping" to "🛒",
+        "sports" to "⚽",
+        "pets" to "🐾",
+        "food" to "🍕",
+        "health" to "💊",
+        "home" to "🏠",
+        "science" to "🔬",
+        "art" to "🎨",
+        "movies" to "🎬",
+        "books" to "📖",
+        "photography" to "📷",
+        "bookmark" to "🔖",
+    )
+
+    val keys: List<String> = emojiByKey.keys.toList()
+
+    /** Emoji, которое пишется в folder_icon вместе с ключом: для старых клиентов. */
+    fun emojiFor(key: String): String = emojiByKey[key] ?: DEFAULT_EMOJI
+
+    /** Имя drawable, которое генерирует сборка из Icons/ (дефисы → подчёркивания). */
+    fun drawableName(key: String): String = "icon_" + key.lowercase().replace(Regex("[^a-z0-9_]"), "_")
+
+    private const val DEFAULT_EMOJI = "📁"
+}

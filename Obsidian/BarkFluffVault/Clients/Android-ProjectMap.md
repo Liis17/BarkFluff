@@ -54,6 +54,10 @@ ComposerAttachmentStore сохраняет preview-файлы и metadata. ChatD
 
 Основные исходники: app/ChatActivity.kt, app/ChatViewModel.kt, app/ChatStateModules.kt, app/OutgoingMessagesActivity.kt, app/chat/RegularChatSession.kt, app/adapter/MessageRowProjector.kt, app/adapter/MessageAdapter.kt, app/drafts/ChatDraftRepository.kt, app/drafts/ComposerAttachmentStore.kt, app/send/OutgoingMessageQueue.kt, app/send/OutgoingMessagesAdapter.kt, app/send/OutgoingMessageWorker.kt, app/cache/ChatCacheRepository.kt.
 
+### Список чатов, папки и архив
+
+ChatsFragment получает состояние из ChatsViewModel. Действие над чатом (меню, свайп) сначала меняет строку в `allChats`, затем вызывает шлюз; при ошибке строка возвращается, а `ChatsEvent.ChatActionFailed` показывает сообщение. Чужие изменения состояния приходят из `ChatListStateChanged` и применяются тем же путём. ArchiveActivity использует тот же ViewModel в режиме архива и возвращает выбранный чат в ChatsFragment через результат активности.
+
 ### Фоновые события и уведомления
 
 BarkFluffApplication задаёт process lifecycle. RealtimeService при возобновлении поддерживает серверные стримы; FCM service обрабатывает data payload при фоне/убитом процессе. RealtimeSideEffectsImpl разделяет обработку событий и app UI побочные эффекты. Уведомления имеют receiver-ы с explicit PendingIntent; Direct Reply передаётся через scope-checked durable outbox.

@@ -34,6 +34,7 @@ import com.barkfluff.client.domain.model.SearchAttachmentPresence
 import com.barkfluff.client.domain.model.BadgeFeatureUnavailableException
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.domain.model.toDomain
+import com.barkfluff.client.domain.model.toChatListFailure
 import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.google.protobuf.Timestamp
 import kotlinx.coroutines.CancellationException
@@ -911,6 +912,10 @@ open class GrpcApiTransport(context: Context) {
             remotePeerServerName = remoteMember?.serverName.orEmpty(),
             isFederated = chat.isFederated,
             federatedStatus = chat.federatedStatus.number,
+            archived = chat.archived,
+            pinned = chat.pinned,
+            pinnedAt = if (chat.pinned) chat.pinnedAt.seconds * 1000L + chat.pinnedAt.nanos / 1_000_000L else 0L,
+            markedUnread = chat.markedUnread,
         )
     }
 
@@ -1825,6 +1830,73 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
+    /** Архив, закрепление и отметка «непрочитанный» — ноды без RPC отвечают UNIMPLEMENTED. */
+    suspend fun setChatArchived(chatId: String, archived: Boolean): Result<Unit> =
+        messagesCall("SetChatArchived") { client ->
+            client.setChatArchived(
+                MessagesApiOuterClass.SetChatArchivedRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setArchived(archived)
+                    .build()
+            )
+        }
+
+    suspend fun setChatPinned(chatId: String, pinned: Boolean): Result<Unit> =
+        messagesCall("SetChatPinned", pinOperation = true) { client ->
+            client.setChatPinned(
+                MessagesApiOuterClass.SetChatPinnedRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setPinned(pinned)
+                    .build()
+            )
+        }
+
+    suspend fun setChatMarkedUnread(chatId: String, markedUnread: Boolean): Result<Unit> =
+        messagesCall("SetChatMarkedUnread") { client ->
+            client.setChatMarkedUnread(
+                MessagesApiOuterClass.SetChatMarkedUnreadRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setMarkedUnread(markedUnread)
+                    .build()
+            )
+        }
+
+    /** DeleteChat для личных и приватных чатов; deleteForEveryone недоступен для федеративных. */
+    suspend fun deleteChat(chatId: String, deleteForEveryone: Boolean): Result<Unit> =
+        messagesCall("DeleteChat") { client ->
+            client.deleteChat(
+                MessagesApiOuterClass.DeleteChatRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setDeleteForEveryone(deleteForEveryone)
+                    .build()
+            )
+        }
+
+    suspend fun leaveChat(chatId: String): Result<Unit> =
+        messagesCall("LeaveChat") { client ->
+            client.leaveChat(
+                MessagesApiOuterClass.LeaveChatRequest.newBuilder().setChatId(chatId).build()
+            )
+        }
+
+    private suspend fun messagesCall(
+        operation: String,
+        pinOperation: Boolean = false,
+        call: suspend (MessagesApiGrpcKt.MessagesApiCoroutineStub) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = messagesClient
+            ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+        try {
+            call(client)
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка операции $operation", e)
+            Result.failure(e.toChatListFailure(pinOperation))
+        }
+    }
+
     suspend fun markChatAsReadUpTo(chatId: String, upToMessageId: Long): Result<Boolean> =
         withContext(Dispatchers.IO) {
             try {
@@ -1940,6 +2012,10 @@ open class GrpcApiTransport(context: Context) {
         val remotePeerServerName: String = "",
         val isFederated: Boolean = false,
         val federatedStatus: Int = 0,
+        val archived: Boolean = false,
+        val pinned: Boolean = false,
+        val pinnedAt: Long = 0L,
+        val markedUnread: Boolean = false,
     )
 
     data class ChatPage(val chats: List<ChatData>, val totalCount: Int)
@@ -1966,7 +2042,8 @@ open class GrpcApiTransport(context: Context) {
         val folderName: String,
         val folderIcon: String,
         val chatIds: List<String>,
-        val sortOrder: Int
+        val sortOrder: Int,
+        val folderIconKey: String = "",
     )
 
     /**
@@ -2262,7 +2339,8 @@ open class GrpcApiTransport(context: Context) {
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatListList.toList(),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     suspend fun getChatFolders(): Result<List<ChatFolder>> = withContext(Dispatchers.IO) {
@@ -2277,12 +2355,13 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
-    suspend fun createChatFolder(name: String, icon: String): Result<ChatFolder> = withContext(Dispatchers.IO) {
+    suspend fun createChatFolder(name: String, icon: String, iconKey: String = ""): Result<ChatFolder> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             val request = UsersApiOuterClass.CreateChatFolderRequest.newBuilder()
                 .setFolderName(name)
                 .setFolderIcon(icon)
+                .setFolderIconKey(iconKey)
                 .build()
             val response = client.createChatFolder(request)
             Result.success(response.folder.toDomain())
@@ -2296,7 +2375,8 @@ open class GrpcApiTransport(context: Context) {
         folderId: String,
         name: String? = null,
         icon: String? = null,
-        chatList: List<String>? = null
+        chatList: List<String>? = null,
+        iconKey: String? = null,
     ): Result<ChatFolder> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
@@ -2304,6 +2384,7 @@ open class GrpcApiTransport(context: Context) {
                 .setFolderId(folderId)
             if (name != null) builder.folderName = name
             if (icon != null) builder.folderIcon = icon
+            if (iconKey != null) builder.folderIconKey = iconKey
             if (chatList != null) {
                 builder.hasChatListUpdate = true
                 builder.addAllChatList(chatList)
