@@ -51,6 +51,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<PrivateChatInviteResolutionConsumer>();
     x.AddConsumer<SecretChatInviteConsumer>();
     x.AddConsumer<SecretChatInviteResolutionConsumer>();
+    x.AddConsumer<SecretChatInviteResolvedElsewhereConsumer>();
     x.AddConsumer<NewSecretMessageConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
@@ -190,6 +191,13 @@ builder.Services.AddMassTransit(x =>
             e.AutoDelete = true;
             e.Durable = false;
             e.ConfigureConsumer<SecretChatInviteResolutionConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint($"secret-chat-invite-resolved-elsewhere-updates-{InstanceId.Current}", e =>
+        {
+            e.AutoDelete = true;
+            e.Durable = false;
+            e.ConfigureConsumer<SecretChatInviteResolvedElsewhereConsumer>(context);
         });
 
         cfg.ReceiveEndpoint($"new-secret-messages-updates-{InstanceId.Current}", e =>

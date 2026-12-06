@@ -57,7 +57,8 @@ public class SecretChatInviteNotificationHandler : INotificationHandler<SecretCh
             SenderDeviceId = notification.SenderDeviceId.ToString(),
             InitialEnvelope = ByteString.CopyFrom(notification.InitialEnvelope),
             InvitedAt = Timestamp.FromDateTime(sentAtUtc),
-            ExpiresAt = Timestamp.FromDateTime(expiresAtUtc)
+            ExpiresAt = Timestamp.FromDateTime(expiresAtUtc),
+            InviteGroupId = notification.InviteGroupId
         };
 
         await StreamBroadcast.SendAsync(
