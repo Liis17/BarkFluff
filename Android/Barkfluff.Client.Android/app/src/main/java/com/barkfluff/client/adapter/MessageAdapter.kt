@@ -644,14 +644,7 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
-                // Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением.
-                binding.stickerContainer.setOnClickListener { v ->
-                    if (eventSink?.onStickerPackRequested(attachment.fileId) != true) bubbleClickListener.onClick(v)
-                }
-                binding.stickerContainer.setOnLongClickListener { v ->
-                    bubbleClickListener.onClick(v)
-                    true
-                }
+                bindStickerInteractions(binding.stickerContainer, attachment.fileId, bubbleClickListener)
 
                 binding.stickerTimeTextView.text = messageTimeText(item, binding.root.context)
                 applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
@@ -898,14 +891,7 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
-                // Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением.
-                binding.stickerContainer.setOnClickListener { v ->
-                    if (eventSink?.onStickerPackRequested(attachment.fileId) != true) bubbleClickListener.onClick(v)
-                }
-                binding.stickerContainer.setOnLongClickListener { v ->
-                    bubbleClickListener.onClick(v)
-                    true
-                }
+                bindStickerInteractions(binding.stickerContainer, attachment.fileId, bubbleClickListener)
 
                 binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
             } else {
@@ -1129,6 +1115,17 @@ class MessageAdapter(
     }
 
     // ─── Sticker Helper ───────────────────────────────────────────────────────
+
+    /** Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением. */
+    private fun bindStickerInteractions(container: View, fileId: String, bubbleClickListener: View.OnClickListener) {
+        container.setOnClickListener { v ->
+            if (eventSink?.onStickerPackRequested(fileId) != true) bubbleClickListener.onClick(v)
+        }
+        container.setOnLongClickListener { v ->
+            bubbleClickListener.onClick(v)
+            true
+        }
+    }
 
     private fun loadStickerImage(imageView: ImageView, attachment: Shared.MessageAttachment) {
         val fileId = if (attachment.previewFileId.isNotBlank()) attachment.previewFileId else attachment.fileId
