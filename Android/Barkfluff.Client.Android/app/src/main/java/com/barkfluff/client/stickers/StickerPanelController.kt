@@ -17,8 +17,8 @@ import kotlin.coroutines.CoroutineContext
 class StickerPanelController(
     private val scope: CoroutineScope,
     private val gateway: StickerGateway,
-    private val loadCache: () -> List<StickerPackSection>?,
-    private val saveCache: (List<StickerPackSection>) -> Unit,
+    private val loadCache: suspend () -> List<StickerPackSection>?,
+    private val saveCache: suspend (List<StickerPackSection>) -> Unit,
     private val clearCache: () -> Unit,
     private val recentStickerIds: () -> List<String>,
     private val recentTitle: String,
@@ -31,35 +31,41 @@ class StickerPanelController(
     private var query: String = ""
     private var requestActive = false
     private var reloadRequested = false
+    private var opening = false
 
     /** Последний ответ сервера получен в этом процессе. */
     var loaded: Boolean = false
         private set
 
-    /** Открытие панели: показывает кэш и перечитывает наборы с сервера. Повторный вызов во время запроса ничего не меняет. */
+    /**
+     * Открытие панели: показывает кэш и перечитывает наборы с сервера.
+     * Повторный вызов, пока идёт загрузка кэша или запрос, ничего не меняет.
+     */
     fun open() {
-        if (requestActive) return
-
-        val context = scope.coroutineContext
-        context.ensureActive()
-        val cached = loadCache().orEmpty()
-        context.ensureActive()
-
-        if (!loaded && packs.isEmpty() && cached.isNotEmpty()) {
-            packs = cached
+        if (requestActive || opening) return
+        opening = true
+        scope.launch {
+            val cached = try {
+                loadCache().orEmpty()
+            } finally {
+                opening = false
+            }
+            if (!loaded && packs.isEmpty() && cached.isNotEmpty()) {
+                packs = cached
+            }
+            status = if (packs.isEmpty()) Status.Loading else null
+            renderCurrent(currentCoroutineContext())
+            requestOrQueue()
         }
-        status = if (packs.isEmpty()) Status.Loading else null
-        renderCurrent(context)
-        startRequest()
     }
 
     /** Наборы изменились (добавлен или удалён): перечитать после текущего запроса, если он идёт. */
     fun onPacksChanged() {
-        if (requestActive) {
-            reloadRequested = true
-        } else {
-            startRequest()
-        }
+        requestOrQueue()
+    }
+
+    private fun requestOrQueue() {
+        if (requestActive) reloadRequested = true else startRequest()
     }
 
     fun retry() {

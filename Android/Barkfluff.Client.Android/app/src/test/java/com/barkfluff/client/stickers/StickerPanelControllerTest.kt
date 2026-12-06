@@ -35,7 +35,8 @@ class StickerPanelControllerTest {
         val controller = controller(this, gateway, rendered = rendered)
 
         controller.open()
-        assertEquals(listOf(StickerPanelItem.Loading), rendered.last())
+        runCurrent()
+        assertEquals(listOf(StickerPanelItem.Loading), rendered.first())
         advanceUntilIdle()
         assertEquals(listOf(StickerPanelItem.Error), rendered.last())
         assertFalse(controller.loaded)
@@ -65,7 +66,8 @@ class StickerPanelControllerTest {
         )
 
         controller.open()
-        assertEquals(listOf(header("old", "old-sticker"), stickerItem("old-sticker", "old")), rendered.last())
+        runCurrent()
+        assertEquals(listOf(header("old", "old-sticker"), stickerItem("old-sticker", "old")), rendered.first())
         advanceUntilIdle()
 
         assertEquals(listOf(header("fresh", "fresh-sticker"), stickerItem("fresh-sticker", "fresh")), rendered.last())
@@ -267,11 +269,43 @@ class StickerPanelControllerTest {
         assertFalse(late.loaded)
     }
 
+    @Test
+    fun packsChangedWithoutActiveRequestRefreshesOnce() = runTest {
+        val gateway = FakeStickerGateway(myPacksHandler = { Result.success(emptyList()) })
+        val controller = controller(this, gateway, rendered = mutableListOf())
+
+        controller.onPacksChanged()
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.myPacksCalls)
+    }
+
+    @Test
+    fun retryAfterErrorStartsOneNewRequest() = runTest {
+        var calls = 0
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            calls++
+            if (calls == 1) Result.failure(IllegalStateException("offline")) else Result.success(emptyList())
+        })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(this, gateway, rendered = rendered)
+
+        controller.open()
+        advanceUntilIdle()
+        assertEquals(listOf(StickerPanelItem.Error), rendered.last())
+
+        controller.retry()
+        advanceUntilIdle()
+
+        assertEquals(2, gateway.myPacksCalls)
+        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
+    }
+
     private fun controller(
         scope: CoroutineScope,
         gateway: FakeStickerGateway,
-        cached: () -> List<StickerPackSection>? = { null },
-        saveCache: (List<StickerPackSection>) -> Unit = {},
+        cached: suspend () -> List<StickerPackSection>? = { null },
+        saveCache: suspend (List<StickerPackSection>) -> Unit = {},
         clearCache: () -> Unit = {},
         recent: () -> List<String> = { emptyList() },
         rendered: MutableList<List<StickerPanelItem>>,

@@ -6,6 +6,8 @@ import android.util.Log
 import barkfluff.files.FilesApiOuterClass.StickerInfo
 import com.barkfluff.client.stickers.StickerPackSection
 import com.barkfluff.client.stickers.StickerPanelLayout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,7 +28,10 @@ object StickerCache {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun savePacks(packs: List<StickerPackSection>) {
+    /** JSON кэша кодируется на IO, не на главном потоке. */
+    suspend fun savePacks(packs: List<StickerPackSection>) = withContext(Dispatchers.IO) { storePacks(packs) }
+
+    private fun storePacks(packs: List<StickerPackSection>) {
         if (!::prefs.isInitialized) return
         try {
             val arr = JSONArray()
@@ -47,7 +52,10 @@ object StickerCache {
         }
     }
 
-    fun loadPacks(): List<StickerPackSection>? {
+    /** Разбор JSON кэша выполняется на IO, не на главном потоке. */
+    suspend fun loadPacks(): List<StickerPackSection>? = withContext(Dispatchers.IO) { readPacks() }
+
+    private fun readPacks(): List<StickerPackSection>? {
         if (!::prefs.isInitialized) return null
         try {
             val json = prefs.getString(KEY_PACKS, null) ?: return null
