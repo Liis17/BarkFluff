@@ -1752,4 +1752,8 @@
     <string name="secret_invite_unavailable">Приглашение уже недоступно</string>
     <string name="secret_invite_reject_failed">Не удалось отклонить приглашение</string>
     <string name="secret_chat_icon_description">Секретный чат</string>
+    <string name="privacy_section_chats">Создание чатов</string>
+    <string name="privacy_group_invite_permission">Кто может добавлять меня в группы</string>
+    <string name="privacy_private_chat_permission">Кто может создавать со мной приватный чат</string>
+    <string name="privacy_secret_chat_permission">Кто может создавать со мной секретный чат</string>
 </resources>

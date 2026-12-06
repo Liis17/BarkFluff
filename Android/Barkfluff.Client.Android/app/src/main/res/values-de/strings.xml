@@ -1687,4 +1687,22 @@
     <string name="chat_pinned">Angeheftet</string>
     <string name="archive_title">Archiv</string>
     <string name="archive_empty">Das Archiv ist leer</string>
+    <string name="new_private_chat_title">Neuer privater Chat</string>
+    <string name="new_secret_chat_title">Neuer geheimer Chat</string>
+    <string name="new_chat_change_user">Ändern</string>
+    <string name="new_chat_create_private">Privaten Chat erstellen</string>
+    <string name="new_chat_create_secret">Geheimen Chat erstellen</string>
+    <string name="secret_chat_greeting_label">Begrüßung</string>
+    <string name="secret_chat_greeting_helper">Optional. Dein Gegenüber sieht sie in der Einladung</string>
+    <string name="secret_invite_notification_text">Neue Einladung zu einem geheimen Chat</string>
+    <string name="secret_invite_incoming_plain">%1$s möchte mit dir einen geheimen Chat starten</string>
+    <string name="secret_invite_incoming_greeting">%1$s möchte mit dir einen geheimen Chat starten: „%2$s“</string>
+    <string name="secret_invite_waiting">Wartet auf Bestätigung</string>
+    <string name="secret_invite_unavailable">Diese Einladung ist nicht mehr verfügbar</string>
+    <string name="secret_invite_reject_failed">Die Einladung konnte nicht abgelehnt werden</string>
+    <string name="secret_chat_icon_description">Geheimer Chat</string>
+    <string name="privacy_section_chats">Chats erstellen</string>
+    <string name="privacy_group_invite_permission">Wer mich zu Gruppen hinzufügen kann</string>
+    <string name="privacy_private_chat_permission">Wer einen privaten Chat mit mir starten kann</string>
+    <string name="privacy_secret_chat_permission">Wer einen geheimen Chat mit mir starten kann</string>
 </resources>

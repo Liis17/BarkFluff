@@ -1690,4 +1690,22 @@
     <string name="chat_pinned">Fijado</string>
     <string name="archive_title">Archivo</string>
     <string name="archive_empty">El archivo está vacío</string>
+    <string name="new_private_chat_title">Nuevo chat privado</string>
+    <string name="new_secret_chat_title">Nuevo chat secreto</string>
+    <string name="new_chat_change_user">Cambiar</string>
+    <string name="new_chat_create_private">Crear chat privado</string>
+    <string name="new_chat_create_secret">Crear chat secreto</string>
+    <string name="secret_chat_greeting_label">Saludo</string>
+    <string name="secret_chat_greeting_helper">Opcional. La otra persona lo verá en la invitación</string>
+    <string name="secret_invite_notification_text">Nueva invitación a un chat secreto</string>
+    <string name="secret_invite_incoming_plain">%1$s quiere iniciar un chat secreto contigo</string>
+    <string name="secret_invite_incoming_greeting">%1$s quiere iniciar un chat secreto contigo: «%2$s»</string>
+    <string name="secret_invite_waiting">Esperando confirmación</string>
+    <string name="secret_invite_unavailable">Esta invitación ya no está disponible</string>
+    <string name="secret_invite_reject_failed">No se pudo rechazar la invitación</string>
+    <string name="secret_chat_icon_description">Chat secreto</string>
+    <string name="privacy_section_chats">Creación de chats</string>
+    <string name="privacy_group_invite_permission">Quién puede añadirme a grupos</string>
+    <string name="privacy_private_chat_permission">Quién puede iniciar un chat privado conmigo</string>
+    <string name="privacy_secret_chat_permission">Quién puede iniciar un chat secreto conmigo</string>
 </resources>

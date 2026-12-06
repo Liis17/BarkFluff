@@ -1676,4 +1676,22 @@
     <string name="chat_pinned">已置顶</string>
     <string name="archive_title">归档</string>
     <string name="archive_empty">归档为空</string>
+    <string name="new_private_chat_title">新建私聊</string>
+    <string name="new_secret_chat_title">新建秘密聊天</string>
+    <string name="new_chat_change_user">更改</string>
+    <string name="new_chat_create_private">创建私聊</string>
+    <string name="new_chat_create_secret">创建秘密聊天</string>
+    <string name="secret_chat_greeting_label">问候语</string>
+    <string name="secret_chat_greeting_helper">可选。对方会在邀请中看到它</string>
+    <string name="secret_invite_notification_text">新的秘密聊天邀请</string>
+    <string name="secret_invite_incoming_plain">%1$s 想与你开始一个秘密聊天</string>
+    <string name="secret_invite_incoming_greeting">%1$s 想与你开始一个秘密聊天：“%2$s”</string>
+    <string name="secret_invite_waiting">等待确认</string>
+    <string name="secret_invite_unavailable">该邀请已不可用</string>
+    <string name="secret_invite_reject_failed">无法拒绝邀请</string>
+    <string name="secret_chat_icon_description">秘密聊天</string>
+    <string name="privacy_section_chats">创建聊天</string>
+    <string name="privacy_group_invite_permission">谁可以将我添加到群组</string>
+    <string name="privacy_private_chat_permission">谁可以与我创建私聊</string>
+    <string name="privacy_secret_chat_permission">谁可以与我创建秘密聊天</string>
 </resources>
