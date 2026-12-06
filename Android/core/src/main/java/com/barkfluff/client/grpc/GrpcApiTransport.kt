@@ -2882,7 +2882,7 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
-    suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
+    open suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             val request = UsersApiOuterClass.ListPeerDevicesRequest.newBuilder().setUserId(userId).build()
