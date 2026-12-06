@@ -2709,6 +2709,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     return@KeyboardHeightTracker
                 }
                 if (inputPanelState == InputPanelState.STICKER_PANEL) {
+                    // Клавиатуру открыло поле поиска панели: панель остаётся на месте.
+                    if (binding.stickerSearchInput.hasFocus()) return@KeyboardHeightTracker
                     hideStickerPanel()
                 }
                 inputPanelState = InputPanelState.KEYBOARD
