@@ -845,8 +845,8 @@
     <string name="sticker_pack_removed">Набор удалён</string>
     <string name="sticker_pack_action_failed">Не удалось изменить набор</string>
     <string name="sticker_pack_limit_exceeded">Достигнут лимит добавленных наборов стикеров</string>
-    <string name="sticker_pack_not_found">Стикерпак не найден</string>
-    <string name="sticker_pack_empty">В этом паке нет стикеров</string>
+    <string name="sticker_pack_not_found">Набор стикеров не найден</string>
+    <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
     <string name="sticker_pack_menu">Действия с набором</string>
     <string name="sticker_search_hint">Поиск по emoji…</string>
     <string name="sticker_tabs_title">Вкладки наборов стикеров</string>

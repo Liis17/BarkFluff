@@ -700,9 +700,9 @@
     <string name="sticker_pack_added">Paket hinzugefügt</string>
     <string name="sticker_pack_removed">Paket entfernt</string>
     <string name="sticker_pack_action_failed">Paket konnte nicht geändert werden</string>
-    <string name="sticker_pack_limit_exceeded">Das Limit für hinzugefügte Sticker-Packs ist erreicht</string>
-    <string name="sticker_pack_not_found">Sticker-Pack nicht gefunden</string>
-    <string name="sticker_pack_empty">Dieses Pack enthält keine Sticker</string>
+    <string name="sticker_pack_limit_exceeded">Das Limit für hinzugefügte Sticker-Pakete ist erreicht</string>
+    <string name="sticker_pack_not_found">Sticker-Paket nicht gefunden</string>
+    <string name="sticker_pack_empty">Dieses Paket enthält keine Sticker</string>
     <string name="sticker_pack_menu">Paketaktionen</string>
     <string name="sticker_search_hint">Nach Emoji suchen…</string>
     <string name="sticker_tabs_title">Tabs der Stickerpakete</string>
