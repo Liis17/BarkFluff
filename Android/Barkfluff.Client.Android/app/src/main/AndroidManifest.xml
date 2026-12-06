@@ -350,6 +350,11 @@
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
+            android:name=".ArchiveActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
+
+        <activity
             android:name=".FolderEditActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"

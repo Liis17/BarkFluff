@@ -12,6 +12,7 @@ import android.view.animation.PathInterpolator
 import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
@@ -26,6 +27,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
+import com.barkfluff.client.chatlist.ChatListActions
+import com.barkfluff.client.chatlist.ChatRowGestures
+import com.barkfluff.client.chatlist.chatUnreadBadgeCount
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
@@ -64,6 +68,11 @@ class ChatsFragment : Fragment() {
     @javax.inject.Inject
     lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
     private lateinit var chatAdapter: ChatAdapter
+    private lateinit var chatListActions: ChatListActions
+    private val archiveLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val chatId = result.data?.getStringExtra(ArchiveActivity.EXTRA_OPEN_CHAT_ID) ?: return@registerForActivityResult
+        viewModel.chatById(chatId)?.let { onChatClicked(it) }
+    }
     private lateinit var foldersAdapter: FolderTabsAdapter
     private lateinit var skeletonAdapter: ChatSkeletonAdapter
     private var subtitleHideJob: Job? = null
@@ -234,6 +243,8 @@ class ChatsFragment : Fragment() {
                 binding.toolbarRetryButton.visibility =
                     if (state.syncStatus == ChatsSyncStatus.OFFLINE) View.VISIBLE else View.GONE
                 updateOfflineBanner()
+                renderArchiveRow(state)
+                if (::chatAdapter.isInitialized) chatAdapter.updateMutedChats(globalParam.mutedChatIds)
 
                 previousState = state
             }
@@ -248,6 +259,11 @@ class ChatsFragment : Fragment() {
                     is ChatsEvent.ChatLoadError -> Snackbar.make(
                         binding.root,
                         getString(R.string.chat_load_error, event.message),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    is ChatsEvent.ChatActionFailed -> Snackbar.make(
+                        binding.root,
+                        getString(event.messageRes),
                         Snackbar.LENGTH_LONG
                     ).show()
                 }
@@ -523,9 +539,10 @@ class ChatsFragment : Fragment() {
     }
 
     private fun setupChatList() {
+        chatListActions = ChatListActions(requireContext(), childFragmentManager, viewLifecycleOwner, viewModel)
         chatAdapter = ChatAdapter({ chat ->
             onChatClicked(chat)
-        }) { fileId ->
+        }, { fileId ->
             Log.d(TAG, "setupChatList: Requesting URL for fileId=$fileId")
             val result = fileMediaGateway.downloadUrl(fileId)
             if (result.isSuccess) {
@@ -536,7 +553,7 @@ class ChatsFragment : Fragment() {
                 Log.e(TAG, "setupChatList: Failed to get URL for fileId=$fileId, error=${result.exceptionOrNull()?.message}")
                 null
             }
-        }
+        }, onChatLongClick = { chat -> chatListActions.showMenu(chat) })
 
         chatAdapter.currentUserId = globalParam.userId
         skeletonAdapter = ChatSkeletonAdapter()
@@ -555,6 +572,45 @@ class ChatsFragment : Fragment() {
                     if (layoutManager.findLastVisibleItemPosition() >= chatAdapter.itemCount - 6) viewModel.loadNextPage()
                 }
             })
+        }
+        ChatRowGestures(
+            recyclerView = binding.chatRecyclerView,
+            chatAt = ::chatAtPosition,
+            isChatListStateSupported = { viewModel.chatListStateSupported },
+            onSwipeAction = { chat, action -> chatListActions.onSwipe(chat, action) },
+            onFolderFling = ::onFolderFling,
+        )
+        binding.archiveRow.setOnClickListener {
+            archiveLauncher.launch(Intent(requireContext(), ArchiveActivity::class.java))
+        }
+    }
+
+    /** Чат под позицией адаптера; заглушка загрузки и спейсер жестам не доступны. */
+    private fun chatAtPosition(position: Int): ChatSummary? {
+        if (binding.chatRecyclerView.adapter !== chatAdapter) return null
+        if (position !in 0 until chatAdapter.itemCount) return null
+        val item = chatAdapter.displayItemAt(position)
+        return if (item.isFooter) null else item.chatData
+    }
+
+    /** Быстрый горизонтальный свайп в центре списка переключает соседнюю папку. */
+    private fun onFolderFling(step: Int) {
+        val state = viewModel.uiState.value
+        val pages: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        val target = pages.indexOf(state.selectedFolderId) + step
+        if (target !in pages.indices) return
+        val folderId = pages[target]
+        foldersAdapter.updateSelection(folderId)
+        viewModel.selectFolder(folderId)
+    }
+
+    private fun renderArchiveRow(state: ChatsUiState) {
+        if (_binding == null) return
+        val visible = state.archivedCount > 0 && state.selectedFolderId == null
+        binding.archiveRow.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.archiveUnread.apply {
+            isVisible = state.archivedUnreadCount > 0
+            text = state.archivedUnreadCount.toString()
         }
     }
 
@@ -602,7 +658,7 @@ class ChatsFragment : Fragment() {
         val ids = folderChatIds.toSet()
         var sum = 0
         for (chat in state.allChats) {
-            if (chat.id in ids) sum += chat.countUnread.toInt()
+            if (!chat.archived && chat.id in ids) sum += chatUnreadBadgeCount(chat).toInt()
         }
         return sum
     }
@@ -613,8 +669,8 @@ class ChatsFragment : Fragment() {
         val inFolders = if (exclude) chatsInUserFolders(state) else emptySet()
         var sum = 0
         for (chat in state.allChats) {
-            if (exclude && chat.id in inFolders) continue
-            sum += chat.countUnread.toInt()
+            if (chat.archived || (exclude && chat.id in inFolders)) continue
+            sum += chatUnreadBadgeCount(chat).toInt()
         }
         return sum
     }
@@ -634,6 +690,7 @@ class ChatsFragment : Fragment() {
 
     private fun onChatClicked(chat: ChatSummary) {
         federatedChatOpenJob?.cancel()
+        viewModel.onChatOpened(chat.id)
         PerfTrace.beginChatOpen()
         // Находим display item для получения дополнительной информации
         val displayItem = chatAdapter.currentList.find { !it.isFooter && it.chatData.id == chat.id }

@@ -124,6 +124,9 @@ internal fun folderIconPresentation(
 
 /** Выбираемые иконки папок: имена файлов корневого пака Icons/ без расширения и emoji-фолбэк. */
 internal object FolderIconCatalog {
+    /** Ключ пакета для папки без иконки. */
+    const val NEUTRAL_KEY = "folder"
+
     private val emojiByKey: Map<String, String> = linkedMapOf(
         "all-chats" to "💬",
         "folder" to "📁",

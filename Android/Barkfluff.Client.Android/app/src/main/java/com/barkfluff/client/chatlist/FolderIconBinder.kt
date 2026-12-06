@@ -22,7 +22,7 @@ internal fun bindFolderIcon(image: ImageView, emoji: TextView, iconKey: String, 
             emoji.isVisible = true
             image.isVisible = false
         }
-        FolderIconPresentation.Neutral -> showVector(image, emoji, folderVectorResId(context, "folder"))
+        FolderIconPresentation.Neutral -> showVector(image, emoji, folderVectorResId(context, FolderIconCatalog.NEUTRAL_KEY))
     }
 }
 

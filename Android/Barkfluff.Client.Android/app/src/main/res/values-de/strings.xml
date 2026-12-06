@@ -1644,4 +1644,27 @@
     <string name="app_lock_notification_hidden">Nachricht verborgen, solange die App gesperrt ist.</string>
     <string name="app_lock_notification_action_pending">Entsperre die App, um die Benachrichtigungsaktion zu bestätigen.</string>
     <string name="widget_app_locked">Entsperre die App, um Chats zu sehen.</string>
+    <string name="chat_action_failed">Aktion konnte nicht ausgeführt werden</string>
+    <string name="chat_list_action_unsupported">Der Server unterstützt diese Aktion nicht</string>
+    <string name="chat_pin_limit">Du kannst bis zu 10 Chats anheften</string>
+    <string name="chat_action_pin">Anheften</string>
+    <string name="chat_action_unpin">Lösen</string>
+    <string name="chat_action_mark_read">Als gelesen markieren</string>
+    <string name="chat_action_mark_unread">Als ungelesen markieren</string>
+    <string name="chat_action_mute">Benachrichtigungen aus</string>
+    <string name="chat_action_unmute">Benachrichtigungen an</string>
+    <string name="chat_action_archive">Archivieren</string>
+    <string name="chat_action_unarchive">Aus dem Archiv holen</string>
+    <string name="chat_action_delete">Chat löschen</string>
+    <string name="chat_action_leave">Gruppe verlassen</string>
+    <string name="chat_delete_title">Chat löschen?</string>
+    <string name="chat_delete_message">Der Chat wird aus deiner Liste entfernt.</string>
+    <string name="chat_delete_for_both">Auch für %1$s löschen</string>
+    <string name="chat_delete_action">Löschen</string>
+    <string name="chat_leave_title">Gruppe verlassen?</string>
+    <string name="chat_leave_message">Du erhältst keine Gruppennachrichten mehr.</string>
+    <string name="chat_leave_action">Verlassen</string>
+    <string name="chat_pinned">Angeheftet</string>
+    <string name="archive_title">Archiv</string>
+    <string name="archive_empty">Das Archiv ist leer</string>
 </resources>

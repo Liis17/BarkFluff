@@ -1694,4 +1694,27 @@
     <string name="app_lock_notification_hidden">Сообщение скрыто, пока приложение заблокировано.</string>
     <string name="app_lock_notification_action_pending">Разблокируйте приложение, чтобы подтвердить действие с уведомлением.</string>
     <string name="widget_app_locked">Разблокируйте приложение, чтобы открыть чаты.</string>
+    <string name="chat_action_failed">Не удалось выполнить действие</string>
+    <string name="chat_list_action_unsupported">Сервер не поддерживает это действие</string>
+    <string name="chat_pin_limit">Можно закрепить не больше 10 чатов</string>
+    <string name="chat_action_pin">Закрепить</string>
+    <string name="chat_action_unpin">Открепить</string>
+    <string name="chat_action_mark_read">Прочитано</string>
+    <string name="chat_action_mark_unread">Пометить непрочитанным</string>
+    <string name="chat_action_mute">Выключить уведомления</string>
+    <string name="chat_action_unmute">Включить уведомления</string>
+    <string name="chat_action_archive">В архив</string>
+    <string name="chat_action_unarchive">Из архива</string>
+    <string name="chat_action_delete">Удалить чат</string>
+    <string name="chat_action_leave">Покинуть группу</string>
+    <string name="chat_delete_title">Удалить чат?</string>
+    <string name="chat_delete_message">Чат исчезнет из вашего списка.</string>
+    <string name="chat_delete_for_both">Удалить также для %1$s</string>
+    <string name="chat_delete_action">Удалить</string>
+    <string name="chat_leave_title">Покинуть группу?</string>
+    <string name="chat_leave_message">Вы перестанете получать сообщения группы.</string>
+    <string name="chat_leave_action">Покинуть</string>
+    <string name="chat_pinned">Закреплён</string>
+    <string name="archive_title">Архив</string>
+    <string name="archive_empty">В архиве пока пусто</string>
 </resources>

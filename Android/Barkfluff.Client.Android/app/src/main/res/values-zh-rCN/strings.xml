@@ -1633,4 +1633,27 @@
     <string name="app_lock_notification_hidden">应用锁定时隐藏消息。</string>
     <string name="app_lock_notification_action_pending">解锁应用以确认通知操作。</string>
     <string name="widget_app_locked">解锁应用以查看聊天。</string>
+    <string name="chat_action_failed">无法完成操作</string>
+    <string name="chat_list_action_unsupported">服务器不支持此操作</string>
+    <string name="chat_pin_limit">最多可置顶 10 个聊天</string>
+    <string name="chat_action_pin">置顶</string>
+    <string name="chat_action_unpin">取消置顶</string>
+    <string name="chat_action_mark_read">标为已读</string>
+    <string name="chat_action_mark_unread">标为未读</string>
+    <string name="chat_action_mute">关闭通知</string>
+    <string name="chat_action_unmute">开启通知</string>
+    <string name="chat_action_archive">归档</string>
+    <string name="chat_action_unarchive">取消归档</string>
+    <string name="chat_action_delete">删除聊天</string>
+    <string name="chat_action_leave">退出群组</string>
+    <string name="chat_delete_title">删除聊天吗？</string>
+    <string name="chat_delete_message">聊天将从你的列表中移除。</string>
+    <string name="chat_delete_for_both">同时为 %1$s 删除</string>
+    <string name="chat_delete_action">删除</string>
+    <string name="chat_leave_title">退出群组吗？</string>
+    <string name="chat_leave_message">你将不再收到群组消息。</string>
+    <string name="chat_leave_action">退出</string>
+    <string name="chat_pinned">已置顶</string>
+    <string name="archive_title">归档</string>
+    <string name="archive_empty">归档为空</string>
 </resources>
