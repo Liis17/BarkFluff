@@ -39,7 +39,6 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.webkit.MimeTypeMap
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -114,7 +113,7 @@ import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.KeyboardHeightTracker
 import com.barkfluff.client.utils.StickerCache
-import com.barkfluff.client.stickers.StickerLink
+import com.barkfluff.client.stickers.StickerLinkDialog
 import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.stickers.StickerPanelController
 import com.barkfluff.client.stickers.StickerPanelTabs
@@ -2872,29 +2871,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun showAddStickerByLinkDialog() {
-        val padding = (20 * resources.displayMetrics.density).toInt()
-        val input = EditText(this).apply {
-            hint = getString(R.string.sticker_link_hint)
-            setSingleLine()
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        StickerLinkDialog.show(this) { shortName ->
+            openStickerPack(StickerPackSheet.Source.SHORT_NAME, shortName)
         }
-        val content = FrameLayout(this).apply {
-            setPadding(padding, padding / 2, padding, 0)
-            addView(input)
-        }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.sticker_add_by_link)
-            .setView(content)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.sticker_open_pack) { _, _ ->
-                val shortName = StickerLink.parseShortName(input.text.toString())
-                if (shortName == null) {
-                    Toast.makeText(this, R.string.sticker_pack_not_found, Toast.LENGTH_SHORT).show()
-                } else {
-                    openStickerPack(StickerPackSheet.Source.SHORT_NAME, shortName)
-                }
-            }
-            .show()
     }
 
     private fun showStickerPicker() {
@@ -2918,7 +2897,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         binding.stickerPanelContainer.layoutParams.height = panelHeight
         binding.stickerPanelContainer.visibility = View.VISIBLE
-        stickerPanelTabs.applyLayout(globalParam.stickerTabsSide)
+        stickerPanelTabs.applyLayout(globalParam.stickerTabsLayout)
         binding.stickerSearchInput.setText("")
         binding.stickerPanelContainer.requestLayout()
         inputPanelState = InputPanelState.STICKER_PANEL

@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
 import com.barkfluff.client.adapter.StickerPanelItem
+import com.barkfluff.client.data.StickerTabsLayout
 import com.barkfluff.client.utils.ImageLoadHelper
 import com.google.android.material.color.MaterialColors
 
@@ -29,7 +30,7 @@ class StickerPanelTabs(
     private val adapter = TabAdapter()
     private var tabs: List<Tab> = emptyList()
     private var activeId: String? = null
-    private var sideLayout: Boolean? = null
+    private var appliedLayout: StickerTabsLayout? = null
 
     private val tabSizePx = (TAB_SIZE_DP * tabsView.resources.displayMetrics.density).toInt()
 
@@ -37,10 +38,11 @@ class StickerPanelTabs(
         tabsView.adapter = adapter
     }
 
-    /** Ставит вкладки слева ([side] = true) или снизу; пересборка только при смене варианта. */
-    fun applyLayout(side: Boolean) {
-        if (sideLayout == side) return
-        sideLayout = side
+    /** Ставит вкладки слева или снизу; пересборка только при смене варианта. */
+    fun applyLayout(layout: StickerTabsLayout) {
+        if (appliedLayout == layout) return
+        appliedLayout = layout
+        val side = layout == StickerTabsLayout.SIDE
         body.removeAllViews()
         if (side) {
             body.orientation = LinearLayout.HORIZONTAL
