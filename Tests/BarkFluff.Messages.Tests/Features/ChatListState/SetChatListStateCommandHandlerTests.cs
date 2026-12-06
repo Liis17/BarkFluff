@@ -139,6 +139,28 @@ public class SetChatListStateCommandHandlerTests
     }
 
     [Fact]
+    public async Task SetChatPinned_HiddenPinnedChat_DoesNotTakeSlot()
+    {
+        var chats = new List<Chat>();
+        for (var i = 0; i < ChatListStateService.MaxPinnedChats; i++)
+        {
+            var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId + i + 1]);
+            await PinHandler(UserId).Handle(new SetChatPinnedCommand { ChatId = chat.Id, Pinned = true }, CancellationToken.None);
+            chats.Add(chat);
+        }
+        // Старый клиент закрепил чат, который уже скрыт через DeleteChat.
+        var hidden = await _h.DbContext.Chats.Include(c => c.Members).FirstAsync(c => c.Id == chats[0].Id);
+        hidden.Members!.First(m => m.UserId == UserId).HiddenAt = DateTime.UtcNow;
+        await _h.DbContext.SaveChangesAsync();
+        var extra = await _h.SeedChat(memberUserIds: [UserId, 100]);
+
+        var act = () => PinHandler(UserId).Handle(new SetChatPinnedCommand { ChatId = extra.Id, Pinned = true }, CancellationToken.None);
+
+        await act.Should().NotThrowAsync();
+        (await MemberOf(extra.Id, UserId)).PinnedAt.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task SetChatPinned_AlreadyPinnedAtLimit_IsNoOp()
     {
         var chats = new List<Chat>();

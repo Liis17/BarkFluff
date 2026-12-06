@@ -593,9 +593,16 @@ public class ChatsStorage
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         _context.SaveChangesAsync(cancellationToken);
 
-    /// <summary>Сколько чатов закреплено у пользователя (лимит закрепления).</summary>
+    /// <summary>
+    /// Сколько чатов закреплено у пользователя (лимит закрепления). Скрытый через DeleteChat чат
+    /// слот не занимает, пока в нём не появится сообщение новее HiddenAt.
+    /// </summary>
     public Task<int> CountPinnedChatsAsync(long userId, CancellationToken cancellationToken = default) =>
-        _context.ChatMembers.CountAsync(m => m.UserId == userId && m.PinnedAt != null, cancellationToken);
+        _context.ChatMembers.CountAsync(m => m.UserId == userId && m.PinnedAt != null
+            && (m.HiddenAt == null
+                || _context.Messages.Any(x => x.ChatId == m.ChatId && !x.IsDeleted && x.SentAt > m.HiddenAt)
+                || _context.EncryptedMessages.Any(x => x.ChatId == m.ChatId && !x.IsDeleted && x.SentAt > m.HiddenAt)),
+            cancellationToken);
 
     /// <summary>
     /// Ставит в outbox состояние списка чата пользователя. Вызывать перед SaveChangesAsync, который
