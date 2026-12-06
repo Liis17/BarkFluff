@@ -1667,6 +1667,12 @@
     <string name="secret_invite_waiting">Wartet auf Bestätigung</string>
     <string name="secret_invite_unavailable">Diese Einladung ist nicht mehr verfügbar</string>
     <string name="secret_invite_reject_failed">Die Einladung konnte nicht abgelehnt werden</string>
+    <string name="secret_invite_cancel_title">Einladung abbrechen?</string>
+    <string name="secret_invite_cancel_message">Der Chat verschwindet hier. Die Einladung bleibt beim Empfänger bis zum Ablauf sichtbar und lässt sich nicht zurückziehen.</string>
+    <string name="secret_invite_cancel_confirm">Einladung abbrechen</string>
+    <string name="secret_invite_cancel_failed">Die Einladung konnte nicht abgebrochen werden</string>
+    <string name="secret_invite_resolved_accepted">Die Einladung zum geheimen Chat wurde angenommen</string>
+    <string name="secret_invite_resolved_declined">Die Einladung zum geheimen Chat wurde abgelehnt</string>
     <string name="secret_chat_icon_description">Geheimer Chat</string>
     <string name="privacy_section_chats">Chats erstellen</string>
     <string name="privacy_group_invite_permission">Wer mich zu Gruppen hinzufügen kann</string>

@@ -49,6 +49,7 @@ class ChatAdapter(
     private val onSecretRowClick: (SecretChatListRow) -> Unit = {},
     private val onSecretAccept: (SecretChatListRow) -> Unit = {},
     private val onSecretReject: (SecretChatListRow) -> Unit = {},
+    private val onSecretCancel: (SecretChatListRow) -> Unit = {},
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
@@ -309,7 +310,11 @@ class ChatAdapter(
             binding.secretInviteAccept.setOnClickListener { onSecretAccept(secret) }
             binding.secretInviteReject.setOnClickListener { onSecretReject(secret) }
             binding.root.setOnClickListener { onSecretRowClick(secret) }
-            binding.root.setOnLongClickListener { true }
+            // Долгое нажатие отменяет только собственное ожидающее приглашение; остальные строки его поглощают.
+            binding.root.setOnLongClickListener {
+                if (secret.kind == SecretChatRowKind.OUTGOING_PENDING) onSecretCancel(secret)
+                true
+            }
         }
 
         /** Точка для «непрочитанного» — маленький круг; со счётчиком — обычная пилюля. */

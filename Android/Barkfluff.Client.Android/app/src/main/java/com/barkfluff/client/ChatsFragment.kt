@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.SecretChatListRow
 import com.barkfluff.client.adapter.SecretChatRowKind
@@ -587,6 +588,7 @@ class ChatsFragment : Fragment() {
         onSecretRowClick = ::onSecretRowClicked,
         onSecretAccept = viewModel::acceptSecretInvite,
         onSecretReject = viewModel::rejectSecretInvite,
+        onSecretCancel = ::confirmCancelSecretInvite,
     ).apply {
         currentUserId = globalParam.userId
     }
@@ -595,6 +597,15 @@ class ChatsFragment : Fragment() {
     private fun onSecretRowClicked(row: SecretChatListRow) {
         if (row.kind != SecretChatRowKind.ACCEPTED) return
         startActivity(ChatActivity.secretChatIntent(requireContext(), secretChatId = row.chatId))
+    }
+
+    private fun confirmCancelSecretInvite(row: SecretChatListRow) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.secret_invite_cancel_title)
+            .setMessage(R.string.secret_invite_cancel_message)
+            .setPositiveButton(R.string.secret_invite_cancel_confirm) { _, _ -> viewModel.cancelOutgoingSecretChat(row) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     /** Страница: свой RecyclerView, общий пул строк, жесты строки и вытягивание архива у верха «Все». */

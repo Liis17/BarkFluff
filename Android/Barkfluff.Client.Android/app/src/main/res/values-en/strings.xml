@@ -1666,6 +1666,12 @@
     <string name="secret_invite_waiting">Waiting for confirmation</string>
     <string name="secret_invite_unavailable">This invitation is no longer available</string>
     <string name="secret_invite_reject_failed">Couldn’t decline the invitation</string>
+    <string name="secret_invite_cancel_title">Cancel the invitation?</string>
+    <string name="secret_invite_cancel_message">The chat disappears here. The recipient can still see the invitation until it expires, and it cannot be withdrawn.</string>
+    <string name="secret_invite_cancel_confirm">Cancel invitation</string>
+    <string name="secret_invite_cancel_failed">Unable to cancel the invitation</string>
+    <string name="secret_invite_resolved_accepted">The recipient accepted your secret chat invitation</string>
+    <string name="secret_invite_resolved_declined">The recipient declined your secret chat invitation</string>
     <string name="secret_chat_icon_description">Secret chat</string>
     <string name="privacy_section_chats">Creating chats</string>
     <string name="privacy_group_invite_permission">Who can add me to groups</string>

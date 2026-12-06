@@ -1718,6 +1718,12 @@
     <string name="secret_invite_waiting">Ожидает подтверждения</string>
     <string name="secret_invite_unavailable">Приглашение уже недоступно</string>
     <string name="secret_invite_reject_failed">Не удалось отклонить приглашение</string>
+    <string name="secret_invite_cancel_title">Отменить приглашение?</string>
+    <string name="secret_invite_cancel_message">Чат пропадёт здесь. Собеседник сможет видеть приглашение до истечения срока, отозвать его нельзя.</string>
+    <string name="secret_invite_cancel_confirm">Отменить приглашение</string>
+    <string name="secret_invite_cancel_failed">Не удалось отменить приглашение</string>
+    <string name="secret_invite_resolved_accepted">Собеседник принял приглашение в секретный чат</string>
+    <string name="secret_invite_resolved_declined">Собеседник отклонил приглашение в секретный чат</string>
     <string name="secret_chat_icon_description">Секретный чат</string>
     <string name="privacy_section_chats">Создание чатов</string>
     <string name="privacy_group_invite_permission">Кто может добавлять меня в группы</string>

@@ -10,6 +10,7 @@ import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.SecretChatListRow
 import com.barkfluff.client.adapter.SecretChatRowKind
 import com.barkfluff.client.repository.SecretChatRepository
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.CachedChatDisplay
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -752,6 +753,7 @@ class ChatsViewModel @Inject constructor(
     private var localDraftStates: Map<String, Boolean> = emptyMap()
     private var secretRows: List<ChatAdapter.ChatDisplayItem> = emptyList()
     private val secretPeerTitles = mutableMapOf<Long, String>()
+    private val secretInvitesInFlight = mutableSetOf<String>()
     private var loadChatsJob: Job? = null
     private var loadNextPageJob: Job? = null
     private var tokenCheckJob: Job? = null
@@ -1257,18 +1259,46 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun acceptSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { secretChatRepository.acceptIncomingInvite(row.inviteId) }
-                .onSuccess { chat -> _events.emit(ChatsEvent.OpenSecretChat(chat.id)) }
-                .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_unavailable)) }
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.acceptIncomingInvite(row.inviteId) }
+                    .onSuccess { chat -> _events.emit(ChatsEvent.OpenSecretChat(chat.id)) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_unavailable)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
+            }
         }
     }
 
     fun rejectSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { secretChatRepository.rejectIncomingInvite(row.inviteId) }
-                .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_reject_failed)) }
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.rejectIncomingInvite(row.inviteId) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_reject_failed)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
+            }
         }
+    }
+
+    /** Отмена собственного ожидающего приглашения: локальный чат удаляется, инвайт на сервере истечёт сам. */
+    fun cancelOutgoingSecretChat(row: SecretChatListRow) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { secretChatRepository.cancelOutgoingInvite(row.chatId) }
+                .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_cancel_failed)) }
+        }
+    }
+
+    /**
+     * Одно действие на приглашение до ответа: повторное нажатие игнорируется, иначе второй accept
+     * увидел бы уже принятое приглашение как недоступное. Уведомление о приглашении снимается сразу.
+     */
+    private fun beginSecretInviteAction(inviteId: String): Boolean {
+        if (!secretInvitesInFlight.add(inviteId)) return false
+        NotificationHelper.cancelSecretInviteNotification(appContext, inviteId)
+        return true
     }
 
     private fun selectedDisplayItems(

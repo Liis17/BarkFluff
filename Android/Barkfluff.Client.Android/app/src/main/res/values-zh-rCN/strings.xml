@@ -1656,6 +1656,12 @@
     <string name="secret_invite_waiting">等待确认</string>
     <string name="secret_invite_unavailable">该邀请已不可用</string>
     <string name="secret_invite_reject_failed">无法拒绝邀请</string>
+    <string name="secret_invite_cancel_title">取消邀请？</string>
+    <string name="secret_invite_cancel_message">此处的聊天会消失。对方在邀请过期前仍可看到该邀请，且无法撤回。</string>
+    <string name="secret_invite_cancel_confirm">取消邀请</string>
+    <string name="secret_invite_cancel_failed">无法取消邀请</string>
+    <string name="secret_invite_resolved_accepted">对方已接受秘密聊天邀请</string>
+    <string name="secret_invite_resolved_declined">对方已拒绝秘密聊天邀请</string>
     <string name="secret_chat_icon_description">秘密聊天</string>
     <string name="privacy_section_chats">创建聊天</string>
     <string name="privacy_group_invite_permission">谁可以将我添加到群组</string>

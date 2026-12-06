@@ -1041,8 +1041,38 @@ object NotificationHelper {
     fun showSecretInviteNotification(context: Context, inviteId: String) {
         val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
         if (inviteId.isBlank()) return
+        postSecretInviteNotification(
+            context,
+            notificationTag = secretInviteNotificationTag(scopeId, inviteId),
+            textRes = R.string.secret_invite_notification_text,
+            priority = NotificationCompat.PRIORITY_HIGH,
+            failureLabel = "secret invite",
+        )
+    }
+
+    /**
+     * Уведомление инициатору: собеседник принял или отклонил его группу инвайтов. Тап открывает список чатов.
+     */
+    fun showSecretInviteResolutionNotification(context: Context, inviteId: String, accepted: Boolean) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        if (inviteId.isBlank()) return
+        postSecretInviteNotification(
+            context,
+            notificationTag = "secret-invite-resolved:$scopeId:$inviteId",
+            textRes = if (accepted) R.string.secret_invite_resolved_accepted else R.string.secret_invite_resolved_declined,
+            priority = NotificationCompat.PRIORITY_DEFAULT,
+            failureLabel = "secret invite resolution",
+        )
+    }
+
+    private fun postSecretInviteNotification(
+        context: Context,
+        notificationTag: String,
+        textRes: Int,
+        priority: Int,
+        failureLabel: String,
+    ) {
         try {
-            val notificationTag = secretInviteNotificationTag(scopeId, inviteId)
             val contentIntent = PendingIntent.getActivity(
                 context,
                 notificationTag.hashCode(),
@@ -1056,9 +1086,9 @@ object NotificationHelper {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(context.resources.getColor(R.color.primary, null))
                 .setContentTitle(context.getString(R.string.app_name))
-                .setContentText(context.getString(R.string.secret_invite_notification_text))
+                .setContentText(context.getString(textRes))
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(priority)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setContentIntent(contentIntent)
             try {
@@ -1067,7 +1097,7 @@ object NotificationHelper {
                 Log.w(TAG, "No notification permission", e)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to show secret invite notification", e)
+            Log.e(TAG, "Failed to show $failureLabel notification", e)
         }
     }
 

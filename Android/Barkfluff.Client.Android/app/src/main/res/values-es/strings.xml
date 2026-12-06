@@ -1670,6 +1670,12 @@
     <string name="secret_invite_waiting">Esperando confirmación</string>
     <string name="secret_invite_unavailable">Esta invitación ya no está disponible</string>
     <string name="secret_invite_reject_failed">No se pudo rechazar la invitación</string>
+    <string name="secret_invite_cancel_title">¿Cancelar la invitación?</string>
+    <string name="secret_invite_cancel_message">El chat desaparecerá aquí. El destinatario puede ver la invitación hasta que caduque y no se puede retirar.</string>
+    <string name="secret_invite_cancel_confirm">Cancelar invitación</string>
+    <string name="secret_invite_cancel_failed">No se pudo cancelar la invitación</string>
+    <string name="secret_invite_resolved_accepted">El destinatario aceptó la invitación al chat secreto</string>
+    <string name="secret_invite_resolved_declined">El destinatario rechazó la invitación al chat secreto</string>
     <string name="secret_chat_icon_description">Chat secreto</string>
     <string name="privacy_section_chats">Creación de chats</string>
     <string name="privacy_group_invite_permission">Quién puede añadirme a grupos</string>

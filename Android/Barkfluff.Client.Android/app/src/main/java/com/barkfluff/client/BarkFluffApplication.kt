@@ -425,8 +425,9 @@ class BarkFluffApplication : Application() {
             if (event.resolvedElsewhere) {
                 secretChatRepository.markInvitedElsewhere(event.inviteId)
                 NotificationHelper.cancelSecretInviteNotification(this, event.inviteId)
-            } else {
-                secretChatRepository.markInviteResolution(event.inviteId, event.accepted, event.recipientDeviceId)
+            } else if (secretChatRepository.markInviteResolution(event.inviteId, event.accepted, event.recipientDeviceId)) {
+                // Only a pending outgoing chat that actually changed is announced to the initiator.
+                NotificationHelper.showSecretInviteResolutionNotification(this, event.inviteId, event.accepted)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
