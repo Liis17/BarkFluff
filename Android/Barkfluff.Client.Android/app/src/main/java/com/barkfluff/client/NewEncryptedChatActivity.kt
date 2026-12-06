@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -109,7 +110,7 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
                     onQueryChanged = searchViewModel::onQueryChanged,
                     onSelectUser = { selectedUser = it },
                     onChangeUser = { selectedUser = null },
-                    onCreate = { value -> selectedUser?.let { create(it, value) } },
+                    onCreate = { value, remember -> selectedUser?.let { create(it, value, remember) } },
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
                 )
@@ -123,9 +124,9 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun create(user: SearchUser, value: String) {
+    private fun create(user: SearchUser, value: String, rememberKey: Boolean) {
         when (chatType) {
-            EncryptedChatCreationType.PRIVATE -> creationViewModel.createPrivate(user.userData.userId, value)
+            EncryptedChatCreationType.PRIVATE -> creationViewModel.createPrivate(user.userData.userId, value, rememberKey)
             EncryptedChatCreationType.SECRET -> creationViewModel.createSecret(user.userData.userId, value)
         }
     }
@@ -201,7 +202,7 @@ private fun NewEncryptedChatScreen(
     onQueryChanged: (String) -> Unit,
     onSelectUser: (SearchUser) -> Unit,
     onChangeUser: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     getAvatarUrl: suspend (String) -> String?,
 ) {
@@ -290,11 +291,12 @@ private fun ChatParameters(
     user: SearchUser,
     creating: Boolean,
     onChangeUser: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String, Boolean) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
 ) {
     var passphrase by rememberSaveable { mutableStateOf("") }
     var greeting by rememberSaveable { mutableStateOf("") }
+    var rememberKey by rememberSaveable { mutableStateOf(false) }
     val isPrivate = chatType == EncryptedChatCreationType.PRIVATE
     val accountActive = user.userData.accountStatus == AccountStatus.ACTIVE
     val canCreate = accountActive && !creating &&
@@ -341,6 +343,10 @@ private fun ChatParameters(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = rememberKey, onCheckedChange = { rememberKey = it })
+                Text(stringResource(R.string.private_chat_remember_password))
+            }
         } else {
             OutlinedTextField(
                 value = greeting,
@@ -353,7 +359,7 @@ private fun ChatParameters(
         }
 
         Button(
-            onClick = { onCreate(if (isPrivate) passphrase else greeting.trim()) },
+            onClick = { onCreate(if (isPrivate) passphrase else greeting.trim(), rememberKey) },
             enabled = canCreate,
             modifier = Modifier.fillMaxWidth(),
         ) {

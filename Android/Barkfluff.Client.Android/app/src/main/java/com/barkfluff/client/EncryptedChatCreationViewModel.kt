@@ -32,7 +32,7 @@ sealed interface EncryptedChatCreationState {
 
 @HiltViewModel
 class EncryptedChatCreationViewModel private constructor(
-    private val createPrivateOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
+    private val createPrivateOperation: suspend (Long, String, Boolean) -> Result<EncryptedChatCreationResult>,
     private val createSecretOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -43,8 +43,8 @@ class EncryptedChatCreationViewModel private constructor(
         secretChatRepository: SecretChatRepository,
         savedStateHandle: SavedStateHandle,
     ) : this(
-        createPrivateOperation = { peerUserId, passphrase ->
-            privateChatRepository.createPrivateChat(peerUserId, passphrase).map {
+        createPrivateOperation = { peerUserId, passphrase, rememberKey ->
+            privateChatRepository.createPrivateChat(peerUserId, passphrase, rememberKey).map {
                 EncryptedChatCreationResult(it.chat.id, it.chat.title, it.created)
             }
         },
@@ -57,7 +57,7 @@ class EncryptedChatCreationViewModel private constructor(
     )
 
     internal constructor(
-        createPrivateOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
+        createPrivateOperation: suspend (Long, String, Boolean) -> Result<EncryptedChatCreationResult>,
         createSecretOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
         savedStateHandle: SavedStateHandle,
         testConstructorMarker: Unit,
@@ -68,9 +68,9 @@ class EncryptedChatCreationViewModel private constructor(
     private var resultClaimed = false
     private var uncertainNoticeClaimed = false
 
-    fun createPrivate(peerUserId: Long, passphrase: String) {
+    fun createPrivate(peerUserId: Long, passphrase: String, rememberKey: Boolean = false) {
         start(EncryptedChatCreationType.PRIVATE) {
-            createPrivateOperation(peerUserId, passphrase).map {
+            createPrivateOperation(peerUserId, passphrase, rememberKey).map {
                 EncryptedChatCreationState.Created(EncryptedChatCreationType.PRIVATE, it.chatId, it.title, it.wasCreated)
             }
         }

@@ -31,7 +31,7 @@ class EncryptedChatCreationViewModelTest {
         val state = SavedStateHandle()
         val pending = CompletableDeferred<Result<EncryptedChatCreationResult>>()
         var createCount = 0
-        val viewModel = viewModel(state) { _, _ ->
+        val viewModel = viewModel(state) { _, _, _ ->
             createCount++
             pending.await()
         }
@@ -44,7 +44,7 @@ class EncryptedChatCreationViewModelTest {
 
         pending.complete(Result.success(EncryptedChatCreationResult("private-1", "Chat", true)))
         advanceUntilIdle()
-        val restored = viewModel(copyState(state)) { _, _ -> error("known create result must not retry") }
+        val restored = viewModel(copyState(state)) { _, _, _ -> error("known create result must not retry") }
         val created = restored.state.value as EncryptedChatCreationState.Created
         assertEquals("private-1", created.chatId)
         assertTrue(restored.claimCreatedResult() != null)
@@ -55,12 +55,12 @@ class EncryptedChatCreationViewModelTest {
     fun processDeathWithUnknownPrivateCreateOutcomeDoesNotResubmit() = runTest(dispatcher) {
         val state = SavedStateHandle()
         val pending = CompletableDeferred<Result<EncryptedChatCreationResult>>()
-        val original = viewModel(state) { _, _ -> pending.await() }
+        val original = viewModel(state) { _, _, _ -> pending.await() }
         original.createPrivate(17, "secret-passphrase")
         runCurrent()
 
         var restoredCreateCount = 0
-        val restored = viewModel(copyState(state)) { _, _ ->
+        val restored = viewModel(copyState(state)) { _, _, _ ->
             restoredCreateCount++
             Result.success(EncryptedChatCreationResult("duplicate", "Chat"))
         }
@@ -70,6 +70,21 @@ class EncryptedChatCreationViewModelTest {
         assertEquals(0, restoredCreateCount)
         pending.complete(Result.success(EncryptedChatCreationResult("private-1", "Chat")))
         advanceUntilIdle()
+    }
+
+    @Test
+    fun privateChatCreatePassesRememberKeyThrough() = runTest(dispatcher) {
+        val state = SavedStateHandle()
+        var received: Triple<Long, String, Boolean>? = null
+        val viewModel = viewModel(state, createPrivate = { peerUserId, passphrase, rememberKey ->
+            received = Triple(peerUserId, passphrase, rememberKey)
+            Result.success(EncryptedChatCreationResult("private-2", "Chat", true))
+        })
+
+        viewModel.createPrivate(303, "secret-passphrase", rememberKey = true)
+        advanceUntilIdle()
+
+        assertEquals(Triple(303L, "secret-passphrase", true), received)
     }
 
     @Test
@@ -96,7 +111,7 @@ class EncryptedChatCreationViewModelTest {
         createSecret: suspend (Long, String) -> Result<EncryptedChatCreationResult> = { _, _ ->
             error("unexpected secret-chat create")
         },
-        createPrivate: suspend (Long, String) -> Result<EncryptedChatCreationResult> = { _, _ ->
+        createPrivate: suspend (Long, String, Boolean) -> Result<EncryptedChatCreationResult> = { _, _, _ ->
             error("unexpected private-chat create")
         },
     ) = EncryptedChatCreationViewModel(
