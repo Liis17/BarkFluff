@@ -1,8 +1,11 @@
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.DeleteChat;
+using BarkFluff.Messages.Features.SetChatPinned;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Messages;
+using Microsoft.EntityFrameworkCore;
 
 namespace BarkFluff.Messages.Tests.Features.DeleteChat;
 
@@ -148,4 +151,86 @@ public class DeleteChatCommandHandlerTests
 
         _h.PublishEndpointMock.Verify(p => p.Publish(It.IsAny<ChatHiddenEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_HideOnly_ResetsListStateOnlyForCaller()
+    {
+        var userId = 1L;
+        var peerId = 2L;
+        var chat = await _h.SeedChat(memberUserIds: [userId, peerId]);
+        await SetListState(chat.Id, userId, m =>
+        {
+            m.PinnedAt = DateTime.UtcNow;
+            m.ArchivedAt = DateTime.UtcNow;
+            m.MarkedUnread = true;
+        });
+        await SetListState(chat.Id, peerId, m => m.PinnedAt = DateTime.UtcNow);
+
+        await CreateHandler(userId).Handle(new DeleteChatCommand { ChatId = chat.Id, DeleteForEveryone = false }, CancellationToken.None);
+
+        var caller = await ReadMember(chat.Id, userId);
+        caller.PinnedAt.Should().BeNull();
+        caller.ArchivedAt.Should().BeNull();
+        caller.MarkedUnread.Should().BeFalse();
+        (await ReadMember(chat.Id, peerId)).PinnedAt.Should().NotBeNull();
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == userId && e.ChatId == chat.Id && !e.Pinned && !e.Archived && !e.MarkedUnread);
+    }
+
+    [Fact]
+    public async Task Handle_DeleteForEveryone_ResetsListStateForBothMembers()
+    {
+        var userId = 1L;
+        var peerId = 2L;
+        var chat = await _h.SeedChat(memberUserIds: [userId, peerId]);
+        await SetListState(chat.Id, userId, m => m.PinnedAt = DateTime.UtcNow);
+        await SetListState(chat.Id, peerId, m => m.ArchivedAt = DateTime.UtcNow);
+
+        await CreateHandler(userId).Handle(new DeleteChatCommand { ChatId = chat.Id, DeleteForEveryone = true }, CancellationToken.None);
+
+        (await ReadMember(chat.Id, userId)).PinnedAt.Should().BeNull();
+        (await ReadMember(chat.Id, peerId)).ArchivedAt.Should().BeNull();
+        (await _h.ChatListStateOutbox()).Select(e => e.UserId).Should().BeEquivalentTo([userId, peerId]);
+    }
+
+    [Fact]
+    public async Task Handle_HiddenPinnedChat_FreesPinSlotForAnotherChat()
+    {
+        var userId = 1L;
+        var chats = new List<Chat>();
+        for (var i = 0; i < ChatListStateService.MaxPinnedChats; i++)
+        {
+            var chat = await _h.SeedChat(memberUserIds: [userId, 100 + i]);
+            await SetListState(chat.Id, userId, m => m.PinnedAt = DateTime.UtcNow);
+            chats.Add(chat);
+        }
+        await CreateHandler(userId).Handle(new DeleteChatCommand { ChatId = chats[0].Id }, CancellationToken.None);
+        var extra = await _h.SeedChat(memberUserIds: [userId, 200]);
+
+        await new SetChatPinnedCommandHandler(_h.ChatsStorage, _h.CreateUserContext(userId))
+            .Handle(new SetChatPinnedCommand { ChatId = extra.Id, Pinned = true }, CancellationToken.None);
+
+        (await ReadMember(extra.Id, userId)).PinnedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_HideWithoutListState_WritesNoOutboxRow()
+    {
+        var userId = 1L;
+        var chat = await _h.SeedChat(memberUserIds: [userId, 2]);
+
+        await CreateHandler(userId).Handle(new DeleteChatCommand { ChatId = chat.Id }, CancellationToken.None);
+
+        (await _h.ChatListStateOutbox()).Should().BeEmpty();
+    }
+
+    private async Task SetListState(Guid chatId, long userId, Action<ChatMember> change)
+    {
+        var member = await _h.DbContext.ChatMembers.FirstAsync(m => m.ChatId == chatId && m.UserId == userId);
+        change(member);
+        await _h.DbContext.SaveChangesAsync();
+    }
+
+    private async Task<ChatMember> ReadMember(Guid chatId, long userId) =>
+        await _h.DbContext.ChatMembers.AsNoTracking().FirstAsync(m => m.ChatId == chatId && m.UserId == userId);
 }

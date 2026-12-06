@@ -559,6 +559,9 @@ public class ChatsStorage
     /// DeleteChat: помечает чат скрытым для перечисленных участников (себя — всегда,
     /// себя и собеседника — при delete_for_everyone). Чат "воскресает" в ListChats сам,
     /// как только после этой метки появляется новое неудалённое сообщение.
+    /// Состояние списка (закрепление, архив, отметка «непрочитанный») у скрытого чата сбрасывается:
+    /// иначе чат занимал бы слот закрепления и возвращался бы закреплённым. Изменённые участники
+    /// ставят состояние в outbox в той же транзакции.
     /// </summary>
     public async Task HideChatForUsers(Guid chatId, IReadOnlyCollection<long> userIds, DateTime hiddenAt)
     {
@@ -569,6 +572,15 @@ public class ChatsStorage
         foreach (var member in members)
         {
             member.HiddenAt = hiddenAt;
+
+            var listStateChanged = member.PinnedAt is not null || member.ArchivedAt is not null || member.MarkedUnread;
+            if (!listStateChanged)
+                continue;
+
+            member.PinnedAt = null;
+            member.ArchivedAt = null;
+            member.MarkedUnread = false;
+            EnqueueChatListStateChanged(member.UserId!.Value, chatId, null, null, markedUnread: false);
         }
 
         if (members.Count > 0)
