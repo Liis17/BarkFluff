@@ -12,7 +12,7 @@ Parent: [[Clients/Android]]
 | V1 UI | Android/Barkfluff.Client.Android/app/src/main/java/com/barkfluff/client |
 | Shared Android core | Android/core/src/main/java/com/barkfluff/client |
 | Android manifest/resources | Android/Barkfluff.Client.Android/app/src/main/AndroidManifest.xml, Android/Barkfluff.Client.Android/app/src/main/res |
-| RPC schemas | Android/core/src/main/proto |
+| RPC schemas | Shared/BarkFluff.Proto: клиентские файлы из `sharedProtoFiles` в Android/core/build.gradle.kts |
 | App Room schemas | Android/Barkfluff.Client.Android/app/schemas |
 
 ## :core
@@ -28,7 +28,6 @@ Parent: [[Clients/Android]]
 | repository | ChatRepository, PrivateChatRepository, SecretChatRepository |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
-| src/main/proto | Beacon, Navigator, Identity, Users, Files, Messages, Updates, Calls и общие типы |
 
 ## :app-v1
 
