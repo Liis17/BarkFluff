@@ -4399,6 +4399,19 @@ public enum Barkfluff_Identity_IdentityServerApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "SetAccountRestrictionServer" metadata.
+        public enum SetAccountRestrictionServer: Sendable {
+            /// Request type for "SetAccountRestrictionServer".
+            public typealias Input = Barkfluff_Identity_SetAccountRestrictionServerRequest
+            /// Response type for "SetAccountRestrictionServer".
+            public typealias Output = Barkfluff_Identity_SetAccountRestrictionServerResponse
+            /// Descriptor for "SetAccountRestrictionServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.identity.IdentityServerApi"),
+                method: "SetAccountRestrictionServer",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.identity.IdentityServerApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ListOtpVerificationServer.descriptor,
@@ -4408,7 +4421,8 @@ public enum Barkfluff_Identity_IdentityServerApi: Sendable {
             CreateSessionForUserServer.descriptor,
             ForceSetPasswordServer.descriptor,
             CreateBotTokenServer.descriptor,
-            GetBotTokenServer.descriptor
+            GetBotTokenServer.descriptor,
+            SetAccountRestrictionServer.descriptor
         ]
     }
 }
@@ -4616,6 +4630,29 @@ extension Barkfluff_Identity_IdentityServerApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Identity_GetBotTokenServerResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Identity_GetBotTokenServerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetAccountRestrictionServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Ограничить или восстановить аккаунт пользователя на этой ноде.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Identity_SetAccountRestrictionServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Identity_SetAccountRestrictionServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Identity_SetAccountRestrictionServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setAccountRestrictionServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Identity_SetAccountRestrictionServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Identity_SetAccountRestrictionServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Identity_SetAccountRestrictionServerResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Identity_SetAccountRestrictionServerResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -4912,6 +4949,40 @@ extension Barkfluff_Identity_IdentityServerApi {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "SetAccountRestrictionServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Ограничить или восстановить аккаунт пользователя на этой ноде.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Identity_SetAccountRestrictionServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Identity_SetAccountRestrictionServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Identity_SetAccountRestrictionServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setAccountRestrictionServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Identity_SetAccountRestrictionServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Identity_SetAccountRestrictionServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Identity_SetAccountRestrictionServerResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Identity_SetAccountRestrictionServerResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Identity_IdentityServerApi.Method.SetAccountRestrictionServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -5147,6 +5218,35 @@ extension Barkfluff_Identity_IdentityServerApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Identity_GetBotTokenServerRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Identity_GetBotTokenServerResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetAccountRestrictionServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Ограничить или восстановить аккаунт пользователя на этой ноде.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Identity_SetAccountRestrictionServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setAccountRestrictionServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Identity_SetAccountRestrictionServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Identity_SetAccountRestrictionServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setAccountRestrictionServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Identity_SetAccountRestrictionServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Identity_SetAccountRestrictionServerResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -5416,6 +5516,39 @@ extension Barkfluff_Identity_IdentityServerApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.getBotTokenServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetAccountRestrictionServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Ограничить или восстановить аккаунт пользователя на этой ноде.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setAccountRestrictionServer<Result>(
+        _ message: Barkfluff_Identity_SetAccountRestrictionServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Identity_SetAccountRestrictionServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Identity_SetAccountRestrictionServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setAccountRestrictionServer(
             request: request,
             options: options,
             onResponse: handleResponse
