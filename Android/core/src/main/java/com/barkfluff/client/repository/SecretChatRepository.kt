@@ -264,7 +264,9 @@ class SecretChatRepository(
                 publishChat(accepted.id)
                 when (flushPendingAccept(accepted.id, inviteId, operation)) {
                     AcceptOutcome.REMOVED -> Result.failure(SecretInviteUnavailableException())
-                    AcceptOutcome.DONE, AcceptOutcome.PENDING -> Result.success(getChat(accepted.id) ?: accepted)
+                    // resolved_elsewhere can remove the chat concurrently (it does not take the peer lock).
+                    AcceptOutcome.DONE, AcceptOutcome.PENDING -> getChat(accepted.id)?.let { Result.success(it) }
+                        ?: Result.failure(SecretInviteUnavailableException())
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

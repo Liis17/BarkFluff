@@ -1682,4 +1682,5 @@
     <string name="private_chat_privacy_restricted">Diese Person erlaubt keine privaten Chats.</string>
     <string name="secret_chat_privacy_restricted">Diese Person erlaubt keine geheimen Chats.</string>
     <string name="group_privacy_restricted">Diese Person erlaubt nicht, zu Gruppen hinzugefügt zu werden.</string>
+    <string name="secret_chat_invite_refused">Der Server hat die Einladung abgelehnt. Aktualisiere die App oder versuche es später erneut.</string>
 </resources>

@@ -1733,4 +1733,5 @@
     <string name="private_chat_privacy_restricted">Пользователь не разрешает создавать с ним приватные чаты.</string>
     <string name="secret_chat_privacy_restricted">Пользователь не разрешает создавать с ним секретные чаты.</string>
     <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
+    <string name="secret_chat_invite_refused">Сервер отклонил приглашение. Обновите приложение или попробуйте позже.</string>
 </resources>

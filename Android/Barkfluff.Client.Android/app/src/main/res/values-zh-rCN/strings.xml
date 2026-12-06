@@ -1671,4 +1671,5 @@
     <string name="private_chat_privacy_restricted">该用户不允许与其创建私密聊天。</string>
     <string name="secret_chat_privacy_restricted">该用户不允许与其创建秘密聊天。</string>
     <string name="group_privacy_restricted">该用户不允许被添加到群组。</string>
+    <string name="secret_chat_invite_refused">服务器拒绝了邀请。请更新应用或稍后再试。</string>
 </resources>

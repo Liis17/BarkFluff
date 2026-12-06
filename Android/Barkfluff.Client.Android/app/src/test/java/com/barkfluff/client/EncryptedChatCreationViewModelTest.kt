@@ -130,6 +130,31 @@ class EncryptedChatCreationViewModelTest {
         assertTrue(viewModel.state.value is EncryptedChatCreationState.Created)
     }
 
+    @Test
+    fun terminalSecretInviteRefusalAllowsRetryButNetworkFailureDoesNot() = runTest(dispatcher) {
+        val state = SavedStateHandle()
+        var attempts = 0
+        val viewModel = viewModel(state, createSecret = { _, _ ->
+            attempts++
+            when (attempts) {
+                1 -> Result.failure(StatusRuntimeException(Status.INVALID_ARGUMENT))
+                else -> Result.failure(StatusRuntimeException(Status.UNAVAILABLE))
+            }
+        })
+
+        viewModel.createSecret(202, "")
+        advanceUntilIdle()
+        viewModel.createSecret(202, "")
+        advanceUntilIdle()
+        assertEquals(2, attempts)
+
+        // A network failure may have reached the server: never resubmit silently.
+        viewModel.createSecret(202, "")
+        advanceUntilIdle()
+        assertEquals(2, attempts)
+        assertTrue(viewModel(copyState(state)).state.value is EncryptedChatCreationState.Uncertain)
+    }
+
     private fun privacyRestricted() = StatusRuntimeException(
         Status.FAILED_PRECONDITION,
         Metadata().apply {

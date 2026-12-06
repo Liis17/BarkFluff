@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.barkfluff.client.grpc.isPrivacyRestricted
 import com.barkfluff.client.repository.PrivateChatRepository
+import com.barkfluff.client.repository.isTerminalSecretInviteRefusal
 import com.barkfluff.client.repository.SecretChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -104,7 +105,7 @@ class EncryptedChatCreationViewModel private constructor(
         operation: suspend () -> Result<EncryptedChatCreationState.Created>,
     ) {
         val current = _state.value
-        val retryAfterRefusal = current is EncryptedChatCreationState.Uncertain && current.error?.isPrivacyRestricted() == true
+        val retryAfterRefusal = current is EncryptedChatCreationState.Uncertain && current.isDefinitiveRefusal()
         if (current != EncryptedChatCreationState.Idle && !retryAfterRefusal) return
         uncertainNoticeClaimed = false
         savedStateHandle[KEY_OPERATION] = type.name
@@ -130,11 +131,21 @@ class EncryptedChatCreationViewModel private constructor(
                     }
                 },
                 onFailure = { error ->
-                    // A privacy refusal is definitive: nothing was created, so a later attempt is allowed.
-                    if (error.isPrivacyRestricted()) savedStateHandle.remove<String>(KEY_OPERATION)
-                    _state.value = EncryptedChatCreationState.Uncertain(type, error)
+                    val uncertain = EncryptedChatCreationState.Uncertain(type, error)
+                    // A definitive refusal created nothing (the secret-chat repository already dropped its local
+                    // pending chat), so a later attempt is allowed.
+                    if (uncertain.isDefinitiveRefusal()) savedStateHandle.remove<String>(KEY_OPERATION)
+                    _state.value = uncertain
                 },
             )
+        }
+    }
+
+    private fun EncryptedChatCreationState.Uncertain.isDefinitiveRefusal(): Boolean {
+        val failure = error ?: return false
+        return when (type) {
+            EncryptedChatCreationType.PRIVATE -> failure.isPrivacyRestricted()
+            EncryptedChatCreationType.SECRET -> failure.isTerminalSecretInviteRefusal()
         }
     }
 

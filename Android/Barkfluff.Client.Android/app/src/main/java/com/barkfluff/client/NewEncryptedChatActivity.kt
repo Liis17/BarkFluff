@@ -62,6 +62,7 @@ import com.barkfluff.client.search.SearchUserResult
 import com.barkfluff.client.search.BarkFluffSearchTheme
 import com.barkfluff.client.search.searchBackgroundColor
 import com.barkfluff.client.grpc.isPrivacyRestricted
+import com.barkfluff.client.repository.isTerminalSecretInviteRefusal
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.google.android.material.color.DynamicColors
@@ -101,9 +102,11 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
         searchViewModel.setFederatedSearchEnabled(false)
 
         val preselectedUserId = intent.getLongExtra(EXTRA_PEER_USER_ID, 0L)
-        if (savedInstanceState == null && preselectedUserId > 0L) {
+        // Предвыбор повторяется при пересоздании (App Lock, поворот до ответа userProfileGateway), пока
+        // не применится; после этого ручной сброс выбора не перезаписывается (флаг в SavedStateHandle).
+        if (preselectedUserId > 0L && formViewModel.needsPreselection()) {
             lifecycleScope.launch {
-                userProfileGateway.user(preselectedUserId).getOrNull()?.let(formViewModel::selectPeer)
+                userProfileGateway.user(preselectedUserId).getOrNull()?.let(formViewModel::applyPreselection)
             }
         }
 
@@ -175,19 +178,22 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
             is EncryptedChatCreationState.Uncertain -> {
                 val uncertain = creationViewModel.claimUncertainNotice() ?: return
                 val privacyRestricted = uncertain.error?.isPrivacyRestricted() == true
+                val secretRefused = uncertain.type == EncryptedChatCreationType.SECRET &&
+                    uncertain.error?.isTerminalSecretInviteRefusal() == true
+                val definitive = privacyRestricted || secretRefused
                 val failureMessage = when {
                     privacyRestricted -> getString(
                         if (uncertain.type == EncryptedChatCreationType.PRIVATE) R.string.private_chat_privacy_restricted
                         else R.string.secret_chat_privacy_restricted
                     )
                     else -> uncertain.error?.let { accountRestrictionRpcMessage(it) }
-                        ?: getString(R.string.encrypted_chat_create_uncertain)
+                        ?: getString(if (secretRefused) R.string.secret_chat_invite_refused else R.string.encrypted_chat_create_uncertain)
                 }
                 lifecycleScope.launch {
                     if (uncertain.error?.let { exitToLoginIfAccountRestricted(it) } == true) return@launch
                     AlertDialog.Builder(this@NewEncryptedChatActivity)
                         .setTitle(
-                            if (privacyRestricted) R.string.encrypted_chat_create_failed_title
+                            if (definitive) R.string.encrypted_chat_create_failed_title
                             else R.string.encrypted_chat_create_uncertain_title
                         )
                         .setMessage(failureMessage)
@@ -244,6 +250,15 @@ class NewEncryptedChatFormViewModel(private val savedState: SavedStateHandle) : 
         savePeer(profile)
     }
 
+    /** true — собеседник из Intent ещё не был применён на этом экране. */
+    fun needsPreselection(): Boolean = selectedPeer == null && savedState.get<Boolean>(KEY_PRESELECTED) != true
+
+    fun applyPreselection(profile: UserProfile) {
+        if (!needsPreselection()) return
+        savedState[KEY_PRESELECTED] = true
+        selectPeer(profile)
+    }
+
     fun clearSecrets() {
         passphrase = ""
         greeting = ""
@@ -288,6 +303,7 @@ class NewEncryptedChatFormViewModel(private val savedState: SavedStateHandle) : 
 
     private companion object {
         const val KEY_PEER_USER_ID = "new_chat_peer_user_id"
+        const val KEY_PRESELECTED = "new_encrypted_chat_preselected"
         const val KEY_PEER_USERNAME = "new_chat_peer_username"
         const val KEY_PEER_FIRST_NAME = "new_chat_peer_first_name"
         const val KEY_PEER_LAST_NAME = "new_chat_peer_last_name"

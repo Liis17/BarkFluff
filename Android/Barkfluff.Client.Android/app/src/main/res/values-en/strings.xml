@@ -1681,4 +1681,5 @@
     <string name="private_chat_privacy_restricted">This user doesn\'t allow private chats with them.</string>
     <string name="secret_chat_privacy_restricted">This user doesn\'t allow secret chats with them.</string>
     <string name="group_privacy_restricted">This user doesn\'t allow being added to groups.</string>
+    <string name="secret_chat_invite_refused">The server refused the invitation. Update the app or try again later.</string>
 </resources>

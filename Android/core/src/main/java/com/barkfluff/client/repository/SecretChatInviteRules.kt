@@ -1,5 +1,7 @@
 package com.barkfluff.client.repository
 
+import com.barkfluff.client.grpc.grpcStatusCode
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import io.grpc.Status
 
 /** Правила входящих и исходящих инвайтов секретного чата без доступа к хранилищу. */
@@ -44,3 +46,7 @@ internal object SecretChatInviteRules {
     fun isTerminalSendRefusal(privacyRestricted: Boolean, statusCode: Status.Code?): Boolean =
         privacyRestricted || statusCode in TERMINAL_SEND_CODES
 }
+
+/** Сервер окончательно отказал в группе инвайтов секретного чата: повтор того же запроса бесполезен, чат не создан. */
+fun Throwable.isTerminalSecretInviteRefusal(): Boolean =
+    SecretChatInviteRules.isTerminalSendRefusal(isPrivacyRestricted(), grpcStatusCode())

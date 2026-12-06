@@ -1685,4 +1685,5 @@
     <string name="private_chat_privacy_restricted">Este usuario no permite chats privados.</string>
     <string name="secret_chat_privacy_restricted">Este usuario no permite chats secretos.</string>
     <string name="group_privacy_restricted">Este usuario no permite que lo añadan a grupos.</string>
+    <string name="secret_chat_invite_refused">El servidor rechazó la invitación. Actualiza la aplicación o inténtalo más tarde.</string>
 </resources>
