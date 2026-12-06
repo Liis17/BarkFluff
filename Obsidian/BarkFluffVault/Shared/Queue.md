@@ -14,7 +14,7 @@ Push-контракты:
 - Пустой `AdminBroadcastNotificationEvent.TargetDeviceIds` означает рассылку на все устройства с FCM-токеном; непустой список ограничивает аудиторию.
 - `IncomingCallPushEvent` и `CallDismissPushEvent` запускают звонковый push и его отмену.
 
-Private-chat события (`NewEncryptedMessageEvent`, edit/delete, invite/resolution, `PrivateMessagesReadEvent`) доставляются пользователям; message bytes — сериализованный `EncryptedMessage`. Secret-chat invite/resolution/message события содержат opaque envelope и адресованы конкретным device IDs. Серверный стрим secret-событий device-scoped; envelope не интерпретируется Updates/CloudMessaging, а push не включает ciphertext. См. [[Backend/Updates]] и [[Backend/CloudMessaging]].
+Private-chat события (`NewEncryptedMessageEvent`, edit/delete, invite/resolution, `PrivateMessagesReadEvent`) доставляются пользователям; message bytes — сериализованный `EncryptedMessage`. Secret-chat invite/resolution/message события содержат opaque envelope и адресованы конкретным device IDs. `SecretChatInviteEvent` и `SecretChatInviteResolutionEvent` несут `InviteGroupId` (пусто для одиночного инвайта). `SecretChatInviteResolvedElsewhereEvent` адресован `TargetDeviceId` и сообщает, что группу закрыло устройство `WinnerDeviceId`. Серверный стрим secret-событий device-scoped; envelope не интерпретируется Updates/CloudMessaging, а push не включает ciphertext. См. [[Backend/Updates]] и [[Backend/CloudMessaging]].
 
 ## Federation и присутствие
 
