@@ -929,6 +929,40 @@
                     android:valueFrom="96"
                     android:valueTo="240" />
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/sticker_tabs_title"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/profile_settings_on_surface" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/stickerTabsToggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsBottom"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_bottom" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsSide"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_side" />
+
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
             </LinearLayout>
 
             <android.widget.Space

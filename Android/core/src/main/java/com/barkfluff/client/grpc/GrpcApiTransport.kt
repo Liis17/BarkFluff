@@ -31,6 +31,7 @@ import com.barkfluff.client.domain.model.MessageSearchPage
 import com.barkfluff.client.domain.model.MessageSearchQuery
 import com.barkfluff.client.domain.model.MessageSearchUnavailableException
 import com.barkfluff.client.domain.model.SearchAttachmentPresence
+import com.barkfluff.client.domain.model.StickerPackErrorException
 import com.barkfluff.client.domain.model.BadgeFeatureUnavailableException
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.domain.model.toDomain
@@ -2096,52 +2097,82 @@ open class GrpcApiTransport(context: Context) {
 
     // --- Стикеры ---
 
+    /** Код ошибки ноды из trailer сохраняется, чтобы окно набора отличало «не найден» от сбоя сети. */
+    private fun stickerFailure(e: Exception): Throwable =
+        if (e is StatusException) StickerPackErrorException(e.trailers?.get(ERROR_CODE_KEY), e) else e
+
     /**
-     * Получает список стикерпаков с сервера.
+     * Добавленные пользователем наборы со стикерами, недавно добавленные первыми.
+     * ListStickerPacks (все наборы ноды) клиент не вызывает.
      */
-    suspend fun listStickerPacks(offset: Int = 0, size: Int = 50): List<FilesApiOuterClass.StickerPackInfo>? = withContext(Dispatchers.IO) {
+    suspend fun listMyStickerPacks(): Result<List<FilesApiOuterClass.StickerPackContent>> = withContext(Dispatchers.IO) {
         try {
-            if (filesClient == null) {
-                Log.e(TAG, "listStickerPacks: Files клиент не создан")
-                return@withContext null
-            }
-
-            val pagination = barkfluff.shared.Shared.PageRequest.newBuilder()
-                .setOffset(offset)
-                .setSize(size)
-                .build()
-
-            val request = FilesApiOuterClass.ListStickerPacksRequest.newBuilder()
-                .setPagination(pagination)
-                .build()
-
-            val response = filesClient!!.listStickerPacks(request)
-            response.packsList
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val response = client.listMyStickerPacks(FilesApiOuterClass.ListMyStickerPacksRequest.getDefaultInstance())
+            Result.success(response.packsList)
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка загрузки стикерпаков", e)
-            null
+            Log.e(TAG, "Ошибка загрузки наборов стикеров пользователя", e)
+            Result.failure(e)
         }
     }
 
-    /**
-     * Получает стикерпак со всеми стикерами.
-     */
-    suspend fun getStickerPack(packId: String): List<FilesApiOuterClass.StickerInfo>? = withContext(Dispatchers.IO) {
+    /** Набор по id с полем is_added для текущего пользователя. */
+    suspend fun getStickerPack(packId: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
         try {
-            if (filesClient == null) {
-                Log.e(TAG, "getStickerPack: Files клиент не создан")
-                return@withContext null
-            }
-
-            val request = FilesApiOuterClass.GetStickerPackRequest.newBuilder()
-                .setPackId(packId)
-                .build()
-
-            val response = filesClient!!.getStickerPack(request)
-            response.stickersList
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackRequest.newBuilder().setPackId(packId).build()
+            Result.success(client.getStickerPack(request))
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка загрузки стикеров пака $packId", e)
-            null
+            Log.e(TAG, "Ошибка загрузки набора стикеров $packId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Набор по file_id стикера из вложения сообщения. */
+    suspend fun getStickerPackByFile(fileId: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackByFileRequest.newBuilder().setFileId(fileId).build()
+            Result.success(client.getStickerPackByFile(request))
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка загрузки набора стикеров по файлу $fileId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Набор по короткому имени из ссылки /addstickers/<short_name>. */
+    suspend fun getStickerPackByName(shortName: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackByNameRequest.newBuilder().setShortName(shortName).build()
+            Result.success(client.getStickerPackByName(request))
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка загрузки набора стикеров по имени $shortName", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Добавить набор себе. Идемпотентно на сервере. */
+    suspend fun addMyStickerPack(packId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            client.addMyStickerPack(FilesApiOuterClass.AddMyStickerPackRequest.newBuilder().setPackId(packId).build())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка добавления набора стикеров $packId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Убрать набор у себя. Идемпотентно на сервере. */
+    suspend fun removeMyStickerPack(packId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            client.removeMyStickerPack(FilesApiOuterClass.RemoveMyStickerPackRequest.newBuilder().setPackId(packId).build())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка удаления набора стикеров $packId", e)
+            Result.failure(e)
         }
     }
 

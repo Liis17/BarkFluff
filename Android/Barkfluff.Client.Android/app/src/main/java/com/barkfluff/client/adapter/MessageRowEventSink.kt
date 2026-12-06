@@ -13,6 +13,9 @@ interface MessageRowEventSink {
     fun onCancelOutgoing(operationId: String) {}
     fun senderInfo(senderId: Long): Pair<String?, String?>? = null
     fun onAttachmentAction(action: MessageAttachmentAction) {}
+
+    /** Клик по стикеру в ленте: true — открыто окно набора, false — обычное действие с сообщением. */
+    fun onStickerPackRequested(fileId: String): Boolean = false
 }
 
 /**
