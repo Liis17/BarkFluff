@@ -121,6 +121,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupMainTabSettings()
         setupOnlineTimeSettings()
         setupStickerSizeSlider()
+        setupStickerTabsSettings()
         setupBackgroundsGrid()
         loadPersonalizationFromServer()
     }
@@ -172,6 +173,13 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             val size = value.toInt()
             updateStickerSizePreview(size)
             if (fromUser) globalParam.chatStickerSizeDp = size
+        }
+    }
+
+    private fun setupStickerTabsSettings() {
+        binding.stickerTabsToggle.check(if (globalParam.stickerTabsSide) binding.stickerTabsSide.id else binding.stickerTabsBottom.id)
+        binding.stickerTabsToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) globalParam.stickerTabsSide = checkedId == binding.stickerTabsSide.id
         }
     }
 

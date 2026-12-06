@@ -644,6 +644,14 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
+                // Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением.
+                binding.stickerContainer.setOnClickListener { v ->
+                    if (eventSink?.onStickerPackRequested(attachment.fileId) != true) bubbleClickListener.onClick(v)
+                }
+                binding.stickerContainer.setOnLongClickListener { v ->
+                    bubbleClickListener.onClick(v)
+                    true
+                }
 
                 binding.stickerTimeTextView.text = messageTimeText(item, binding.root.context)
                 applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
@@ -890,6 +898,14 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
+                // Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением.
+                binding.stickerContainer.setOnClickListener { v ->
+                    if (eventSink?.onStickerPackRequested(attachment.fileId) != true) bubbleClickListener.onClick(v)
+                }
+                binding.stickerContainer.setOnLongClickListener { v ->
+                    bubbleClickListener.onClick(v)
+                    true
+                }
 
                 binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
             } else {

@@ -1,0 +1,285 @@
+package com.barkfluff.client.stickers
+
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.core.os.bundleOf
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import barkfluff.files.FilesApiOuterClass.GetStickerPackResponse
+import barkfluff.files.FilesApiOuterClass.StickerInfo
+import com.barkfluff.client.R
+import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.databinding.DialogStickerPackBinding
+import com.barkfluff.client.domain.gateway.FileMediaGateway
+import com.barkfluff.client.domain.gateway.StickerGateway
+import com.barkfluff.client.utils.ImageLoadHelper
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Окно набора стикеров: обложка, описание, сетка стикеров, добавление/удаление набора и ссылка.
+ * Открывается по клику на стикер в чате, из вкладки панели или по ссылке /addstickers/<имя>.
+ * Результаты уходят в host через [RESULT_KEY]: отправленный стикер и изменение списка наборов.
+ */
+@AndroidEntryPoint
+class StickerPackSheet : BottomSheetDialogFragment() {
+
+    @Inject lateinit var stickerGateway: StickerGateway
+    @Inject lateinit var fileMediaGateway: FileMediaGateway
+
+    enum class Source { ID, FILE, SHORT_NAME }
+
+    private var _binding: DialogStickerPackBinding? = null
+    private val binding get() = _binding!!
+
+    private val source: Source by lazy { Source.valueOf(requireArguments().getString(ARG_SOURCE)!!) }
+    private val value: String by lazy { requireArguments().getString(ARG_VALUE)!! }
+    private val allowSend: Boolean by lazy { requireArguments().getBoolean(ARG_ALLOW_SEND) }
+
+    private var response: GetStickerPackResponse? = null
+    private var packAdded = false
+    private var stickerAdapter: StickerGridAdapter? = null
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        _binding = DialogStickerPackBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (dialog as? BottomSheetDialog)?.behavior?.apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        binding.stickerPackHeroBg.setRenderEffect(RenderEffect.createBlurEffect(40f, 40f, Shader.TileMode.CLAMP))
+
+        val adapter = StickerGridAdapter(
+            loadImage = { imageView, sticker -> loadStickerImage(imageView, sticker.fileId) },
+            onClick = if (allowSend) ::sendSticker else null,
+        )
+        stickerAdapter = adapter
+        binding.stickerPackGrid.apply {
+            layoutManager = GridLayoutManager(requireContext(), 4)
+            this.adapter = adapter
+        }
+
+        binding.stickerPackClose.setOnClickListener { dismiss() }
+        binding.stickerPackMore.setOnClickListener { showMenu(it) }
+        binding.stickerPackAddButton.setOnClickListener { addPack() }
+
+        load()
+    }
+
+    override fun onDestroyView() {
+        binding.stickerPackGrid.adapter = null
+        stickerAdapter = null
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun load() {
+        showStatus(loading = true, messageRes = null)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = when (source) {
+                Source.ID -> stickerGateway.packById(value)
+                Source.FILE -> stickerGateway.packByFile(value)
+                Source.SHORT_NAME -> stickerGateway.packByShortName(value)
+            }
+            if (_binding == null) return@launch
+            result
+                .onSuccess { bind(it) }
+                .onFailure { showStatus(loading = false, messageRes = R.string.sticker_pack_not_found) }
+        }
+    }
+
+    private fun bind(data: GetStickerPackResponse) {
+        response = data
+        packAdded = data.isAdded
+        val pack = data.pack
+        val stickers = data.stickersList
+
+        binding.stickerPackName.text = pack.name
+        val count = resources.getQuantityString(R.plurals.sticker_count, stickers.size, stickers.size)
+        binding.stickerPackDesc.text = listOf(pack.description, count)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+
+        val cover = stickers.firstOrNull { it.id == pack.coverStickerId } ?: stickers.firstOrNull()
+        if (cover != null && cover.fileId.isNotBlank()) {
+            loadStickerImage(binding.stickerPackCover, cover.fileId)
+            loadStickerImage(binding.stickerPackHeroBg, cover.fileId)
+        }
+
+        if (stickers.isEmpty()) {
+            showStatus(loading = false, messageRes = R.string.sticker_pack_empty)
+        } else {
+            showStatus(loading = false, messageRes = null)
+            stickerAdapter?.submitList(stickers)
+        }
+        updateActions()
+    }
+
+    private fun showStatus(loading: Boolean, messageRes: Int?) {
+        binding.stickerPackLoading.visibility = if (loading) View.VISIBLE else View.GONE
+        binding.stickerPackStatus.visibility = if (messageRes == null) View.GONE else View.VISIBLE
+        messageRes?.let { binding.stickerPackStatus.setText(it) }
+        if (messageRes != null) binding.stickerPackGrid.visibility = View.GONE
+    }
+
+    private fun updateActions() {
+        val data = response ?: return
+        binding.stickerPackAddButton.visibility = if (packAdded) View.GONE else View.VISIBLE
+        binding.stickerPackAddButton.isEnabled = true
+        binding.stickerPackMore.visibility = if (packAdded || shareLink(data) != null) View.VISIBLE else View.GONE
+    }
+
+    private fun showMenu(anchor: View) {
+        val data = response ?: return
+        val popup = androidx.appcompat.widget.PopupMenu(requireContext(), anchor)
+        val link = shareLink(data)
+        if (link != null) popup.menu.add(0, MENU_COPY_LINK, 0, R.string.sticker_copy_link)
+        if (packAdded) popup.menu.add(0, MENU_REMOVE, 1, R.string.sticker_remove_pack)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_COPY_LINK -> copyLink(link)
+                MENU_REMOVE -> removePack()
+            }
+            true
+        }
+        popup.show()
+    }
+
+    /** Ссылка на набор по адресу ноды: https://<хост ноды>/addstickers/<short_name>. */
+    private fun shareLink(data: GetStickerPackResponse): String? {
+        val shortName = data.pack.shortName.takeIf { it.isNotBlank() } ?: return null
+        val origin = nodeOrigin() ?: return null
+        return "$origin/addstickers/$shortName"
+    }
+
+    private fun nodeOrigin(): String? {
+        val identity = Uri.parse(GlobalParam(requireContext()).socketIdentity)
+        val scheme = identity.scheme ?: return null
+        val authority = identity.authority?.takeIf { it.isNotBlank() } ?: return null
+        return "$scheme://$authority"
+    }
+
+    private fun copyLink(link: String?) {
+        if (link == null) return
+        val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, link))
+        Toast.makeText(requireContext(), R.string.sticker_link_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun addPack() {
+        val packId = response?.pack?.id ?: return
+        binding.stickerPackAddButton.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            stickerGateway.addPack(packId)
+                .onSuccess {
+                    packAdded = true
+                    notifyPacksChanged()
+                    toast(R.string.sticker_pack_added)
+                }
+                .onFailure { toast(R.string.sticker_pack_action_failed) }
+            updateActions()
+        }
+    }
+
+    private fun removePack() {
+        val packId = response?.pack?.id ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            stickerGateway.removePack(packId)
+                .onSuccess {
+                    packAdded = false
+                    notifyPacksChanged()
+                    toast(R.string.sticker_pack_removed)
+                }
+                .onFailure { toast(R.string.sticker_pack_action_failed) }
+            updateActions()
+        }
+    }
+
+    private fun sendSticker(sticker: StickerInfo) {
+        parentFragmentManager.setFragmentResult(
+            RESULT_KEY,
+            bundleOf(RESULT_STICKER to sticker.toByteArray()),
+        )
+        dismiss()
+    }
+
+    private fun notifyPacksChanged() {
+        parentFragmentManager.setFragmentResult(RESULT_KEY, bundleOf(RESULT_PACKS_CHANGED to true))
+    }
+
+    private fun toast(messageRes: Int) {
+        Toast.makeText(requireContext(), messageRes, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun loadStickerImage(imageView: android.widget.ImageView, fileId: String) {
+        ImageLoadHelper.loadByFileId(
+            imageView = imageView,
+            fileId = fileId,
+            getUrlCallback = { fileMediaGateway.downloadUrl(fileId).getOrNull() },
+        )
+    }
+
+    companion object {
+        const val RESULT_KEY = "sticker_pack_sheet_result"
+        const val RESULT_STICKER = "sticker"
+        const val RESULT_PACKS_CHANGED = "packs_changed"
+
+        private const val ARG_SOURCE = "source"
+        private const val ARG_VALUE = "value"
+        private const val ARG_ALLOW_SEND = "allow_send"
+        private const val MENU_COPY_LINK = 1
+        private const val MENU_REMOVE = 2
+
+        /** [allowSend] — в чате стикер отправляется в текущий диалог; из deep link отправка недоступна. */
+        fun newInstance(source: Source, value: String, allowSend: Boolean): StickerPackSheet =
+            StickerPackSheet().apply {
+                arguments = bundleOf(ARG_SOURCE to source.name, ARG_VALUE to value, ARG_ALLOW_SEND to allowSend)
+            }
+    }
+}
+
+private class StickerGridAdapter(
+    private val loadImage: (android.widget.ImageView, StickerInfo) -> Unit,
+    private val onClick: ((StickerInfo) -> Unit)?,
+) : ListAdapter<StickerInfo, StickerGridAdapter.Holder>(object : DiffUtil.ItemCallback<StickerInfo>() {
+    override fun areItemsTheSame(oldItem: StickerInfo, newItem: StickerInfo) = oldItem.id == newItem.id
+    override fun areContentsTheSame(oldItem: StickerInfo, newItem: StickerInfo) = oldItem == newItem
+}) {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_sticker, parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val sticker = getItem(position)
+        loadImage(holder.image, sticker)
+        holder.itemView.isClickable = onClick != null
+        holder.itemView.setOnClickListener(onClick?.let { click -> View.OnClickListener { click(sticker) } })
+    }
+
+    class Holder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val image: android.widget.ImageView = itemView.findViewById(R.id.stickerImageView)
+    }
+}

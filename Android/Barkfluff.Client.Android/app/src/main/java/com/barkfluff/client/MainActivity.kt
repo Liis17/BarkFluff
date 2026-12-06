@@ -33,6 +33,7 @@ import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityMainBinding
 import com.barkfluff.client.deeplink.DeepLinkCommand
 import com.barkfluff.client.deeplink.DeepLinkHandler
+import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.cache.CacheScope
@@ -423,9 +424,12 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val pendingLink = app.pendingDeepLink ?: return
         app.pendingDeepLink = null
 
-        val command = DeepLinkHandler.parse(pendingLink)
-        if (command is DeepLinkCommand.OpenUserChat) {
-            resolveDeepLinkUser(command.username)
+        when (val command = DeepLinkHandler.parse(pendingLink)) {
+            is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
+            is DeepLinkCommand.OpenStickerPack -> StickerPackSheet
+                .newInstance(StickerPackSheet.Source.SHORT_NAME, command.shortName, allowSend = false)
+                .show(supportFragmentManager, "sticker_pack_sheet")
+            else -> Unit
         }
     }
 

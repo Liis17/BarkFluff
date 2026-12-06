@@ -38,6 +38,8 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.webkit.MimeTypeMap
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -49,6 +51,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
@@ -111,7 +114,10 @@ import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.KeyboardHeightTracker
 import com.barkfluff.client.utils.StickerCache
+import com.barkfluff.client.stickers.StickerLink
+import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.stickers.StickerPanelController
+import com.barkfluff.client.stickers.StickerPanelTabs
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.utils.MarkdownRenderer
 import com.barkfluff.client.utils.MessageItemAnimator
@@ -277,6 +283,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var isTransitioningToStickers = false
     private lateinit var stickerPanelAdapter: StickerPanelAdapter
     private lateinit var stickerPanelController: StickerPanelController
+    private lateinit var stickerPanelTabs: StickerPanelTabs
 
     // Callback назад — включён только когда стикер-панель или оверлей открыты
     private lateinit var backCallback: OnBackPressedCallback
@@ -317,6 +324,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     companion object {
+        private const val STICKER_PACK_TAG = "sticker_pack_sheet"
         private const val TAG = "ChatActivity"
         private const val IMAGE_PICKER_TAG = "ImagePickerBottomSheet"
         private const val EXTRA_CHAT_ID = "chat_id"
@@ -1848,6 +1856,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
                 override fun isSelectionActive(): Boolean = viewModel.state.value.selection.isActive
 
+                override fun onStickerPackRequested(fileId: String): Boolean {
+                    if (viewModel.state.value.selection.isActive) return false
+                    openStickerPack(StickerPackSheet.Source.FILE, fileId)
+                    return true
+                }
+
                 override fun onCancelOutgoing(operationId: String) {
                     viewModel.dispatch(ChatIntent.CancelOutgoing(operationId))
                 }
@@ -2713,23 +2727,49 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun setupStickerPanel() {
         stickerPanelAdapter = StickerPanelAdapter(
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
-            onStickerClick = { sticker ->
-                sendStickerMessage(sticker)
-            },
-            onStickerLongPress = { sticker ->
-                showStickerPreview(sticker)
-            },
+            onStickerClick = ::sendStickerFromPanel,
+            onStickerLongPress = { sticker -> showStickerPreview(sticker) },
+            onSectionOpen = { packId -> openStickerPack(StickerPackSheet.Source.ID, packId) },
+            onAddByLink = ::showAddStickerByLinkDialog,
             onRetry = { stickerPanelController.retry() },
+        )
+
+        stickerPanelTabs = StickerPanelTabs(
+            body = binding.stickerPanelBody,
+            main = binding.stickerPanelMain,
+            tabsView = binding.stickerTabsRecyclerView,
+            getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
+            onTabClick = ::scrollStickerFeedToSection,
+            onAddByLink = ::showAddStickerByLinkDialog,
         )
 
         stickerPanelController = StickerPanelController(
             scope = lifecycleScope,
             gateway = stickerGateway,
-            loadCache = StickerCache::loadPanelData,
-            saveCache = StickerCache::savePanelData,
-            clearCache = StickerCache::clear,
-            render = { items -> stickerPanelAdapter.submitList(items) },
+            loadCache = StickerCache::loadPacks,
+            saveCache = StickerCache::savePacks,
+            clearCache = StickerCache::clearPacks,
+            recentStickerIds = { StickerCache.recentStickerIds(globalParam.userId) },
+            recentTitle = getString(R.string.sticker_recent),
+            render = { items ->
+                stickerPanelAdapter.submitList(items)
+                stickerPanelTabs.submit(items.filterIsInstance<StickerPanelItem.SectionHeader>())
+            },
         )
+
+        binding.stickerSearchInput.doAfterTextChanged { text ->
+            stickerPanelController.setQuery(text?.toString().orEmpty())
+        }
+
+        // Результат окна набора: стикер уходит в чат, список наборов перечитывается.
+        supportFragmentManager.setFragmentResultListener(StickerPackSheet.RESULT_KEY, this) { _, result ->
+            result.getByteArray(StickerPackSheet.RESULT_STICKER)?.let { bytes ->
+                sendStickerFromPanel(barkfluff.files.FilesApiOuterClass.StickerInfo.parseFrom(bytes))
+            }
+            if (result.getBoolean(StickerPackSheet.RESULT_PACKS_CHANGED)) {
+                stickerPanelController.onPacksChanged()
+            }
+        }
 
         binding.stickerPreviewOverlay.setOnClickListener {
             hideStickerPreview()
@@ -2740,7 +2780,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             override fun getSpanSize(position: Int): Int {
                 return when (stickerPanelAdapter.getItemViewType(position)) {
                     StickerPanelAdapter.VIEW_TYPE_STICKER -> 1
-                    else -> 4 // PackHeader, Loading, Empty, Error — full width
+                    else -> 4 // Заголовки разделов, пустое состояние, статусы — на всю ширину
                 }
             }
         }
@@ -2753,9 +2793,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     val position = parent.getChildAdapterPosition(view)
                     if (position <= 0) return
                     val item = stickerPanelAdapter.currentList.getOrNull(position) ?: return
-                    if (item is StickerPanelItem.PackHeader) {
+                    if (item is StickerPanelItem.SectionHeader) {
                         outRect.top = (15 * resources.displayMetrics.density).toInt()
                     }
+                }
+            })
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    stickerPanelTabs.setActive(sectionIdAt(gridLayoutManager.findFirstVisibleItemPosition()))
                 }
             })
         }
@@ -2774,6 +2819,65 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
+    }
+
+    /** Раздел ленты, которому принадлежит позиция (заголовок или стикер); для подсветки вкладок. */
+    private fun sectionIdAt(position: Int): String? {
+        if (position == RecyclerView.NO_POSITION) return null
+        val items = stickerPanelAdapter.currentList
+        for (index in minOf(position, items.lastIndex) downTo 0) {
+            when (val item = items[index]) {
+                is StickerPanelItem.SectionHeader -> return item.sectionId
+                is StickerPanelItem.Sticker -> return item.sectionId
+                else -> Unit
+            }
+        }
+        return null
+    }
+
+    private fun scrollStickerFeedToSection(sectionId: String) {
+        val index = stickerPanelAdapter.currentList.indexOfFirst {
+            it is StickerPanelItem.SectionHeader && it.sectionId == sectionId
+        }
+        if (index < 0) return
+        (binding.stickerPanelRecyclerView.layoutManager as GridLayoutManager).scrollToPositionWithOffset(index, 0)
+        stickerPanelTabs.setActive(sectionId)
+    }
+
+    private fun sendStickerFromPanel(sticker: barkfluff.files.FilesApiOuterClass.StickerInfo) {
+        StickerCache.addRecentSticker(globalParam.userId, sticker.id)
+        sendStickerMessage(sticker)
+    }
+
+    private fun openStickerPack(source: StickerPackSheet.Source, value: String) {
+        if (supportFragmentManager.findFragmentByTag(STICKER_PACK_TAG) != null) return
+        StickerPackSheet.newInstance(source, value, allowSend = true).show(supportFragmentManager, STICKER_PACK_TAG)
+    }
+
+    private fun showAddStickerByLinkDialog() {
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        val input = EditText(this).apply {
+            hint = getString(R.string.sticker_link_hint)
+            setSingleLine()
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val content = FrameLayout(this).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.sticker_add_by_link)
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.sticker_open_pack) { _, _ ->
+                val shortName = StickerLink.parseShortName(input.text.toString())
+                if (shortName == null) {
+                    Toast.makeText(this, R.string.sticker_pack_not_found, Toast.LENGTH_SHORT).show()
+                } else {
+                    openStickerPack(StickerPackSheet.Source.SHORT_NAME, shortName)
+                }
+            }
+            .show()
     }
 
     private fun showStickerPicker() {
@@ -2797,6 +2901,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         binding.stickerPanelContainer.layoutParams.height = panelHeight
         binding.stickerPanelContainer.visibility = View.VISIBLE
+        stickerPanelTabs.applyLayout(globalParam.stickerTabsSide)
+        binding.stickerSearchInput.setText("")
         binding.stickerPanelContainer.requestLayout()
         inputPanelState = InputPanelState.STICKER_PANEL
         backCallback.isEnabled = true

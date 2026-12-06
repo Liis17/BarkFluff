@@ -829,9 +829,28 @@
     <string name="group_members_count">%1$d участников</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">Нет стикеров</string>
-    <string name="stickers_empty_subtitle">Стикерпаки пока не добавлены</string>
     <string name="stickers_load_failed">Не удалось загрузить стикеры</string>
+    <string name="sticker_recent">Недавние</string>
+    <string name="sticker_add_by_link">Добавить по ссылке</string>
+    <string name="sticker_link_hint">Ссылка или короткое имя набора</string>
+    <string name="sticker_empty_title">Пока нет стикеров</string>
+    <string name="sticker_empty_hint">Нажмите на стикер в чате, чтобы открыть его набор, или вставьте ссылку на набор.</string>
+    <string name="sticker_no_matches">Стикеров нет</string>
+    <string name="sticker_open_pack">Открыть набор</string>
+    <string name="sticker_add_pack">Добавить набор</string>
+    <string name="sticker_remove_pack">Удалить набор</string>
+    <string name="sticker_copy_link">Скопировать ссылку</string>
+    <string name="sticker_link_copied">Скопировано</string>
+    <string name="sticker_pack_added">Набор добавлен</string>
+    <string name="sticker_pack_removed">Набор удалён</string>
+    <string name="sticker_pack_action_failed">Не удалось изменить набор</string>
+    <string name="sticker_pack_not_found">Стикерпак не найден</string>
+    <string name="sticker_pack_empty">В этом паке нет стикеров</string>
+    <string name="sticker_pack_menu">Действия с набором</string>
+    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
+    <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Ответить</string>

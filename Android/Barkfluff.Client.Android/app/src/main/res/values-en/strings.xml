@@ -690,9 +690,28 @@
     <string name="group_members_count">%1$d members</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">No stickers</string>
-    <string name="stickers_empty_subtitle">No sticker packs added yet</string>
     <string name="stickers_load_failed">Could not load stickers</string>
+    <string name="sticker_recent">Recent</string>
+    <string name="sticker_add_by_link">Add by link</string>
+    <string name="sticker_link_hint">Pack link or short name</string>
+    <string name="sticker_empty_title">No stickers yet</string>
+    <string name="sticker_empty_hint">Tap a sticker in a chat to open its pack, or paste a link to a pack.</string>
+    <string name="sticker_no_matches">No stickers</string>
+    <string name="sticker_open_pack">Open pack</string>
+    <string name="sticker_add_pack">Add pack</string>
+    <string name="sticker_remove_pack">Remove pack</string>
+    <string name="sticker_copy_link">Copy link</string>
+    <string name="sticker_link_copied">Copied</string>
+    <string name="sticker_pack_added">Pack added</string>
+    <string name="sticker_pack_removed">Pack removed</string>
+    <string name="sticker_pack_action_failed">Could not update the pack</string>
+    <string name="sticker_pack_not_found">Sticker pack not found</string>
+    <string name="sticker_pack_empty">This pack has no stickers</string>
+    <string name="sticker_pack_menu">Pack actions</string>
+    <string name="sticker_search_hint">Search by emoji…</string>
+    <string name="sticker_tabs_title">Sticker pack tabs</string>
+    <string name="sticker_tabs_bottom">Bottom</string>
+    <string name="sticker_tabs_side">Left</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Reply</string>
