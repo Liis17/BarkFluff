@@ -1,4 +1,9 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+using BarkFluff.GrpcServer.Tracing;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Shared.Queue.Messages;
 
 using Microsoft.EntityFrameworkCore;
 using Npgsql.EntityFrameworkCore.PostgreSQL;
@@ -581,57 +586,138 @@ public class ChatsStorage
         _context.ChatMembers.CountAsync(m => m.UserId == userId && m.PinnedAt != null, cancellationToken);
 
     /// <summary>
-    /// Снимает отметку «непрочитанный» у чатов при чтении. Возвращает участников, у которых
-    /// отметка была снята; пустой результат означает, что менять и рассылать нечего.
+    /// Ставит в outbox состояние списка чата пользователя. Вызывать перед SaveChangesAsync, который
+    /// сохраняет изменение участника: запись и изменение коммитятся одной транзакцией.
     /// </summary>
-    public async Task<List<ChatMember>> ClearMarkedUnreadAsync(
+    public void EnqueueChatListStateChanged(
+        long userId,
+        Guid chatId,
+        DateTime? archivedAt,
+        DateTime? pinnedAt,
+        bool markedUnread)
+    {
+        var queueEvent = new ChatListStateChangedEvent
+        {
+            UserId = userId,
+            ChatId = chatId,
+            Archived = archivedAt is not null,
+            Pinned = pinnedAt is not null,
+            PinnedAt = pinnedAt,
+            MarkedUnread = markedUnread,
+        };
+
+        var now = DateTime.UtcNow;
+        _context.MessageOutbox.Add(new MessageOutboxEntry
+        {
+            EventId = Guid.NewGuid(),
+            // У состояния списка нет сообщения; уникальный индекс MessageId действует только для NewMessage.
+            MessageId = 0,
+            EventKind = MessageOutboxEventKind.ChatListStateChanged,
+            Payload = JsonSerializer.SerializeToUtf8Bytes(queueEvent),
+            TraceParent = Activity.Current?.Id,
+            TraceState = Activity.Current?.TraceStateString,
+            CorrelationId = TraceContext.CorrelationId,
+            CreatedAt = now,
+            NextAttemptAt = now,
+            Status = MessageOutboxStatus.Pending,
+        });
+    }
+
+    /// <summary>
+    /// Снимает отметку «непрочитанный» у чатов при чтении и ставит в outbox новое состояние
+    /// каждого чата, у которого отметка была снята.
+    /// </summary>
+    public async Task ClearMarkedUnreadAsync(
         long userId,
         IReadOnlyCollection<Guid> chatIds,
         CancellationToken cancellationToken = default)
     {
         if (chatIds.Count == 0)
-            return [];
+            return;
 
         var members = await _context.ChatMembers
             .Where(m => m.UserId == userId && m.MarkedUnread && chatIds.Contains(m.ChatId))
             .ToListAsync(cancellationToken);
         if (members.Count == 0)
-            return members;
+            return;
 
         foreach (var member in members)
+        {
             member.MarkedUnread = false;
+            EnqueueChatListStateChanged(userId, member.ChatId, member.ArchivedAt, member.PinnedAt, markedUnread: false);
+        }
 
         await _context.SaveChangesAsync(cancellationToken);
-        return members;
     }
 
     /// <summary>
-    /// Возвращает вернувшиеся из архива чаты: сбрасывает ArchivedAt одним UPDATE на реляционной БД
-    /// (InMemory в тестах не поддерживает ExecuteUpdate, поэтому там обновляются отслеживаемые сущности).
+    /// Возвращает вернувшиеся из архива чаты. ArchivedAt сбрасывается только там, где он всё ещё равен
+    /// прочитанному значению: свежая повторная архивация не затрагивается. Каждая реально сброшенная строка
+    /// ставит состояние в outbox в той же транзакции.
+    /// На реляционной БД сброс — условный UPDATE; InMemory не поддерживает ExecuteUpdate, поэтому там
+    /// проверка и сброс идут через отслеживаемые сущности.
     /// </summary>
     public async Task ResetArchivedAtAsync(
         long userId,
-        IReadOnlyCollection<Guid> chatIds,
+        IReadOnlyCollection<(Guid ChatId, DateTime ArchivedAt)> archived,
         CancellationToken cancellationToken = default)
     {
-        if (chatIds.Count == 0)
+        if (archived.Count == 0)
             return;
 
-        var members = _context.ChatMembers
-            .Where(m => m.UserId == userId && m.ArchivedAt != null && chatIds.Contains(m.ChatId));
+        var archivedAtByChat = archived.ToDictionary(item => item.ChatId, item => item.ArchivedAt);
+        var chatIds = archivedAtByChat.Keys.ToList();
 
-        if (_context.Database.IsRelational())
+        if (!_context.Database.IsRelational())
         {
-            await members.ExecuteUpdateAsync(
-                update => update.SetProperty(m => m.ArchivedAt, (DateTime?)null),
-                cancellationToken);
+            var trackedMembers = await _context.ChatMembers
+                .Where(m => m.UserId == userId && chatIds.Contains(m.ChatId))
+                .ToListAsync(cancellationToken);
+            var returned = trackedMembers.Where(m => m.ArchivedAt == archivedAtByChat[m.ChatId]).ToList();
+            if (returned.Count == 0)
+                return;
+
+            foreach (var member in returned)
+            {
+                member.ArchivedAt = null;
+                EnqueueChatListStateChanged(userId, member.ChatId, null, member.PinnedAt, member.MarkedUnread);
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
             return;
         }
 
-        foreach (var member in await members.ToListAsync(cancellationToken))
-            member.ArchivedAt = null;
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            // Повтор после сбоя не должен переиспользовать outbox-записи прошлой попытки.
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
 
-        await _context.SaveChangesAsync(cancellationToken);
+            var members = await _context.ChatMembers.AsNoTracking()
+                .Where(m => m.UserId == userId && chatIds.Contains(m.ChatId))
+                .ToListAsync(cancellationToken);
+            foreach (var member in members)
+            {
+                var expectedArchivedAt = archivedAtByChat[member.ChatId];
+                if (member.ArchivedAt != expectedArchivedAt)
+                    continue;
+
+                // Условие в UPDATE: если архивация обновилась после чтения, строка не сбрасывается.
+                var resetRows = await _context.ChatMembers
+                    .Where(m => m.Id == member.Id && m.ArchivedAt == expectedArchivedAt)
+                    .ExecuteUpdateAsync(
+                        update => update.SetProperty(m => m.ArchivedAt, (DateTime?)null),
+                        cancellationToken);
+                if (resetRows == 0)
+                    continue;
+
+                EnqueueChatListStateChanged(userId, member.ChatId, null, member.PinnedAt, member.MarkedUnread);
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     public async Task<ChatInfoDto?> GetChatInfo(Guid chatId, long userId)

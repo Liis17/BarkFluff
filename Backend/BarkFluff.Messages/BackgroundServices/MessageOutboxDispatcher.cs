@@ -119,6 +119,12 @@ public class MessageOutboxDispatcher : BackgroundService
                         ?? throw new JsonException("Пустой payload outbox");
                     await sender.PublishReadOutbox(queueEvent, entry.EventId, cancellationToken);
                 }
+                else if (entry.EventKind == MessageOutboxEventKind.ChatListStateChanged)
+                {
+                    var queueEvent = JsonSerializer.Deserialize<ChatListStateChangedEvent>(entry.Payload)
+                        ?? throw new JsonException("Пустой payload outbox");
+                    await sender.PublishChatListStateOutbox(queueEvent, entry.EventId, cancellationToken);
+                }
                 else
                 {
                     throw new JsonException($"Неизвестный вид outbox event: {entry.EventKind}");
@@ -245,6 +251,7 @@ public class MessageOutboxDispatcher : BackgroundService
     {
         MessageOutboxEventKind.NewMessage => "new_message",
         MessageOutboxEventKind.ReadBy => "read_by",
+        MessageOutboxEventKind.ChatListStateChanged => "chat_list_state",
         _ => $"unknown_{(int)kind}",
     };
 }

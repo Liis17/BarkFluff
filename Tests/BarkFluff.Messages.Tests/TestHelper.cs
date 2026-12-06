@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Federation;
@@ -9,6 +10,7 @@ using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Identity;
+using BarkFluff.Shared.Queue.Messages;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +51,20 @@ public class TestHelper
         ChatDraftsStorage = new ChatDraftsStorage(DbContext);
         PublishEndpointMock = new Mock<IPublishEndpoint>();
         Metrics = new MetricsCollector();
-        ChatListState = new ChatListStateService(ChatsStorage, new MessageQueueSender(PublishEndpointMock.Object));
+        ChatListState = new ChatListStateService(ChatsStorage);
+    }
+
+    /// <summary>Состояния списка чатов, записанные в outbox (в порядке Id), без dispatcher.</summary>
+    public async Task<List<ChatListStateChangedEvent>> ChatListStateOutbox()
+    {
+        var rows = await DbContext.MessageOutbox
+            .AsNoTracking()
+            .Where(entry => entry.EventKind == MessageOutboxEventKind.ChatListStateChanged)
+            .OrderBy(entry => entry.Id)
+            .ToListAsync();
+        return rows
+            .Select(entry => JsonSerializer.Deserialize<ChatListStateChangedEvent>(entry.Payload)!)
+            .ToList();
     }
 
     public UserContext CreateUserContext(long userId, string? deviceId = null)

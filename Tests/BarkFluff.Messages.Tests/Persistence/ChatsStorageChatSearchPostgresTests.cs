@@ -60,7 +60,7 @@ public class ChatsStorageChatSearchPostgresTests
         var handler = new SearchChatsQueryHandler(
             new TestHelper().CreateUserContext(1), storage, new ChatDraftsStorage(context),
             users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object,
-            new ChatListStateService(storage, new MessageQueueSender(Mock.Of<IPublishEndpoint>())));
+            new ChatListStateService(storage));
         var firstPage = await handler.Handle(new SearchChatsQuery
         {
             Query = "NEEDLE 100%_", PageSize = 50,
@@ -176,7 +176,7 @@ public class ChatsStorageChatSearchPostgresTests
         var handler = new SearchChatsQueryHandler(
             new TestHelper().CreateUserContext(1), new ChatsStorage(context), new ChatDraftsStorage(context),
             users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object,
-            new ChatListStateService(new ChatsStorage(context), new MessageQueueSender(Mock.Of<IPublishEndpoint>())));
+            new ChatListStateService(new ChatsStorage(context)));
 
         var response = await handler.Handle(new SearchChatsQuery { Query = "needle", PageSize = 50 }, CancellationToken.None);
 

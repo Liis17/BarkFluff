@@ -40,7 +40,7 @@ public class MarkedUnreadClearedOnReadTests
     }
 
     [Fact]
-    public async Task MarkAsRead_ClearsMarkedUnreadAndPublishesState()
+    public async Task MarkAsRead_ClearsMarkedUnreadAndWritesStateToOutbox()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
         var message = await _h.SeedMessage(chat.Id, PeerId, "unread");
@@ -51,24 +51,19 @@ public class MarkedUnreadClearedOnReadTests
         await CreateMarkAsRead().Handle(new MarkAsReadCommand { MessageIds = [message.Id] }, CancellationToken.None);
 
         (await MarkedUnread(chat.Id)).Should().BeFalse();
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(
-                It.Is<ChatListStateChangedEvent>(e => e.UserId == UserId && e.ChatId == chat.Id && !e.MarkedUnread),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == UserId && e.ChatId == chat.Id && !e.MarkedUnread);
     }
 
     [Fact]
-    public async Task MarkAsRead_WithoutMarkedUnread_DoesNotPublishStateChange()
+    public async Task MarkAsRead_WithoutMarkedUnread_WritesNoStateOutboxRow()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
         var message = await _h.SeedMessage(chat.Id, PeerId, "unread");
 
         await CreateMarkAsRead().Handle(new MarkAsReadCommand { MessageIds = [message.Id] }, CancellationToken.None);
 
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(It.IsAny<ChatListStateChangedEvent>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        (await _h.ChatListStateOutbox()).Should().BeEmpty();
     }
 
     [Fact]

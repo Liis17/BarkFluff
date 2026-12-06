@@ -117,7 +117,7 @@ public class ListChatsChatListStateTests
     }
 
     [Fact]
-    public async Task Handle_ArchivedChatWithNewerMessageAndNotMuted_ReturnsToListAndPublishesState()
+    public async Task Handle_ArchivedChatWithNewerMessageAndNotMuted_ReturnsToListAndWritesStateToOutbox()
     {
         var now = DateTime.UtcNow;
         var chat = await SeedChatWithLastMessageAt(now);
@@ -127,11 +127,8 @@ public class ListChatsChatListStateTests
 
         result.Chats.Single().Archived.Should().BeFalse();
         (await ReadMember(chat.Id)).ArchivedAt.Should().BeNull();
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(
-                It.Is<ChatListStateChangedEvent>(e => e.UserId == UserId && e.ChatId == chat.Id && !e.Archived),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == UserId && e.ChatId == chat.Id && !e.Archived);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using BarkFluff.Messages.Domain;
-using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Users;
 
@@ -19,12 +18,10 @@ public class ChatListStateService
     public const int MaxPinnedChats = 10;
 
     private readonly ChatsStorage _chatsStorage;
-    private readonly MessageQueueSender _queueSender;
 
-    public ChatListStateService(ChatsStorage chatsStorage, MessageQueueSender queueSender)
+    public ChatListStateService(ChatsStorage chatsStorage)
     {
         _chatsStorage = chatsStorage;
-        _queueSender = queueSender;
     }
 
     /// <summary>
@@ -79,10 +76,10 @@ public class ChatListStateService
     }
 
     /// <summary>
-    /// Сбрасывает ArchivedAt у чатов, вернувшихся из архива, одним пакетным обновлением и рассылает
-    /// новое состояние. Вызывать только когда mute-статусы получены (Known=true).
+    /// Сбрасывает ArchivedAt у чатов, вернувшихся из архива; новое состояние уходит через outbox в той же
+    /// транзакции. Вызывать только когда mute-статусы получены (Known=true).
     /// </summary>
-    public async Task ReturnFromArchiveAsync(
+    public Task ReturnFromArchiveAsync(
         IEnumerable<DomainChat> chats,
         long userId,
         IReadOnlySet<Guid> mutedChatIds,
@@ -92,35 +89,20 @@ public class ChatListStateService
             .Where(chat => chat.MemberArchivedAt is not null
                 && chat.HasMessageAfterArchive
                 && !mutedChatIds.Contains(chat.Id))
+            .Select(chat => (chat.Id, chat.MemberArchivedAt!.Value))
             .ToList();
-        if (returned.Count == 0)
-            return;
 
-        await _chatsStorage.ResetArchivedAtAsync(userId, returned.Select(chat => chat.Id).ToList(), cancellationToken);
-
-        foreach (var chat in returned)
-        {
-            await _queueSender.SendChatListStateChanged(
-                userId, chat.Id, archived: false, chat.MemberPinnedAt, chat.MemberMarkedUnread);
-        }
+        return _chatsStorage.ResetArchivedAtAsync(userId, returned, cancellationToken);
     }
 
     /// <summary>
-    /// Снимает отметку «непрочитанный» при чтении чата и рассылает новое состояние, если отметка была.
+    /// Снимает отметку «непрочитанный» при чтении чата; новое состояние уходит через outbox, если отметка была.
     /// </summary>
-    public async Task ClearMarkedUnreadAsync(
+    public Task ClearMarkedUnreadAsync(
         long userId,
         IReadOnlyCollection<Guid> chatIds,
-        CancellationToken cancellationToken)
-    {
-        var changed = await _chatsStorage.ClearMarkedUnreadAsync(userId, chatIds, cancellationToken);
-
-        foreach (var member in changed)
-        {
-            await _queueSender.SendChatListStateChanged(
-                userId, member.ChatId, member.ArchivedAt is not null, member.PinnedAt, markedUnread: false);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        _chatsStorage.ClearMarkedUnreadAsync(userId, chatIds, cancellationToken);
 }
 
 /// <summary>Результат запроса заглушённых чатов; Known=false означает недоступность Users.</summary>

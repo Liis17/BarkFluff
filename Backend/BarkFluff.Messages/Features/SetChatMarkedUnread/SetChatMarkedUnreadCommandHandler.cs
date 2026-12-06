@@ -1,7 +1,6 @@
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Shared;
-using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Exceptions.Messages;
 
@@ -13,16 +12,13 @@ public sealed class SetChatMarkedUnreadCommandHandler : IRequestHandler<SetChatM
 {
     private readonly ChatsStorage _chatsStorage;
     private readonly UserContext _userContext;
-    private readonly MessageQueueSender _queueSender;
 
     public SetChatMarkedUnreadCommandHandler(
         ChatsStorage chatsStorage,
-        UserContext userContext,
-        MessageQueueSender queueSender)
+        UserContext userContext)
     {
         _chatsStorage = chatsStorage;
         _userContext = userContext;
-        _queueSender = queueSender;
     }
 
     public async Task Handle(SetChatMarkedUnreadCommand request, CancellationToken cancellationToken)
@@ -38,9 +34,7 @@ public sealed class SetChatMarkedUnreadCommandHandler : IRequestHandler<SetChatM
             return;
 
         member.MarkedUnread = request.MarkedUnread;
+        _chatsStorage.EnqueueChatListStateChanged(userId, chat.Id, member.ArchivedAt, member.PinnedAt, member.MarkedUnread);
         await _chatsStorage.SaveChangesAsync(cancellationToken);
-
-        await _queueSender.SendChatListStateChanged(
-            userId, chat.Id, member.ArchivedAt is not null, member.PinnedAt, member.MarkedUnread);
     }
 }

@@ -3,9 +3,7 @@ using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Features.SetChatArchived;
 using BarkFluff.Messages.Features.SetChatMarkedUnread;
 using BarkFluff.Messages.Features.SetChatPinned;
-using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Shared.Exceptions.Messages;
-using BarkFluff.Shared.Queue.Messages;
 
 namespace BarkFluff.Messages.Tests.Features.ChatListState;
 
@@ -15,21 +13,15 @@ public class SetChatListStateCommandHandlerTests
     private const long PeerId = 2;
 
     private readonly TestHelper _h = new();
-    private readonly MessageQueueSender _queueSender;
-
-    public SetChatListStateCommandHandlerTests()
-    {
-        _queueSender = new MessageQueueSender(_h.PublishEndpointMock.Object);
-    }
 
     private SetChatArchivedCommandHandler ArchiveHandler(long userId) =>
-        new(_h.ChatsStorage, _h.CreateUserContext(userId), _queueSender);
+        new(_h.ChatsStorage, _h.CreateUserContext(userId));
 
     private SetChatPinnedCommandHandler PinHandler(long userId) =>
-        new(_h.ChatsStorage, _h.CreateUserContext(userId), _queueSender);
+        new(_h.ChatsStorage, _h.CreateUserContext(userId));
 
     private SetChatMarkedUnreadCommandHandler MarkedUnreadHandler(long userId) =>
-        new(_h.ChatsStorage, _h.CreateUserContext(userId), _queueSender);
+        new(_h.ChatsStorage, _h.CreateUserContext(userId));
 
     private async Task<ChatMember> MemberOf(Guid chatId, long userId)
     {
@@ -49,7 +41,7 @@ public class SetChatListStateCommandHandlerTests
     }
 
     [Fact]
-    public async Task SetChatArchived_RepeatedCall_KeepsOriginalTimestampAndPublishesOnce()
+    public async Task SetChatArchived_RepeatedCall_KeepsOriginalTimestampAndWritesOneOutboxRow()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
         var handler = ArchiveHandler(UserId);
@@ -59,13 +51,11 @@ public class SetChatListStateCommandHandlerTests
         await handler.Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = true }, CancellationToken.None);
 
         (await MemberOf(chat.Id, UserId)).ArchivedAt.Should().Be(firstArchivedAt);
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(It.IsAny<ChatListStateChangedEvent>(), It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle();
     }
 
     [Fact]
-    public async Task SetChatArchived_False_ClearsArchiveAndPublishesCurrentState()
+    public async Task SetChatArchived_False_ClearsArchiveAndWritesCurrentStateToOutbox()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
         await ArchiveHandler(UserId).Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = true }, CancellationToken.None);
@@ -73,11 +63,8 @@ public class SetChatListStateCommandHandlerTests
         await ArchiveHandler(UserId).Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = false }, CancellationToken.None);
 
         (await MemberOf(chat.Id, UserId)).ArchivedAt.Should().BeNull();
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(
-                It.Is<ChatListStateChangedEvent>(e => e.UserId == UserId && e.ChatId == chat.Id && !e.Archived),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == UserId && e.ChatId == chat.Id && !e.Archived);
     }
 
     [Fact]
@@ -101,18 +88,15 @@ public class SetChatListStateCommandHandlerTests
     }
 
     [Fact]
-    public async Task SetChatPinned_Pin_StoresPinnedAtAndPublishesState()
+    public async Task SetChatPinned_Pin_StoresPinnedAtAndWritesStateToOutbox()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
 
         await PinHandler(UserId).Handle(new SetChatPinnedCommand { ChatId = chat.Id, Pinned = true }, CancellationToken.None);
 
         (await MemberOf(chat.Id, UserId)).PinnedAt.Should().NotBeNull();
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(
-                It.Is<ChatListStateChangedEvent>(e => e.UserId == UserId && e.ChatId == chat.Id && e.Pinned && e.PinnedAt != null),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == UserId && e.ChatId == chat.Id && e.Pinned && e.PinnedAt != null);
     }
 
     [Fact]
@@ -168,7 +152,7 @@ public class SetChatListStateCommandHandlerTests
     }
 
     [Fact]
-    public async Task SetChatMarkedUnread_SetsFlagOnlyForCallerAndPublishesState()
+    public async Task SetChatMarkedUnread_SetsFlagOnlyForCallerAndWritesStateToOutbox()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
 
@@ -176,10 +160,16 @@ public class SetChatListStateCommandHandlerTests
 
         (await MemberOf(chat.Id, UserId)).MarkedUnread.Should().BeTrue();
         (await MemberOf(chat.Id, PeerId)).MarkedUnread.Should().BeFalse();
-        _h.PublishEndpointMock.Verify(
-            p => p.Publish(
-                It.Is<ChatListStateChangedEvent>(e => e.UserId == UserId && e.MarkedUnread),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e => e.UserId == UserId && e.MarkedUnread);
+    }
+
+    [Fact]
+    public async Task SetChatMarkedUnread_SameValue_WritesNoOutboxRow()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
+
+        await MarkedUnreadHandler(UserId).Handle(new SetChatMarkedUnreadCommand { ChatId = chat.Id, MarkedUnread = false }, CancellationToken.None);
+
+        (await _h.ChatListStateOutbox()).Should().BeEmpty();
     }
 }
