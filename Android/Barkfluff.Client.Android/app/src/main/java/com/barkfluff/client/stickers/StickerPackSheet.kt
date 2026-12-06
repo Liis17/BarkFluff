@@ -243,6 +243,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
     }
 
     companion object {
+        const val TAG = "sticker_pack_sheet"
         const val RESULT_KEY = "sticker_pack_sheet_result"
         const val RESULT_STICKER = "sticker"
         const val RESULT_PACKS_CHANGED = "packs_changed"

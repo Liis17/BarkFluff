@@ -165,7 +165,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         } else {
             clearConsumedRouteIntent()
         }
-        handlePendingDeepLink()
         checkForUpdates()
         registerPrekeyBundleIfNeeded()
         startRealtimeAfterLogin()
@@ -205,6 +204,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     override fun onResume() {
         super.onResume()
         if (AppLockGate.isDeferredCreate(this)) return
+        // Покрывает холодный старт и живую activity: DeepLinkActivity кладёт ссылку в pendingDeepLink
+        // и запускает SplashActivity, который возвращает пользователя в уже открытый MainActivity.
+        handlePendingDeepLink()
         if (::binding.isInitialized) {
             applyBottomNavigationVisibility()
             if (!isPhoneFloatingNavigation()) {
@@ -426,9 +428,13 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         when (val command = DeepLinkHandler.parse(pendingLink)) {
             is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
-            is DeepLinkCommand.OpenStickerPack -> StickerPackSheet
-                .newInstance(StickerPackSheet.Source.SHORT_NAME, command.shortName, allowSend = false)
-                .show(supportFragmentManager, "sticker_pack_sheet")
+            is DeepLinkCommand.OpenStickerPack -> {
+                if (supportFragmentManager.findFragmentByTag(StickerPackSheet.TAG) == null) {
+                    StickerPackSheet
+                        .newInstance(StickerPackSheet.Source.SHORT_NAME, command.shortName, allowSend = false)
+                        .show(supportFragmentManager, StickerPackSheet.TAG)
+                }
+            }
             else -> Unit
         }
     }

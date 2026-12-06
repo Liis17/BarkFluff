@@ -324,7 +324,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     companion object {
-        private const val STICKER_PACK_TAG = "sticker_pack_sheet"
+        private const val STICKER_PACK_TAG = StickerPackSheet.TAG
         private const val TAG = "ChatActivity"
         private const val IMAGE_PICKER_TAG = "ImagePickerBottomSheet"
         private const val EXTRA_CHAT_ID = "chat_id"
