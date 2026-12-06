@@ -1322,7 +1322,7 @@ class ChatsViewModel @Inject constructor(
         if (!wasListed) scheduleChatListRefresh()
         applyFolderFilter()
         persistChatList()
-        returnFromArchiveIfNeeded(event.chatId)
+        returnFromArchiveIfNeeded(event.chatId, msg.senderId)
     }
 
     private suspend fun handleMessageRead(event: barkfluff.updates.UpdatesApiOuterClass.MessageReadEvent) {
@@ -1338,7 +1338,7 @@ class ChatsViewModel @Inject constructor(
         if (!wasListed) scheduleChatListRefresh()
         applyFolderFilter()
         persistChatList()
-        returnFromArchiveIfNeeded(chatId)
+        returnFromArchiveIfNeeded(chatId, senderId)
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -1482,10 +1482,16 @@ class ChatsViewModel @Inject constructor(
         _events.tryEmit(ChatsEvent.ChatActionFailed(messageRes))
     }
 
-    /** Новое сообщение возвращает архивный чат в список, если его уведомления не выключены. */
-    private fun returnFromArchiveIfNeeded(chatId: String) {
+    /** Входящее сообщение возвращает архивный чат в список, если его уведомления не выключены. */
+    private fun returnFromArchiveIfNeeded(chatId: String, senderId: Long) {
         val chat = chatById(chatId) ?: return
-        if (chatListStateSupported && returnsFromArchiveOnNewMessage(chat, isChatMuted(chatId))) {
+        val incoming = returnsFromArchiveOnNewMessage(
+            chat = chat,
+            muted = isChatMuted(chatId),
+            senderId = senderId,
+            currentUserId = globalParam.userId,
+        )
+        if (chatListStateSupported && incoming) {
             setArchived(chatId, false)
         }
     }

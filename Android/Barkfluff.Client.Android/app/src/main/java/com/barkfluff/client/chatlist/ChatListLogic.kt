@@ -54,9 +54,16 @@ internal fun chatUnreadBadgeCount(chat: ChatSummary): Long = when {
     else -> 0L
 }
 
-/** Новое сообщение возвращает архивный чат из архива, если его уведомления не выключены. */
-internal fun returnsFromArchiveOnNewMessage(chat: ChatSummary, muted: Boolean): Boolean =
-    chat.archived && !muted
+/**
+ * Входящее сообщение возвращает архивный чат из архива, если его уведомления не выключены.
+ * Своё сообщение чат из архива не возвращает: так же, как ListChats на сервере.
+ */
+internal fun returnsFromArchiveOnNewMessage(
+    chat: ChatSummary,
+    muted: Boolean,
+    senderId: Long,
+    currentUserId: Long,
+): Boolean = chat.archived && !muted && senderId != currentUserId
 
 /**
  * Чаты одной страницы списка: «Все» (без архивных и, если включено, без чатов из папок) либо папка.

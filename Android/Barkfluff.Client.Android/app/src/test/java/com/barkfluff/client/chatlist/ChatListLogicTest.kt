@@ -58,11 +58,17 @@ class ChatListLogicTest {
     }
 
     @Test
-    fun `new message returns an archived chat unless its notifications are muted`() {
+    fun `incoming message returns an archived chat unless its notifications are muted`() {
         val archived = chat("a", archived = true)
-        assertTrue(returnsFromArchiveOnNewMessage(archived, muted = false))
-        assertFalse(returnsFromArchiveOnNewMessage(archived, muted = true))
-        assertFalse(returnsFromArchiveOnNewMessage(chat("b"), muted = false))
+        assertTrue(returnsFromArchiveOnNewMessage(archived, muted = false, senderId = 2L, currentUserId = 1L))
+        assertFalse(returnsFromArchiveOnNewMessage(archived, muted = true, senderId = 2L, currentUserId = 1L))
+        assertFalse(returnsFromArchiveOnNewMessage(chat("b"), muted = false, senderId = 2L, currentUserId = 1L))
+    }
+
+    @Test
+    fun `own message does not return an archived chat`() {
+        val archived = chat("a", archived = true)
+        assertFalse(returnsFromArchiveOnNewMessage(archived, muted = false, senderId = 1L, currentUserId = 1L))
     }
 
     @Test
