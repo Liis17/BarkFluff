@@ -506,10 +506,13 @@
     <string name="personalization_blur_strength">Intensidad del desenfoque</string>
     <string name="personalization_dim_background">Oscurecer el fondo</string>
     <string name="personalization_folders">Carpetas</string>
-    <string name="personalization_compact_folders">Carpetas compactas</string>
-    <string name="personalization_compact_folders_subtitle">Mostrar solo el icono</string>
-    <string name="personalization_folder_tabs_no_outline">Quitar bordes de carpetas</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Mantener solo iconos y resaltado de la carpeta activa</string>
+    <string name="personalization_folder_tab_style">Estilo de pestañas de carpetas</string>
+    <string name="folder_tab_style_underline">Subrayado</string>
+    <string name="folder_tab_style_icon_above">Icono encima del nombre</string>
+    <string name="folder_tab_style_icon_only">Solo iconos</string>
+    <string name="folder_tab_style_tiles">Mosaicos</string>
+    <string name="folder_tab_style_preview_all">Todos</string>
+    <string name="folder_tab_style_preview_work">Trabajo</string>
     <string name="personalization_exclude_from_all">Ocultar chats de «Todos los chats»</string>
     <string name="personalization_exclude_from_all_subtitle">Si un chat está en una carpeta, no se mostrará en la pestaña «Todos los chats»</string>
     <string name="personalization_chat_background">Fondo de los chats</string>

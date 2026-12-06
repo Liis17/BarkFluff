@@ -212,7 +212,7 @@ internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
     federatedStatus = federatedStatus.toFederatedChatStatus(),
     archived = archived,
     pinned = pinned,
-    pinnedAt = if (pinned) pinnedAt.toEpochMillis() else 0L,
+    pinnedAt = pinnedAt,
     markedUnread = markedUnread,
 )
 

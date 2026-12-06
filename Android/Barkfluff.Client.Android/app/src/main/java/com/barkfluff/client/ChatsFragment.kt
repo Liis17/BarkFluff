@@ -274,7 +274,7 @@ class ChatsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        // Перерендерить сегмент папок с актуальными настройками компактности
+        // Перерендерить сегмент папок с актуальным стилем вкладок
         if (_binding != null && ::foldersAdapter.isInitialized && viewModel.uiState.value.folders.isNotEmpty()) {
             renderFolderTabs()
         }
@@ -568,6 +568,7 @@ class ChatsFragment : Fragment() {
 
         val allChatsItem = FolderTabsAdapter.Item(
             id = null,
+            iconKey = "",
             icon = "",
             name = getString(R.string.all_chats),
             unreadCount = computeAllChatsUnread(state)
@@ -575,6 +576,7 @@ class ChatsFragment : Fragment() {
         val folderItems = state.folders.map { folder ->
             FolderTabsAdapter.Item(
                 id = folder.folderId,
+                iconKey = folder.folderIconKey,
                 icon = folder.folderIcon,
                 name = folder.folderName,
                 unreadCount = computeFolderUnread(state, folder.chatIds)
@@ -582,8 +584,7 @@ class ChatsFragment : Fragment() {
         }
         foldersAdapter.submit(
             newItems = listOf(allChatsItem) + folderItems,
-            compact = globalParam.compactFolders,
-            noOutline = globalParam.folderTabsNoOutline,
+            style = globalParam.folderTabStyle,
             selected = state.selectedFolderId
         )
     }

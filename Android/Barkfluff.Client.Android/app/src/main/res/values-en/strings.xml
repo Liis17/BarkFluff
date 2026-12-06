@@ -511,10 +511,13 @@
     <string name="personalization_blur_strength">Blur strength</string>
     <string name="personalization_dim_background">Background dimming</string>
     <string name="personalization_folders">Folders</string>
-    <string name="personalization_compact_folders">Compact folders</string>
-    <string name="personalization_compact_folders_subtitle">Show icon only</string>
-    <string name="personalization_folder_tabs_no_outline">Remove folder outlines</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Keep only icons and active folder highlight</string>
+    <string name="personalization_folder_tab_style">Folder tab style</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon above name</string>
+    <string name="folder_tab_style_icon_only">Icons only</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Hide chats from “All chats”</string>
     <string name="personalization_exclude_from_all_subtitle">If a chat is in a folder, it won\'t show in the “All chats” tab</string>
     <string name="personalization_chat_background">Chat background</string>

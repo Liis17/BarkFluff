@@ -611,10 +611,13 @@
     <string name="personalization_blur_strength">Сила размытия</string>
     <string name="personalization_dim_background">Затемнение фона</string>
     <string name="personalization_folders">Папки</string>
-    <string name="personalization_compact_folders">Компактные папки</string>
-    <string name="personalization_compact_folders_subtitle">Показывать только иконку</string>
-    <string name="personalization_folder_tabs_no_outline">Убрать обводку у папок</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Оставить только иконку и подсветку активной папки</string>
+    <string name="personalization_folder_tab_style">Стиль вкладок папок</string>
+    <string name="folder_tab_style_underline">Подчёркивание</string>
+    <string name="folder_tab_style_icon_above">Иконка над названием</string>
+    <string name="folder_tab_style_icon_only">Только иконки</string>
+    <string name="folder_tab_style_tiles">Плитки</string>
+    <string name="folder_tab_style_preview_all">Все</string>
+    <string name="folder_tab_style_preview_work">Работа</string>
     <string name="personalization_exclude_from_all">Убирать чаты из «Все чаты»</string>
     <string name="personalization_exclude_from_all_subtitle">Если чат входит в папку, он не будет показан во вкладке «Все чаты»</string>
     <string name="personalization_main_tabs">Панель вкладок</string>
