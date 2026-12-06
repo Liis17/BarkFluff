@@ -306,20 +306,7 @@
     <string name="private_chat_invite_decline">Decline</string>
     <string name="private_chat_invite_prompt">%1$s invites you to a private chat</string>
     <string name="private_chat_title">Private chat</string>
-    <string name="private_chat_description">Passphrase-based encryption. The chat is available on all your devices.</string>
-    <string name="secret_chat_description">End-to-end encryption through Signal Protocol. Linked to one device of the other person.</string>
-    <string name="encrypted_chat_type">Chat type</string>
-    <string name="encrypted_chat_type_private">Private</string>
-    <string name="encrypted_chat_type_secret">Secret</string>
-    <string name="encrypted_chat_peer">Peer</string>
-    <string name="encrypted_chat_peer_device">Peer device</string>
-    <string name="encrypted_chat_create">Create chat</string>
-    <string name="encrypted_chat_new_title">New encrypted chat</string>
-    <string name="hint_peer_user_id">User ID</string>
-    <string name="hint_passphrase">Passphrase</string>
     <string name="encrypted_chat_passphrase_helper">At least 6 characters. Share the passphrase via a secure channel</string>
-    <string name="encrypted_chat_initial_helper">Will be sent along with the invitation</string>
-    <string name="hint_first_message">First message</string>
     <string name="hint_encrypted_message">Encrypted message</string>
     <string name="hint_secret_message">Secret message</string>
 
@@ -346,9 +333,6 @@
     <string name="search_users_title">Search users</string>
     <string name="search_users_prompt_title">Who are you looking for?</string>
     <string name="search_users_hint_long">Enter first name, last name or username (at least 3 characters)</string>
-    <string name="search_private_hint">Find a user for a private chat</string>
-    <string name="search_private_title">Who should join the private chat?</string>
-    <string name="search_private_description">Choose a user to start a private chat</string>
     <string name="search_too_short">Enter at least 3 characters</string>
     <string name="search_loading">Searching for users…</string>
     <string name="search_error_title">Search couldn’t be completed</string>
@@ -854,7 +838,6 @@
 
     <!-- Accessibility and recently added UI -->
     <string name="cd_create_chat">Create chat</string>
-    <string name="private_chat_password_title">Private chat</string>
     <string name="private_chat_password_hint">Shared password</string>
     <string name="private_chat_remember_password">Save password on this device</string>
     <string name="private_chat_lock_description">Private chat</string>
@@ -1112,29 +1095,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">No devices with a prekey bundle</string>
-     <string name="encrypted_devices_load_failed">Couldn\'t load devices: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Enter a valid peer ID</string>
-    <string name="encrypted_passphrase_too_short">The passphrase must be at least 6 characters</string>
     <string name="private_chat_created">Private chat created. Wait for the other person to connect.</string>
     <string name="private_chat_existing_opened">Opened existing private chat</string>
      <string name="private_chat_create_failed">Couldn\'t create the chat: %1$s</string>
-    <string name="secret_initial_message_required">Enter the first message</string>
-    <string name="secret_peer_no_devices">The other person has no devices with a prekey bundle</string>
     <string name="secret_invite_sent">Secret chat invitation sent. Waiting for confirmation.</string>
      <string name="secret_chat_create_failed">Couldn\'t create the secret chat: %1$s</string>
     <string name="private_invite_accepted_by_peer">The other person accepted the private chat</string>
     <string name="private_invite_declined_by_peer">The other person declined the private chat</string>
-    <string name="secret_chat_confirmed">Secret chat confirmed</string>
-    <string name="secret_chat_declined_by_peer">The other person declined the secret chat</string>
     <string name="private_invite_title">Private chat invitation</string>
     <string name="private_invite_message">User %1$d invited you to a private chat. Enter the shared passphrase to decrypt it.</string>
-    <string name="secret_invite_title">Secret chat invitation</string>
-    <string name="secret_invite_message">User %1$d (device %2$s) wants to start a secret chat with this device.\n\nThis uses Signal Double Ratchet — messages are visible only on this device and are not stored on the server.</string>
     <string name="private_chat_accepted">Private chat accepted</string>
      <string name="private_chat_accept_failed">Couldn\'t accept the chat: %1$s</string>
-    <string name="secret_chat_started">Secret chat started</string>
-     <string name="secret_chat_accept_failed">Couldn\'t accept: %1$s</string>
     <string name="passphrase_dialog_title">Enter passphrase</string>
     <string name="private_chat_accept_message">This chat is encrypted with a shared password. Enter the passphrase to accept the request.</string>
     <string name="private_chat_unlock_message">This chat is encrypted with a shared password. Enter the passphrase to decrypt the history.</string>
@@ -1144,11 +1115,7 @@
      <string name="private_chat_history_load_failed">Couldn\'t load history: %1$s</string>
      <string name="private_chat_message_send_failed">Couldn\'t send: %1$s</string>
      <string name="chat_open_failed_detail">Couldn\'t open the chat: %1$s</string>
-    <string name="private_chat_password_description">Both participants need the shared password to decrypt messages.</string>
-    <string name="private_chat_password_too_short">The password must contain at least 6 characters</string>
      <string name="private_chat_open_failed">Couldn\'t open the private chat: %1$s</string>
-    <string name="private_chat_create_uncertain_title">Private chat creation status is unknown</string>
-    <string name="private_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
     <string name="encrypted_chat_create_uncertain_title">Chat creation status is unknown</string>
     <string name="encrypted_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
 

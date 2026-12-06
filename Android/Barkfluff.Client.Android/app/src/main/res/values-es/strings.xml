@@ -301,20 +301,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Chat privado</string>
-    <string name="private_chat_description">Cifrado basado en contraseña. El chat está disponible en todos tus dispositivos.</string>
-    <string name="secret_chat_description">Cifrado de extremo a extremo mediante Signal Protocol. Vinculado a un dispositivo del interlocutor.</string>
-    <string name="encrypted_chat_type">Tipo de chat</string>
-    <string name="encrypted_chat_type_private">Privado</string>
-    <string name="encrypted_chat_type_secret">Secreto</string>
-    <string name="encrypted_chat_peer">Interlocutor</string>
-    <string name="encrypted_chat_peer_device">Dispositivo del interlocutor</string>
-    <string name="encrypted_chat_create">Crear chat</string>
-    <string name="encrypted_chat_new_title">Nuevo chat cifrado</string>
-    <string name="hint_peer_user_id">ID de usuario</string>
-    <string name="hint_passphrase">Frase de contraseña</string>
     <string name="encrypted_chat_passphrase_helper">Mínimo 6 caracteres. Comparte la frase por un canal seguro</string>
-    <string name="encrypted_chat_initial_helper">Se enviará junto con la invitación</string>
-    <string name="hint_first_message">Primer mensaje</string>
     <string name="hint_encrypted_message">Mensaje cifrado</string>
     <string name="hint_secret_message">Mensaje secreto</string>
 
@@ -341,9 +328,6 @@
     <string name="search_users_title">Buscar usuarios</string>
     <string name="search_users_prompt_title">¿A quién buscas?</string>
     <string name="search_users_hint_long">Introduce nombre, apellido o usuario (mínimo 3 caracteres)</string>
-    <string name="search_private_hint">Buscar un usuario para un chat privado</string>
-    <string name="search_private_title">¿Quién se unirá al chat privado?</string>
-    <string name="search_private_description">Elige un usuario para iniciar un chat privado</string>
     <string name="search_too_short">Introduce al menos 3 caracteres</string>
     <string name="search_loading">Buscando usuarios…</string>
     <string name="search_error_title">No se pudo completar la búsqueda</string>
@@ -858,7 +842,6 @@
     <string name="private_chat_invite_decline">Rechazar</string>
     <string name="private_chat_invite_prompt">%1$s te invita a un chat privado</string>
     <string name="cd_create_chat">Crear chat</string>
-    <string name="private_chat_password_title">Chat privado</string>
     <string name="private_chat_password_hint">Contraseña compartida</string>
     <string name="private_chat_remember_password">Guardar la contraseña en este dispositivo</string>
     <string name="private_chat_lock_description">Chat privado</string>
@@ -1116,29 +1099,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">No hay dispositivos con prekey-bundle</string>
-    <string name="encrypted_devices_load_failed">No se pudieron cargar los dispositivos: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Introduce un ID válido del interlocutor</string>
-    <string name="encrypted_passphrase_too_short">La passphrase debe tener al menos 6 caracteres</string>
     <string name="private_chat_created">Chat privado creado. Espera a que se conecte la otra persona.</string>
     <string name="private_chat_existing_opened">Chat privado existente abierto</string>
     <string name="private_chat_create_failed">No se pudo crear el chat: %1$s</string>
-    <string name="secret_initial_message_required">Introduce el primer mensaje</string>
-    <string name="secret_peer_no_devices">La otra persona no tiene dispositivos con prekey-bundle</string>
     <string name="secret_invite_sent">Invitación al chat secreto enviada. Esperando confirmación.</string>
     <string name="secret_chat_create_failed">No se pudo crear el chat secreto: %1$s</string>
     <string name="private_invite_accepted_by_peer">La otra persona aceptó el chat privado</string>
     <string name="private_invite_declined_by_peer">La otra persona rechazó el chat privado</string>
-    <string name="secret_chat_confirmed">Chat secreto confirmado</string>
-    <string name="secret_chat_declined_by_peer">La otra persona rechazó el chat secreto</string>
     <string name="private_invite_title">Invitación al chat privado</string>
     <string name="private_invite_message">El usuario %1$d te invitó a un chat privado. Introduce la passphrase compartida para descifrarlo.</string>
-    <string name="secret_invite_title">Invitación al chat secreto</string>
-    <string name="secret_invite_message">El usuario %1$d (dispositivo %2$s) quiere iniciar un chat secreto con este dispositivo.\n\nUsa Signal Double Ratchet: los mensajes solo son visibles en este dispositivo y no se guardan en el servidor.</string>
     <string name="private_chat_accepted">Chat privado aceptado</string>
     <string name="private_chat_accept_failed">No se pudo aceptar el chat: %1$s</string>
-    <string name="secret_chat_started">Chat secreto iniciado</string>
-    <string name="secret_chat_accept_failed">No se pudo aceptar: %1$s</string>
     <string name="passphrase_dialog_title">Introduce la passphrase</string>
     <string name="private_chat_accept_message">Este chat está cifrado con una contraseña compartida. Introduce la passphrase para aceptar la solicitud.</string>
     <string name="private_chat_unlock_message">Este chat está cifrado con una contraseña compartida. Introduce la passphrase para descifrar el historial.</string>
@@ -1148,11 +1119,7 @@
     <string name="private_chat_history_load_failed">No se pudo cargar el historial: %1$s</string>
     <string name="private_chat_message_send_failed">No se pudo enviar: %1$s</string>
     <string name="chat_open_failed_detail">No se pudo abrir el chat: %1$s</string>
-    <string name="private_chat_password_description">Ambos participantes necesitan la contraseña compartida para descifrar los mensajes.</string>
-    <string name="private_chat_password_too_short">La contraseña debe tener al menos 6 caracteres</string>
     <string name="private_chat_open_failed">No se pudo abrir el chat privado: %1$s</string>
-    <string name="private_chat_create_uncertain_title">Se desconoce si se creó el chat privado</string>
-    <string name="private_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
     <string name="encrypted_chat_create_uncertain_title">Se desconoce si se creó el chat</string>
     <string name="encrypted_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
 
