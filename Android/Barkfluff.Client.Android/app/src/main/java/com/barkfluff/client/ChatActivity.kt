@@ -211,6 +211,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var regularChatStarted: Boolean = false
     private var otherUserId: Long = 0L
     private var peerAccountStatus: AccountStatus = AccountStatus.ACTIVE
+    private var peerIsBot: Boolean = false
     private var peerStatusLookupUserId: Long = 0L
     private var currentUserId: Long = 0L
     private var supportsDrafts: Boolean = false
@@ -370,6 +371,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         const val KIND_REGULAR = 0
         const val KIND_PRIVATE = 1
         const val KIND_SECRET = 2
+        private const val CHAT_MENU_MUTE = 1
+        private const val CHAT_MENU_PRIVATE_CHAT = 2
+        private const val CHAT_MENU_SECRET_CHAT = 3
 
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
@@ -1538,6 +1542,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             if (otherUserId != userId) return@launch
             val wasRestricted = peerAccountStatus != AccountStatus.ACTIVE
             peerAccountStatus = user.accountStatus
+            peerIsBot = user.isBot
             if (peerAccountStatus != AccountStatus.ACTIVE) {
                 applyRestrictedPeer()
             } else if (wasRestricted) {
@@ -4156,16 +4161,41 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     /** Контекстное меню чата (кнопка «три точки»): переключение уведомлений. */
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(M3ContextMenu.Item(
-                id = 1,
+        val items = buildList {
+            add(M3ContextMenu.Item(
+                id = CHAT_MENU_MUTE,
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
-            )),
+            ))
+            if (canStartEncryptedChat()) {
+                add(M3ContextMenu.Item(CHAT_MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
+                if (globalParam.secretChatsEnabled) {
+                    add(M3ContextMenu.Item(CHAT_MENU_SECRET_CHAT, getString(R.string.create_chat_secret), R.drawable.icon_security))
+                }
+            }
+        }
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
-            onItemSelected = { toggleChatMute() },
+            onItemSelected = { item ->
+                when (item.id) {
+                    CHAT_MENU_MUTE -> toggleChatMute()
+                    CHAT_MENU_PRIVATE_CHAT -> openNewEncryptedChat(NewPrivateChatActivity::class.java)
+                    CHAT_MENU_SECRET_CHAT -> openNewEncryptedChat(NewSecretChatActivity::class.java)
+                }
+            },
         )
+    }
+
+    /** Только обычный личный чат: не группа, не «Избранное», не бот и не ограниченный аккаунт. */
+    private fun canStartEncryptedChat(): Boolean =
+        intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR &&
+            !isGroupChat && !isSavedMessages && otherUserId > 0L && !peerIsBot &&
+            peerAccountStatus == AccountStatus.ACTIVE
+
+    private fun openNewEncryptedChat(target: Class<out NewEncryptedChatActivity>) {
+        startActivity(Intent(this, target).putExtra(NewEncryptedChatActivity.EXTRA_PEER_USER_ID, otherUserId))
     }
 
     private fun toggleChatMute() {
