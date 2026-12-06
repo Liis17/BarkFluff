@@ -111,6 +111,32 @@ public enum Barkfluff_Updates_UpdatesApi: Sendable {
                 type: .serverStreaming
             )
         }
+        /// Namespace for "SubscribeChatHidden" metadata.
+        public enum SubscribeChatHidden: Sendable {
+            /// Request type for "SubscribeChatHidden".
+            public typealias Input = Barkfluff_Updates_SubscribeChatHiddenRequest
+            /// Response type for "SubscribeChatHidden".
+            public typealias Output = Barkfluff_Updates_ChatHiddenEvent
+            /// Descriptor for "SubscribeChatHidden".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.updates.UpdatesApi"),
+                method: "SubscribeChatHidden",
+                type: .serverStreaming
+            )
+        }
+        /// Namespace for "SubscribeChatFoldersChanged" metadata.
+        public enum SubscribeChatFoldersChanged: Sendable {
+            /// Request type for "SubscribeChatFoldersChanged".
+            public typealias Input = Barkfluff_Updates_SubscribeChatFoldersChangedRequest
+            /// Response type for "SubscribeChatFoldersChanged".
+            public typealias Output = Barkfluff_Updates_ChatFoldersChangedEvent
+            /// Descriptor for "SubscribeChatFoldersChanged".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.updates.UpdatesApi"),
+                method: "SubscribeChatFoldersChanged",
+                type: .serverStreaming
+            )
+        }
         /// Namespace for "SubscribePrivateMessages" metadata.
         public enum SubscribePrivateMessages: Sendable {
             /// Request type for "SubscribePrivateMessages".
@@ -147,6 +173,19 @@ public enum Barkfluff_Updates_UpdatesApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.updates.UpdatesApi"),
                 method: "SubscribePrivateMessageDeletes",
+                type: .serverStreaming
+            )
+        }
+        /// Namespace for "SubscribePrivateMessagesRead" metadata.
+        public enum SubscribePrivateMessagesRead: Sendable {
+            /// Request type for "SubscribePrivateMessagesRead".
+            public typealias Input = Barkfluff_Updates_SubscribePrivateMessagesReadRequest
+            /// Response type for "SubscribePrivateMessagesRead".
+            public typealias Output = Barkfluff_Updates_PrivateMessagesReadEvent
+            /// Descriptor for "SubscribePrivateMessagesRead".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.updates.UpdatesApi"),
+                method: "SubscribePrivateMessagesRead",
                 type: .serverStreaming
             )
         }
@@ -224,9 +263,12 @@ public enum Barkfluff_Updates_UpdatesApi: Sendable {
             SubscribeMessagesPinned.descriptor,
             SubscribeMessagesUnpinned.descriptor,
             SubscribeAllMessagesUnpinned.descriptor,
+            SubscribeChatHidden.descriptor,
+            SubscribeChatFoldersChanged.descriptor,
             SubscribePrivateMessages.descriptor,
             SubscribePrivateMessageEdits.descriptor,
             SubscribePrivateMessageDeletes.descriptor,
+            SubscribePrivateMessagesRead.descriptor,
             SubscribePrivateChatInvites.descriptor,
             SubscribePrivateChatInviteResolutions.descriptor,
             SubscribeSecretChatInvites.descriptor,
@@ -408,6 +450,53 @@ extension Barkfluff_Updates_UpdatesApi {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_AllMessagesUnpinnedEvent>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "SubscribeChatHidden" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на скрытие/удаление чатов (DeleteChat) на всех своих устройствах
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatHiddenRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatHiddenRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatHiddenEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func subscribeChatHidden<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatHiddenRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatHiddenRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatHiddenEvent>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatHiddenEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SubscribeChatFoldersChanged" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на изменения своих папок чатов (на любом устройстве). Событие — сигнал
+        /// > без данных: клиент перечитывает папки через UsersApi.GetChatFolders.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatFoldersChangedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatFoldersChangedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatFoldersChangedEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func subscribeChatFoldersChanged<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatFoldersChangedEvent>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatFoldersChangedEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "SubscribePrivateMessages" method.
         ///
         /// > Source IDL Documentation:
@@ -475,6 +564,29 @@ extension Barkfluff_Updates_UpdatesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_EncryptedMessageDeletedEvent>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_EncryptedMessageDeletedEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SubscribePrivateMessagesRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Изменение read-state приватного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribePrivateMessagesReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribePrivateMessagesReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_PrivateMessagesReadEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func subscribePrivateMessagesRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_PrivateMessagesReadEvent>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_PrivateMessagesReadEvent>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "SubscribePrivateChatInvites" method.
@@ -829,6 +941,71 @@ extension Barkfluff_Updates_UpdatesApi {
             )
         }
 
+        /// Call the "SubscribeChatHidden" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на скрытие/удаление чатов (DeleteChat) на всех своих устройствах
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatHiddenRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatHiddenRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatHiddenEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func subscribeChatHidden<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatHiddenRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatHiddenRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatHiddenEvent>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatHiddenEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribeChatHidden.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SubscribeChatFoldersChanged" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на изменения своих папок чатов (на любом устройстве). Событие — сигнал
+        /// > без данных: клиент перечитывает папки через UsersApi.GetChatFolders.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatFoldersChangedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatFoldersChangedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatFoldersChangedEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func subscribeChatFoldersChanged<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatFoldersChangedEvent>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatFoldersChangedEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribeChatFoldersChanged.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "SubscribePrivateMessages" method.
         ///
         /// > Source IDL Documentation:
@@ -918,6 +1095,38 @@ extension Barkfluff_Updates_UpdatesApi {
             try await self.client.serverStreaming(
                 request: request,
                 descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribePrivateMessageDeletes.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SubscribePrivateMessagesRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Изменение read-state приватного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribePrivateMessagesReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribePrivateMessagesReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_PrivateMessagesReadEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func subscribePrivateMessagesRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_PrivateMessagesReadEvent>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_PrivateMessagesReadEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribePrivateMessagesRead.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1275,6 +1484,61 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
         )
     }
 
+    /// Call the "SubscribeChatHidden" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на скрытие/удаление чатов (DeleteChat) на всех своих устройствах
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatHiddenRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatHidden<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatHiddenRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatHiddenEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.subscribeChatHidden(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Updates_SubscribeChatHiddenRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Updates_ChatHiddenEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SubscribeChatFoldersChanged" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на изменения своих папок чатов (на любом устройстве). Событие — сигнал
+    /// > без данных: клиент перечитывает папки через UsersApi.GetChatFolders.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatFoldersChangedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatFoldersChanged<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatFoldersChangedEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.subscribeChatFoldersChanged(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Updates_ChatFoldersChangedEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SubscribePrivateMessages" method.
     ///
     /// > Source IDL Documentation:
@@ -1351,6 +1615,33 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Updates_SubscribePrivateMessageDeletesRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Updates_EncryptedMessageDeletedEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SubscribePrivateMessagesRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Изменение read-state приватного чата
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Updates_SubscribePrivateMessagesReadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribePrivateMessagesRead<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_PrivateMessagesReadEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.subscribePrivateMessagesRead(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Updates_PrivateMessagesReadEvent>(),
             options: options,
             onResponse: handleResponse
         )
@@ -1708,6 +1999,69 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
         )
     }
 
+    /// Call the "SubscribeChatHidden" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на скрытие/удаление чатов (DeleteChat) на всех своих устройствах
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatHidden<Result>(
+        _ message: Barkfluff_Updates_SubscribeChatHiddenRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatHiddenEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatHiddenRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.subscribeChatHidden(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SubscribeChatFoldersChanged" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на изменения своих папок чатов (на любом устройстве). Событие — сигнал
+    /// > без данных: клиент перечитывает папки через UsersApi.GetChatFolders.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatFoldersChanged<Result>(
+        _ message: Barkfluff_Updates_SubscribeChatFoldersChangedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatFoldersChangedEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatFoldersChangedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.subscribeChatFoldersChanged(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SubscribePrivateMessages" method.
     ///
     /// > Source IDL Documentation:
@@ -1795,6 +2149,37 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.subscribePrivateMessageDeletes(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SubscribePrivateMessagesRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Изменение read-state приватного чата
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribePrivateMessagesRead<Result>(
+        _ message: Barkfluff_Updates_SubscribePrivateMessagesReadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_PrivateMessagesReadEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Updates_SubscribePrivateMessagesReadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.subscribePrivateMessagesRead(
             request: request,
             options: options,
             onResponse: handleResponse

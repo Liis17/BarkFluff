@@ -111,6 +111,32 @@ public enum Barkfluff_Calls_CallsApi: Sendable {
                 type: .serverStreaming
             )
         }
+        /// Namespace for "ListCallHistory" metadata.
+        public enum ListCallHistory: Sendable {
+            /// Request type for "ListCallHistory".
+            public typealias Input = Barkfluff_Calls_ListCallHistoryRequest
+            /// Response type for "ListCallHistory".
+            public typealias Output = Barkfluff_Calls_ListCallHistoryResponse
+            /// Descriptor for "ListCallHistory".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.calls.CallsApi"),
+                method: "ListCallHistory",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetActiveCalls" metadata.
+        public enum GetActiveCalls: Sendable {
+            /// Request type for "GetActiveCalls".
+            public typealias Input = Barkfluff_Calls_GetActiveCallsRequest
+            /// Response type for "GetActiveCalls".
+            public typealias Output = Barkfluff_Calls_GetActiveCallsResponse
+            /// Descriptor for "GetActiveCalls".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.calls.CallsApi"),
+                method: "GetActiveCalls",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.calls.CallsApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             InitiateCall.descriptor,
@@ -119,7 +145,9 @@ public enum Barkfluff_Calls_CallsApi: Sendable {
             RejectCall.descriptor,
             EndCall.descriptor,
             SetCallAudioQuality.descriptor,
-            SubscribeCallEvents.descriptor
+            SubscribeCallEvents.descriptor,
+            ListCallHistory.descriptor,
+            GetActiveCalls.descriptor
         ]
     }
 }
@@ -278,6 +306,52 @@ extension Barkfluff_Calls_CallsApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Calls_CallEvent>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Calls_CallEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ListCallHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > История звонков пользователя (личные + групповые), курсорная пагинация
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Calls_ListCallHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Calls_ListCallHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Calls_ListCallHistoryResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func listCallHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Calls_ListCallHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Calls_ListCallHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Calls_ListCallHistoryResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_ListCallHistoryResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetActiveCalls" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Активные звонки в указанных чатах (для join-баннера)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Calls_GetActiveCallsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Calls_GetActiveCallsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Calls_GetActiveCallsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getActiveCalls<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Calls_GetActiveCallsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Calls_GetActiveCallsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Calls_GetActiveCallsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_GetActiveCallsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -512,6 +586,74 @@ extension Barkfluff_Calls_CallsApi {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "ListCallHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > История звонков пользователя (личные + групповые), курсорная пагинация
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Calls_ListCallHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Calls_ListCallHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Calls_ListCallHistoryResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func listCallHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Calls_ListCallHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Calls_ListCallHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Calls_ListCallHistoryResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_ListCallHistoryResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Calls_CallsApi.Method.ListCallHistory.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetActiveCalls" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Активные звонки в указанных чатах (для join-баннера)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Calls_GetActiveCallsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Calls_GetActiveCallsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Calls_GetActiveCallsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getActiveCalls<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Calls_GetActiveCallsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Calls_GetActiveCallsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Calls_GetActiveCallsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_GetActiveCallsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Calls_CallsApi.Method.GetActiveCalls.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -694,6 +836,64 @@ extension Barkfluff_Calls_CallsApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Calls_SubscribeCallEventsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Calls_CallEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListCallHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > История звонков пользователя (личные + групповые), курсорная пагинация
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Calls_ListCallHistoryRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listCallHistory<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Calls_ListCallHistoryRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_ListCallHistoryResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.listCallHistory(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Calls_ListCallHistoryRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Calls_ListCallHistoryResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetActiveCalls" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Активные звонки в указанных чатах (для join-баннера)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Calls_GetActiveCallsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getActiveCalls<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Calls_GetActiveCallsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_GetActiveCallsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getActiveCalls(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Calls_GetActiveCallsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Calls_GetActiveCallsResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -906,6 +1106,72 @@ extension Barkfluff_Calls_CallsApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.subscribeCallEvents(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListCallHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > История звонков пользователя (личные + групповые), курсорная пагинация
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listCallHistory<Result>(
+        _ message: Barkfluff_Calls_ListCallHistoryRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_ListCallHistoryResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Calls_ListCallHistoryRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.listCallHistory(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetActiveCalls" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Активные звонки в указанных чатах (для join-баннера)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getActiveCalls<Result>(
+        _ message: Barkfluff_Calls_GetActiveCallsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Calls_GetActiveCallsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Calls_GetActiveCallsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getActiveCalls(
             request: request,
             options: options,
             onResponse: handleResponse

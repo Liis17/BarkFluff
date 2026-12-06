@@ -46,10 +46,24 @@ public enum Barkfluff_Navigator_NavigatorApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetServerByName" metadata.
+        public enum GetServerByName: Sendable {
+            /// Request type for "GetServerByName".
+            public typealias Input = Barkfluff_Navigator_GetServerByNameRequest
+            /// Response type for "GetServerByName".
+            public typealias Output = Barkfluff_Navigator_GetServerByNameResponse
+            /// Descriptor for "GetServerByName".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.navigator.NavigatorApi"),
+                method: "GetServerByName",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.navigator.NavigatorApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ListServers.descriptor,
-            RegisterServer.descriptor
+            RegisterServer.descriptor,
+            GetServerByName.descriptor
         ]
     }
 }
@@ -105,6 +119,29 @@ extension Barkfluff_Navigator_NavigatorApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Navigator_RegisterServerResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Navigator_RegisterServerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetServerByName" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Найти сервер по DNS-домену федерации (реализация — Фаза 1)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Navigator_GetServerByNameRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Navigator_GetServerByNameRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Navigator_GetServerByNameResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getServerByName<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Navigator_GetServerByNameRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Navigator_GetServerByNameRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Navigator_GetServerByNameResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Navigator_GetServerByNameResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -183,6 +220,40 @@ extension Barkfluff_Navigator_NavigatorApi {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "GetServerByName" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Найти сервер по DNS-домену федерации (реализация — Фаза 1)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Navigator_GetServerByNameRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Navigator_GetServerByNameRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Navigator_GetServerByNameResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getServerByName<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Navigator_GetServerByNameRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Navigator_GetServerByNameRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Navigator_GetServerByNameResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Navigator_GetServerByNameResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Navigator_NavigatorApi.Method.GetServerByName.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -234,6 +305,35 @@ extension Barkfluff_Navigator_NavigatorApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Navigator_RegisterServerRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Navigator_RegisterServerResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetServerByName" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Найти сервер по DNS-домену федерации (реализация — Фаза 1)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Navigator_GetServerByNameRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getServerByName<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Navigator_GetServerByNameRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Navigator_GetServerByNameResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getServerByName(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Navigator_GetServerByNameRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Navigator_GetServerByNameResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -295,6 +395,39 @@ extension Barkfluff_Navigator_NavigatorApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.registerServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetServerByName" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Найти сервер по DNS-домену федерации (реализация — Фаза 1)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getServerByName<Result>(
+        _ message: Barkfluff_Navigator_GetServerByNameRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Navigator_GetServerByNameResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Navigator_GetServerByNameRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getServerByName(
             request: request,
             options: options,
             onResponse: handleResponse
