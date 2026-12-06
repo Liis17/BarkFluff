@@ -188,4 +188,30 @@ public class ListChatsChatListStateTests
         result.Chats.Single().Muted.Should().BeFalse();
         (await ReadMember(chat.Id)).ArchivedAt.Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task ResetArchivedAt_NewerArchivedAt_LeavesRowAndWritesNoOutbox()
+    {
+        var now = DateTime.UtcNow;
+        var chat = await SeedChatWithLastMessageAt(now);
+        await SetMember(chat.Id, m => m.ArchivedAt = now);
+
+        await _h.ChatsStorage.ResetArchivedAtAsync(UserId, [(chat.Id, now.AddHours(-1))]);
+
+        (await ReadMember(chat.Id)).ArchivedAt.Should().Be(now);
+        (await _h.ChatListStateOutbox()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ResetArchivedAt_MatchingArchivedAt_ClearsRowAndWritesOutbox()
+    {
+        var now = DateTime.UtcNow;
+        var chat = await SeedChatWithLastMessageAt(now);
+        await SetMember(chat.Id, m => m.ArchivedAt = now);
+
+        await _h.ChatsStorage.ResetArchivedAtAsync(UserId, [(chat.Id, now)]);
+
+        (await ReadMember(chat.Id)).ArchivedAt.Should().BeNull();
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e => e.UserId == UserId && !e.Archived);
+    }
 }
