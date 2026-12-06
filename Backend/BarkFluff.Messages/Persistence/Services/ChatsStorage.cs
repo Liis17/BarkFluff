@@ -51,12 +51,12 @@ public class ChatsStorage
                     : _context.Messages
                         .Where(m => m.ChatId == c.Id && !m.IsDeleted)
                         .Max(m => (DateTime?)m.SentAt) ?? c.CreatedAt,
-                // Архивный чат возвращается, если появилось видимое сообщение новее ArchivedAt.
+                // Архивный чат возвращается, если появилось видимое входящее сообщение новее ArchivedAt.
                 // NULL ArchivedAt даёт NULL в сравнении, то есть false.
                 HasMessageAfterArchive = c.Type == ChatType.Private
-                    ? _context.EncryptedMessages.Any(m => m.ChatId == c.Id && !m.IsDeleted
+                    ? _context.EncryptedMessages.Any(m => m.ChatId == c.Id && !m.IsDeleted && m.SenderId != userId
                         && m.SentAt > c.Members!.Where(x => x.UserId == userId).Select(x => x.ArchivedAt).FirstOrDefault())
-                    : _context.Messages.Any(m => m.ChatId == c.Id && !m.IsDeleted
+                    : _context.Messages.Any(m => m.ChatId == c.Id && !m.IsDeleted && m.SenderId != userId
                         && m.SentAt > c.Members!.Where(x => x.UserId == userId).Select(x => x.ArchivedAt).FirstOrDefault()),
             })
             // DeleteChat: чат скрыт у этого пользователя, пока после HiddenAt не появится
@@ -1009,10 +1009,10 @@ public class ChatsStorage
                 MemberMarkedUnread = item.Chat.Members!.Where(member => member.UserId == userId)
                     .Select(member => member.MarkedUnread).FirstOrDefault(),
                 HasMessageAfterArchive = item.Chat.Type == ChatType.Private
-                    ? _context.EncryptedMessages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted
+                    ? _context.EncryptedMessages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId
                         && message.SentAt > item.Chat.Members!.Where(member => member.UserId == userId)
                             .Select(member => member.ArchivedAt).FirstOrDefault())
-                    : _context.Messages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted
+                    : _context.Messages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId
                         && message.SentAt > item.Chat.Members!.Where(member => member.UserId == userId)
                             .Select(member => member.ArchivedAt).FirstOrDefault()),
                 CountUnread = item.Chat.Type == ChatType.Private

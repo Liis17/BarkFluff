@@ -135,6 +135,21 @@ public class ListChatsChatListStateTests
     }
 
     [Fact]
+    public async Task Handle_ArchivedChatWithOnlyOwnNewerMessage_StaysArchived()
+    {
+        var now = DateTime.UtcNow;
+        var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
+        await _h.SeedMessage(chat.Id, PeerId, "old", sentAt: now.AddHours(-2));
+        await SetMember(chat.Id, m => m.ArchivedAt = now.AddHours(-1));
+        await _h.SeedMessage(chat.Id, UserId, "own", sentAt: now);
+
+        var result = await CreateHandler(UserId).Handle(new ListChatsCommand { Skip = 0, Size = 10 }, CancellationToken.None);
+
+        result.Chats.Single().Archived.Should().BeTrue();
+        (await ReadMember(chat.Id)).ArchivedAt.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Handle_ArchivedChatWithNewerMessageButMuted_StaysArchived()
     {
         var now = DateTime.UtcNow;
