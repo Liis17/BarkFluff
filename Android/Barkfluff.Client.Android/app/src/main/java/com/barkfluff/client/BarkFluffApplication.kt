@@ -32,6 +32,7 @@ import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.editor.MediaEditCache
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
+import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.GrpcClientRegistry
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.notifications.NotificationHelper
@@ -72,6 +73,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -108,6 +110,8 @@ class BarkFluffApplication : Application() {
     @Inject lateinit var privateChatRepository: PrivateChatRepository
 
     @Inject lateinit var secretChatRepository: SecretChatRepository
+
+    @Inject lateinit var grpcApiTransport: GrpcApiTransport
 
     @Inject lateinit var callRepository: CallRepository
 
@@ -282,6 +286,7 @@ class BarkFluffApplication : Application() {
                     if (globalParam.userId > 0 && !globalParam.accessToken.isNullOrBlank() && globalParam.secretChatsEnabled) {
                         E2EBootstrap.ensurePrekeyBundleRegistered(applicationContext)
                         secretChatRepository.retryPendingOperations()
+                        reconcileSecretChatInvites()
                     }
                 }
                 startCallEventsUiBridge()
@@ -376,19 +381,76 @@ class BarkFluffApplication : Application() {
         if (secretChatEventsJob?.isActive == true) return
         secretChatEventsJob = applicationScope.launch {
             launch(Dispatchers.IO) {
-                realtimeService.scopedSecretChatResolutions.collect { scoped ->
-                    try {
-                        val globalParam = GlobalParam(this@BarkFluffApplication)
-                        if (!globalParam.secretChatsEnabled) return@collect
-                        if (CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return@collect
-                        secretChatRepository.markInviteResolution(scoped.event.inviteId, scoped.event.accepted)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        android.util.Log.w("BarkFluffApplication", "Secret invite resolution could not be saved", e)
-                    }
-                }
+                realtimeService.scopedSecretChatInvites.collect { scoped -> handleSecretChatInvite(scoped) }
             }
+            launch(Dispatchers.IO) {
+                realtimeService.scopedSecretChatResolutions.collect { scoped -> handleSecretChatResolution(scoped) }
+            }
+            launch(Dispatchers.IO) {
+                // The first value is the connection at start; onStart already reconciles, so only reconnects count.
+                realtimeService.messagesConnectionEpoch.drop(1).collect { reconcileSecretChatInvites() }
+            }
+        }
+    }
+
+    private suspend fun handleSecretChatInvite(scoped: RealtimeService.ScopedSecretChatInvite) {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return
+        try {
+            val invite = scoped.event
+            secretChatRepository.receiveIncomingInvite(
+                inviteId = invite.inviteId,
+                inviteGroupId = invite.inviteGroupId,
+                senderUserId = invite.senderUserId,
+                senderDeviceId = invite.senderDeviceId,
+                initialEnvelope = invite.initialEnvelope.toByteArray(),
+                serverExpiresAtSeconds = invite.expiresAt.seconds,
+            ).onSuccess { received ->
+                if (received?.isNew == true) NotificationHelper.showSecretInviteNotification(this, invite.inviteId)
+            }.onFailure {
+                android.util.Log.w("BarkFluffApplication", "Secret invite could not be stored: ${it::class.java.simpleName}")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite could not be stored", e)
+        }
+    }
+
+    private suspend fun handleSecretChatResolution(scoped: RealtimeService.ScopedSecretChatResolution) {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return
+        try {
+            val event = scoped.event
+            if (event.resolvedElsewhere) {
+                secretChatRepository.markInvitedElsewhere(event.inviteId)
+                NotificationHelper.cancelSecretInviteNotification(this, event.inviteId)
+            } else {
+                secretChatRepository.markInviteResolution(event.inviteId, event.accepted, event.recipientDeviceId)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite resolution could not be saved", e)
+        }
+    }
+
+    /**
+     * Сверяет локальные входящие инвайты с сервером: закрытые на другом устройстве и истёкшие удаляются
+     * вместе с уведомлениями. Без ответа сервера удаляются только истёкшие.
+     */
+    private suspend fun reconcileSecretChatInvites() {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || globalParam.userId <= 0 || globalParam.accessToken.isNullOrBlank()) return
+        try {
+            val serverPending = grpcApiTransport.listPendingSecretChatInvites().getOrNull()
+            secretChatRepository.reconcileIncomingInvites(serverPending).forEach {
+                NotificationHelper.cancelSecretInviteNotification(this, it)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite reconcile failed", e)
         }
     }
 

@@ -1034,6 +1034,51 @@ object NotificationHelper {
         }
     }
 
+    /**
+     * Нейтральное уведомление о входящем секретном инвайте: без имени собеседника и приветствия.
+     * Тап открывает список чатов, где приглашение принимается или отклоняется.
+     */
+    fun showSecretInviteNotification(context: Context, inviteId: String) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        if (inviteId.isBlank()) return
+        try {
+            val notificationTag = secretInviteNotificationTag(scopeId, inviteId)
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                notificationTag.hashCode(),
+                Intent(context, MainActivity::class.java).apply {
+                    action = Intent.ACTION_VIEW
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = NotificationCompat.Builder(context, CHANNEL_CHAT_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.resources.getColor(R.color.primary, null))
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.secret_invite_notification_text))
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setContentIntent(contentIntent)
+            try {
+                NotificationManagerCompat.from(context).notify(notificationTag, 0, builder.build())
+            } catch (e: SecurityException) {
+                Log.w(TAG, "No notification permission", e)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show secret invite notification", e)
+        }
+    }
+
+    /** Убирает уведомление инвайта, если он закрыт на другом устройстве, истёк или удалён. */
+    fun cancelSecretInviteNotification(context: Context, inviteId: String) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        NotificationManagerCompat.from(context).cancel(secretInviteNotificationTag(scopeId, inviteId), 0)
+    }
+
+    private fun secretInviteNotificationTag(scopeId: String, inviteId: String) = "secret-invite:$scopeId:$inviteId"
+
     fun showIncomingCallNotification(
         context: Context,
         callId: String,

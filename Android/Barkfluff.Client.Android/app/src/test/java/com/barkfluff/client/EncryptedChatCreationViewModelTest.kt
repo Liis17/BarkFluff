@@ -72,12 +72,36 @@ class EncryptedChatCreationViewModelTest {
         advanceUntilIdle()
     }
 
+    @Test
+    fun secretChatCreatePassesGreetingThroughAndReportsCreatedChat() = runTest(dispatcher) {
+        val state = SavedStateHandle()
+        var received: Pair<Long, String>? = null
+        val viewModel = viewModel(state, createSecret = { peerUserId, greeting ->
+            received = peerUserId to greeting
+            Result.success(EncryptedChatCreationResult("secret-1"))
+        })
+
+        viewModel.createSecret(202, "hello")
+        advanceUntilIdle()
+
+        assertEquals(202L to "hello", received)
+        val created = viewModel.state.value as EncryptedChatCreationState.Created
+        assertEquals(EncryptedChatCreationType.SECRET, created.type)
+        assertEquals("secret-1", created.chatId)
+    }
+
+    /** createPrivate stays last so that `viewModel(state) { ... }` keeps binding the private-chat operation. */
     private fun viewModel(
         state: SavedStateHandle,
-        createPrivate: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
+        createSecret: suspend (Long, String) -> Result<EncryptedChatCreationResult> = { _, _ ->
+            error("unexpected secret-chat create")
+        },
+        createPrivate: suspend (Long, String) -> Result<EncryptedChatCreationResult> = { _, _ ->
+            error("unexpected private-chat create")
+        },
     ) = EncryptedChatCreationViewModel(
         createPrivateOperation = createPrivate,
-        createSecretOperation = { _, _, _ -> error("unexpected secret-chat create") },
+        createSecretOperation = createSecret,
         savedStateHandle = state,
         testConstructorMarker = Unit,
     )

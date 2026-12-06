@@ -1737,4 +1737,19 @@
     <string name="chat_pinned">Закреплён</string>
     <string name="archive_title">Архив</string>
     <string name="archive_empty">В архиве пока пусто</string>
+
+    <string name="new_private_chat_title">Новый приватный чат</string>
+    <string name="new_secret_chat_title">Новый секретный чат</string>
+    <string name="new_chat_change_user">Изменить</string>
+    <string name="new_chat_create_private">Создать приватный чат</string>
+    <string name="new_chat_create_secret">Создать секретный чат</string>
+    <string name="secret_chat_greeting_label">Приветствие</string>
+    <string name="secret_chat_greeting_helper">Необязательно. Собеседник увидит его в приглашении</string>
+    <string name="secret_invite_notification_text">Новое приглашение в секретный чат</string>
+    <string name="secret_invite_incoming_plain">%1$s хочет начать с вами секретный чат</string>
+    <string name="secret_invite_incoming_greeting">%1$s хочет начать с вами секретный чат: «%2$s»</string>
+    <string name="secret_invite_waiting">Ожидает подтверждения</string>
+    <string name="secret_invite_unavailable">Приглашение уже недоступно</string>
+    <string name="secret_invite_reject_failed">Не удалось отклонить приглашение</string>
+    <string name="secret_chat_icon_description">Секретный чат</string>
 </resources>

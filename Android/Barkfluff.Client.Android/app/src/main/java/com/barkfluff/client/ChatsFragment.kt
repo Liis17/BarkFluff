@@ -29,6 +29,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import androidx.activity.result.contract.ActivityResultContracts
 import com.barkfluff.client.adapter.ChatAdapter
+import com.barkfluff.client.adapter.SecretChatListRow
+import com.barkfluff.client.adapter.SecretChatRowKind
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
 import com.barkfluff.client.chatlist.ArchivePullGesture
@@ -259,6 +261,9 @@ class ChatsFragment : Fragment() {
                         getString(event.messageRes),
                         Snackbar.LENGTH_LONG
                     ).show()
+                    is ChatsEvent.OpenSecretChat -> startActivity(
+                        ChatActivity.secretChatIntent(requireContext(), secretChatId = event.chatId)
+                    )
                 }
             }
         }
@@ -578,8 +583,18 @@ class ChatsFragment : Fragment() {
             Log.e(TAG, "setupChatList: Failed to get URL for fileId=$fileId, error=${result.exceptionOrNull()?.message}")
             null
         }
-    }, onChatLongClick = { chat -> chatListActions.showMenu(chat) }).apply {
+    }, onChatLongClick = { chat -> chatListActions.showMenu(chat) },
+        onSecretRowClick = ::onSecretRowClicked,
+        onSecretAccept = viewModel::acceptSecretInvite,
+        onSecretReject = viewModel::rejectSecretInvite,
+    ).apply {
         currentUserId = globalParam.userId
+    }
+
+    /** Принятый секретный чат открывается; приглашения и ожидающие чаты действий по строке не имеют. */
+    private fun onSecretRowClicked(row: SecretChatListRow) {
+        if (row.kind != SecretChatRowKind.ACCEPTED) return
+        startActivity(ChatActivity.secretChatIntent(requireContext(), secretChatId = row.chatId))
     }
 
     /** Страница: свой RecyclerView, общий пул строк, жесты строки и вытягивание архива у верха «Все». */
@@ -640,7 +655,7 @@ class ChatsFragment : Fragment() {
         val adapter = recycler.adapter as? ChatAdapter ?: return null
         if (position !in 0 until adapter.itemCount) return null
         val item = adapter.displayItemAt(position)
-        return if (item.isFooter) null else item.chatData
+        return if (item.isFooter || item.secret != null) null else item.chatData
     }
 
     /** Страницы и списки из состояния ViewModel. Загрузка уже показана скелетоном, поэтому тут её нет. */
