@@ -55,11 +55,11 @@
 | [[Clients/DesignDocument]] | Продуктовый UI/UX ориентир из dd.md | — |
 | [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]] |
 | [[Clients/Windows-WPF]] | Legacy WPF клиент | [[Clients/Windows-WPF-ProjectMap|Карта]] |
-| [[Clients/Windows-WPF-V2]] | WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
-| [[Clients/Windows-WinUI]] | WinUI 3 клиент | — |
+| [[Clients/Windows-WPF-V2]] | Устаревший WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
+| [[Clients/Windows-WinUI]] | Актуальный Windows-клиент на WinUI 3 | — |
 | [[Clients/Windows-WebApiCore]] | Общий Windows транспорт/менеджеры | [[Clients/Windows-WebApiCore-ProjectMap|Карта]] |
 | [[Clients/Windows-UpdaterCLI]] | Отдельный legacy инсталлятор/апдейтер | — |
-| [[Clients/Linux-Qt]] | Qt 6/C++ клиент | — |
+| [[Clients/Linux-Qt]] | Отменённый Qt 6/C++ клиент | — |
 | [[Clients/macOS]] | SwiftUI клиент и общие Swift-пакеты | [[Clients/macOS-ProjectMap|Карта]] |
 | [[Clients/iOS]] | SwiftUI мобильный клиент | [[Clients/iOS-ProjectMap|Карта]] |
 | [[Clients/Developers-Web]] | React/Vite портал разработчиков | — |

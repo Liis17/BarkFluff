@@ -14,6 +14,8 @@
 
 ## Активность и состояние клиентов
 
+Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальный Windows-клиент — только WinUI. Эти клиенты не входят в матрицу и бэклог.
+
 | Клиент | Исходники | Коммитов с 2026-09-01 | Последнее изменение | Состояние |
 |---|---|---|---|---|
 | Android | `Android/` | 262 | 2026-12-05 | Эталон по функциям |
@@ -21,58 +23,57 @@
 | WinUI | `Windows/BarkFluff.Client.WinUI/`, `Windows/BarkFluff.Client.Core/` | ~39 | 2026-11-25 | Сильно отстаёт по группам и безопасности |
 | macOS | `Mac/Barkfluff/` | 16 | 2026-10-24 | Сильно отстаёт по сообщениям |
 | iOS | `iOS/Barkfluff/` + пакеты `Mac/Barkfluff/Packages/` | 6 | 2026-09-19 | Отстаёт сильнее macOS, нет нового входа |
-| Linux Qt | `Linux/` | 0 | 2026-06-29 | Заброшен, не собирается в monorepo |
-| WPF V2 | `Windows/BarkFluff.ClientV2.WPF/` | 1 | 2026-10-11 | Заморожен, заменён WinUI |
-| WPF legacy | `Windows/BarkFluff.Client.WPF/` | 1 | 2026-10-11 | Заморожен |
+| Linux Qt | `Linux/` | 0 | 2026-06-29 | Отменён |
+| WPF V2 | `Windows/BarkFluff.ClientV2.WPF/` | 1 | 2026-10-11 | Устаревший, заменён WinUI |
+| WPF legacy | `Windows/BarkFluff.Client.WPF/` | 1 | 2026-10-11 | Устаревший, заменён WinUI |
 
 ## Корневые причины отставания
 
 1. **Apple: ручная копия proto.** `Mac/Barkfluff/Protos/` последний раз синхронизирована 2026-10-21 (`feat(macos): sync identity challenge proto`). В `messages_api.proto` 32 RPC против 62 в Shared, в `users_api.proto` 63 против 93. `BFProto` генерируется из этой копии (`Mac/Barkfluff/Packages/BFProto/Makefile`), поэтому macOS и iOS физически не имеют stubs для черновиков, поиска, приватных и секретных чатов, удаления чатов и т.д.
 2. **Android: ручная копия proto.** В `Android/core/src/main/proto/` отсутствуют `DeleteChat`, `LeaveChat`, `GetChat`, `SearchChats`, `ListMyStickerPacks`/`AddMyStickerPack`/`RemoveMyStickerPack`, `GetStickerPackByFile`/`GetStickerPackByName`, `ClearFirebaseTokenIfMatches`.
-3. **Linux: сломана сборка.** `Linux/CMakeLists.txt` задаёт `PROTO_DIR` как `../BarkFluffBackend/Shared/BarkFluff.Proto`, такого каталога нет.
-4. Web генерирует proto из `Shared/BarkFluff.Proto` (`Backend/BarkFluff.Web/scripts/generate-proto.sh`), Windows — через `<Protobuf Include>` из Shared. У них расхождения контракта нет.
+3. Web генерирует proto из `Shared/BarkFluff.Proto` (`Backend/BarkFluff.Web/scripts/generate-proto.sh`), Windows — через `<Protobuf Include>` из Shared. У них расхождения контракта нет.
 
 ## Матрица функций
 
 ✓ есть · ◐ частично · — нет
 
-| Функция (появилась в proto) | Android | Web | WinUI | macOS | iOS | Linux |
-|---|---|---|---|---|---|---|
-| Новый вход: `ResolveSignIn`, challenge, Telegram (2026-10) | ✓ | ✓ | ✓ | ✓ | — старый `AuthService` | — |
-| Регистрация и восстановление пароля через challenge (`BeginRegistration`, `BeginPasswordRecovery`) | ✓ | ✓ | — старые `CreateAccount`/`ResetPassword` | — | — | — |
-| Настройки безопасности: `GetSecuritySettings`, привязка Telegram и email, коды восстановления, `BeginReauthentication` (2026-09) | ✓ | ✓ | — | — переключатель 2FA TODO | — переключатель 2FA TODO | — |
-| Уведомления о входе: `GetLoginNotificationSettings` (2026-09) | — | ✓ | — | — | — | — |
-| Согласие с документами: `AcceptLegalConsent` (2026-07) | ◐ экран есть, RPC не вызывается | ✓ | — | — | — | — |
-| Звонки | ✓ | ✓ | ✓ | ✓ | ✓ без CallKit | — |
-| История звонков: `ListCallHistory` (2026-06) | ✓ | ✓ | ✓ | — | — | — |
-| Папки чатов | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| Закреплённые сообщения | ✓ | ✓ | ✓ | — | — | — |
-| Черновики на сервере: `GetChatDraft` (2026-08) | ✓ | ✓ | ✓ | — | — | — |
-| Индикатор набора: `SetTypingStatus` (2026-06) | ✓ | ✓ | ✓ | — | — | — |
-| Правка и удаление сообщений | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| Приватные чаты | ✓ | ◐ нет правки и удаления | ◐ нет правки и удаления | — | — | — |
-| Защищённые вложения приватных чатов (`Docs/private-chat-attachments.md`) | — | — | — | — | — | — |
-| Секретные чаты, E2E (2026-05) | ✓ | — | ✓ | — | — | — |
-| Поиск сообщений: `SearchMessages` (2026-09) | ✓ | ✓ | ✓ | — | — | — |
-| Поиск чатов: `SearchChats` (2026-12-04) | — только по кэшу | ✓ | — | — | — | — |
-| Недавние профили: `AddRecentProfile` (2026-12-03) | ✓ | — | — | — | — | — |
-| Управление группой: `AddUser`, `KickUser`, `UpdateGroupChat` | ✓ | ✓ | — нет даже `CreateGroupChat` | ◐ создание и `KickUser` | ◐ создание и `KickUser` | ◐ создание и `KickUser` |
-| Удаление и выход из чата: `DeleteChat`, `LeaveChat` (2026-09-28) | — | ✓ | ◐ только `LeaveChat` | — | — | — |
-| Своя коллекция стикеров: `ListMyStickerPacks` (2026-11-27) | — | ✓ | — | — | — | — |
-| Фоны чатов на сервере: `SetChatBackground` (2026-08) | ✓ | ✓ | ◐ локальные настройки | ◐ через `UpdatePersonalization` | ◐ через `UpdatePersonalization` | — |
-| Основной бейдж: `SetPrimaryBadge` (2026-11) | ✓ | ✓ | — | — | — | — |
-| Отключение звука чата: `SetChatMuted` | ✓ | ✓ | ✓ | — | — | — |
-| Прочтение до сообщения: `MarkChatAsReadUpTo` (2026-10) | ✓ | — | — | — | — | — |
-| Скрытие чата между устройствами: `SubscribeChatHidden` (2026-09) | ✓ | ✓ | — | — | — | — |
-| Отправка без дублей: `client_operation_id` (2026-08) | ✓ | ✓ | ✓ | — | — | — |
-| Подтверждение FastAuth со сканера | ✓ | ✓ | n/a | n/a | ✓ | — |
-| Push-уведомления | ✓ FCM | ✓ Web Push | системные из потока Updates | локальные из потока | — | D-Bus |
-| Офлайн-кэш истории | ✓ SQLCipher | — | ✓ SQLite + DPAPI | ✓ GRDB | ✓ GRDB | ◐ |
-| Блокировка приложения | ✓ | — | — | — | — | ◐ PIN хранилища |
-| BFT-прокси | ✓ | — | — | — | — | — |
-| Федеративные пользователи: `ResolveFederatedUser` | ✓ | — | — | — | — | — |
-| Переименование устройства: `RenameDevice` | ✓ | ✓ | — | — | — | — |
-| Постер профиля | ✓ | ✓ | — | ✓ | ✓ | — |
+| Функция (появилась в proto) | Android | Web | WinUI | macOS | iOS |
+|---|---|---|---|---|---|
+| Новый вход: `ResolveSignIn`, challenge, Telegram (2026-10) | ✓ | ✓ | ✓ | ✓ | — старый `AuthService` |
+| Регистрация и восстановление пароля через challenge (`BeginRegistration`, `BeginPasswordRecovery`) | ✓ | ✓ | — старые `CreateAccount`/`ResetPassword` | — | — |
+| Настройки безопасности: `GetSecuritySettings`, привязка Telegram и email, коды восстановления, `BeginReauthentication` (2026-09) | ✓ | ✓ | — | — переключатель 2FA TODO | — переключатель 2FA TODO |
+| Уведомления о входе: `GetLoginNotificationSettings` (2026-09) | — | ✓ | — | — | — |
+| Согласие с документами: `AcceptLegalConsent` (2026-07) | ◐ экран есть, RPC не вызывается | ✓ | — | — | — |
+| Звонки | ✓ | ✓ | ✓ | ✓ | ✓ без CallKit |
+| История звонков: `ListCallHistory` (2026-06) | ✓ | ✓ | ✓ | — | — |
+| Папки чатов | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Закреплённые сообщения | ✓ | ✓ | ✓ | — | — |
+| Черновики на сервере: `GetChatDraft` (2026-08) | ✓ | ✓ | ✓ | — | — |
+| Индикатор набора: `SetTypingStatus` (2026-06) | ✓ | ✓ | ✓ | — | — |
+| Правка и удаление сообщений | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Приватные чаты | ✓ | ◐ нет правки и удаления | ◐ нет правки и удаления | — | — |
+| Защищённые вложения приватных чатов (`Docs/private-chat-attachments.md`) | — | — | — | — | — |
+| Секретные чаты, E2E (2026-05) | ✓ | — | ✓ | — | — |
+| Поиск сообщений: `SearchMessages` (2026-09) | ✓ | ✓ | ✓ | — | — |
+| Поиск чатов: `SearchChats` (2026-12-04) | — только по кэшу | ✓ | — | — | — |
+| Недавние профили: `AddRecentProfile` (2026-12-03) | ✓ | — | — | — | — |
+| Управление группой: `AddUser`, `KickUser`, `UpdateGroupChat` | ✓ | ✓ | — нет даже `CreateGroupChat` | ◐ создание и `KickUser` | ◐ создание и `KickUser` |
+| Удаление и выход из чата: `DeleteChat`, `LeaveChat` (2026-09-28) | — | ✓ | ◐ только `LeaveChat` | — | — |
+| Своя коллекция стикеров: `ListMyStickerPacks` (2026-11-27) | — | ✓ | — | — | — |
+| Фоны чатов на сервере: `SetChatBackground` (2026-08) | ✓ | ✓ | ◐ локальные настройки | ◐ через `UpdatePersonalization` | ◐ через `UpdatePersonalization` |
+| Основной бейдж: `SetPrimaryBadge` (2026-11) | ✓ | ✓ | — | — | — |
+| Отключение звука чата: `SetChatMuted` | ✓ | ✓ | ✓ | — | — |
+| Прочтение до сообщения: `MarkChatAsReadUpTo` (2026-10) | ✓ | — | — | — | — |
+| Скрытие чата между устройствами: `SubscribeChatHidden` (2026-09) | ✓ | ✓ | — | — | — |
+| Отправка без дублей: `client_operation_id` (2026-08) | ✓ | ✓ | ✓ | — | — |
+| Подтверждение FastAuth со сканера | ✓ | ✓ | n/a | n/a | ✓ |
+| Push-уведомления | ✓ FCM | ✓ Web Push | системные из потока Updates | локальные из потока | — |
+| Офлайн-кэш истории | ✓ SQLCipher | — | ✓ SQLite + DPAPI | ✓ GRDB | ✓ GRDB |
+| Блокировка приложения | ✓ | — | — | — | — |
+| BFT-прокси | ✓ | — | — | — | — |
+| Федеративные пользователи: `ResolveFederatedUser` | ✓ | — | — | — | — |
+| Переименование устройства: `RenameDevice` | ✓ | ✓ | — | — | — |
+| Постер профиля | ✓ | ✓ | — | ✓ | ✓ |
 
 ## Бэклог по клиентам
 
@@ -108,11 +109,3 @@
 2. Удаление и выход из чата (`DeleteChat`, `LeaveChat`).
 3. Коллекция стикеров, серверный `SearchChats`.
 4. Настройки уведомлений о входе, вызов `AcceptLegalConsent` из `LegalConsentBottomSheet`, `ClearFirebaseToken` при logout.
-
-### Linux Qt
-
-Требуется решение: развивать или заморозить. При развитии — сначала починить `PROTO_DIR` и перейти на новый вход. Сейчас нет звонков, папок, стикеров, закреплений, черновиков, правки и удаления сообщений; realtime — только новые сообщения и прочтения.
-
-### WPF V2 и legacy WPF
-
-Заменены WinUI. Рекомендация — официально заморозить и не догонять. V2 не подписан на новые сообщения, правки и удаления в реальном времени.

@@ -11,9 +11,9 @@ BarkFluff — распределённый мессенджер: каталог 
 | Backend/Shared | .NET 10, ASP.NET Core/gRPC, MediatR, MassTransit/RabbitMQ, PostgreSQL/EF Core, Redis, MinIO; проекты `Backend/`, `Shared/` |
 | SDK | `global.json`: 10.0.401, `rollForward: disable`, prerelease запрещён |
 | Android | Kotlin 2.2.20, AGP 8.9.1, gRPC-OkHttp 1.60.0, ViewBinding и Compose; `Android/gradle/libs.versions.toml`, `Android/core/build.gradle.kts` |
-| Windows | Legacy WPF, WPF V2 и WinUI 3; отдельный транспорт WebApi.Core; [[Clients/Windows-WPF]], [[Clients/Windows-WPF-V2]], [[Clients/Windows-WinUI]] |
+| Windows | Актуальный клиент — WinUI 3; legacy WPF и WPF V2 устарели; отдельный транспорт WebApi.Core; [[Clients/Windows-WPF]], [[Clients/Windows-WPF-V2]], [[Clients/Windows-WinUI]] |
 | Apple | Swift/SwiftUI и общий BFCore; [[Clients/macOS]], [[Clients/iOS]] |
-| Linux | Qt 6/C++20, CMake, gRPC; [[Clients/Linux-Qt]] |
+| Linux | Отменён; Qt 6/C++20, CMake, gRPC; [[Clients/Linux-Qt]] |
 | Web | Vanilla-JS SPA и gRPC-Web gateway; портал разработчиков — отдельный React/Vite проект; [[Clients/Web]], [[Clients/Developers-Web]] |
 
 `Backend/BarkFluff.GrpcServer/` — библиотека общих startup, auth, tracing, metrics и health механизмов, а не самостоятельный хост. Доменные сервисы используют `Features/`/MediatR handlers, `Host/`, `Persistence/`, `Infrastructure/` и `Services/` по потребности; структура не является обязательной для всех проектов.
