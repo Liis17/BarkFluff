@@ -2808,6 +2808,10 @@ public struct Barkfluff_Users_ChatFolderData: Sendable {
   /// порядок отображения (меньше = выше)
   public var sortOrder: Int32 = 0
 
+  /// Имя векторной иконки из общего пака Icons/ без расширения (например "work").
+  /// Пусто — не задана. Старые клиенты её не знают и показывают folder_icon (emoji).
+  public var folderIconKey: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2846,6 +2850,9 @@ public struct Barkfluff_Users_CreateChatFolderRequest: Sendable {
 
   /// иконка (опционально, пусто = не задана)
   public var folderIcon: String = String()
+
+  /// имя векторной иконки из Icons/ (опционально, пусто = не задана)
+  public var folderIconKey: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2908,12 +2915,23 @@ public struct Barkfluff_Users_UpdateChatFolderRequest: Sendable {
   /// Guid'ы чатов; используется только когда has_chat_list_update=true
   public var chatList: [String] = []
 
+  /// новая векторная иконка (пустая строка = очистить)
+  public var folderIconKey: String {
+    get {_folderIconKey ?? String()}
+    set {_folderIconKey = newValue}
+  }
+  /// Returns true if `folderIconKey` has been explicitly set.
+  public var hasFolderIconKey: Bool {self._folderIconKey != nil}
+  /// Clears the value of `folderIconKey`. Subsequent reads from it will return its default value.
+  public mutating func clearFolderIconKey() {self._folderIconKey = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _folderName: String? = nil
   fileprivate var _folderIcon: String? = nil
+  fileprivate var _folderIconKey: String? = nil
 }
 
 public struct Barkfluff_Users_UpdateChatFolderResponse: Sendable {
@@ -8897,7 +8915,7 @@ extension Barkfluff_Users_SetProfilePosterResponse: SwiftProtobuf.Message, Swift
 
 extension Barkfluff_Users_ChatFolderData: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChatFolderData"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_id\0\u{3}folder_name\0\u{3}folder_icon\0\u{3}chat_list\0\u{3}sort_order\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_id\0\u{3}folder_name\0\u{3}folder_icon\0\u{3}chat_list\0\u{3}sort_order\0\u{3}folder_icon_key\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8910,6 +8928,7 @@ extension Barkfluff_Users_ChatFolderData: SwiftProtobuf.Message, SwiftProtobuf._
       case 3: try { try decoder.decodeSingularStringField(value: &self.folderIcon) }()
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.chatList) }()
       case 5: try { try decoder.decodeSingularInt32Field(value: &self.sortOrder) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.folderIconKey) }()
       default: break
       }
     }
@@ -8931,6 +8950,9 @@ extension Barkfluff_Users_ChatFolderData: SwiftProtobuf.Message, SwiftProtobuf._
     if self.sortOrder != 0 {
       try visitor.visitSingularInt32Field(value: self.sortOrder, fieldNumber: 5)
     }
+    if !self.folderIconKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.folderIconKey, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -8940,6 +8962,7 @@ extension Barkfluff_Users_ChatFolderData: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.folderIcon != rhs.folderIcon {return false}
     if lhs.chatList != rhs.chatList {return false}
     if lhs.sortOrder != rhs.sortOrder {return false}
+    if lhs.folderIconKey != rhs.folderIconKey {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -8996,7 +9019,7 @@ extension Barkfluff_Users_GetChatFoldersResponse: SwiftProtobuf.Message, SwiftPr
 
 extension Barkfluff_Users_CreateChatFolderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateChatFolderRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_name\0\u{3}folder_icon\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_name\0\u{3}folder_icon\0\u{3}folder_icon_key\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9006,6 +9029,7 @@ extension Barkfluff_Users_CreateChatFolderRequest: SwiftProtobuf.Message, SwiftP
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.folderName) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.folderIcon) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.folderIconKey) }()
       default: break
       }
     }
@@ -9018,12 +9042,16 @@ extension Barkfluff_Users_CreateChatFolderRequest: SwiftProtobuf.Message, SwiftP
     if !self.folderIcon.isEmpty {
       try visitor.visitSingularStringField(value: self.folderIcon, fieldNumber: 2)
     }
+    if !self.folderIconKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.folderIconKey, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Users_CreateChatFolderRequest, rhs: Barkfluff_Users_CreateChatFolderRequest) -> Bool {
     if lhs.folderName != rhs.folderName {return false}
     if lhs.folderIcon != rhs.folderIcon {return false}
+    if lhs.folderIconKey != rhs.folderIconKey {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9065,7 +9093,7 @@ extension Barkfluff_Users_CreateChatFolderResponse: SwiftProtobuf.Message, Swift
 
 extension Barkfluff_Users_UpdateChatFolderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateChatFolderRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_id\0\u{3}folder_name\0\u{3}folder_icon\0\u{3}has_chat_list_update\0\u{3}chat_list\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}folder_id\0\u{3}folder_name\0\u{3}folder_icon\0\u{3}has_chat_list_update\0\u{3}chat_list\0\u{3}folder_icon_key\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9078,6 +9106,7 @@ extension Barkfluff_Users_UpdateChatFolderRequest: SwiftProtobuf.Message, SwiftP
       case 3: try { try decoder.decodeSingularStringField(value: &self._folderIcon) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.hasChatListUpdate_p) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.chatList) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self._folderIconKey) }()
       default: break
       }
     }
@@ -9103,6 +9132,9 @@ extension Barkfluff_Users_UpdateChatFolderRequest: SwiftProtobuf.Message, SwiftP
     if !self.chatList.isEmpty {
       try visitor.visitRepeatedStringField(value: self.chatList, fieldNumber: 5)
     }
+    try { if let v = self._folderIconKey {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9112,6 +9144,7 @@ extension Barkfluff_Users_UpdateChatFolderRequest: SwiftProtobuf.Message, SwiftP
     if lhs._folderIcon != rhs._folderIcon {return false}
     if lhs.hasChatListUpdate_p != rhs.hasChatListUpdate_p {return false}
     if lhs.chatList != rhs.chatList {return false}
+    if lhs._folderIconKey != rhs._folderIconKey {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

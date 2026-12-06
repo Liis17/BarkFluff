@@ -160,6 +160,7 @@ public class UpdatesApiServiceTests
             new global::BarkFluff.Updates.Features.SubscribeAllMessagesUnpinned.StreamSubscriptionsManager(),
             new global::BarkFluff.Updates.Features.SubscribeChatHidden.StreamSubscriptionsManager(),
             new global::BarkFluff.Updates.Features.SubscribeChatFoldersChanged.StreamSubscriptionsManager(),
+            new global::BarkFluff.Updates.Features.SubscribeChatListStateChanged.StreamSubscriptionsManager(),
             new global::BarkFluff.Updates.Features.SubscribePrivateMessages.StreamSubscriptionsManager(),
             new global::BarkFluff.Updates.Features.SubscribePrivateMessageEdits.StreamSubscriptionsManager(),
             new global::BarkFluff.Updates.Features.SubscribePrivateMessageDeletes.StreamSubscriptionsManager(),

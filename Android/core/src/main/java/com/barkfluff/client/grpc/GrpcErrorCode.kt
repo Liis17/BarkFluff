@@ -14,6 +14,11 @@ object MessageErrorCodes {
     const val MESSAGE_NOT_FOUND = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
 }
 
+object ChatListErrorCodes {
+    /** ChatPinLimitExceededException: лимит закреплённых чатов. */
+    const val PIN_LIMIT_EXCEEDED = "3C6ED80C-CB4A-4C00-98E6-F787DB08A8E7"
+}
+
 fun Throwable.grpcErrorCode(): String? {
     val key = Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER)
     return generateSequence(this) { it.cause }.firstNotNullOfOrNull { error ->

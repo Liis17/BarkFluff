@@ -137,6 +137,19 @@ public enum Barkfluff_Updates_UpdatesApi: Sendable {
                 type: .serverStreaming
             )
         }
+        /// Namespace for "SubscribeChatListStateChanged" metadata.
+        public enum SubscribeChatListStateChanged: Sendable {
+            /// Request type for "SubscribeChatListStateChanged".
+            public typealias Input = Barkfluff_Updates_SubscribeChatListStateChangedRequest
+            /// Response type for "SubscribeChatListStateChanged".
+            public typealias Output = Barkfluff_Updates_ChatListStateChangedEvent
+            /// Descriptor for "SubscribeChatListStateChanged".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.updates.UpdatesApi"),
+                method: "SubscribeChatListStateChanged",
+                type: .serverStreaming
+            )
+        }
         /// Namespace for "SubscribePrivateMessages" metadata.
         public enum SubscribePrivateMessages: Sendable {
             /// Request type for "SubscribePrivateMessages".
@@ -265,6 +278,7 @@ public enum Barkfluff_Updates_UpdatesApi: Sendable {
             SubscribeAllMessagesUnpinned.descriptor,
             SubscribeChatHidden.descriptor,
             SubscribeChatFoldersChanged.descriptor,
+            SubscribeChatListStateChanged.descriptor,
             SubscribePrivateMessages.descriptor,
             SubscribePrivateMessageEdits.descriptor,
             SubscribePrivateMessageDeletes.descriptor,
@@ -495,6 +509,30 @@ extension Barkfluff_Updates_UpdatesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatFoldersChangedEvent>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatFoldersChangedEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SubscribeChatListStateChanged" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на изменения архива, закрепления и отметки «непрочитанный» своих чатов
+        /// > (на любом устройстве). Событие несёт сохранённое состояние чата после изменения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatListStateChangedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatListStateChangedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatListStateChangedEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func subscribeChatListStateChanged<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatListStateChangedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatListStateChangedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatListStateChangedEvent>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatListStateChangedEvent>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "SubscribePrivateMessages" method.
@@ -999,6 +1037,39 @@ extension Barkfluff_Updates_UpdatesApi {
             try await self.client.serverStreaming(
                 request: request,
                 descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribeChatFoldersChanged.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SubscribeChatListStateChanged" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Подписаться на изменения архива, закрепления и отметки «непрочитанный» своих чатов
+        /// > (на любом устройстве). Событие несёт сохранённое состояние чата после изменения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatListStateChangedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Updates_SubscribeChatListStateChangedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Updates_ChatListStateChangedEvent` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func subscribeChatListStateChanged<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatListStateChangedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Updates_SubscribeChatListStateChangedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Updates_ChatListStateChangedEvent>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatListStateChangedEvent>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Updates_UpdatesApi.Method.SubscribeChatListStateChanged.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1539,6 +1610,34 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
         )
     }
 
+    /// Call the "SubscribeChatListStateChanged" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на изменения архива, закрепления и отметки «непрочитанный» своих чатов
+    /// > (на любом устройстве). Событие несёт сохранённое состояние чата после изменения.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Updates_SubscribeChatListStateChangedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatListStateChanged<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatListStateChangedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatListStateChangedEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.subscribeChatListStateChanged(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Updates_SubscribeChatListStateChangedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Updates_ChatListStateChangedEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SubscribePrivateMessages" method.
     ///
     /// > Source IDL Documentation:
@@ -2056,6 +2155,38 @@ extension Barkfluff_Updates_UpdatesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.subscribeChatFoldersChanged(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SubscribeChatListStateChanged" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Подписаться на изменения архива, закрепления и отметки «непрочитанный» своих чатов
+    /// > (на любом устройстве). Событие несёт сохранённое состояние чата после изменения.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func subscribeChatListStateChanged<Result>(
+        _ message: Barkfluff_Updates_SubscribeChatListStateChangedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Updates_ChatListStateChangedEvent>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Updates_SubscribeChatListStateChangedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.subscribeChatListStateChanged(
             request: request,
             options: options,
             onResponse: handleResponse

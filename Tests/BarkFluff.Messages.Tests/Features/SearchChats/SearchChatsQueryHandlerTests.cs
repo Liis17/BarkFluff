@@ -103,7 +103,7 @@ public class SearchChatsQueryHandlerTests
         }, CancellationToken.None);
         var anotherCaller = new SearchChatsQueryHandler(
             helper.CreateUserContext(2), helper.ChatsStorage, helper.ChatDraftsStorage,
-            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object, helper.ChatListState);
         var wrongCaller = () => anotherCaller.Handle(new SearchChatsQuery
         {
             Query = "needle", PageSize = 1, Cursor = cursor,
@@ -138,6 +138,6 @@ public class SearchChatsQueryHandlerTests
         return new SearchChatsQueryHandler(
             helper.CreateUserContext(1), helper.ChatsStorage, helper.ChatDraftsStorage,
             users ?? new Mock<UsersServerApi.UsersServerApiClient>().Object,
-            new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            new Mock<FilesServerApi.FilesServerApiClient>().Object, helper.ChatListState);
     }
 }

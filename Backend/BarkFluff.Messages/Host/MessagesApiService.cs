@@ -35,6 +35,9 @@ using BarkFluff.Messages.Persistence.Services.Dtos;
 using BarkFluff.Messages.Features.SendPrivateMessage;
 using BarkFluff.Messages.Features.SendSecretChatInvite;
 using BarkFluff.Messages.Features.SendSecretMessage;
+using BarkFluff.Messages.Features.SetChatArchived;
+using BarkFluff.Messages.Features.SetChatMarkedUnread;
+using BarkFluff.Messages.Features.SetChatPinned;
 using BarkFluff.Messages.Features.UnpinAll;
 using BarkFluff.Messages.Features.UnpinMessage;
 using BarkFluff.Messages.Features.UpdateGroupChat;
@@ -317,6 +320,39 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         await _mediator.Send(command);
 
         return new AddUserResponse();
+    }
+
+    public override async Task<SetChatArchivedResponse> SetChatArchived(SetChatArchivedRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatArchivedCommand { ChatId = chatId, Archived = request.Archived });
+        return new SetChatArchivedResponse();
+    }
+
+    public override async Task<SetChatPinnedResponse> SetChatPinned(SetChatPinnedRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatPinnedCommand { ChatId = chatId, Pinned = request.Pinned });
+        return new SetChatPinnedResponse();
+    }
+
+    public override async Task<SetChatMarkedUnreadResponse> SetChatMarkedUnread(SetChatMarkedUnreadRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatMarkedUnreadCommand { ChatId = chatId, MarkedUnread = request.MarkedUnread });
+        return new SetChatMarkedUnreadResponse();
     }
 
     public override async Task<DeleteChatResponse> DeleteChat(DeleteChatRequest request, ServerCallContext context)

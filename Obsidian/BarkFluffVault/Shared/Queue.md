@@ -6,6 +6,8 @@
 
 Обычные события содержат chat/user IDs и сериализованный `barkfluff.shared.Message` там, где нужен полный снимок. `NewMessageEvent.EventId` — стабильный ID события для корреляции at-least-once доставки. `MessageReadEvent.NewReadBy` — полный снимок прочитавших, `NewReaders` — новые читатели. `ChatHiddenEvent.ContentWiped` сообщает клиентам, нужно ли очистить локальную историю; `ChatMemberKickedEvent` адресует исключённого участника.
 
+`ChatListStateChangedEvent` (UserId, ChatId и сохранённое состояние: архив, закрепление с `PinnedAt`, отметка «непрочитанный») публикует Messages после изменения состояния списка. Событие несёт состояние, а не дельту, поэтому повторная доставка безопасна. Updates рассылает его на все устройства пользователя.
+
 Push-контракты:
 - `PushNotificationEvent` несёт preview и данные чата; payload privacy policy задаётся consumers [[Backend/CloudMessaging]].
 - В `DismissPushEvent` положительный `MessageId` задаёт прочитанную границу, а 0 сохраняет legacy-отзыв push для всего чата.

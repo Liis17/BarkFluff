@@ -458,6 +458,14 @@ class GrpcPresenceGateway(
 }
 
 class GrpcChatDirectoryGateway(private val grpc: GrpcApiTransport) : ChatDirectoryGateway {
+    override suspend fun setArchived(chatId: String, archived: Boolean): Result<Unit> = grpc.setChatArchived(chatId, archived)
+    override suspend fun setPinned(chatId: String, pinned: Boolean): Result<Unit> = grpc.setChatPinned(chatId, pinned)
+    override suspend fun setMarkedUnread(chatId: String, markedUnread: Boolean): Result<Unit> =
+        grpc.setChatMarkedUnread(chatId, markedUnread)
+    override suspend fun deleteChat(chatId: String, deleteForEveryone: Boolean): Result<Unit> =
+        grpc.deleteChat(chatId, deleteForEveryone)
+    override suspend fun leaveChat(chatId: String): Result<Unit> = grpc.leaveChat(chatId)
+
     override suspend fun chats(offset: Int, size: Int): Result<ChatPage> =
         grpc.getChatsPage(offset, size).map { page ->
             ChatPage(page.chats.map { it.toDomain() }, page.totalCount)
@@ -563,9 +571,15 @@ class GrpcMessageGateway(
 
 class GrpcChatFolderGateway(private val grpc: GrpcApiTransport) : ChatFolderGateway {
     override suspend fun folders(): Result<List<ChatFolder>> = grpc.getChatFolders().map { folders -> folders.map { it.toDomain() } }
-    override suspend fun create(name: String, icon: String): Result<ChatFolder> = grpc.createChatFolder(name, icon).map { it.toDomain() }
-    override suspend fun update(folderId: String, name: String, icon: String, chatIds: List<String>): Result<ChatFolder> =
-        grpc.updateChatFolder(folderId, name, icon, chatIds).map { it.toDomain() }
+    override suspend fun create(name: String, icon: String, iconKey: String): Result<ChatFolder> =
+        grpc.createChatFolder(name, icon, iconKey).map { it.toDomain() }
+    override suspend fun update(
+        folderId: String,
+        name: String,
+        icon: String,
+        chatIds: List<String>,
+        iconKey: String?,
+    ): Result<ChatFolder> = grpc.updateChatFolder(folderId, name, icon, chatIds, iconKey).map { it.toDomain() }
     override suspend fun delete(folderId: String): Result<Unit> = grpc.deleteChatFolder(folderId)
     override suspend fun addChat(folderId: String, chatId: String): Result<ChatFolder> = grpc.addChatToFolder(folderId, chatId).map { it.toDomain() }
     override suspend fun removeChat(folderId: String, chatId: String): Result<ChatFolder> = grpc.removeChatFromFolder(folderId, chatId).map { it.toDomain() }

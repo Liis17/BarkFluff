@@ -410,6 +410,45 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "SetChatArchived" metadata.
+        public enum SetChatArchived: Sendable {
+            /// Request type for "SetChatArchived".
+            public typealias Input = Barkfluff_Messages_SetChatArchivedRequest
+            /// Response type for "SetChatArchived".
+            public typealias Output = Barkfluff_Messages_SetChatArchivedResponse
+            /// Descriptor for "SetChatArchived".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatArchived",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetChatPinned" metadata.
+        public enum SetChatPinned: Sendable {
+            /// Request type for "SetChatPinned".
+            public typealias Input = Barkfluff_Messages_SetChatPinnedRequest
+            /// Response type for "SetChatPinned".
+            public typealias Output = Barkfluff_Messages_SetChatPinnedResponse
+            /// Descriptor for "SetChatPinned".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatPinned",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetChatMarkedUnread" metadata.
+        public enum SetChatMarkedUnread: Sendable {
+            /// Request type for "SetChatMarkedUnread".
+            public typealias Input = Barkfluff_Messages_SetChatMarkedUnreadRequest
+            /// Response type for "SetChatMarkedUnread".
+            public typealias Output = Barkfluff_Messages_SetChatMarkedUnreadResponse
+            /// Descriptor for "SetChatMarkedUnread".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatMarkedUnread",
+                type: .unary
+            )
+        }
         /// Namespace for "CreatePrivateChat" metadata.
         public enum CreatePrivateChat: Sendable {
             /// Request type for "CreatePrivateChat".
@@ -611,6 +650,9 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             UnpinMessage.descriptor,
             ListPinnedMessages.descriptor,
             UnpinAll.descriptor,
+            SetChatArchived.descriptor,
+            SetChatPinned.descriptor,
+            SetChatMarkedUnread.descriptor,
             CreatePrivateChat.descriptor,
             AcceptPrivateChat.descriptor,
             RejectPrivateChat.descriptor,
@@ -1336,6 +1378,75 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UnpinAllResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UnpinAllResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatArchived" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Переместить чат в архив или вернуть из него
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatArchivedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatArchivedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatArchived<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatArchivedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatArchivedResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatPinned" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Закрепить чат вверху списка или открепить
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatPinnedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatPinnedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatPinned<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatPinnedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatPinnedResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatMarkedUnread" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поставить или снять отметку «непрочитанный»
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatMarkedUnreadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatMarkedUnreadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatMarkedUnread<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "CreatePrivateChat" method.
@@ -2680,6 +2791,108 @@ extension Barkfluff_Messages_MessagesApi {
             )
         }
 
+        /// Call the "SetChatArchived" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Переместить чат в архив или вернуть из него
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatArchivedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatArchivedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatArchived<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatArchivedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatArchivedResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatArchived.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetChatPinned" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Закрепить чат вверху списка или открепить
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatPinnedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatPinnedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatPinned<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatPinnedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatPinnedResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatPinned.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetChatMarkedUnread" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поставить или снять отметку «непрочитанный»
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatMarkedUnreadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatMarkedUnreadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatMarkedUnread<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatMarkedUnread.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "CreatePrivateChat" method.
         ///
         /// > Source IDL Documentation:
@@ -3998,6 +4211,93 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_UnpinAllRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_UnpinAllResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatArchived" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Переместить чат в архив или вернуть из него
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatArchived<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatArchived(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatArchivedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatArchivedResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatPinned" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Закрепить чат вверху списка или открепить
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatPinned<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatPinned(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatPinnedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatPinnedResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatMarkedUnread" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поставить или снять отметку «непрочитанный»
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatMarkedUnread<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatMarkedUnread(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -5374,6 +5674,105 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.unpinAll(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatArchived" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Переместить чат в архив или вернуть из него
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatArchived<Result>(
+        _ message: Barkfluff_Messages_SetChatArchivedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatArchived(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatPinned" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Закрепить чат вверху списка или открепить
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatPinned<Result>(
+        _ message: Barkfluff_Messages_SetChatPinnedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatPinned(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatMarkedUnread" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поставить или снять отметку «непрочитанный»
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatMarkedUnread<Result>(
+        _ message: Barkfluff_Messages_SetChatMarkedUnreadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatMarkedUnread(
             request: request,
             options: options,
             onResponse: handleResponse

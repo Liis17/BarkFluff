@@ -1084,6 +1084,9 @@ message ChatFolderData {
   string folder_icon = 3;      // строка-идентификатор иконки (пусто если не задана)
   repeated string chat_list = 4; // ID чатов в папке (Guid строкой, тот же формат, что Chat.id из messages_api)
   int32 sort_order = 5;        // порядок отображения (меньше = выше)
+  // Имя векторной иконки из общего пака Icons/ без расширения (например "work").
+  // Пусто — не задана. Старые клиенты её не знают и показывают folder_icon (emoji).
+  string folder_icon_key = 6;
 }
 
 message GetChatFoldersRequest { }
@@ -1095,6 +1098,7 @@ message GetChatFoldersResponse {
 message CreateChatFolderRequest {
   string folder_name = 1; // название (обязательно)
   string folder_icon = 2; // иконка (опционально, пусто = не задана)
+  string folder_icon_key = 3; // имя векторной иконки из Icons/ (опционально, пусто = не задана)
 }
 
 message CreateChatFolderResponse {
@@ -1107,6 +1111,7 @@ message UpdateChatFolderRequest {
   optional string folder_icon = 3;       // новая иконка (пустая строка = очистить)
   bool has_chat_list_update = 4;         // если true — заменить ChatList на значения ниже
   repeated string chat_list = 5;          // Guid'ы чатов; используется только когда has_chat_list_update=true
+  optional string folder_icon_key = 6;   // новая векторная иконка (пустая строка = очистить)
 }
 
 message UpdateChatFolderResponse {

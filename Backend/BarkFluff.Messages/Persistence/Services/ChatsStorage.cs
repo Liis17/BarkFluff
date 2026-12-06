@@ -1,4 +1,9 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+using BarkFluff.GrpcServer.Tracing;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Shared.Queue.Messages;
 
 using Microsoft.EntityFrameworkCore;
 using Npgsql.EntityFrameworkCore.PostgreSQL;
@@ -41,18 +46,32 @@ public class ChatsStorage
             {
                 Chat = c,
                 MemberHiddenAt = c.Members!.Where(m => m.UserId == userId).Select(m => m.HiddenAt).FirstOrDefault(),
+                MemberArchivedAt = c.Members!.Where(m => m.UserId == userId).Select(m => m.ArchivedAt).FirstOrDefault(),
+                MemberPinnedAt = c.Members!.Where(m => m.UserId == userId).Select(m => m.PinnedAt).FirstOrDefault(),
+                MemberMarkedUnread = c.Members!.Where(m => m.UserId == userId).Select(m => m.MarkedUnread).FirstOrDefault(),
                 LastActivityAt = c.Type == ChatType.Private
                     ? _context.EncryptedMessages
                         .Where(m => m.ChatId == c.Id && !m.IsDeleted)
                         .Max(m => (DateTime?)m.SentAt) ?? c.CreatedAt
                     : _context.Messages
                         .Where(m => m.ChatId == c.Id && !m.IsDeleted)
-                        .Max(m => (DateTime?)m.SentAt) ?? c.CreatedAt
+                        .Max(m => (DateTime?)m.SentAt) ?? c.CreatedAt,
+                // Архивный чат возвращается, если появилось видимое входящее сообщение новее ArchivedAt.
+                // NULL ArchivedAt даёт NULL в сравнении, то есть false.
+                HasMessageAfterArchive = c.Type == ChatType.Private
+                    ? _context.EncryptedMessages.Any(m => m.ChatId == c.Id && !m.IsDeleted && m.SenderId != userId
+                        && m.SentAt > c.Members!.Where(x => x.UserId == userId).Select(x => x.ArchivedAt).FirstOrDefault())
+                    : _context.Messages.Any(m => m.ChatId == c.Id && !m.IsDeleted && m.SenderId != userId
+                        && m.SentAt > c.Members!.Where(x => x.UserId == userId).Select(x => x.ArchivedAt).FirstOrDefault()),
             })
             // DeleteChat: чат скрыт у этого пользователя, пока после HiddenAt не появится
             // новое сообщение — тогда чат "воскресает" в списке без отдельного unhide-действия.
             .Where(x => x.MemberHiddenAt == null || x.LastActivityAt > x.MemberHiddenAt)
-            .OrderByDescending(x => x.LastActivityAt)
+            // Закреплённые чаты идут первыми (по PinnedAt desc), далее прежний порядок по активности.
+            // Сортировка в БД до Skip/Take, поэтому пагинация остаётся согласованной.
+            .OrderByDescending(x => x.MemberPinnedAt != null)
+            .ThenByDescending(x => x.MemberPinnedAt)
+            .ThenByDescending(x => x.LastActivityAt)
             .ThenBy(x => x.Chat.Id)
             .Skip(skip)
             .Take(count)
@@ -72,6 +91,10 @@ public class ChatsStorage
                 PrivateInviteState = c.Chat.PrivateInviteState,
                 IsFederated = c.Chat.IsFederated,
                 LastActivityAt = c.LastActivityAt,
+                MemberArchivedAt = c.MemberArchivedAt,
+                MemberPinnedAt = c.MemberPinnedAt,
+                MemberMarkedUnread = c.MemberMarkedUnread,
+                HasMessageAfterArchive = c.HasMessageAfterArchive,
                 CountUnread = c.Chat.Type == ChatType.Private
                     ? _context.EncryptedMessages.Count(m =>
                         m.ChatId == c.Chat.Id && !m.IsDeleted && m.SenderId != userId &&
@@ -536,6 +559,9 @@ public class ChatsStorage
     /// DeleteChat: помечает чат скрытым для перечисленных участников (себя — всегда,
     /// себя и собеседника — при delete_for_everyone). Чат "воскресает" в ListChats сам,
     /// как только после этой метки появляется новое неудалённое сообщение.
+    /// Состояние списка (закрепление, архив, отметка «непрочитанный») у скрытого чата сбрасывается:
+    /// иначе чат занимал бы слот закрепления и возвращался бы закреплённым. Изменённые участники
+    /// ставят состояние в outbox в той же транзакции.
     /// </summary>
     public async Task HideChatForUsers(Guid chatId, IReadOnlyCollection<long> userIds, DateTime hiddenAt)
     {
@@ -546,12 +572,171 @@ public class ChatsStorage
         foreach (var member in members)
         {
             member.HiddenAt = hiddenAt;
+
+            var listStateChanged = member.PinnedAt is not null || member.ArchivedAt is not null || member.MarkedUnread;
+            if (!listStateChanged)
+                continue;
+
+            member.PinnedAt = null;
+            member.ArchivedAt = null;
+            member.MarkedUnread = false;
+            EnqueueChatListStateChanged(member.UserId!.Value, chatId, null, null, markedUnread: false);
         }
 
         if (members.Count > 0)
         {
             await _context.SaveChangesAsync();
         }
+    }
+
+    /// <summary>Сохраняет изменения отслеживаемых участников чата (состояние списка текущего пользователя).</summary>
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        _context.SaveChangesAsync(cancellationToken);
+
+    /// <summary>
+    /// Сколько чатов закреплено у пользователя (лимит закрепления). Скрытый через DeleteChat чат
+    /// слот не занимает, пока в нём не появится сообщение новее HiddenAt.
+    /// </summary>
+    public Task<int> CountPinnedChatsAsync(long userId, CancellationToken cancellationToken = default) =>
+        _context.ChatMembers.CountAsync(m => m.UserId == userId && m.PinnedAt != null
+            && (m.HiddenAt == null
+                || _context.Messages.Any(x => x.ChatId == m.ChatId && !x.IsDeleted && x.SentAt > m.HiddenAt)
+                || _context.EncryptedMessages.Any(x => x.ChatId == m.ChatId && !x.IsDeleted && x.SentAt > m.HiddenAt)),
+            cancellationToken);
+
+    /// <summary>
+    /// Ставит в outbox состояние списка чата пользователя. Вызывать перед SaveChangesAsync, который
+    /// сохраняет изменение участника: запись и изменение коммитятся одной транзакцией.
+    /// </summary>
+    public void EnqueueChatListStateChanged(
+        long userId,
+        Guid chatId,
+        DateTime? archivedAt,
+        DateTime? pinnedAt,
+        bool markedUnread)
+    {
+        var queueEvent = new ChatListStateChangedEvent
+        {
+            UserId = userId,
+            ChatId = chatId,
+            Archived = archivedAt is not null,
+            Pinned = pinnedAt is not null,
+            PinnedAt = pinnedAt,
+            MarkedUnread = markedUnread,
+        };
+
+        var now = DateTime.UtcNow;
+        _context.MessageOutbox.Add(new MessageOutboxEntry
+        {
+            EventId = Guid.NewGuid(),
+            // У состояния списка нет сообщения; уникальный индекс MessageId действует только для NewMessage.
+            MessageId = 0,
+            EventKind = MessageOutboxEventKind.ChatListStateChanged,
+            Payload = JsonSerializer.SerializeToUtf8Bytes(queueEvent),
+            TraceParent = Activity.Current?.Id,
+            TraceState = Activity.Current?.TraceStateString,
+            CorrelationId = TraceContext.CorrelationId,
+            CreatedAt = now,
+            NextAttemptAt = now,
+            Status = MessageOutboxStatus.Pending,
+        });
+    }
+
+    /// <summary>
+    /// Снимает отметку «непрочитанный» у чатов при чтении и ставит в outbox новое состояние
+    /// каждого чата, у которого отметка была снята.
+    /// </summary>
+    public async Task ClearMarkedUnreadAsync(
+        long userId,
+        IReadOnlyCollection<Guid> chatIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (chatIds.Count == 0)
+            return;
+
+        var members = await _context.ChatMembers
+            .Where(m => m.UserId == userId && m.MarkedUnread && chatIds.Contains(m.ChatId))
+            .ToListAsync(cancellationToken);
+        if (members.Count == 0)
+            return;
+
+        foreach (var member in members)
+        {
+            member.MarkedUnread = false;
+            EnqueueChatListStateChanged(userId, member.ChatId, member.ArchivedAt, member.PinnedAt, markedUnread: false);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Возвращает вернувшиеся из архива чаты. ArchivedAt сбрасывается только там, где он всё ещё равен
+    /// прочитанному значению: свежая повторная архивация не затрагивается. Каждая реально сброшенная строка
+    /// ставит состояние в outbox в той же транзакции.
+    /// На реляционной БД сброс — условный UPDATE; InMemory не поддерживает ExecuteUpdate, поэтому там
+    /// проверка и сброс идут через отслеживаемые сущности.
+    /// </summary>
+    public async Task ResetArchivedAtAsync(
+        long userId,
+        IReadOnlyCollection<(Guid ChatId, DateTime ArchivedAt)> archived,
+        CancellationToken cancellationToken = default)
+    {
+        if (archived.Count == 0)
+            return;
+
+        var archivedAtByChat = archived.ToDictionary(item => item.ChatId, item => item.ArchivedAt);
+        var chatIds = archivedAtByChat.Keys.ToList();
+
+        if (!_context.Database.IsRelational())
+        {
+            var trackedMembers = await _context.ChatMembers
+                .Where(m => m.UserId == userId && chatIds.Contains(m.ChatId))
+                .ToListAsync(cancellationToken);
+            var returned = trackedMembers.Where(m => m.ArchivedAt == archivedAtByChat[m.ChatId]).ToList();
+            if (returned.Count == 0)
+                return;
+
+            foreach (var member in returned)
+            {
+                member.ArchivedAt = null;
+                EnqueueChatListStateChanged(userId, member.ChatId, null, member.PinnedAt, member.MarkedUnread);
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            // Повтор после сбоя не должен переиспользовать outbox-записи прошлой попытки.
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            var members = await _context.ChatMembers.AsNoTracking()
+                .Where(m => m.UserId == userId && chatIds.Contains(m.ChatId))
+                .ToListAsync(cancellationToken);
+            foreach (var member in members)
+            {
+                var expectedArchivedAt = archivedAtByChat[member.ChatId];
+                if (member.ArchivedAt != expectedArchivedAt)
+                    continue;
+
+                // Условие в UPDATE: если архивация обновилась после чтения, строка не сбрасывается.
+                var resetRows = await _context.ChatMembers
+                    .Where(m => m.Id == member.Id && m.ArchivedAt == expectedArchivedAt)
+                    .ExecuteUpdateAsync(
+                        update => update.SetProperty(m => m.ArchivedAt, (DateTime?)null),
+                        cancellationToken);
+                if (resetRows == 0)
+                    continue;
+
+                EnqueueChatListStateChanged(userId, member.ChatId, null, member.PinnedAt, member.MarkedUnread);
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     public async Task<ChatInfoDto?> GetChatInfo(Guid chatId, long userId)
@@ -922,6 +1107,19 @@ public class ChatsStorage
                 IsFederated = item.Chat.IsFederated,
                 FederatedStatus = item.Chat.FederatedStatus,
                 LastActivityAt = item.LastActivityAt,
+                MemberArchivedAt = item.Chat.Members!.Where(member => member.UserId == userId)
+                    .Select(member => member.ArchivedAt).FirstOrDefault(),
+                MemberPinnedAt = item.Chat.Members!.Where(member => member.UserId == userId)
+                    .Select(member => member.PinnedAt).FirstOrDefault(),
+                MemberMarkedUnread = item.Chat.Members!.Where(member => member.UserId == userId)
+                    .Select(member => member.MarkedUnread).FirstOrDefault(),
+                HasMessageAfterArchive = item.Chat.Type == ChatType.Private
+                    ? _context.EncryptedMessages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId
+                        && message.SentAt > item.Chat.Members!.Where(member => member.UserId == userId)
+                            .Select(member => member.ArchivedAt).FirstOrDefault())
+                    : _context.Messages.Any(message => message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId
+                        && message.SentAt > item.Chat.Members!.Where(member => member.UserId == userId)
+                            .Select(member => member.ArchivedAt).FirstOrDefault()),
                 CountUnread = item.Chat.Type == ChatType.Private
                     ? _context.EncryptedMessages.Count(message =>
                         message.ChatId == item.Chat.Id && !message.IsDeleted && message.SenderId != userId

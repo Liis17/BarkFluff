@@ -23,6 +23,13 @@ public class ChatConfiguration : IEntityTypeConfiguration<Chat>
 
         builder.Ignore(x => x.HasDraft);
 
+        // Состояние чата для текущего пользователя вычисляется в выборке из ChatMember (см. ChatListStateService).
+        builder.Ignore(x => x.Archived);
+        builder.Ignore(x => x.HasMessageAfterArchive);
+        builder.Ignore(x => x.MemberArchivedAt);
+        builder.Ignore(x => x.MemberPinnedAt);
+        builder.Ignore(x => x.MemberMarkedUnread);
+
         builder.Property(x => x.Type)
             .HasDefaultValue(ChatType.Regular);
 

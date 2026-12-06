@@ -104,6 +104,21 @@ service MessagesApi {
   // Открепить все сообщения в чате
   rpc UnpinAll(UnpinAllRequest) returns(UnpinAllResponse);
 
+  // -- Состояние чата в списке текущего пользователя ----------------------------
+  //
+  // Архив, закрепление и отметка «непрочитанный» видны только вызывающему пользователю
+  // и не меняют чат у других участников. После изменения Updates рассылает
+  // ChatListStateChangedEvent на все устройства пользователя. Секретные чаты не поддерживаются.
+
+  // Переместить чат в архив или вернуть из него
+  rpc SetChatArchived(SetChatArchivedRequest) returns(SetChatArchivedResponse);
+
+  // Закрепить чат вверху списка или открепить
+  rpc SetChatPinned(SetChatPinnedRequest) returns(SetChatPinnedResponse);
+
+  // Поставить или снять отметку «непрочитанный»
+  rpc SetChatMarkedUnread(SetChatMarkedUnreadRequest) returns(SetChatMarkedUnreadResponse);
+
   // -- Приватные чаты (E2E через passphrase) ------------------------------------
   //
   // Сервер хранит только шифротекст (EncryptedMessage) и метаданные чата
@@ -213,6 +228,27 @@ message UnpinAllRequest {
 message UnpinAllResponse {
   int32 unpinned_count = 1; // Сколько сообщений было откреплено
 }
+
+message SetChatArchivedRequest {
+  string chat_id = 1; // Идентификатор чата
+  bool archived = 2;  // true — в архив, false — вернуть из архива
+}
+
+message SetChatArchivedResponse { }
+
+message SetChatPinnedRequest {
+  string chat_id = 1; // Идентификатор чата
+  bool pinned = 2;    // true — закрепить, false — открепить
+}
+
+message SetChatPinnedResponse { }
+
+message SetChatMarkedUnreadRequest {
+  string chat_id = 1;      // Идентификатор чата
+  bool marked_unread = 2;  // true — отметить непрочитанным, false — снять отметку
+}
+
+message SetChatMarkedUnreadResponse { }
 
 message MarkAsReadRequest {
   repeated int64 message_ids = 1; // Идентификаторы сообщений
@@ -466,6 +502,19 @@ message Chat {
   // синхронного стирания копии на чужой ноде.
   bool is_federated = 18;
   FederatedChatStatus federated_status = 19;
+
+  // Чат в архиве текущего пользователя. Чат с включёнными уведомлениями возвращается
+  // из архива, как только в нём появляется входящее сообщение новее момента архивации;
+  // заглушённый чат остаётся в архиве.
+  bool archived = 20;
+
+  // Чат закреплён текущим пользователем. ListChats отдаёт закреплённые чаты первыми,
+  // по убыванию pinned_at.
+  bool pinned = 21;
+  google.protobuf.Timestamp pinned_at = 22; // Момент закрепления (пусто, если pinned=false)
+
+  // Пользователь вручную отметил чат непрочитанным. Отметка снимается при чтении чата.
+  bool marked_unread = 23;
 }
 
 message ChatMember {

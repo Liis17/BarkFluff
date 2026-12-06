@@ -65,6 +65,7 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
                 putExtra(FolderEditActivity.EXTRA_FOLDER_ID, folder.folderId)
                 putExtra(FolderEditActivity.EXTRA_FOLDER_NAME, folder.folderName)
                 putExtra(FolderEditActivity.EXTRA_FOLDER_ICON, folder.folderIcon)
+                putExtra(FolderEditActivity.EXTRA_FOLDER_ICON_KEY, folder.folderIconKey)
                 putStringArrayListExtra(FolderEditActivity.EXTRA_FOLDER_CHATS, ArrayList(folder.chatIds))
             }
             editLauncher.launch(intent)

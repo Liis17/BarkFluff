@@ -447,6 +447,84 @@ public struct Barkfluff_Messages_UnpinAllResponse: Sendable {
   public init() {}
 }
 
+public struct Barkfluff_Messages_SetChatArchivedRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — в архив, false — вернуть из архива
+  public var archived: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatArchivedResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatPinnedRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — закрепить, false — открепить
+  public var pinned: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatPinnedResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatMarkedUnreadRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — отметить непрочитанным, false — снять отметку
+  public var markedUnread: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatMarkedUnreadResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Barkfluff_Messages_MarkAsReadRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1271,6 +1349,37 @@ public struct Barkfluff_Messages_Chat: @unchecked Sendable {
   public var federatedStatus: Barkfluff_Messages_FederatedChatStatus {
     get {_storage._federatedStatus}
     set {_uniqueStorage()._federatedStatus = newValue}
+  }
+
+  /// Чат в архиве текущего пользователя. Чат с включёнными уведомлениями возвращается
+  /// из архива, как только в нём появляется входящее сообщение новее момента архивации;
+  /// заглушённый чат остаётся в архиве.
+  public var archived: Bool {
+    get {_storage._archived}
+    set {_uniqueStorage()._archived = newValue}
+  }
+
+  /// Чат закреплён текущим пользователем. ListChats отдаёт закреплённые чаты первыми,
+  /// по убыванию pinned_at.
+  public var pinned: Bool {
+    get {_storage._pinned}
+    set {_uniqueStorage()._pinned = newValue}
+  }
+
+  /// Момент закрепления (пусто, если pinned=false)
+  public var pinnedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._pinnedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._pinnedAt = newValue}
+  }
+  /// Returns true if `pinnedAt` has been explicitly set.
+  public var hasPinnedAt: Bool {_storage._pinnedAt != nil}
+  /// Clears the value of `pinnedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearPinnedAt() {_uniqueStorage()._pinnedAt = nil}
+
+  /// Пользователь вручную отметил чат непрочитанным. Отметка снимается при чтении чата.
+  public var markedUnread: Bool {
+    get {_storage._markedUnread}
+    set {_uniqueStorage()._markedUnread = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -3924,6 +4033,168 @@ extension Barkfluff_Messages_UnpinAllResponse: SwiftProtobuf.Message, SwiftProto
   }
 }
 
+extension Barkfluff_Messages_SetChatArchivedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatArchivedRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}archived\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.archived) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.archived != false {
+      try visitor.visitSingularBoolField(value: self.archived, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatArchivedRequest, rhs: Barkfluff_Messages_SetChatArchivedRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.archived != rhs.archived {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatArchivedResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatArchivedResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatArchivedResponse, rhs: Barkfluff_Messages_SetChatArchivedResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatPinnedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatPinnedRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}pinned\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.pinned) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.pinned != false {
+      try visitor.visitSingularBoolField(value: self.pinned, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatPinnedRequest, rhs: Barkfluff_Messages_SetChatPinnedRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.pinned != rhs.pinned {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatPinnedResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatPinnedResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatPinnedResponse, rhs: Barkfluff_Messages_SetChatPinnedResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatMarkedUnreadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatMarkedUnreadRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}marked_unread\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.markedUnread) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.markedUnread != false {
+      try visitor.visitSingularBoolField(value: self.markedUnread, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatMarkedUnreadRequest, rhs: Barkfluff_Messages_SetChatMarkedUnreadRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.markedUnread != rhs.markedUnread {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatMarkedUnreadResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatMarkedUnreadResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatMarkedUnreadResponse, rhs: Barkfluff_Messages_SetChatMarkedUnreadResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Barkfluff_Messages_MarkAsReadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MarkAsReadRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_ids\0")
@@ -5182,7 +5453,7 @@ extension Barkfluff_Messages_SearchChatsResponse: SwiftProtobuf.Message, SwiftPr
 
 extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Chat"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}last_message\0\u{1}members\0\u{3}count_unread\0\u{3}first_unread_message_id\0\u{3}chat_type\0\u{3}kdf_salt\0\u{3}passphrase_verifier\0\u{1}muted\0\u{3}muted_until\0\u{3}last_activity_at\0\u{3}private_invite_state\0\u{3}private_inviter_user_id\0\u{3}has_draft\0\u{3}is_federated\0\u{3}federated_status\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}last_message\0\u{1}members\0\u{3}count_unread\0\u{3}first_unread_message_id\0\u{3}chat_type\0\u{3}kdf_salt\0\u{3}passphrase_verifier\0\u{1}muted\0\u{3}muted_until\0\u{3}last_activity_at\0\u{3}private_invite_state\0\u{3}private_inviter_user_id\0\u{3}has_draft\0\u{3}is_federated\0\u{3}federated_status\0\u{1}archived\0\u{1}pinned\0\u{3}pinned_at\0\u{3}marked_unread\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -5204,6 +5475,10 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
     var _hasDraft_p: Bool = false
     var _isFederated: Bool = false
     var _federatedStatus: Barkfluff_Messages_FederatedChatStatus = .unspecified
+    var _archived: Bool = false
+    var _pinned: Bool = false
+    var _pinnedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _markedUnread: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -5233,6 +5508,10 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
       _hasDraft_p = source._hasDraft_p
       _isFederated = source._isFederated
       _federatedStatus = source._federatedStatus
+      _archived = source._archived
+      _pinned = source._pinned
+      _pinnedAt = source._pinnedAt
+      _markedUnread = source._markedUnread
     }
   }
 
@@ -5270,6 +5549,10 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._hasDraft_p) }()
         case 18: try { try decoder.decodeSingularBoolField(value: &_storage._isFederated) }()
         case 19: try { try decoder.decodeSingularEnumField(value: &_storage._federatedStatus) }()
+        case 20: try { try decoder.decodeSingularBoolField(value: &_storage._archived) }()
+        case 21: try { try decoder.decodeSingularBoolField(value: &_storage._pinned) }()
+        case 22: try { try decoder.decodeSingularMessageField(value: &_storage._pinnedAt) }()
+        case 23: try { try decoder.decodeSingularBoolField(value: &_storage._markedUnread) }()
         default: break
         }
       }
@@ -5339,6 +5622,18 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
       if _storage._federatedStatus != .unspecified {
         try visitor.visitSingularEnumField(value: _storage._federatedStatus, fieldNumber: 19)
       }
+      if _storage._archived != false {
+        try visitor.visitSingularBoolField(value: _storage._archived, fieldNumber: 20)
+      }
+      if _storage._pinned != false {
+        try visitor.visitSingularBoolField(value: _storage._pinned, fieldNumber: 21)
+      }
+      try { if let v = _storage._pinnedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+      } }()
+      if _storage._markedUnread != false {
+        try visitor.visitSingularBoolField(value: _storage._markedUnread, fieldNumber: 23)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -5367,6 +5662,10 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
         if _storage._hasDraft_p != rhs_storage._hasDraft_p {return false}
         if _storage._isFederated != rhs_storage._isFederated {return false}
         if _storage._federatedStatus != rhs_storage._federatedStatus {return false}
+        if _storage._archived != rhs_storage._archived {return false}
+        if _storage._pinned != rhs_storage._pinned {return false}
+        if _storage._pinnedAt != rhs_storage._pinnedAt {return false}
+        if _storage._markedUnread != rhs_storage._markedUnread {return false}
         return true
       }
       if !storagesAreEqual {return false}

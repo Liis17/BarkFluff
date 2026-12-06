@@ -9,4 +9,6 @@ public class CreateChatFolderCommand : IRequest<CreateChatFolderResponse>, IChat
     public string? FolderName { get; set; }
 
     public string? FolderIcon { get; set; }
+
+    public string? FolderIconKey { get; set; }
 }

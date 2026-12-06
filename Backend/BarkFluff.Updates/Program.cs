@@ -42,6 +42,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<AllMessagesUnpinnedConsumer>();
     x.AddConsumer<ChatHiddenConsumer>();
     x.AddConsumer<ChatFoldersChangedConsumer>();
+    x.AddConsumer<ChatListStateChangedConsumer>();
     x.AddConsumer<NewEncryptedMessageConsumer>();
     x.AddConsumer<EncryptedMessageEditedConsumer>();
     x.AddConsumer<EncryptedMessageDeletedConsumer>();
@@ -119,6 +120,13 @@ builder.Services.AddMassTransit(x =>
             e.AutoDelete = true;
             e.Durable = false;
             e.ConfigureConsumer<ChatHiddenConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint($"chat-list-state-changed-updates-{InstanceId.Current}", e =>
+        {
+            e.AutoDelete = true;
+            e.Durable = false;
+            e.ConfigureConsumer<ChatListStateChangedConsumer>(context);
         });
 
         cfg.ReceiveEndpoint($"chat-folders-changed-updates-{InstanceId.Current}", e =>

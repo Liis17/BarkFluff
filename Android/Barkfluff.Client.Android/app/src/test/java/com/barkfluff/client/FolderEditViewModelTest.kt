@@ -71,12 +71,17 @@ class FolderEditViewModelTest {
         var createCount = 0
 
         override suspend fun folders() = Result.success(emptyList<ChatFolder>())
-        override suspend fun create(name: String, icon: String): Result<ChatFolder> {
+        override suspend fun create(name: String, icon: String, iconKey: String): Result<ChatFolder> {
             createCount++
             return createResult.await()
         }
-        override suspend fun update(folderId: String, name: String, icon: String, chatIds: List<String>) =
-            Result.success(folder(folderId))
+        override suspend fun update(
+            folderId: String,
+            name: String,
+            icon: String,
+            chatIds: List<String>,
+            iconKey: String?,
+        ) = Result.success(folder(folderId))
         override suspend fun delete(folderId: String) = Result.success(Unit)
         override suspend fun addChat(folderId: String, chatId: String) = Result.success(folder(folderId))
         override suspend fun removeChat(folderId: String, chatId: String) = Result.success(folder(folderId))

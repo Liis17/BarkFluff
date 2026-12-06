@@ -6,9 +6,10 @@ Updates преобразует RabbitMQ domain events в gRPC-потоки дл�
 
 ## Потоки событий
 
-`Shared/BarkFluff.Proto/updates_api.proto` объявляет 18 подписок:
+`Shared/BarkFluff.Proto/updates_api.proto` объявляет 19 подписок:
 
 - Обычные чаты: новое сообщение, read, edit/delete, pin/unpin, unpin-all и hide.
+- Состояние чата в списке: `SubscribeChatListStateChanged` рассылает архив, закрепление, pinned_at и отметку «непрочитанный» одного чата всем устройствам пользователя, включая инициатора. Событие несёт полное состояние; клиентский контракт — [[Backend/Messages-ChatListState-ClientGuide]].
 - Папки чатов: пустой сигнал `ChatFoldersChangedEvent` по событию Users `ChatFoldersChanged`; клиент перечитывает папки через Users.
 - Личные чаты: encrypted message/edit/delete/read и invite/resolution.
 - Секретные чаты: invite/resolution и доставка encrypted envelope.

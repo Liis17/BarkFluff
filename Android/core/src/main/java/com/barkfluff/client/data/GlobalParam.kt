@@ -304,15 +304,27 @@ class GlobalParam(private val context: Context) {
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_DIM, 0)
         set(value) = sharedPreferences.edit().putInt(KEY_CHAT_BACKGROUND_DIM, value).apply()
 
-    /** Компактные папки: показывать только иконку без имени. По умолчанию false. */
-    var compactFolders: Boolean
-        get() = sharedPreferences.getBoolean(KEY_COMPACT_FOLDERS, false)
-        set(value) = sharedPreferences.edit().putBoolean(KEY_COMPACT_FOLDERS, value).apply()
-
-    /** Убирать обводку у неактивных вкладок папок. По умолчанию false. */
-    var folderTabsNoOutline: Boolean
-        get() = sharedPreferences.getBoolean(KEY_FOLDER_TABS_NO_OUTLINE, false)
-        set(value) = sharedPreferences.edit().putBoolean(KEY_FOLDER_TABS_NO_OUTLINE, value).apply()
+    /**
+     * Стиль вкладок папок. При первом чтении без сохранённого значения переносит старый
+     * переключатель компактных папок и удаляет оба legacy-ключа.
+     */
+    var folderTabStyle: FolderTabStyle
+        get() {
+            sharedPreferences.getString(KEY_FOLDER_TAB_STYLE, null)?.let { return FolderTabStyle.fromStorage(it) }
+            val legacyCompact = if (sharedPreferences.contains(KEY_COMPACT_FOLDERS)) {
+                sharedPreferences.getBoolean(KEY_COMPACT_FOLDERS, false)
+            } else {
+                null
+            }
+            val migrated = migrateFolderTabStyle(legacyCompact)
+            sharedPreferences.edit()
+                .putString(KEY_FOLDER_TAB_STYLE, migrated.storageValue)
+                .remove(KEY_COMPACT_FOLDERS)
+                .remove(KEY_FOLDER_TABS_NO_OUTLINE)
+                .apply()
+            return migrated
+        }
+        set(value) = sharedPreferences.edit().putString(KEY_FOLDER_TAB_STYLE, value.storageValue).apply()
 
     /** Убирать чаты, входящие хотя бы в одну папку, из вкладки «Все чаты». По умолчанию false. */
     var excludeFolderChatsFromAll: Boolean
@@ -547,6 +559,7 @@ class GlobalParam(private val context: Context) {
         private const val KEY_CHAT_BACKGROUND_DIM = "chat_background_dim"
         private const val KEY_COMPACT_FOLDERS = "folders_compact"
         private const val KEY_FOLDER_TABS_NO_OUTLINE = "folders_no_outline"
+        private const val KEY_FOLDER_TAB_STYLE = "folder_tab_style"
         private const val KEY_EXCLUDE_FOLDER_CHATS_FROM_ALL = "folders_exclude_from_all"
         private const val KEY_MAIN_TAB_CHATS_VISIBLE = "main_tab_chats_visible"
         private const val KEY_MAIN_TAB_CALLS_VISIBLE = "main_tab_calls_visible"
