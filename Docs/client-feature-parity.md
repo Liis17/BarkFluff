@@ -27,10 +27,10 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 | WPF V2 | `Windows/BarkFluff.ClientV2.WPF/` | 1 | 2026-10-11 | Устаревший, заменён WinUI |
 | WPF legacy | `Windows/BarkFluff.Client.WPF/` | 1 | 2026-10-11 | Устаревший, заменён WinUI |
 
-## Корневые причины отставания
+## Источник контракта
 
-1. **Apple: ручная копия proto.** `Mac/Barkfluff/Protos/` последний раз синхронизирована 2026-10-21 (`feat(macos): sync identity challenge proto`). В `messages_api.proto` 32 RPC против 62 в Shared, в `users_api.proto` 63 против 93. `BFProto` генерируется из этой копии (`Mac/Barkfluff/Packages/BFProto/Makefile`), поэтому macOS и iOS физически не имеют stubs для черновиков, поиска, приватных и секретных чатов, удаления чатов и т.д.
-2. **Android: ручная копия proto.** В `Android/core/src/main/proto/` отсутствуют `DeleteChat`, `LeaveChat`, `GetChat`, `SearchChats`, `ListMyStickerPacks`/`AddMyStickerPack`/`RemoveMyStickerPack`, `GetStickerPackByFile`/`GetStickerPackByName`, `ClearFirebaseTokenIfMatches`.
+1. **Apple.** Раньше `BFProto` генерировался из ручной копии `Mac/Barkfluff/Protos/`, отставшей с 2026-10-21. Теперь `Mac/Barkfluff/Packages/BFProto/Makefile` генерирует код из клиентских файлов `Shared/BarkFluff.Proto` (#537). Сгенерированный Swift хранится в репозитории, поэтому после изменения proto в Shared нужно запускать `make generate`.
+2. **Android.** Раньше генерация шла из копии `Android/core/src/main/proto/`, в которой не было `DeleteChat`, `LeaveChat`, `SearchChats` и RPC коллекции стикеров. Теперь `Android/core/build.gradle.kts` берёт клиентские файлы из Shared при сборке (#538).
 3. Web генерирует proto из `Shared/BarkFluff.Proto` (`Backend/BarkFluff.Web/scripts/generate-proto.sh`), Windows — через `<Protobuf Include>` из Shared. У них расхождения контракта нет.
 
 ## Матрица функций
@@ -81,14 +81,13 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 
 Большая часть работы — в общих пакетах `Mac/Barkfluff/Packages/BFNetworking` и `BFCore`.
 
-1. Синхронизировать `Mac/Barkfluff/Protos/` с `Shared/BarkFluff.Proto/` и перегенерировать `BFProto`. Блокирует остальные пункты.
-2. iOS: перевести вход на `SignInFlowController` из `BFCore` (macOS уже использует его в `Features/Auth/ViewModels/LoginViewModel.swift`).
-3. iOS: доделать `ForwardChatPickerView` — сейчас заглушка.
-4. Реализовать 2FA и настройки безопасности вместо TODO `enable2FA`/`disable2FA` в `SettingsViewModel`.
-5. Черновики, закреплённые сообщения, индикатор набора, отключение звука, поиск сообщений, история звонков, `client_operation_id`.
-6. Удаление и выход из чата, `AddUser`, `UpdateGroupChat`.
-7. iOS: push о сообщениях и CallKit.
-8. Приватные и секретные чаты, совместимые с Android и WinUI (самый объёмный пункт).
+1. iOS: перевести вход на `SignInFlowController` из `BFCore` (macOS уже использует его в `Features/Auth/ViewModels/LoginViewModel.swift`).
+2. iOS: доделать `ForwardChatPickerView` — сейчас заглушка.
+3. Реализовать 2FA и настройки безопасности вместо TODO `enable2FA`/`disable2FA` в `SettingsViewModel`.
+4. Черновики, закреплённые сообщения, индикатор набора, отключение звука, поиск сообщений, история звонков, `client_operation_id`.
+5. Удаление и выход из чата, `AddUser`, `UpdateGroupChat`.
+6. iOS: push о сообщениях и CallKit.
+7. Приватные и секретные чаты, совместимые с Android и WinUI (самый объёмный пункт).
 
 ### WinUI
 
@@ -105,7 +104,6 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 
 ### Android
 
-1. Синхронизировать `Android/core/src/main/proto/` с Shared.
-2. Удаление и выход из чата (`DeleteChat`, `LeaveChat`).
-3. Коллекция стикеров, серверный `SearchChats`.
-4. Настройки уведомлений о входе, вызов `AcceptLegalConsent` из `LegalConsentBottomSheet`, `ClearFirebaseToken` при logout.
+1. Удаление и выход из чата (`DeleteChat`, `LeaveChat`).
+2. Коллекция стикеров, серверный `SearchChats`.
+3. Настройки уведомлений о входе, вызов `AcceptLegalConsent` из `LegalConsentBottomSheet`, `ClearFirebaseToken` при logout.
