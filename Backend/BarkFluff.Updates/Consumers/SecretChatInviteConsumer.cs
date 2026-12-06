@@ -38,6 +38,7 @@ public class SecretChatInviteConsumer : IConsumer<SecretChatInviteEvent>
             msg.RecipientUserId,
             msg.RecipientDeviceId,
             msg.InitialEnvelope,
-            msg.SentAt));
+            msg.SentAt,
+            msg.InviteGroupId));
     }
 }

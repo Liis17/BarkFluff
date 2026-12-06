@@ -9,4 +9,5 @@ public record SecretChatInviteNotification(
     long RecipientUserId,
     Guid RecipientDeviceId,
     byte[] InitialEnvelope,
-    DateTime SentAt) : INotification;
+    DateTime SentAt,
+    string InviteGroupId) : INotification;

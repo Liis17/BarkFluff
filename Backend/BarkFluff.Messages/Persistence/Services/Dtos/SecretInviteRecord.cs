@@ -15,4 +15,7 @@ public class SecretInviteRecord
     public byte[] InitialEnvelope { get; set; } = Array.Empty<byte>();
 
     public DateTime SentAt { get; set; }
+
+    /// <summary>Группа инвайтов; пусто для одиночного инвайта.</summary>
+    public string InviteGroupId { get; set; } = string.Empty;
 }
