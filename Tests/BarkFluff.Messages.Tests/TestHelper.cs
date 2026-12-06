@@ -2,6 +2,8 @@ using System.Security.Claims;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Federation;
+using BarkFluff.Messages.Features.Shared;
+using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
@@ -27,6 +29,7 @@ public class TestHelper
     public ChatDraftsStorage ChatDraftsStorage { get; }
     public Mock<IPublishEndpoint> PublishEndpointMock { get; }
     public MetricsCollector Metrics { get; }
+    public ChatListStateService ChatListState { get; }
 
     public TestHelper()
         : this(new DbContextOptionsBuilder<MessagesContext>()
@@ -46,6 +49,7 @@ public class TestHelper
         ChatDraftsStorage = new ChatDraftsStorage(DbContext);
         PublishEndpointMock = new Mock<IPublishEndpoint>();
         Metrics = new MetricsCollector();
+        ChatListState = new ChatListStateService(ChatsStorage, new MessageQueueSender(PublishEndpointMock.Object));
     }
 
     public UserContext CreateUserContext(long userId, string? deviceId = null)

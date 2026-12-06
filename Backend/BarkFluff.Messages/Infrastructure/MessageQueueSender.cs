@@ -268,4 +268,23 @@ public class MessageQueueSender
 
         await _publishEndpoint.Publish(hiddenEvent);
     }
+
+    /// <summary>Архив, закрепление или отметка «непрочитанный» чата для одного пользователя (см. ChatListStateChangedEvent).</summary>
+    public async Task SendChatListStateChanged(
+        long userId,
+        Guid chatId,
+        bool archived,
+        DateTime? pinnedAt,
+        bool markedUnread)
+    {
+        await _publishEndpoint.Publish(new ChatListStateChangedEvent
+        {
+            UserId = userId,
+            ChatId = chatId,
+            Archived = archived,
+            Pinned = pinnedAt is not null,
+            PinnedAt = pinnedAt,
+            MarkedUnread = markedUnread
+        });
+    }
 }

@@ -98,6 +98,7 @@ public class Program
         builder.Services.AddSingleton<SecretMessageBuffer>();
         builder.Services.AddSingleton<PrivateChatInviteStore>();
         builder.Services.AddTransient<MessageQueueSender>();
+        builder.Services.AddTransient<ChatListStateService>();
         builder.Services.AddTransient<EncryptedMessageQueueSender>();
         builder.Services.AddTransient<SecretMessageQueueSender>();
         builder.Services.AddTransient<ReadByQueueSender>();

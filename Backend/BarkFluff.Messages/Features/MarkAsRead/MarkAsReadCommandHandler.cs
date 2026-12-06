@@ -1,6 +1,7 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Exceptions.Messages;
@@ -16,6 +17,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
     private readonly ChatsStorage _chatsStorage;
     private readonly UserContext _userContext;
     private readonly ReadByQueueSender _readByQueueSender;
+    private readonly ChatListStateService _chatListState;
     private readonly MetricsCollector _metrics;
     private readonly ILogger<MarkAsReadCommandHandler> _logger;
     private readonly bool _readOutboxEnabled;
@@ -24,6 +26,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
         MessagesStorage messagesStorage,
         ChatsStorage chatsStorage,
         UserContext userContext, ReadByQueueSender readByQueueSender,
+        ChatListStateService chatListState,
         MetricsCollector metrics,
         ILogger<MarkAsReadCommandHandler> logger,
         IConfiguration? configuration = null)
@@ -32,6 +35,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
         _chatsStorage = chatsStorage;
         _userContext = userContext;
         _readByQueueSender = readByQueueSender;
+        _chatListState = chatListState;
         _metrics = metrics;
         _logger = logger;
         _readOutboxEnabled = bool.TryParse(configuration?["Messages:ChatReadRangeEnabled"], out var enabled) && enabled;
@@ -93,6 +97,9 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
             chatMembersCache[chatId] = chatMembers.LocalUserIds();
             chatFullMembersCache[chatId] = chatMembers;
         }
+
+        // Чтение чата снимает отметку «непрочитанный» независимо от того, есть ли новые сообщения.
+        await _chatListState.ClearMarkedUnreadAsync(_userContext.UserId, chatIds, cancellationToken);
 
         if (_readOutboxEnabled)
         {

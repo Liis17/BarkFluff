@@ -19,6 +19,7 @@ internal static class ChatResponseEnricher
         ChatDraftsStorage draftsStorage,
         UsersServerApi.UsersServerApiClient usersClient,
         FilesServerApi.FilesServerApiClient filesClient,
+        ChatListStateService chatListState,
         CancellationToken cancellationToken)
     {
         if (chats.Count == 0)
@@ -131,28 +132,24 @@ internal static class ChatResponseEnricher
             filesInfoMap = response.FilesInfos.ToDictionary(file => file.Id);
         }
 
-        var grpcChats = chats.Select(chat => chat.ToGrpc(filesInfoMap)).ToList();
+        // Mute-статусы нужны до сборки ответа: от них зависит признак архива.
+        // При недоступности Users чат не заглушён (Muted=false) и ArchivedAt не сбрасывается.
+        var muted = await ChatListStateService.GetMutedChatsAsync(
+            usersClient, userId, chats.Select(chat => chat.Id).ToList(), cancellationToken);
+        ChatListStateService.ApplyArchived(chats, muted.Muted);
+        if (muted.Known)
+            await chatListState.ReturnFromArchiveAsync(chats, userId, muted.Muted, cancellationToken);
+
+        var grpcChats = chats
+            .Select(chat =>
+            {
+                var grpcChat = chat.ToGrpc(filesInfoMap);
+                grpcChat.Muted = muted.Muted.Contains(chat.Id);
+                return grpcChat;
+            })
+            .ToList();
         foreach (var groupChat in grpcChats.Where(chat => chat.IsGroupChat))
             groupChat.Members.Clear();
-
-        try
-        {
-            var mutedResponse = await usersClient.GetMutedChatIdsAsync(
-                new GetMutedChatIdsRequest
-                {
-                    UserId = userId,
-                    ChatIds = { grpcChats.Select(chat => chat.Id) },
-                },
-                cancellationToken: cancellationToken);
-            var mutedChatIds = mutedResponse.MutedChatIds.ToHashSet();
-            foreach (var chat in grpcChats)
-                chat.Muted = mutedChatIds.Contains(chat.Id);
-        }
-        catch (RpcException ex) when (ex.StatusCode is
-            StatusCode.Unavailable or StatusCode.DeadlineExceeded or StatusCode.ResourceExhausted)
-        {
-            // Chat list behavior is to show muted=false if Users is temporarily unavailable.
-        }
 
         return grpcChats;
     }

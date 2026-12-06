@@ -1,4 +1,5 @@
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
@@ -23,10 +24,12 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
     private readonly ChatDraftsStorage _chatDraftsStorage;
     private readonly UsersServerApi.UsersServerApiClient _usersServerApiClient;
     private readonly FilesServerApi.FilesServerApiClient _filesServerApiClient;
+    private readonly ChatListStateService _chatListState;
     private readonly ILogger<ListChatsCommandHandler> _logger;
 
     public ListChatsCommandHandler(UserContext userContext, ChatsStorage chatsStorage, IDistributedCache cache,
         ChatCache chatCache, ChatDraftsStorage chatDraftsStorage, UsersServerApi.UsersServerApiClient usersServerApiClient, FilesServerApi.FilesServerApiClient filesServerApiClient,
+        ChatListStateService chatListState,
         ILogger<ListChatsCommandHandler> logger)
     {
         _userContext = userContext;
@@ -35,6 +38,7 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
         _chatDraftsStorage = chatDraftsStorage;
         _usersServerApiClient = usersServerApiClient;
         _filesServerApiClient = filesServerApiClient;
+        _chatListState = chatListState;
         _logger = logger;
     }
 
@@ -195,44 +199,31 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             chats.Count
         );
 
-        var grpcChats = chats.Select(x => x.ToGrpc(filesInfoMap)).ToList();
-
-        // Отмечаем чаты, у которых пользователь отключил уведомления (per-chat mute).
-        if (grpcChats.Count > 0)
+        // Mute-статусы нужны до сборки ответа: от них зависит признак архива.
+        var muted = await ChatListStateService.GetMutedChatsAsync(
+            _usersServerApiClient, _userContext.UserId, chats.Select(x => x.Id).ToList(), cancellationToken);
+        if (!muted.Known)
         {
-            try
-            {
-                var mutedResponse = await _usersServerApiClient.GetMutedChatIdsAsync(
-                    new GetMutedChatIdsRequest
-                    {
-                        UserId = _userContext.UserId,
-                        ChatIds = { grpcChats.Select(c => c.Id) }
-                    },
-                    cancellationToken: cancellationToken);
-
-                if (mutedResponse.MutedChatIds.Count > 0)
-                {
-                    var mutedSet = mutedResponse.MutedChatIds.ToHashSet();
-                    foreach (var grpcChat in grpcChats)
-                    {
-                        if (mutedSet.Contains(grpcChat.Id))
-                        {
-                            grpcChat.Muted = true;
-                        }
-                    }
-                }
-            }
-            catch (RpcException ex) when (ex.StatusCode is
-                StatusCode.Unavailable or
-                StatusCode.DeadlineExceeded or
-                StatusCode.ResourceExhausted)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Не удалось получить mute-статусы для пользователя {UserId}; список чатов возвращён с Muted=false",
-                    _userContext.UserId);
-            }
+            _logger.LogWarning(
+                "Не удалось получить mute-статусы для пользователя {UserId}; список чатов возвращён с Muted=false",
+                _userContext.UserId);
         }
+
+        ChatListStateService.ApplyArchived(chats, muted.Muted);
+        if (muted.Known)
+        {
+            // ArchivedAt сбрасываем только при известных mute-статусах, иначе заглушённый чат мог бы выйти из архива.
+            await _chatListState.ReturnFromArchiveAsync(chats, _userContext.UserId, muted.Muted, cancellationToken);
+        }
+
+        var grpcChats = chats
+            .Select(x =>
+            {
+                var grpcChat = x.ToGrpc(filesInfoMap);
+                grpcChat.Muted = muted.Muted.Contains(x.Id);
+                return grpcChat;
+            })
+            .ToList();
 
         return new ListChatsResponse { Chats = { grpcChats }, TotalCount = totalCount };
     }
