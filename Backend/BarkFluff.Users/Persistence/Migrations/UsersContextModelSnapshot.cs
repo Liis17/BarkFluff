@@ -75,6 +75,9 @@ namespace BarkFluff.Users.Persistence.Migrations
                     b.Property<string>("FolderIcon")
                         .HasColumnType("text");
 
+                    b.Property<string>("FolderIconKey")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("FolderId")
                         .HasColumnType("uuid");
 
