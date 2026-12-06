@@ -2367,6 +2367,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 WindowInsetsControllerCompat(window, binding.chatRootLayout).show(WindowInsetsCompat.Type.ime())
             }
         }
+        // Фокус в поле ввода при открытой панели (клавиатура уже видна от поля поиска): onClick на первом
+        // тапе неактивного EditText не приходит, поэтому панель закрывает фокус, а не тап.
+        binding.messageEditText.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && inputPanelState == InputPanelState.STICKER_PANEL) {
+                hideStickerPanel()
+                inputPanelState = InputPanelState.KEYBOARD
+            }
+        }
 
         binding.clearAttachmentsButton.setOnClickListener {
             pendingPastedImages.clear()
