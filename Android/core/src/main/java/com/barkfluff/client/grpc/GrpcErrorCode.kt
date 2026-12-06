@@ -14,6 +14,11 @@ object MessageErrorCodes {
     const val MESSAGE_NOT_FOUND = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
 }
 
+object SecretChatErrorCodes {
+    /** SecretInviteNotFoundException: инвайт закрыт на другом устройстве или истёк. */
+    const val INVITE_NOT_FOUND = "B12F7A45-3D8E-4B27-AE33-1C5E0F4F2A8E"
+}
+
 object ChatListErrorCodes {
     /** ChatPinLimitExceededException: лимит закреплённых чатов. */
     const val PIN_LIMIT_EXCEEDED = "3C6ED80C-CB4A-4C00-98E6-F787DB08A8E7"
