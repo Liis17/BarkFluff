@@ -44,9 +44,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.domain.model.UserProfile
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.search.SearchPhase
 import com.barkfluff.client.search.SearchUiState
 import com.barkfluff.client.search.SearchUser
@@ -77,15 +81,19 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
 
     private val searchViewModel: SearchViewModel by viewModels()
     private val creationViewModel: EncryptedChatCreationViewModel by viewModels()
+    private val formViewModel: NewEncryptedChatFormViewModel by viewModels()
 
     @Inject lateinit var userProfileGateway: UserProfileGateway
     @Inject lateinit var fileMediaGateway: FileMediaGateway
 
-    private var selectedUser by mutableStateOf<SearchUser?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
         // Поиск только по локальной директории: федеративные пользователи в создании чата не поддерживаются.
         searchViewModel.setFederatedSearchEnabled(false)
@@ -93,25 +101,28 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
         val preselectedUserId = intent.getLongExtra(EXTRA_PEER_USER_ID, 0L)
         if (savedInstanceState == null && preselectedUserId > 0L) {
             lifecycleScope.launch {
-                userProfileGateway.user(preselectedUserId).getOrNull()?.let { profile ->
-                    selectedUser = searchViewModel.toSearchUser(profile)
-                }
+                userProfileGateway.user(preselectedUserId).getOrNull()?.let(formViewModel::selectPeer)
             }
         }
 
         setContent {
             val searchState by searchViewModel.uiState.collectAsState()
             val creation by creationViewModel.state.collectAsState()
+            val peer = formViewModel.selectedPeer
             BarkFluffSearchTheme {
                 NewEncryptedChatScreen(
                     chatType = chatType,
                     searchState = searchState,
-                    selectedUser = selectedUser,
+                    selectedUser = peer?.let(searchViewModel::toSearchUser),
                     creating = creation == EncryptedChatCreationState.Creating,
+                    passphrase = formViewModel.passphrase,
+                    onPassphraseChange = { formViewModel.passphrase = it },
+                    greeting = formViewModel.greeting,
+                    onGreetingChange = { formViewModel.greeting = it },
                     onQueryChanged = searchViewModel::onQueryChanged,
-                    onSelectUser = { selectedUser = it },
-                    onChangeUser = { selectedUser = null },
-                    onCreate = { value, remember -> selectedUser?.let { create(it, value, remember) } },
+                    onSelectUser = { formViewModel.selectPeer(it.userData) },
+                    onChangeUser = { formViewModel.selectPeer(null) },
+                    onCreate = { value, remember -> peer?.let { create(it.userId, value, remember) } },
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     getAvatarUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
                 )
@@ -125,10 +136,10 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun create(user: SearchUser, value: String, rememberKey: Boolean) {
+    private fun create(peerUserId: Long, value: String, rememberKey: Boolean) {
         when (chatType) {
-            EncryptedChatCreationType.PRIVATE -> creationViewModel.createPrivate(user.userData.userId, value, rememberKey)
-            EncryptedChatCreationType.SECRET -> creationViewModel.createSecret(user.userData.userId, value)
+            EncryptedChatCreationType.PRIVATE -> creationViewModel.createPrivate(peerUserId, value, rememberKey)
+            EncryptedChatCreationType.SECRET -> creationViewModel.createSecret(peerUserId, value)
         }
     }
 
@@ -149,13 +160,14 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
                                 this,
                                 chatId = created.chatId,
                                 title = created.title.ifBlank { getString(R.string.private_chat_title) },
-                                otherUserId = selectedUser?.userData?.userId ?: 0L,
+                                otherUserId = formViewModel.selectedPeer?.userId ?: 0L,
                             ),
                         )
                     }
                     EncryptedChatCreationType.SECRET ->
                         startActivity(ChatActivity.secretChatIntent(this, secretChatId = created.chatId))
                 }
+                formViewModel.clearSecrets()
                 finish()
             }
             is EncryptedChatCreationState.Uncertain -> {
@@ -201,6 +213,88 @@ class NewSecretChatActivity : NewEncryptedChatActivity() {
     override val chatType: EncryptedChatCreationType = EncryptedChatCreationType.SECRET
 }
 
+/**
+ * Форма создания чата. Выбранный собеседник (несекретные поля профиля) переживает пересоздание и process death
+ * через [SavedStateHandle]. Passphrase и приветствие живут только в памяти ViewModel: в saved state не попадают
+ * и после process death пустые.
+ */
+class NewEncryptedChatFormViewModel(private val savedState: SavedStateHandle) : ViewModel() {
+
+    var selectedPeer: UserProfile? by mutableStateOf(restorePeer())
+        private set
+
+    var passphrase: String by mutableStateOf("")
+    var greeting: String by mutableStateOf("")
+
+    fun selectPeer(profile: UserProfile?) {
+        // Секреты относятся к конкретному собеседнику: при смене или сбросе выбора они очищаются.
+        clearSecrets()
+        selectedPeer = profile
+        savePeer(profile)
+    }
+
+    fun clearSecrets() {
+        passphrase = ""
+        greeting = ""
+    }
+
+    private fun savePeer(profile: UserProfile?) {
+        if (profile == null) {
+            PEER_KEYS.forEach { savedState.remove<Any>(it) }
+            return
+        }
+        savedState[KEY_PEER_USER_ID] = profile.userId
+        savedState[KEY_PEER_USERNAME] = profile.username
+        savedState[KEY_PEER_FIRST_NAME] = profile.firstName
+        savedState[KEY_PEER_LAST_NAME] = profile.lastName
+        savedState[KEY_PEER_AVATAR_URL] = profile.profilePictureUrl
+        savedState[KEY_PEER_AVATAR_PREVIEW_URL] = profile.profilePicturePreviewUrl
+        savedState[KEY_PEER_AVATAR_FILE_ID] = profile.profilePictureFileId
+        savedState[KEY_PEER_AVATAR_PREVIEW_FILE_ID] = profile.profilePicturePreviewFileId
+        savedState[KEY_PEER_ACCOUNT_STATUS] = profile.accountStatus.name
+        savedState[KEY_PEER_IS_BOT] = profile.isBot
+    }
+
+    private fun restorePeer(): UserProfile? {
+        val userId = savedState.get<Long>(KEY_PEER_USER_ID)?.takeIf { it > 0L } ?: return null
+        return UserProfile(
+            userId = userId,
+            username = savedState.get<String>(KEY_PEER_USERNAME).orEmpty(),
+            firstName = savedState.get<String>(KEY_PEER_FIRST_NAME).orEmpty(),
+            lastName = savedState.get<String>(KEY_PEER_LAST_NAME).orEmpty(),
+            bio = "",
+            profilePictureUrl = savedState.get<String>(KEY_PEER_AVATAR_URL).orEmpty(),
+            profilePicturePreviewUrl = savedState.get<String>(KEY_PEER_AVATAR_PREVIEW_URL).orEmpty(),
+            profilePictureFileId = savedState.get<String>(KEY_PEER_AVATAR_FILE_ID).orEmpty(),
+            profilePicturePreviewFileId = savedState.get<String>(KEY_PEER_AVATAR_PREVIEW_FILE_ID).orEmpty(),
+            registrationDate = 0L,
+            accountStatus = savedState.get<String>(KEY_PEER_ACCOUNT_STATUS)
+                ?.let { name -> AccountStatus.entries.firstOrNull { it.name == name } }
+                ?: AccountStatus.UNKNOWN,
+            isBot = savedState.get<Boolean>(KEY_PEER_IS_BOT) == true,
+        )
+    }
+
+    private companion object {
+        const val KEY_PEER_USER_ID = "new_chat_peer_user_id"
+        const val KEY_PEER_USERNAME = "new_chat_peer_username"
+        const val KEY_PEER_FIRST_NAME = "new_chat_peer_first_name"
+        const val KEY_PEER_LAST_NAME = "new_chat_peer_last_name"
+        const val KEY_PEER_AVATAR_URL = "new_chat_peer_avatar_url"
+        const val KEY_PEER_AVATAR_PREVIEW_URL = "new_chat_peer_avatar_preview_url"
+        const val KEY_PEER_AVATAR_FILE_ID = "new_chat_peer_avatar_file_id"
+        const val KEY_PEER_AVATAR_PREVIEW_FILE_ID = "new_chat_peer_avatar_preview_file_id"
+        const val KEY_PEER_ACCOUNT_STATUS = "new_chat_peer_account_status"
+        const val KEY_PEER_IS_BOT = "new_chat_peer_is_bot"
+
+        val PEER_KEYS = listOf(
+            KEY_PEER_USER_ID, KEY_PEER_USERNAME, KEY_PEER_FIRST_NAME, KEY_PEER_LAST_NAME,
+            KEY_PEER_AVATAR_URL, KEY_PEER_AVATAR_PREVIEW_URL, KEY_PEER_AVATAR_FILE_ID,
+            KEY_PEER_AVATAR_PREVIEW_FILE_ID, KEY_PEER_ACCOUNT_STATUS, KEY_PEER_IS_BOT,
+        )
+    }
+}
+
 private const val MIN_PASSPHRASE_LENGTH = 6
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,6 +304,10 @@ private fun NewEncryptedChatScreen(
     searchState: SearchUiState,
     selectedUser: SearchUser?,
     creating: Boolean,
+    passphrase: String,
+    onPassphraseChange: (String) -> Unit,
+    greeting: String,
+    onGreetingChange: (String) -> Unit,
     onQueryChanged: (String) -> Unit,
     onSelectUser: (SearchUser) -> Unit,
     onChangeUser: () -> Unit,
@@ -244,7 +342,18 @@ private fun NewEncryptedChatScreen(
             if (selectedUser == null) {
                 UserPicker(searchState, onQueryChanged, onSelectUser, getAvatarUrl)
             } else {
-                ChatParameters(chatType, selectedUser, creating, onChangeUser, onCreate, getAvatarUrl)
+                ChatParameters(
+                    chatType = chatType,
+                    user = selectedUser,
+                    creating = creating,
+                    passphrase = passphrase,
+                    onPassphraseChange = onPassphraseChange,
+                    greeting = greeting,
+                    onGreetingChange = onGreetingChange,
+                    onChangeUser = onChangeUser,
+                    onCreate = onCreate,
+                    getAvatarUrl = getAvatarUrl,
+                )
             }
         }
     }
@@ -301,12 +410,14 @@ private fun ChatParameters(
     chatType: EncryptedChatCreationType,
     user: SearchUser,
     creating: Boolean,
+    passphrase: String,
+    onPassphraseChange: (String) -> Unit,
+    greeting: String,
+    onGreetingChange: (String) -> Unit,
     onChangeUser: () -> Unit,
     onCreate: (String, Boolean) -> Unit,
     getAvatarUrl: suspend (String) -> String?,
 ) {
-    var passphrase by rememberSaveable { mutableStateOf("") }
-    var greeting by rememberSaveable { mutableStateOf("") }
     var rememberKey by rememberSaveable { mutableStateOf(false) }
     val isPrivate = chatType == EncryptedChatCreationType.PRIVATE
     val accountActive = user.userData.accountStatus == AccountStatus.ACTIVE
@@ -344,11 +455,15 @@ private fun ChatParameters(
         }
 
         if (isPrivate) {
+            Text(
+                text = stringResource(R.string.encrypted_chat_passphrase_helper),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             OutlinedTextField(
                 value = passphrase,
-                onValueChange = { passphrase = it },
+                onValueChange = onPassphraseChange,
                 label = { Text(stringResource(R.string.private_chat_password_hint)) },
-                supportingText = { Text(stringResource(R.string.encrypted_chat_passphrase_helper)) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 singleLine = true,
@@ -359,11 +474,15 @@ private fun ChatParameters(
                 Text(stringResource(R.string.private_chat_remember_password))
             }
         } else {
+            Text(
+                text = stringResource(R.string.secret_chat_greeting_helper),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             OutlinedTextField(
                 value = greeting,
-                onValueChange = { greeting = it },
+                onValueChange = onGreetingChange,
                 label = { Text(stringResource(R.string.secret_chat_greeting_label)) },
-                supportingText = { Text(stringResource(R.string.secret_chat_greeting_helper)) },
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
