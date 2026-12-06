@@ -30,7 +30,7 @@
         android:layout_marginTop="4dp"
         android:gravity="center"
         android:text="@string/sticker_empty_hint"
-        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
     <com.google.android.material.button.MaterialButton
