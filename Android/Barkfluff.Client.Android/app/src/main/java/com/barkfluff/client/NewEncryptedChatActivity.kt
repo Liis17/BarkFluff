@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -198,6 +200,15 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PEER_USER_ID = "new_encrypted_chat_peer_user_id"
+
+        /** Приватный и секретный чат создаются только с обычным собеседником: не с ботом и не с ограниченным аккаунтом. */
+        fun canStartWith(peerUserId: Long, isBot: Boolean, accountActive: Boolean): Boolean =
+            peerUserId > 0L && !isBot && accountActive
+
+        /** Открывает создание чата с уже выбранным собеседником (из меню профиля или чата). */
+        fun start(context: Context, target: Class<out NewEncryptedChatActivity>, peerUserId: Long) {
+            context.startActivity(Intent(context, target).putExtra(EXTRA_PEER_USER_ID, peerUserId))
+        }
     }
 }
 

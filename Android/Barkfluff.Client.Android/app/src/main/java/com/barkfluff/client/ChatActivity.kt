@@ -4181,8 +4181,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onItemSelected = { item ->
                 when (item.id) {
                     CHAT_MENU_MUTE -> toggleChatMute()
-                    CHAT_MENU_PRIVATE_CHAT -> openNewEncryptedChat(NewPrivateChatActivity::class.java)
-                    CHAT_MENU_SECRET_CHAT -> openNewEncryptedChat(NewSecretChatActivity::class.java)
+                    CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
+                    CHAT_MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }
             },
         )
@@ -4191,12 +4191,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     /** Только обычный личный чат: не группа, не «Избранное», не бот и не ограниченный аккаунт. */
     private fun canStartEncryptedChat(): Boolean =
         intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR &&
-            !isGroupChat && !isSavedMessages && otherUserId > 0L && !peerIsBot &&
-            peerAccountStatus == AccountStatus.ACTIVE
-
-    private fun openNewEncryptedChat(target: Class<out NewEncryptedChatActivity>) {
-        startActivity(Intent(this, target).putExtra(NewEncryptedChatActivity.EXTRA_PEER_USER_ID, otherUserId))
-    }
+            !isGroupChat && !isSavedMessages &&
+            NewEncryptedChatActivity.canStartWith(otherUserId, peerIsBot, peerAccountStatus == AccountStatus.ACTIVE)
 
     private fun toggleChatMute() {
         val newMuted = !viewModel.state.value.isChatMuted

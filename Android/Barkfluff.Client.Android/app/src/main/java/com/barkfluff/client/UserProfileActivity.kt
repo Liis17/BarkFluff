@@ -529,20 +529,15 @@ class UserProfileActivity : AppCompatActivity() {
                 when (item.id) {
                     MENU_TOGGLE_MUTE -> toggleChatMute()
                     MENU_CHAT_BACKGROUND -> showChatBackgroundDialog()
-                    MENU_PRIVATE_CHAT -> openNewEncryptedChat(NewPrivateChatActivity::class.java)
-                    MENU_SECRET_CHAT -> openNewEncryptedChat(NewSecretChatActivity::class.java)
+                    MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
+                    MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }
             },
         )
     }
 
-    /** Приватный и секретный чат создаются только с обычным собеседником: не с ботом, не с ограниченным аккаунтом. */
     private fun canStartEncryptedChat(): Boolean =
-        !isGroupChat && !isOwnProfile && otherUserId > 0L && !peerIsBot && !profileRestricted
-
-    private fun openNewEncryptedChat(target: Class<out NewEncryptedChatActivity>) {
-        startActivity(Intent(this, target).putExtra(NewEncryptedChatActivity.EXTRA_PEER_USER_ID, otherUserId))
-    }
+        !isGroupChat && !isOwnProfile && NewEncryptedChatActivity.canStartWith(otherUserId, peerIsBot, !profileRestricted)
 
     private fun showChatBackgroundDialog() {
         lifecycleScope.launch {
