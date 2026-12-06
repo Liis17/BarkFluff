@@ -693,6 +693,7 @@
     <string name="sticker_pack_added">已添加贴纸包</string>
     <string name="sticker_pack_removed">已移除贴纸包</string>
     <string name="sticker_pack_action_failed">无法更改贴纸包</string>
+    <string name="sticker_pack_limit_exceeded">已达到添加贴纸包的数量上限</string>
     <string name="sticker_pack_not_found">未找到贴纸包</string>
     <string name="sticker_pack_empty">此贴纸包中没有贴纸</string>
     <string name="sticker_pack_menu">贴纸包操作</string>

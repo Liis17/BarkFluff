@@ -705,6 +705,7 @@
     <string name="sticker_pack_added">Pack added</string>
     <string name="sticker_pack_removed">Pack removed</string>
     <string name="sticker_pack_action_failed">Could not update the pack</string>
+    <string name="sticker_pack_limit_exceeded">You have reached the limit of added sticker packs</string>
     <string name="sticker_pack_not_found">Sticker pack not found</string>
     <string name="sticker_pack_empty">This pack has no stickers</string>
     <string name="sticker_pack_menu">Pack actions</string>

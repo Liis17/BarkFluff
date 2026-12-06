@@ -703,6 +703,7 @@
     <string name="sticker_pack_added">Paquete añadido</string>
     <string name="sticker_pack_removed">Paquete quitado</string>
     <string name="sticker_pack_action_failed">No se pudo cambiar el paquete</string>
+    <string name="sticker_pack_limit_exceeded">Has alcanzado el límite de packs de stickers añadidos</string>
     <string name="sticker_pack_not_found">Pack de stickers no encontrado</string>
     <string name="sticker_pack_empty">Este pack no tiene stickers</string>
     <string name="sticker_pack_menu">Acciones del paquete</string>

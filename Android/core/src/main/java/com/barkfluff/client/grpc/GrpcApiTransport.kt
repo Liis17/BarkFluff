@@ -31,6 +31,7 @@ import com.barkfluff.client.domain.model.MessageSearchPage
 import com.barkfluff.client.domain.model.MessageSearchQuery
 import com.barkfluff.client.domain.model.MessageSearchUnavailableException
 import com.barkfluff.client.domain.model.SearchAttachmentPresence
+import com.barkfluff.client.domain.model.StickerPackErrorException
 import com.barkfluff.client.domain.model.BadgeFeatureUnavailableException
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.domain.model.toDomain
@@ -2013,6 +2014,10 @@ open class GrpcApiTransport(context: Context) {
 
     // --- Стикеры ---
 
+    /** Код ошибки ноды из trailer сохраняется, чтобы окно набора отличало «не найден» от сбоя сети. */
+    private fun stickerFailure(e: Exception): Throwable =
+        if (e is StatusException) StickerPackErrorException(e.trailers?.get(ERROR_CODE_KEY), e) else e
+
     /**
      * Добавленные пользователем наборы со стикерами, недавно добавленные первыми.
      * ListStickerPacks (все наборы ноды) клиент не вызывает.
@@ -2036,7 +2041,7 @@ open class GrpcApiTransport(context: Context) {
             Result.success(client.getStickerPack(request))
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка загрузки набора стикеров $packId", e)
-            Result.failure(e)
+            Result.failure(stickerFailure(e))
         }
     }
 
@@ -2048,7 +2053,7 @@ open class GrpcApiTransport(context: Context) {
             Result.success(client.getStickerPackByFile(request))
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка загрузки набора стикеров по файлу $fileId", e)
-            Result.failure(e)
+            Result.failure(stickerFailure(e))
         }
     }
 
@@ -2060,7 +2065,7 @@ open class GrpcApiTransport(context: Context) {
             Result.success(client.getStickerPackByName(request))
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка загрузки набора стикеров по имени $shortName", e)
-            Result.failure(e)
+            Result.failure(stickerFailure(e))
         }
     }
 
@@ -2072,7 +2077,7 @@ open class GrpcApiTransport(context: Context) {
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка добавления набора стикеров $packId", e)
-            Result.failure(e)
+            Result.failure(stickerFailure(e))
         }
     }
 

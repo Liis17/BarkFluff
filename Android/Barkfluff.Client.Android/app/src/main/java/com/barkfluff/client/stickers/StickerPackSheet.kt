@@ -22,6 +22,7 @@ import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.DialogStickerPackBinding
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.StickerGateway
+import com.barkfluff.client.domain.model.StickerPackErrorException
 import com.barkfluff.client.utils.ImageLoadHelper
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -84,6 +85,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         binding.stickerPackClose.setOnClickListener { dismiss() }
         binding.stickerPackMore.setOnClickListener { showMenu(it) }
         binding.stickerPackAddButton.setOnClickListener { addPack() }
+        binding.stickerPackRetryButton.setOnClickListener { load() }
 
         load()
     }
@@ -106,7 +108,14 @@ class StickerPackSheet : BottomSheetDialogFragment() {
             if (_binding == null) return@launch
             result
                 .onSuccess { bind(it) }
-                .onFailure { showStatus(loading = false, messageRes = R.string.sticker_pack_not_found) }
+                .onFailure { error ->
+                    val notFound = (error as? StickerPackErrorException)?.isNotFound == true
+                    showStatus(
+                        loading = false,
+                        messageRes = if (notFound) R.string.sticker_pack_not_found else R.string.stickers_load_failed,
+                        retry = !notFound,
+                    )
+                }
         }
     }
 
@@ -137,11 +146,13 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         updateActions()
     }
 
-    private fun showStatus(loading: Boolean, messageRes: Int?) {
+    private fun showStatus(loading: Boolean, messageRes: Int?, retry: Boolean = false) {
         binding.stickerPackLoading.visibility = if (loading) View.VISIBLE else View.GONE
         binding.stickerPackStatus.visibility = if (messageRes == null) View.GONE else View.VISIBLE
         messageRes?.let { binding.stickerPackStatus.setText(it) }
-        if (messageRes != null) binding.stickerPackGrid.visibility = View.GONE
+        binding.stickerPackRetryButton.visibility = if (retry) View.VISIBLE else View.GONE
+        // Без статуса сетка видима: после ошибки повтор должен вернуть её.
+        binding.stickerPackGrid.visibility = if (messageRes == null) View.VISIBLE else View.GONE
     }
 
     private fun updateActions() {
@@ -199,7 +210,10 @@ class StickerPackSheet : BottomSheetDialogFragment() {
                     notifyPacksChanged()
                     toast(R.string.sticker_pack_added)
                 }
-                .onFailure { toast(R.string.sticker_pack_action_failed) }
+                .onFailure { error ->
+                    val limitReached = (error as? StickerPackErrorException)?.isLimitExceeded == true
+                    toast(if (limitReached) R.string.sticker_pack_limit_exceeded else R.string.sticker_pack_action_failed)
+                }
             updateActions()
         }
     }
