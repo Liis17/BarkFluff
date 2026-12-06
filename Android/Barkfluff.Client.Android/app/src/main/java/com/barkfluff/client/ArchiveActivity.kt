@@ -62,7 +62,6 @@ class ArchiveActivity : AppCompatActivity() {
             chatAt = ::chatAtPosition,
             isChatListStateSupported = { viewModel.chatListStateSupported },
             onSwipeAction = { chat, action -> chatListActions.onSwipe(chat, action) },
-            onFolderFling = {},
         )
 
         viewModel.setArchiveMode(true)

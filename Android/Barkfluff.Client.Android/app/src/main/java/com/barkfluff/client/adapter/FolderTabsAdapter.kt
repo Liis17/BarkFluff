@@ -1,7 +1,6 @@
 package com.barkfluff.client.adapter
 
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -9,6 +8,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
@@ -37,6 +37,17 @@ class FolderTabsAdapter(
     private var style: FolderTabStyle = FolderTabStyle.DEFAULT
     private var selectedId: String? = null
 
+    /** Дробная позиция полосы подчёркивания: индекс вкладки плюс доля перехода до следующей. */
+    var indicatorPosition: Float = 0f
+        private set
+
+    /** Полосу рисует [com.barkfluff.client.chatlist.FolderUnderlineDecoration], а не сама вкладка. */
+    val isUnderline: Boolean get() = style == FolderTabStyle.UNDERLINE
+
+    fun setIndicatorPosition(position: Float) {
+        indicatorPosition = position
+    }
+
     fun submit(newItems: List<Item>, style: FolderTabStyle, selected: String?) {
         items.clear()
         items.addAll(newItems)
@@ -63,7 +74,6 @@ class FolderTabsAdapter(
         val item = items[position]
         val isSelected = item.id == selectedId
         val context = holder.root.context
-        val primary = MaterialColors.getColor(holder.root, androidx.appcompat.R.attr.colorPrimary)
         val labelColors = ContextCompat.getColorStateList(context, R.color.folder_tab_text_color)
 
         holder.root.isSelected = isSelected
@@ -73,7 +83,6 @@ class FolderTabsAdapter(
         holder.iconImage.imageTintList = labelColors
         holder.name.text = item.name
         holder.name.setTextColor(labelColors)
-        holder.indicator.setBackgroundColor(if (isSelected) primary else Color.TRANSPARENT)
 
         val showIconBadge = style == FolderTabStyle.ICON_ABOVE || style == FolderTabStyle.ICON_ONLY
         bindBadge(holder.iconBadge, if (showIconBadge) item.unreadCount else 0)
@@ -96,7 +105,8 @@ class FolderTabsAdapter(
         holder.root.setBackgroundResource(if (isTiles) R.drawable.bg_folder_tab else 0)
         holder.iconArea.isVisible = !isUnderline
         holder.label.isVisible = !isIconOnly
-        holder.indicator.isVisible = isUnderline
+        // Место под полосу сохраняем, чтобы декорация знала координаты; сама полоса рисуется отдельно.
+        holder.indicator.isInvisible = true
         holder.label.updateLayoutParams<LinearLayout.LayoutParams> {
             topMargin = (if (isTiles) 0f else 2 * density).toInt()
             marginStart = (if (isTiles) 6 * density else 0f).toInt()

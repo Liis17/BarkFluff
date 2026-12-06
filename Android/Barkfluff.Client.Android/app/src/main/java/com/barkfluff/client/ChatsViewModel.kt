@@ -65,7 +65,10 @@ data class ChatsUiState(
     val folders: List<ChatFolder> = emptyList(),
     val selectedFolderId: String? = null,
     val totalChatsCount: Int = 0,
+    /** Список выбранной страницы (тот же, что в [pageDisplayItems] под её ключом). */
     val displayItems: List<ChatAdapter.ChatDisplayItem> = emptyList(),
+    /** Списки всех страниц: ключ — id папки, null — «Все». Пусто в режиме архива. */
+    val pageDisplayItems: Map<String?, List<ChatAdapter.ChatDisplayItem>> = emptyMap(),
     val syncStatus: ChatsSyncStatus? = null,
     val isRealtimeReconnecting: Boolean = false,
     val unreadCount: Int = 0,
@@ -1128,10 +1131,11 @@ class ChatsViewModel @Inject constructor(
     /** Пересчитывает отображаемый список (фильтр папки + черновики + разрешение имён). */
     private fun applyFolderFilter() {
         val state = _uiState.value
-        val filtered = filteredChats(state)
         val archived = state.allChats.filter { it.archived }
+        val pages = pageDisplayItemsFor(state)
         _uiState.value = state.copy(
-            displayItems = resolveCachedDisplayItems(filtered),
+            displayItems = selectedDisplayItems(state, pages),
+            pageDisplayItems = pages,
             unreadCount = totalUnread(state.allChats),
             archivedCount = archived.size,
             archivedUnreadCount = archived.sumOf { chatUnreadBadgeCount(it) }.toInt(),
@@ -1146,25 +1150,43 @@ class ChatsViewModel @Inject constructor(
         refreshDisplayJob = viewModelScope.launch {
             do {
                 pendingDisplayRefresh = false
-                displayResolver.resolveMissingProfiles(filteredChats(_uiState.value), globalParam.userId)
+                displayResolver.resolveMissingProfiles(profileChats(_uiState.value), globalParam.userId)
                 val latest = _uiState.value
-                val latestFiltered = filteredChats(latest)
+                val pages = pageDisplayItemsFor(latest)
                 _uiState.value = latest.copy(
-                    displayItems = resolveCachedDisplayItems(latestFiltered),
+                    displayItems = selectedDisplayItems(latest, pages),
+                    pageDisplayItems = pages,
                     unreadCount = totalUnread(latest.allChats),
                 )
             } while (pendingDisplayRefresh)
         }
     }
 
-    private fun filteredChats(state: ChatsUiState): List<ChatSummary> {
+    /** Списки всех страниц списка (фильтр папки + черновики + порядок). В режиме архива страниц нет. */
+    private fun pageDisplayItemsFor(state: ChatsUiState): Map<String?, List<ChatAdapter.ChatDisplayItem>> {
+        if (archiveMode) return emptyMap()
+        val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        return keys.associateWith { key -> resolveCachedDisplayItems(filteredChats(state, key)) }
+    }
+
+    private fun selectedDisplayItems(
+        state: ChatsUiState,
+        pages: Map<String?, List<ChatAdapter.ChatDisplayItem>>,
+    ): List<ChatAdapter.ChatDisplayItem> =
+        pages[state.selectedFolderId] ?: resolveCachedDisplayItems(filteredChats(state))
+
+    /** Чаты, у которых нужно разрешить имена: все страницы, чтобы соседняя папка не показывала заглушки. */
+    private fun profileChats(state: ChatsUiState): List<ChatSummary> =
+        if (archiveMode) filteredChats(state) else state.allChats.filterNot { it.archived }
+
+    private fun filteredChats(state: ChatsUiState, folderId: String? = state.selectedFolderId): List<ChatSummary> {
         val page = if (archiveMode) {
             state.allChats.filter { it.archived }
         } else {
             chatsForPage(
                 allChats = state.allChats,
                 folders = state.folders,
-                folderId = state.selectedFolderId,
+                folderId = folderId,
                 excludeFolderChatsFromAll = globalParam.excludeFolderChatsFromAll,
             )
         }

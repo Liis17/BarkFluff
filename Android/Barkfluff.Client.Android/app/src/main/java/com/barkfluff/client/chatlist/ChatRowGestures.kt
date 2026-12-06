@@ -2,7 +2,6 @@ package com.barkfluff.client.chatlist
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.content.ContextCompat
@@ -11,18 +10,16 @@ import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
 import com.barkfluff.client.domain.model.ChatSummary
 import com.google.android.material.color.MaterialColors
-import kotlin.math.abs
 
 /**
- * Жесты списка чатов. Зона определяется по месту касания: у левого края строка тянется вправо
- * (удаление), у правого — влево (архив), в центре быстрый свайп по горизонтали листает папки.
+ * Жесты строк чатов. Зона определяется по месту касания: у левого края строка тянется вправо
+ * (удаление), у правого — влево (архив). Касание в центре не трогаем: листание папок берёт ViewPager2.
  */
 internal class ChatRowGestures(
     private val recyclerView: RecyclerView,
     private val chatAt: (position: Int) -> ChatSummary?,
     private val isChatListStateSupported: () -> Boolean,
     private val onSwipeAction: (ChatSummary, ChatSwipeAction) -> Unit,
-    private val onFolderFling: (step: Int) -> Unit,
 ) {
     private var touchZone: ChatGestureZone = ChatGestureZone.FOLDER_PAGING
     private val archiveIcon = ContextCompat.getDrawable(recyclerView.context, R.drawable.icon_archive)
@@ -30,26 +27,14 @@ internal class ChatRowGestures(
     private val iconSizePx = (24 * recyclerView.resources.displayMetrics.density).toInt()
     private val revealPaint = Paint()
 
-    private val flingDetector = GestureDetector(
-        recyclerView.context,
-        object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (touchZone != ChatGestureZone.FOLDER_PAGING) return false
-                if (abs(velocityX) < MIN_FOLDER_FLING_VELOCITY || abs(velocityX) < abs(velocityY) * 1.5f) return false
-                onFolderFling(if (velocityX < 0f) 1 else -1)
-                return true
-            }
-        },
-    )
-
     private val touchListener = object : RecyclerView.OnItemTouchListener {
         override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
                 touchZone = chatGestureZoneForStart(e.x, rv.width.toFloat())
+                // Касание у края принадлежит строке: родитель (внутренний RecyclerView ViewPager2) не должен
+                // перехватывать жест и листать страницы.
+                if (touchZone != ChatGestureZone.FOLDER_PAGING) rv.parent?.requestDisallowInterceptTouchEvent(true)
             }
-            flingDetector.onTouchEvent(e)
             return false
         }
 
@@ -134,8 +119,4 @@ internal class ChatRowGestures(
         icon.draw(canvas)
     }
 
-    private companion object {
-        /** Минимальная скорость (px/s), с которой горизонтальный жест считается листанием папок. */
-        const val MIN_FOLDER_FLING_VELOCITY = 800f
-    }
 }

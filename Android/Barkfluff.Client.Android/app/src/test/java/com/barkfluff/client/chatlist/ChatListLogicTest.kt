@@ -30,6 +30,24 @@ class ChatListLogicTest {
     fun `archive row stays open only when more than half is revealed`() {
         assertTrue(isArchiveRowExpanded(revealPx = 60f, fullHeightPx = 100f))
         assertFalse(isArchiveRowExpanded(revealPx = 40f, fullHeightPx = 100f))
+        assertFalse(isArchiveRowExpanded(revealPx = 50f, fullHeightPx = 100f))
+    }
+
+    @Test
+    fun `archive pull follows the finger and stays within the row height`() {
+        assertEquals(40f, archivePullHeight(startHeightPx = 0f, dragPx = 40f, fullHeightPx = 56f), 0f)
+        assertEquals(56f, archivePullHeight(startHeightPx = 0f, dragPx = 300f, fullHeightPx = 56f), 0f)
+        assertEquals(0f, archivePullHeight(startHeightPx = 56f, dragPx = -200f, fullHeightPx = 56f), 0f)
+        assertEquals(20f, archivePullHeight(startHeightPx = 56f, dragPx = -36f, fullHeightPx = 56f), 0f)
+    }
+
+    @Test
+    fun `archive pull starts only on a vertical drag past the slop`() {
+        assertTrue(startsArchivePull(dxPx = 0f, dyPx = 30f, touchSlopPx = 8f, startHeightPx = 0f))
+        assertFalse(startsArchivePull(dxPx = 0f, dyPx = 5f, touchSlopPx = 8f, startHeightPx = 0f))
+        assertFalse(startsArchivePull(dxPx = 80f, dyPx = 30f, touchSlopPx = 8f, startHeightPx = 0f))
+        assertFalse(startsArchivePull(dxPx = 0f, dyPx = -30f, touchSlopPx = 8f, startHeightPx = 0f))
+        assertTrue(startsArchivePull(dxPx = 0f, dyPx = -30f, touchSlopPx = 8f, startHeightPx = 56f))
     }
 
     @Test

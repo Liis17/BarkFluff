@@ -28,7 +28,18 @@ internal fun isChatSwipeCommitted(offsetPx: Float, rowWidthPx: Float): Boolean =
 
 /** Вытянутую строку архива оставляем открытой, если она раскрыта больше чем наполовину. */
 internal fun isArchiveRowExpanded(revealPx: Float, fullHeightPx: Float): Boolean =
-    fullHeightPx > 0f && revealPx >= fullHeightPx / 2f
+    fullHeightPx > 0f && revealPx > fullHeightPx / 2f
+
+/** Высота строки архива при вытягивании: следует за пальцем и не выходит за пределы строки. */
+internal fun archivePullHeight(startHeightPx: Float, dragPx: Float, fullHeightPx: Float): Float =
+    (startHeightPx + dragPx).coerceIn(0f, fullHeightPx.coerceAtLeast(0f))
+
+/**
+ * Жест вытягивает строку архива, если он вертикальный, перешёл порог касания и идёт вниз
+ * (открыть) или вверх при уже раскрытой строке (закрыть). Горизонтальный жест листает страницы.
+ */
+internal fun startsArchivePull(dxPx: Float, dyPx: Float, touchSlopPx: Float, startHeightPx: Float): Boolean =
+    abs(dyPx) > touchSlopPx && abs(dyPx) > abs(dxPx) && (dyPx > 0f || startHeightPx > 0f)
 
 internal enum class ChatSwipeAction { ARCHIVE, UNARCHIVE, DELETE }
 
