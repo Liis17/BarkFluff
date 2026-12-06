@@ -31,12 +31,13 @@ public sealed class SetChatArchivedCommandHandler : IRequestHandler<SetChatArchi
 
         var member = chat.Members!.First(m => m.UserId == userId);
 
-        // Повторная архивация не меняет момент архивации: ArchivedAt фиксирует первый вызов.
-        var targetArchivedAt = request.Archived ? member.ArchivedAt ?? DateTime.UtcNow : (DateTime?)null;
-        if (member.ArchivedAt == targetArchivedAt)
+        // Архивация всегда фиксирует текущий момент. Старая метка не сохраняется: иначе повторная архивация
+        // чата, у которого ArchivedAt не сброшен (например, Users был недоступен при возврате), ничего бы не делала.
+        // Разархивация чата вне архива — no-op.
+        if (!request.Archived && member.ArchivedAt is null)
             return;
 
-        member.ArchivedAt = targetArchivedAt;
+        member.ArchivedAt = request.Archived ? DateTime.UtcNow : null;
         _chatsStorage.EnqueueChatListStateChanged(userId, chat.Id, member.ArchivedAt, member.PinnedAt, member.MarkedUnread);
         await _chatsStorage.SaveChangesAsync(cancellationToken);
     }

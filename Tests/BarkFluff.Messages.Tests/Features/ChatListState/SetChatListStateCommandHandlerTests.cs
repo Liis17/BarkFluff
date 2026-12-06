@@ -4,6 +4,7 @@ using BarkFluff.Messages.Features.SetChatArchived;
 using BarkFluff.Messages.Features.SetChatMarkedUnread;
 using BarkFluff.Messages.Features.SetChatPinned;
 using BarkFluff.Shared.Exceptions.Messages;
+using Microsoft.EntityFrameworkCore;
 
 namespace BarkFluff.Messages.Tests.Features.ChatListState;
 
@@ -29,6 +30,13 @@ public class SetChatListStateCommandHandlerTests
         return chat!.Members!.First(m => m.UserId == userId);
     }
 
+    private async Task SetArchivedAt(Guid chatId, long userId, DateTime archivedAt)
+    {
+        var member = await _h.DbContext.ChatMembers.FirstAsync(m => m.ChatId == chatId && m.UserId == userId);
+        member.ArchivedAt = archivedAt;
+        await _h.DbContext.SaveChangesAsync();
+    }
+
     [Fact]
     public async Task SetChatArchived_True_ArchivesOnlyForCaller()
     {
@@ -41,17 +49,30 @@ public class SetChatListStateCommandHandlerTests
     }
 
     [Fact]
-    public async Task SetChatArchived_RepeatedCall_KeepsOriginalTimestampAndWritesOneOutboxRow()
+    public async Task SetChatArchived_WhenStaleArchivedAtRemains_ArchivesAgainWithNewTimestamp()
+    {
+        // Метка осталась от прошлой архивации: чат мог вернуться из архива, но ArchivedAt не сброшен
+        // (например, Users был недоступен). Новая архивация должна зафиксировать текущий момент.
+        var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
+        var staleArchivedAt = DateTime.UtcNow.AddHours(-1);
+        await SetArchivedAt(chat.Id, UserId, staleArchivedAt);
+
+        await ArchiveHandler(UserId).Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = true }, CancellationToken.None);
+
+        (await MemberOf(chat.Id, UserId)).ArchivedAt.Should().BeAfter(staleArchivedAt);
+        (await _h.ChatListStateOutbox()).Should().ContainSingle(e =>
+            e.UserId == UserId && e.ChatId == chat.Id && e.Archived);
+    }
+
+    [Fact]
+    public async Task SetChatArchived_False_WhenNotArchived_WritesNoOutboxRow()
     {
         var chat = await _h.SeedChat(memberUserIds: [UserId, PeerId]);
-        var handler = ArchiveHandler(UserId);
-        await handler.Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = true }, CancellationToken.None);
-        var firstArchivedAt = (await MemberOf(chat.Id, UserId)).ArchivedAt;
 
-        await handler.Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = true }, CancellationToken.None);
+        await ArchiveHandler(UserId).Handle(new SetChatArchivedCommand { ChatId = chat.Id, Archived = false }, CancellationToken.None);
 
-        (await MemberOf(chat.Id, UserId)).ArchivedAt.Should().Be(firstArchivedAt);
-        (await _h.ChatListStateOutbox()).Should().ContainSingle();
+        (await MemberOf(chat.Id, UserId)).ArchivedAt.Should().BeNull();
+        (await _h.ChatListStateOutbox()).Should().BeEmpty();
     }
 
     [Fact]
