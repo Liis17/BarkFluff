@@ -986,3 +986,477 @@ extension Barkfluff_Onliner_OnlinerApi.ClientProtocol {
         )
     }
 }
+
+// MARK: - barkfluff.onliner.OnlinerServerApi
+
+/// Namespace containing generated types for the "barkfluff.onliner.OnlinerServerApi" service.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+public enum Barkfluff_Onliner_OnlinerServerApi: Sendable {
+    /// Service descriptor for the "barkfluff.onliner.OnlinerServerApi" service.
+    public static let descriptor = GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.onliner.OnlinerServerApi")
+    /// Namespace for method metadata.
+    public enum Method: Sendable {
+        /// Namespace for "UpsertRemoteStatus" metadata.
+        public enum UpsertRemoteStatus: Sendable {
+            /// Request type for "UpsertRemoteStatus".
+            public typealias Input = Barkfluff_Onliner_UpsertRemoteStatusRequest
+            /// Response type for "UpsertRemoteStatus".
+            public typealias Output = Barkfluff_Onliner_UpsertRemoteStatusResponse
+            /// Descriptor for "UpsertRemoteStatus".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.onliner.OnlinerServerApi"),
+                method: "UpsertRemoteStatus",
+                type: .unary
+            )
+        }
+        /// Namespace for "InjectRemoteTyping" metadata.
+        public enum InjectRemoteTyping: Sendable {
+            /// Request type for "InjectRemoteTyping".
+            public typealias Input = Barkfluff_Onliner_InjectRemoteTypingRequest
+            /// Response type for "InjectRemoteTyping".
+            public typealias Output = Barkfluff_Onliner_InjectRemoteTypingResponse
+            /// Descriptor for "InjectRemoteTyping".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.onliner.OnlinerServerApi"),
+                method: "InjectRemoteTyping",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetLocalPresence" metadata.
+        public enum GetLocalPresence: Sendable {
+            /// Request type for "GetLocalPresence".
+            public typealias Input = Barkfluff_Onliner_GetLocalPresenceRequest
+            /// Response type for "GetLocalPresence".
+            public typealias Output = Barkfluff_Onliner_GetLocalPresenceResponse
+            /// Descriptor for "GetLocalPresence".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.onliner.OnlinerServerApi"),
+                method: "GetLocalPresence",
+                type: .unary
+            )
+        }
+        /// Descriptors for all methods in the "barkfluff.onliner.OnlinerServerApi" service.
+        public static let descriptors: [GRPCCore.MethodDescriptor] = [
+            UpsertRemoteStatus.descriptor,
+            InjectRemoteTyping.descriptor,
+            GetLocalPresence.descriptor
+        ]
+    }
+}
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension GRPCCore.ServiceDescriptor {
+    /// Service descriptor for the "barkfluff.onliner.OnlinerServerApi" service.
+    public static let barkfluff_onliner_OnlinerServerApi = GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.onliner.OnlinerServerApi")
+}
+
+// MARK: barkfluff.onliner.OnlinerServerApi (client)
+
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Barkfluff_Onliner_OnlinerServerApi {
+    /// Generated client protocol for the "barkfluff.onliner.OnlinerServerApi" service.
+    ///
+    /// You don't need to implement this protocol directly, use the generated
+    /// implementation, ``Client``.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Внутренний API (TokenType.Service): мост федеративного presence/typing.
+    /// > Реализация — Фаза 4.
+    public protocol ClientProtocol: Sendable {
+        /// Call the "UpsertRemoteStatus" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Federation вливает статус remote-пользователя в кеш remote-статусов (Redis, TTL)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_UpsertRemoteStatusRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_UpsertRemoteStatusRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_UpsertRemoteStatusResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func upsertRemoteStatus<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_UpsertRemoteStatusRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_UpsertRemoteStatusRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_UpsertRemoteStatusResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_UpsertRemoteStatusResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "InjectRemoteTyping" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Federation вливает typing remote-пользователя для ретрансляции подписчикам чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_InjectRemoteTypingRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_InjectRemoteTypingRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_InjectRemoteTypingResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func injectRemoteTyping<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_InjectRemoteTypingRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_InjectRemoteTypingRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_InjectRemoteTypingResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_InjectRemoteTypingResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetLocalPresence" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Статусы НАШИХ пользователей для отдачи ноде-партнёру (этап 4.2). Privacy применяется
+        /// > здесь, в Onliner — владельцем данных: скрытому пользователю отдаётся
+        /// > STATUS_TYPE_ID_UNKNOWN, а не его настоящий статус.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_GetLocalPresenceRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_GetLocalPresenceRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_GetLocalPresenceResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getLocalPresence<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_GetLocalPresenceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_GetLocalPresenceRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_GetLocalPresenceResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_GetLocalPresenceResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+    }
+
+    /// Generated client for the "barkfluff.onliner.OnlinerServerApi" service.
+    ///
+    /// The ``Client`` provides an implementation of ``ClientProtocol`` which wraps
+    /// a `GRPCCore.GRPCCClient`. The underlying `GRPCClient` provides the long-lived
+    /// means of communication with the remote peer.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Внутренний API (TokenType.Service): мост федеративного presence/typing.
+    /// > Реализация — Фаза 4.
+    public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
+        private let client: GRPCCore.GRPCClient<Transport>
+
+        /// Creates a new client wrapping the provided `GRPCCore.GRPCClient`.
+        ///
+        /// - Parameters:
+        ///   - client: A `GRPCCore.GRPCClient` providing a communication channel to the service.
+        public init(wrapping client: GRPCCore.GRPCClient<Transport>) {
+            self.client = client
+        }
+
+        /// Call the "UpsertRemoteStatus" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Federation вливает статус remote-пользователя в кеш remote-статусов (Redis, TTL)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_UpsertRemoteStatusRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_UpsertRemoteStatusRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_UpsertRemoteStatusResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func upsertRemoteStatus<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_UpsertRemoteStatusRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_UpsertRemoteStatusRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_UpsertRemoteStatusResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_UpsertRemoteStatusResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Onliner_OnlinerServerApi.Method.UpsertRemoteStatus.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "InjectRemoteTyping" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Federation вливает typing remote-пользователя для ретрансляции подписчикам чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_InjectRemoteTypingRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_InjectRemoteTypingRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_InjectRemoteTypingResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func injectRemoteTyping<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_InjectRemoteTypingRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_InjectRemoteTypingRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_InjectRemoteTypingResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_InjectRemoteTypingResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Onliner_OnlinerServerApi.Method.InjectRemoteTyping.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetLocalPresence" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Статусы НАШИХ пользователей для отдачи ноде-партнёру (этап 4.2). Privacy применяется
+        /// > здесь, в Onliner — владельцем данных: скрытому пользователю отдаётся
+        /// > STATUS_TYPE_ID_UNKNOWN, а не его настоящий статус.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Onliner_GetLocalPresenceRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Onliner_GetLocalPresenceRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Onliner_GetLocalPresenceResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getLocalPresence<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Onliner_GetLocalPresenceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Onliner_GetLocalPresenceRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Onliner_GetLocalPresenceResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_GetLocalPresenceResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Onliner_OnlinerServerApi.Method.GetLocalPresence.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+    }
+}
+
+// Helpers providing default arguments to 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Barkfluff_Onliner_OnlinerServerApi.ClientProtocol {
+    /// Call the "UpsertRemoteStatus" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Federation вливает статус remote-пользователя в кеш remote-статусов (Redis, TTL)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Onliner_UpsertRemoteStatusRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func upsertRemoteStatus<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Onliner_UpsertRemoteStatusRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_UpsertRemoteStatusResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.upsertRemoteStatus(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Onliner_UpsertRemoteStatusRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Onliner_UpsertRemoteStatusResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "InjectRemoteTyping" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Federation вливает typing remote-пользователя для ретрансляции подписчикам чата
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Onliner_InjectRemoteTypingRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func injectRemoteTyping<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Onliner_InjectRemoteTypingRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_InjectRemoteTypingResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.injectRemoteTyping(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Onliner_InjectRemoteTypingRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Onliner_InjectRemoteTypingResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetLocalPresence" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Статусы НАШИХ пользователей для отдачи ноде-партнёру (этап 4.2). Privacy применяется
+    /// > здесь, в Onliner — владельцем данных: скрытому пользователю отдаётся
+    /// > STATUS_TYPE_ID_UNKNOWN, а не его настоящий статус.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Onliner_GetLocalPresenceRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getLocalPresence<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Onliner_GetLocalPresenceRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_GetLocalPresenceResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getLocalPresence(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Onliner_GetLocalPresenceRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Onliner_GetLocalPresenceResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}
+
+// Helpers providing sugared APIs for 'ClientProtocol' methods.
+@available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
+extension Barkfluff_Onliner_OnlinerServerApi.ClientProtocol {
+    /// Call the "UpsertRemoteStatus" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Federation вливает статус remote-пользователя в кеш remote-статусов (Redis, TTL)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func upsertRemoteStatus<Result>(
+        _ message: Barkfluff_Onliner_UpsertRemoteStatusRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_UpsertRemoteStatusResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Onliner_UpsertRemoteStatusRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.upsertRemoteStatus(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "InjectRemoteTyping" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Federation вливает typing remote-пользователя для ретрансляции подписчикам чата
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func injectRemoteTyping<Result>(
+        _ message: Barkfluff_Onliner_InjectRemoteTypingRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_InjectRemoteTypingResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Onliner_InjectRemoteTypingRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.injectRemoteTyping(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetLocalPresence" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Статусы НАШИХ пользователей для отдачи ноде-партнёру (этап 4.2). Privacy применяется
+    /// > здесь, в Onliner — владельцем данных: скрытому пользователю отдаётся
+    /// > STATUS_TYPE_ID_UNKNOWN, а не его настоящий статус.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getLocalPresence<Result>(
+        _ message: Barkfluff_Onliner_GetLocalPresenceRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Onliner_GetLocalPresenceResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Onliner_GetLocalPresenceRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getLocalPresence(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+}

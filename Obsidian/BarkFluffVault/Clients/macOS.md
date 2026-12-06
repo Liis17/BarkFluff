@@ -12,6 +12,7 @@ SwiftUI-клиент для macOS. Исходники приложения — M
 - BFNetworking/Package.swift задаёт grpc-swift-2 от 2.3.0, grpc-swift-protobuf от 2.0.0 и grpc-swift-nio-transport от 2.0.0. BFProto также требует swift-protobuf от 1.28.0. Это нижние границы Package.swift, не точные версии lock-файла.
 - BFNetworking управляет gRPC-транспортом и репозиториями; BFCore содержит сервисы, модели и GRDB-кеш; BFMarkdown рендерит общий Markdown; BFCalls связывает сигнализацию с LiveKit.
 - Зависимости пакетов: BFNetworking → BFProto, BFCore → BFNetworking, BFMarkdown → BFCore, BFCalls → BFNetworking.
+- BFProto хранит сгенерированный Swift в репозитории (`Sources/BFProto/Generated/`). `make generate` в `Mac/Barkfluff/Packages/BFProto` генерирует его из клиентских файлов `Shared/BarkFluff.Proto` (список `PROTO_NAMES` в Makefile); нужны protoc, protoc-gen-swift и protoc-gen-grpc-swift. Сборка Xcode и CI код не перегенерируют, поэтому после изменения этих proto в Shared генерацию запускают вручную.
 
 ## Запуск, состояние и кеш
 

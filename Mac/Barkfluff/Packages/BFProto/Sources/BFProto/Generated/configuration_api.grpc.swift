@@ -33,6 +33,19 @@ public enum Barkfluff_Configuration_ConfigurationApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetAllConfigurations" metadata.
+        public enum GetAllConfigurations: Sendable {
+            /// Request type for "GetAllConfigurations".
+            public typealias Input = Barkfluff_Configuration_GetAllConfigurationsRequest
+            /// Response type for "GetAllConfigurations".
+            public typealias Output = Barkfluff_Configuration_GetAllConfigurationsResponse
+            /// Descriptor for "GetAllConfigurations".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.configuration.ConfigurationApi"),
+                method: "GetAllConfigurations",
+                type: .unary
+            )
+        }
         /// Namespace for "UpdateConfiguration" metadata.
         public enum UpdateConfiguration: Sendable {
             /// Request type for "UpdateConfiguration".
@@ -43,6 +56,32 @@ public enum Barkfluff_Configuration_ConfigurationApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.configuration.ConfigurationApi"),
                 method: "UpdateConfiguration",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetConfigurationHistory" metadata.
+        public enum GetConfigurationHistory: Sendable {
+            /// Request type for "GetConfigurationHistory".
+            public typealias Input = Barkfluff_Configuration_GetConfigurationHistoryRequest
+            /// Response type for "GetConfigurationHistory".
+            public typealias Output = Barkfluff_Configuration_GetConfigurationHistoryResponse
+            /// Descriptor for "GetConfigurationHistory".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.configuration.ConfigurationApi"),
+                method: "GetConfigurationHistory",
+                type: .unary
+            )
+        }
+        /// Namespace for "RollbackConfiguration" metadata.
+        public enum RollbackConfiguration: Sendable {
+            /// Request type for "RollbackConfiguration".
+            public typealias Input = Barkfluff_Configuration_RollbackConfigurationRequest
+            /// Response type for "RollbackConfiguration".
+            public typealias Output = Barkfluff_Configuration_RollbackConfigurationResponse
+            /// Descriptor for "RollbackConfiguration".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.configuration.ConfigurationApi"),
+                method: "RollbackConfiguration",
                 type: .unary
             )
         }
@@ -101,7 +140,10 @@ public enum Barkfluff_Configuration_ConfigurationApi: Sendable {
         /// Descriptors for all methods in the "barkfluff.configuration.ConfigurationApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetConfiguration.descriptor,
+            GetAllConfigurations.descriptor,
             UpdateConfiguration.descriptor,
+            GetConfigurationHistory.descriptor,
+            RollbackConfiguration.descriptor,
             GetReservedNames.descriptor,
             AddReservedName.descriptor,
             UpdateReservedName.descriptor,
@@ -148,6 +190,29 @@ extension Barkfluff_Configuration_ConfigurationApi {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetConfigurationResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "GetAllConfigurations" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить все строки конфигурации (для админ-панели)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_GetAllConfigurationsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_GetAllConfigurationsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_GetAllConfigurationsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getAllConfigurations<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetAllConfigurationsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_GetAllConfigurationsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_GetAllConfigurationsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetAllConfigurationsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "UpdateConfiguration" method.
         ///
         /// > Source IDL Documentation:
@@ -169,6 +234,52 @@ extension Barkfluff_Configuration_ConfigurationApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_UpdateConfigurationResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_UpdateConfigurationResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetConfigurationHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > История изменений одной настройки
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_GetConfigurationHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_GetConfigurationHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_GetConfigurationHistoryResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getConfigurationHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetConfigurationHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_GetConfigurationHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_GetConfigurationHistoryResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetConfigurationHistoryResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "RollbackConfiguration" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Откатить изменение к предыдущему значению
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_RollbackConfigurationRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_RollbackConfigurationRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_RollbackConfigurationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func rollbackConfiguration<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_RollbackConfigurationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_RollbackConfigurationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_RollbackConfigurationResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_RollbackConfigurationResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "GetReservedNames" method.
@@ -302,6 +413,40 @@ extension Barkfluff_Configuration_ConfigurationApi {
             )
         }
 
+        /// Call the "GetAllConfigurations" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить все строки конфигурации (для админ-панели)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_GetAllConfigurationsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_GetAllConfigurationsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_GetAllConfigurationsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getAllConfigurations<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetAllConfigurationsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_GetAllConfigurationsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_GetAllConfigurationsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetAllConfigurationsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Configuration_ConfigurationApi.Method.GetAllConfigurations.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "UpdateConfiguration" method.
         ///
         /// > Source IDL Documentation:
@@ -329,6 +474,74 @@ extension Barkfluff_Configuration_ConfigurationApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Configuration_ConfigurationApi.Method.UpdateConfiguration.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetConfigurationHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > История изменений одной настройки
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_GetConfigurationHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_GetConfigurationHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_GetConfigurationHistoryResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getConfigurationHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetConfigurationHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_GetConfigurationHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_GetConfigurationHistoryResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetConfigurationHistoryResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Configuration_ConfigurationApi.Method.GetConfigurationHistory.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "RollbackConfiguration" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Откатить изменение к предыдущему значению
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Configuration_RollbackConfigurationRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Configuration_RollbackConfigurationRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Configuration_RollbackConfigurationResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func rollbackConfiguration<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Configuration_RollbackConfigurationRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Configuration_RollbackConfigurationRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Configuration_RollbackConfigurationResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_RollbackConfigurationResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Configuration_ConfigurationApi.Method.RollbackConfiguration.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -494,6 +707,35 @@ extension Barkfluff_Configuration_ConfigurationApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetAllConfigurations" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить все строки конфигурации (для админ-панели)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Configuration_GetAllConfigurationsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getAllConfigurations<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetAllConfigurationsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetAllConfigurationsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getAllConfigurations(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Configuration_GetAllConfigurationsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Configuration_GetAllConfigurationsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "UpdateConfiguration" method.
     ///
     /// > Source IDL Documentation:
@@ -518,6 +760,64 @@ extension Barkfluff_Configuration_ConfigurationApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Configuration_UpdateConfigurationRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Configuration_UpdateConfigurationResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetConfigurationHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > История изменений одной настройки
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Configuration_GetConfigurationHistoryRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getConfigurationHistory<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Configuration_GetConfigurationHistoryRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetConfigurationHistoryResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getConfigurationHistory(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Configuration_GetConfigurationHistoryRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Configuration_GetConfigurationHistoryResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RollbackConfiguration" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Откатить изменение к предыдущему значению
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Configuration_RollbackConfigurationRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func rollbackConfiguration<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Configuration_RollbackConfigurationRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_RollbackConfigurationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.rollbackConfiguration(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Configuration_RollbackConfigurationRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Configuration_RollbackConfigurationResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -664,6 +964,39 @@ extension Barkfluff_Configuration_ConfigurationApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetAllConfigurations" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить все строки конфигурации (для админ-панели)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getAllConfigurations<Result>(
+        _ message: Barkfluff_Configuration_GetAllConfigurationsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetAllConfigurationsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Configuration_GetAllConfigurationsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getAllConfigurations(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "UpdateConfiguration" method.
     ///
     /// > Source IDL Documentation:
@@ -691,6 +1024,72 @@ extension Barkfluff_Configuration_ConfigurationApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.updateConfiguration(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetConfigurationHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > История изменений одной настройки
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getConfigurationHistory<Result>(
+        _ message: Barkfluff_Configuration_GetConfigurationHistoryRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_GetConfigurationHistoryResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Configuration_GetConfigurationHistoryRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getConfigurationHistory(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RollbackConfiguration" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Откатить изменение к предыдущему значению
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func rollbackConfiguration<Result>(
+        _ message: Barkfluff_Configuration_RollbackConfigurationRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Configuration_RollbackConfigurationResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Configuration_RollbackConfigurationRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.rollbackConfiguration(
             request: request,
             options: options,
             onResponse: handleResponse
