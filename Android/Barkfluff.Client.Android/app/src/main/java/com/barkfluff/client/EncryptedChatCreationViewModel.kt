@@ -3,6 +3,7 @@ package com.barkfluff.client
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -102,7 +103,10 @@ class EncryptedChatCreationViewModel private constructor(
         type: EncryptedChatCreationType,
         operation: suspend () -> Result<EncryptedChatCreationState.Created>,
     ) {
-        if (_state.value != EncryptedChatCreationState.Idle) return
+        val current = _state.value
+        val retryAfterRefusal = current is EncryptedChatCreationState.Uncertain && current.error?.isPrivacyRestricted() == true
+        if (current != EncryptedChatCreationState.Idle && !retryAfterRefusal) return
+        uncertainNoticeClaimed = false
         savedStateHandle[KEY_OPERATION] = type.name
         _state.value = EncryptedChatCreationState.Creating
         viewModelScope.launch {
@@ -125,7 +129,11 @@ class EncryptedChatCreationViewModel private constructor(
                         _state.value = created
                     }
                 },
-                onFailure = { error -> _state.value = EncryptedChatCreationState.Uncertain(type, error) },
+                onFailure = { error ->
+                    // A privacy refusal is definitive: nothing was created, so a later attempt is allowed.
+                    if (error.isPrivacyRestricted()) savedStateHandle.remove<String>(KEY_OPERATION)
+                    _state.value = EncryptedChatCreationState.Uncertain(type, error)
+                },
             )
         }
     }

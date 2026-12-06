@@ -55,6 +55,7 @@ import com.barkfluff.client.search.SearchAvatar
 import com.barkfluff.client.search.SearchUserResult
 import com.barkfluff.client.search.BarkFluffSearchTheme
 import com.barkfluff.client.search.searchBackgroundColor
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.google.android.material.color.DynamicColors
@@ -159,12 +160,22 @@ abstract class NewEncryptedChatActivity : AppCompatActivity() {
             }
             is EncryptedChatCreationState.Uncertain -> {
                 val uncertain = creationViewModel.claimUncertainNotice() ?: return
-                val failureMessage = uncertain.error?.let { accountRestrictionRpcMessage(it) }
-                    ?: getString(R.string.encrypted_chat_create_uncertain)
+                val privacyRestricted = uncertain.error?.isPrivacyRestricted() == true
+                val failureMessage = when {
+                    privacyRestricted -> getString(
+                        if (uncertain.type == EncryptedChatCreationType.PRIVATE) R.string.private_chat_privacy_restricted
+                        else R.string.secret_chat_privacy_restricted
+                    )
+                    else -> uncertain.error?.let { accountRestrictionRpcMessage(it) }
+                        ?: getString(R.string.encrypted_chat_create_uncertain)
+                }
                 lifecycleScope.launch {
                     if (uncertain.error?.let { exitToLoginIfAccountRestricted(it) } == true) return@launch
                     AlertDialog.Builder(this@NewEncryptedChatActivity)
-                        .setTitle(R.string.encrypted_chat_create_uncertain_title)
+                        .setTitle(
+                            if (privacyRestricted) R.string.encrypted_chat_create_failed_title
+                            else R.string.encrypted_chat_create_uncertain_title
+                        )
                         .setMessage(failureMessage)
                         .setPositiveButton(android.R.string.ok, null)
                         .show()

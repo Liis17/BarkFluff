@@ -19,6 +19,13 @@ object SecretChatErrorCodes {
     const val INVITE_NOT_FOUND = "B12F7A45-3D8E-4B27-AE33-1C5E0F4F2A8E"
 }
 
+object UserErrorCodes {
+    /** UserPrivacyRestrictedException: собеседник запретил действие настройками приватности. */
+    const val PRIVACY_RESTRICTED = "1EEF29E4-CEF2-4106-8A68-F1E684617A56"
+}
+
+fun Throwable.isPrivacyRestricted(): Boolean = grpcErrorCode() == UserErrorCodes.PRIVACY_RESTRICTED
+
 object ChatListErrorCodes {
     /** ChatPinLimitExceededException: лимит закреплённых чатов. */
     const val PIN_LIMIT_EXCEEDED = "3C6ED80C-CB4A-4C00-98E6-F787DB08A8E7"

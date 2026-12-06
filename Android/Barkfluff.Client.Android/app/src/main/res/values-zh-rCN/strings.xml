@@ -1661,4 +1661,8 @@
     <string name="privacy_group_invite_permission">谁可以将我添加到群组</string>
     <string name="privacy_private_chat_permission">谁可以与我创建私聊</string>
     <string name="privacy_secret_chat_permission">谁可以与我创建秘密聊天</string>
+    <string name="encrypted_chat_create_failed_title">无法创建聊天</string>
+    <string name="private_chat_privacy_restricted">该用户不允许与其创建私密聊天。</string>
+    <string name="secret_chat_privacy_restricted">该用户不允许与其创建秘密聊天。</string>
+    <string name="group_privacy_restricted">该用户不允许被添加到群组。</string>
 </resources>

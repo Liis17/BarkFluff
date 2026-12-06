@@ -1723,4 +1723,8 @@
     <string name="privacy_group_invite_permission">Кто может добавлять меня в группы</string>
     <string name="privacy_private_chat_permission">Кто может создавать со мной приватный чат</string>
     <string name="privacy_secret_chat_permission">Кто может создавать со мной секретный чат</string>
+    <string name="encrypted_chat_create_failed_title">Не удалось создать чат</string>
+    <string name="private_chat_privacy_restricted">Пользователь не разрешает создавать с ним приватные чаты.</string>
+    <string name="secret_chat_privacy_restricted">Пользователь не разрешает создавать с ним секретные чаты.</string>
+    <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
 </resources>

@@ -1,6 +1,10 @@
 package com.barkfluff.client
 
 import androidx.lifecycle.SavedStateHandle
+import com.barkfluff.client.grpc.UserErrorCodes
+import io.grpc.Metadata
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,6 +108,34 @@ class EncryptedChatCreationViewModelTest {
         assertEquals(EncryptedChatCreationType.SECRET, created.type)
         assertEquals("secret-1", created.chatId)
     }
+
+    @Test
+    fun privacyRefusalIsDefinitiveAndAllowsAnotherAttempt() = runTest(dispatcher) {
+        val state = SavedStateHandle()
+        var attempts = 0
+        val viewModel = viewModel(state, createSecret = { _, _ ->
+            attempts++
+            if (attempts == 1) Result.failure(privacyRestricted())
+            else Result.success(EncryptedChatCreationResult("secret-2"))
+        })
+
+        viewModel.createSecret(202, "")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value is EncryptedChatCreationState.Uncertain)
+        assertEquals(EncryptedChatCreationState.Idle, viewModel(copyState(state)).state.value)
+
+        viewModel.createSecret(303, "")
+        advanceUntilIdle()
+        assertEquals(2, attempts)
+        assertTrue(viewModel.state.value is EncryptedChatCreationState.Created)
+    }
+
+    private fun privacyRestricted() = StatusRuntimeException(
+        Status.FAILED_PRECONDITION,
+        Metadata().apply {
+            put(Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER), UserErrorCodes.PRIVACY_RESTRICTED)
+        },
+    )
 
     /** createPrivate stays last so that `viewModel(state) { ... }` keeps binding the private-chat operation. */
     private fun viewModel(

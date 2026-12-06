@@ -1672,4 +1672,8 @@
     <string name="privacy_group_invite_permission">Wer mich zu Gruppen hinzufügen kann</string>
     <string name="privacy_private_chat_permission">Wer einen privaten Chat mit mir starten kann</string>
     <string name="privacy_secret_chat_permission">Wer einen geheimen Chat mit mir starten kann</string>
+    <string name="encrypted_chat_create_failed_title">Chat konnte nicht erstellt werden</string>
+    <string name="private_chat_privacy_restricted">Diese Person erlaubt keine privaten Chats.</string>
+    <string name="secret_chat_privacy_restricted">Diese Person erlaubt keine geheimen Chats.</string>
+    <string name="group_privacy_restricted">Diese Person erlaubt nicht, zu Gruppen hinzugefügt zu werden.</string>
 </resources>
