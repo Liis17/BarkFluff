@@ -68,10 +68,17 @@ class StickerPanelTabs(
         adapter.notifyDataSetChanged()
     }
 
+    /** Подсвечивает вкладку раздела и прокручивает ряд вкладок, чтобы она была видна. */
     fun setActive(sectionId: String?) {
         if (activeId == sectionId) return
+        val previous = tabs.indexOfFirst { it.sectionId == activeId }
+        val current = tabs.indexOfFirst { it.sectionId == sectionId }
         activeId = sectionId
-        adapter.notifyDataSetChanged()
+        if (previous >= 0) adapter.notifyItemChanged(previous)
+        if (current >= 0) {
+            adapter.notifyItemChanged(current)
+            tabsView.smoothScrollToPosition(current)
+        }
     }
 
     private data class Tab(

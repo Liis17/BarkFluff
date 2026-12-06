@@ -281,6 +281,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var inputPanelState = InputPanelState.NONE
     private var lastKnownKeyboardHeight = 0
     private var isTransitioningToStickers = false
+    /** Раздел, к которому прокрутила лента после тапа по вкладке; подсветка не следует за лентой до ручной прокрутки. */
+    private var stickerTabScrollTarget: String? = null
     private lateinit var stickerPanelAdapter: StickerPanelAdapter
     private lateinit var stickerPanelController: StickerPanelController
     private lateinit var stickerPanelTabs: StickerPanelTabs
@@ -2802,8 +2804,19 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
             })
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) stickerTabScrollTarget = null
+                }
+
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    stickerPanelTabs.setActive(sectionIdAt(gridLayoutManager.findFirstVisibleItemPosition()))
+                    val visibleSection = sectionIdAt(gridLayoutManager.findFirstVisibleItemPosition())
+                    val target = stickerTabScrollTarget
+                    if (target != null) {
+                        // Лента ещё едет к разделу, выбранному вкладкой: подсветку не трогаем.
+                        if (visibleSection != target) return
+                        stickerTabScrollTarget = null
+                    }
+                    stickerPanelTabs.setActive(visibleSection)
                 }
             })
         }
@@ -2843,6 +2856,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             it is StickerPanelItem.SectionHeader && it.sectionId == sectionId
         }
         if (index < 0) return
+        stickerTabScrollTarget = sectionId
         (binding.stickerPanelRecyclerView.layoutManager as GridLayoutManager).scrollToPositionWithOffset(index, 0)
         stickerPanelTabs.setActive(sectionId)
     }
