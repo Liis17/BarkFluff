@@ -1,5 +1,8 @@
 package com.barkfluff.client.stickers
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.net.Uri
@@ -8,7 +11,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.Toast
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
@@ -164,7 +169,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
     private fun showMenu(anchor: View) {
         val data = response ?: return
-        val popup = androidx.appcompat.widget.PopupMenu(requireContext(), anchor)
+        val popup = PopupMenu(requireContext(), anchor)
         val link = shareLink(data)
         if (link != null) popup.menu.add(0, MENU_COPY_LINK, 0, R.string.sticker_copy_link)
         if (packAdded) popup.menu.add(0, MENU_REMOVE, 1, R.string.sticker_remove_pack)
@@ -194,9 +199,8 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
     private fun copyLink(link: String?) {
         if (link == null) return
-        val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-            as android.content.ClipboardManager
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, link))
+        val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, link))
         Toast.makeText(requireContext(), R.string.sticker_link_copied, Toast.LENGTH_SHORT).show()
     }
 
@@ -244,7 +248,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         dismiss()
     }
 
-    private fun loadStickerImage(imageView: android.widget.ImageView, fileId: String) {
+    private fun loadStickerImage(imageView: ImageView, fileId: String) {
         ImageLoadHelper.loadByFileId(
             imageView = imageView,
             fileId = fileId,
@@ -273,7 +277,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 }
 
 private class StickerGridAdapter(
-    private val loadImage: (android.widget.ImageView, StickerInfo) -> Unit,
+    private val loadImage: (ImageView, StickerInfo) -> Unit,
     private val onClick: ((StickerInfo) -> Unit)?,
 ) : ListAdapter<StickerInfo, StickerGridAdapter.Holder>(object : DiffUtil.ItemCallback<StickerInfo>() {
     override fun areItemsTheSame(oldItem: StickerInfo, newItem: StickerInfo) = oldItem.id == newItem.id
@@ -291,6 +295,6 @@ private class StickerGridAdapter(
     }
 
     class Holder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        val image: android.widget.ImageView = itemView.findViewById(R.id.stickerImageView)
+        val image: ImageView = itemView.findViewById(R.id.stickerImageView)
     }
 }
