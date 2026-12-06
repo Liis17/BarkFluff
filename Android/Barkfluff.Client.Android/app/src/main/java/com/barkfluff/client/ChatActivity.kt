@@ -2769,6 +2769,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         )
 
         binding.stickerSearchInput.doAfterTextChanged { text ->
+            // Новый запрос перестраивает ленту: прошлая цель прокрутки больше не актуальна.
+            stickerTabScrollTarget = null
             stickerPanelController.setQuery(text?.toString().orEmpty())
         }
 
@@ -2907,6 +2909,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.stickerPanelContainer.visibility = View.VISIBLE
         stickerPanelTabs.applyLayout(globalParam.stickerTabsLayout)
         binding.stickerSearchInput.setText("")
+        stickerTabScrollTarget = null
         binding.stickerPanelContainer.requestLayout()
         inputPanelState = InputPanelState.STICKER_PANEL
         backCallback.isEnabled = true
