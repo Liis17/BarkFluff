@@ -46,6 +46,12 @@ public class AcceptSecretChatInviteCommandHandlerTests
                 TestHelper.CreateAsyncCall(new GetByIdResponse { User = new User { Id = request.UserId, AccountStatus = status } }));
     }
 
+    private void SetupInvite(Guid deviceId, string inviteId, SecretInviteRecord? invite)
+    {
+        _buffer.Setup(b => b.PeekInviteAsync(deviceId, inviteId)).ReturnsAsync(invite);
+        _buffer.Setup(b => b.ConsumeInviteAsync(deviceId, inviteId)).ReturnsAsync(invite);
+    }
+
     private AcceptSecretChatInviteCommandHandler CreateHandler(long userId, string? deviceId = "00000000-0000-0000-0000-000000000001")
     {
         return new AcceptSecretChatInviteCommandHandler(
@@ -69,7 +75,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 1,
             RecipientDeviceId = deviceId
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(deviceId, "invite-1")).ReturnsAsync(invite);
+        SetupInvite(deviceId, "invite-1", invite);
         SetupUserStatus(AccountStatus.PendingDeletion);
         var handler = CreateHandler(1);
 
@@ -80,7 +86,9 @@ public class AcceptSecretChatInviteCommandHandlerTests
         }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserUnavailableException>();
-        _queueSender.Verify(q => q.SendInviteResolution(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<Guid>(), true, It.IsAny<byte[]>()), Times.Never);
+        _queueSender.Verify(q => q.SendInviteResolution(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<Guid>(), true, It.IsAny<byte[]>(), It.IsAny<string>()), Times.Never);
+        // The refusal happens before the irreversible consume, so the invite stays answerable.
+        _buffer.Verify(b => b.ConsumeInviteAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
@@ -95,7 +103,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 1,
             RecipientDeviceId = deviceId
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(deviceId, "invite-1")).ReturnsAsync(invite);
+        SetupInvite(deviceId, "invite-1", invite);
         var handler = CreateHandler(1);
 
         var result = await handler.Handle(new AcceptSecretChatInviteCommand
@@ -123,7 +131,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 1,
             RecipientDeviceId = winner
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(winner, "invite-w")).ReturnsAsync(invite);
+        SetupInvite(winner, "invite-w", invite);
         _buffer.Setup(b => b.GetInviteGroupAsync("group-1")).ReturnsAsync(CreateGroup((winner, "invite-w"), (otherA, "invite-a"), (otherB, "invite-b")));
         _buffer.Setup(b => b.TryClaimInviteGroupAsync("group-1")).ReturnsAsync(true);
         var handler = CreateHandler(1);
@@ -134,6 +142,33 @@ public class AcceptSecretChatInviteCommandHandlerTests
             m => m.Count == 2 && m.All(x => x.RecipientDeviceId != winner))), Times.Once);
         _queueSender.Verify(q => q.SendInviteResolvedElsewhere("group-1", "invite-a", 1, otherA, winner, true), Times.Once);
         _queueSender.Verify(q => q.SendInviteResolvedElsewhere("group-1", "invite-b", 1, otherB, winner, true), Times.Once);
+        _queueSender.Verify(q => q.SendInviteResolution("invite-w", 10, SenderDeviceId, 1, winner, true, It.IsAny<byte[]>(), "group-1"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_GroupInvite_NotifyingOtherDevicesFails_SenderStillGetsResolution()
+    {
+        var winner = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var other = Guid.Parse("00000000-0000-0000-0000-0000000000A1");
+        var invite = new SecretInviteRecord
+        {
+            InviteId = "invite-w",
+            InviteGroupId = "group-1",
+            SenderUserId = 10,
+            SenderDeviceId = SenderDeviceId,
+            RecipientUserId = 1,
+            RecipientDeviceId = winner
+        };
+        SetupInvite(winner, "invite-w", invite);
+        _buffer.Setup(b => b.GetInviteGroupAsync("group-1")).ReturnsAsync(CreateGroup((winner, "invite-w"), (other, "invite-a")));
+        _buffer.Setup(b => b.TryClaimInviteGroupAsync("group-1")).ReturnsAsync(true);
+        _buffer.Setup(b => b.RemoveInvitesAsync(It.IsAny<IReadOnlyList<SecretInviteGroupMember>>())).ThrowsAsync(new TimeoutException());
+        _queueSender.Setup(q => q.SendInviteResolvedElsewhere(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>()))
+            .ThrowsAsync(new InvalidOperationException("broker unavailable"));
+        var handler = CreateHandler(1);
+
+        await handler.Handle(new AcceptSecretChatInviteCommand { InviteId = "invite-w", ResponseEnvelope = new byte[100] }, CancellationToken.None);
+
         _queueSender.Verify(q => q.SendInviteResolution("invite-w", 10, SenderDeviceId, 1, winner, true, It.IsAny<byte[]>(), "group-1"), Times.Once);
     }
 
@@ -150,7 +185,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 1,
             RecipientDeviceId = losing
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(losing, "invite-l")).ReturnsAsync(invite);
+        SetupInvite(losing, "invite-l", invite);
         _buffer.Setup(b => b.GetInviteGroupAsync("group-1")).ReturnsAsync(CreateGroup((losing, "invite-l")));
         _buffer.Setup(b => b.TryClaimInviteGroupAsync("group-1")).ReturnsAsync(false);
         var handler = CreateHandler(1);
@@ -175,7 +210,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 1,
             RecipientDeviceId = device
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(device, "invite-g")).ReturnsAsync(invite);
+        SetupInvite(device, "invite-g", invite);
         _buffer.Setup(b => b.GetInviteGroupAsync("group-1")).ReturnsAsync((SecretInviteGroupRecord?)null);
         var handler = CreateHandler(1);
 
@@ -231,7 +266,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
     public async Task Handle_InviteNotFound_ThrowsSecretInviteNotFoundException()
     {
         var deviceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        _buffer.Setup(b => b.ConsumeInviteAsync(deviceId, "invite-1")).ReturnsAsync((SecretInviteRecord?)null);
+        SetupInvite(deviceId, "invite-1", (SecretInviteRecord?)null);
         var handler = CreateHandler(1);
 
         var act = async () => await handler.Handle(new AcceptSecretChatInviteCommand
@@ -252,7 +287,7 @@ public class AcceptSecretChatInviteCommandHandlerTests
             RecipientUserId = 99,
             RecipientDeviceId = deviceId
         };
-        _buffer.Setup(b => b.ConsumeInviteAsync(deviceId, "invite-1")).ReturnsAsync(invite);
+        SetupInvite(deviceId, "invite-1", invite);
         var handler = CreateHandler(1);
 
         var act = async () => await handler.Handle(new AcceptSecretChatInviteCommand

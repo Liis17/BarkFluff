@@ -181,7 +181,17 @@ public class SecretMessageBuffer
     }
 
     /// <summary>
+    /// Прочитать инвайт без удаления. Возвращает запись либо null если истёк или уже обработан.
+    /// </summary>
+    public virtual async Task<SecretInviteRecord?> PeekInviteAsync(Guid recipientDeviceId, string inviteId)
+    {
+        var value = await Db.StringGetAsync(InviteKey(recipientDeviceId, inviteId));
+        return value.IsNullOrEmpty ? null : DeserializeInvite(value, inviteId);
+    }
+
+    /// <summary>
     /// Получить и удалить инвайт по (recipientDeviceId, inviteId). Возвращает запись либо null если истёк.
+    /// Из параллельных вызовов запись получает только тот, чей DEL удалил ключ.
     /// </summary>
     public virtual async Task<SecretInviteRecord?> ConsumeInviteAsync(Guid recipientDeviceId, string inviteId)
     {
@@ -199,6 +209,11 @@ public class SecretMessageBuffer
         batch.Execute();
         await Task.WhenAll(deleteTask, unindexTask);
 
+        return await deleteTask ? DeserializeInvite(value, inviteId) : null;
+    }
+
+    private SecretInviteRecord? DeserializeInvite(RedisValue value, string inviteId)
+    {
         try
         {
             return JsonSerializer.Deserialize<SecretInviteRecord>((byte[])value!);

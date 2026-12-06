@@ -92,6 +92,32 @@ public class RejectSecretChatInviteCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_GroupInvite_NotifyingOtherDevicesFails_SenderStillGetsRejection()
+    {
+        var rejecting = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var other = Guid.Parse("00000000-0000-0000-0000-0000000000A1");
+        var invite = new SecretInviteRecord
+        {
+            InviteId = "invite-r",
+            InviteGroupId = "group-1",
+            SenderUserId = 10,
+            SenderDeviceId = SenderDeviceId,
+            RecipientUserId = 1,
+            RecipientDeviceId = rejecting
+        };
+        _buffer.Setup(b => b.ConsumeInviteAsync(rejecting, "invite-r")).ReturnsAsync(invite);
+        _buffer.Setup(b => b.GetInviteGroupAsync("group-1")).ReturnsAsync(CreateGroup((rejecting, "invite-r"), (other, "invite-o")));
+        _buffer.Setup(b => b.TryClaimInviteGroupAsync("group-1")).ReturnsAsync(true);
+        _queueSender.Setup(q => q.SendInviteResolvedElsewhere(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>()))
+            .ThrowsAsync(new InvalidOperationException("broker unavailable"));
+        var handler = CreateHandler(1);
+
+        await handler.Handle(new RejectSecretChatInviteCommand { InviteId = "invite-r" }, CancellationToken.None);
+
+        _queueSender.Verify(q => q.SendInviteResolution("invite-r", 10, SenderDeviceId, 1, rejecting, false, It.IsAny<byte[]>(), "group-1"), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_GroupInvite_AlreadyClaimedByAnotherDevice_ThrowsNotFound()
     {
         var device = Guid.Parse("00000000-0000-0000-0000-000000000001");

@@ -55,23 +55,30 @@ public class AcceptSecretChatInviteCommandHandler : IRequestHandler<AcceptSecret
             throw new InvalidEncryptedPayloadException();
         }
 
-        var invite = await _buffer.ConsumeInviteAsync(deviceId, request.InviteId);
-        if (invite is null)
+        // Проверки до необратимого consume: сбой или отказ оставляет инвайт доступным для повтора.
+        var pending = await _buffer.PeekInviteAsync(deviceId, request.InviteId);
+        if (pending is null)
         {
             throw new SecretInviteNotFoundException();
         }
 
-        if (invite.RecipientUserId != _userContext.UserId)
+        if (pending.RecipientUserId != _userContext.UserId)
         {
             throw new NoAccessToChatException();
         }
 
         var sender = await _usersClient.GetByIdAsync(
-            new GetByIdRequest { UserId = invite.SenderUserId },
+            new GetByIdRequest { UserId = pending.SenderUserId },
             cancellationToken: cancellationToken);
         UserAccountStatusGuard.EnsureActive(sender.User.AccountStatus);
 
-        await SecretInviteGroupCloser.CloseAsync(_buffer, _queueSender, invite, accepted: true);
+        var invite = await _buffer.ConsumeInviteAsync(deviceId, request.InviteId);
+        if (invite is null || invite.RecipientUserId != _userContext.UserId)
+        {
+            throw new SecretInviteNotFoundException();
+        }
+
+        var group = await SecretInviteGroupCloser.ClaimAsync(_buffer, invite);
 
         await _queueSender.SendInviteResolution(
             request.InviteId,
@@ -82,6 +89,8 @@ public class AcceptSecretChatInviteCommandHandler : IRequestHandler<AcceptSecret
             accepted: true,
             responseEnvelope: request.ResponseEnvelope,
             inviteGroupId: invite.InviteGroupId);
+
+        await SecretInviteGroupCloser.NotifyOtherDevicesAsync(_buffer, _queueSender, group, invite, accepted: true, _logger);
 
         _metrics.Increment("secret_chat_invites_accepted");
 

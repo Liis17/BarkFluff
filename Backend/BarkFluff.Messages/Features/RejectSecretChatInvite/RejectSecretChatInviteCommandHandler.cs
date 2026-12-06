@@ -55,7 +55,7 @@ public class RejectSecretChatInviteCommandHandler : IRequestHandler<RejectSecret
             throw new NoAccessToChatException();
         }
 
-        await SecretInviteGroupCloser.CloseAsync(_buffer, _queueSender, invite, accepted: false);
+        var group = await SecretInviteGroupCloser.ClaimAsync(_buffer, invite);
 
         await _queueSender.SendInviteResolution(
             request.InviteId,
@@ -66,6 +66,8 @@ public class RejectSecretChatInviteCommandHandler : IRequestHandler<RejectSecret
             accepted: false,
             responseEnvelope: Array.Empty<byte>(),
             inviteGroupId: invite.InviteGroupId);
+
+        await SecretInviteGroupCloser.NotifyOtherDevicesAsync(_buffer, _queueSender, group, invite, accepted: false, _logger);
 
         _metrics.Increment("secret_chat_invites_rejected");
 
