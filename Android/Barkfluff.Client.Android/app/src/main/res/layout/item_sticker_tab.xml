@@ -21,7 +21,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textStyle="bold"
         android:textColor="?attr/colorOnSurface"
         android:visibility="gone" />
 

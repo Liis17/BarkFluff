@@ -21,7 +21,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:text="@string/sticker_empty_title"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textStyle="bold"
         android:textColor="?attr/colorOnSurface" />
 
     <TextView
