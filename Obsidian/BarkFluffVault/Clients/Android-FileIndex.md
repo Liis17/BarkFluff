@@ -25,7 +25,7 @@ Parent: [[Clients/Android]]
 | security | TlsTransportFactory и TlsCallFactory, TlsTrustStore, TlsCertificateProbe, endpoint policy |
 | bft | BftProxyManager, BftServiceRouter, BftReconnectPolicy, BftTunnel и виртуальные сокеты |
 | data | GlobalParam, включая стабильные socket* endpoints, BFT service map и отдельные зашифрованные app-lock grants/snapshots |
-| repository | ChatRepository, PrivateChatRepository, SecretChatRepository |
+| repository | ChatRepository, PrivateChatRepository, SecretChatRepository, SecretChatMetadataCodec (версии метаданных и миграция), SecretChatInviteRules (срок 24 ч) |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
 
@@ -33,7 +33,7 @@ Parent: [[Clients/Android]]
 
 | Пакет / вход | Назначение |
 |---|---|
-| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая ArchiveActivity и ArchiveViewModel, AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
+| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая `NewEncryptedChatActivity.kt` (базовый экран и `NewPrivateChatActivity`, `NewSecretChatActivity`), `SecretInviteText`, `PrivacySettingsActivity` с `privacyUpdateRequest`, ArchiveActivity и ArchiveViewModel, AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, PrivateChatTimeline, PrivateHistoryPagination, MessageNavigator и timeline coordination |

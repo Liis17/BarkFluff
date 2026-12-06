@@ -9,4 +9,5 @@ public record SecretChatInviteResolutionNotification(
     long RecipientUserId,
     Guid RecipientDeviceId,
     bool Accepted,
-    byte[] ResponseEnvelope) : INotification;
+    byte[] ResponseEnvelope,
+    string InviteGroupId) : INotification;

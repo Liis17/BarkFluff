@@ -2740,25 +2740,52 @@ open class GrpcApiTransport(context: Context) {
 
     // ==================== Секретные чаты (Signal Double Ratchet) ====================
 
-    data class SecretInviteSent(val inviteId: String, val expiresAtSeconds: Long)
+    data class SecretGroupInviteSent(
+        val inviteGroupId: String,
+        /** recipient device ID → invite ID для каждого устройства получателя. */
+        val invites: Map<String, String>,
+        val expiresAtSeconds: Long,
+    )
     data class SecretMessageSent(val messageId: String, val expiresAtSeconds: Long)
 
-    open suspend fun sendSecretChatInvite(
+    /** Один запрос на все устройства получателя: envelopes — пары (recipient device ID, PreKeySignalMessage). */
+    open suspend fun sendSecretChatUserInvite(
         recipientUserId: Long,
-        recipientDeviceId: String,
-        initialEnvelope: ByteArray
-    ): Result<SecretInviteSent> = withContext(Dispatchers.IO) {
+        envelopes: List<Pair<String, ByteArray>>,
+    ): Result<SecretGroupInviteSent> = withContext(Dispatchers.IO) {
         try {
             val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages клиент не создан"))
-            val request = MessagesApiOuterClass.SendSecretChatInviteRequest.newBuilder()
+            val request = MessagesApiOuterClass.SendSecretChatUserInviteRequest.newBuilder()
                 .setRecipientUserId(recipientUserId)
-                .setRecipientDeviceId(recipientDeviceId)
-                .setInitialEnvelope(com.google.protobuf.ByteString.copyFrom(initialEnvelope))
+                .addAllEnvelopes(envelopes.map { (deviceId, envelope) ->
+                    MessagesApiOuterClass.SecretChatDeviceEnvelope.newBuilder()
+                        .setRecipientDeviceId(deviceId)
+                        .setInitialEnvelope(com.google.protobuf.ByteString.copyFrom(envelope))
+                        .build()
+                })
                 .build()
-            val resp = client.sendSecretChatInvite(request)
-            Result.success(SecretInviteSent(resp.inviteId, resp.inviteExpiresAt.seconds))
+            val resp = client.sendSecretChatUserInvite(request)
+            Result.success(
+                SecretGroupInviteSent(
+                    inviteGroupId = resp.inviteGroupId,
+                    invites = resp.invitesList.associate { it.recipientDeviceId to it.inviteId },
+                    expiresAtSeconds = resp.inviteExpiresAt.seconds,
+                )
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка отправки инвайта секретного чата", e)
+            Log.e(TAG, "Ошибка отправки инвайта секретного чата на устройства пользователя", e)
+            Result.failure(e)
+        }
+    }
+
+    /** Инвайты секретных чатов, ещё ожидающие ответа на этом устройстве. */
+    open suspend fun listPendingSecretChatInvites(): Result<Set<String>> = withContext(Dispatchers.IO) {
+        try {
+            val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages клиент не создан"))
+            val request = MessagesApiOuterClass.ListPendingSecretChatInvitesRequest.getDefaultInstance()
+            Result.success(client.listPendingSecretChatInvites(request).inviteIdsList.toSet())
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка получения ожидающих секретных инвайтов", e)
             Result.failure(e)
         }
     }
@@ -2855,7 +2882,7 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
-    suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
+    open suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             val request = UsersApiOuterClass.ListPeerDevicesRequest.newBuilder().setUserId(userId).build()

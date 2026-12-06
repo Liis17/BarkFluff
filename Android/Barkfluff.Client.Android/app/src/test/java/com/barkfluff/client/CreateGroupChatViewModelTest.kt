@@ -4,6 +4,10 @@ import android.content.ContextWrapper
 import androidx.lifecycle.SavedStateHandle
 import barkfluff.files.FilesApiOuterClass
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
+import com.barkfluff.client.grpc.UserErrorCodes
+import io.grpc.Metadata
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.ChatMember
@@ -90,6 +94,29 @@ class CreateGroupChatViewModelTest {
 
         assertEquals(GroupCreationState.Uncertain, viewModel.state.value)
         assertEquals(1, gateway.createCount)
+    }
+
+    @Test
+    fun privacyRefusalIsDefinitiveAndAllowsRetry() = runTest(dispatcher) {
+        val refusal = StatusRuntimeException(
+            Status.FAILED_PRECONDITION,
+            Metadata().apply {
+                put(Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER), UserErrorCodes.PRIVACY_RESTRICTED)
+            },
+        )
+        val gateway = FakeChatDirectoryGateway(CompletableDeferred(Result.failure(refusal)))
+        val state = SavedStateHandle()
+        val viewModel = viewModel(gateway, state)
+
+        viewModel.createGroup(listOf(2L), "Team", null, null)
+        advanceUntilIdle()
+
+        assertEquals(GroupCreationState.PrivacyRestricted, viewModel.state.value)
+        assertTrue(viewModel.consumePrivacyNotice())
+        assertEquals(GroupCreationState.Idle, viewModel(gateway, copyState(state)).state.value)
+        viewModel.createGroup(listOf(3L), "Team", null, null)
+        advanceUntilIdle()
+        assertEquals(2, gateway.createCount)
     }
 
     private fun viewModel(gateway: FakeChatDirectoryGateway, state: SavedStateHandle) =

@@ -1,5 +1,6 @@
 package com.barkfluff.client.adapter
 
+import com.barkfluff.client.SecretInviteText
 import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.utils.showSavedMessagesAvatar
 import android.content.res.ColorStateList
@@ -28,10 +29,27 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** Строка секретного чата: локальная, без серверного чата. Жесты и меню чата для неё не действуют. */
+data class SecretChatListRow(
+    val chatId: String,
+    val peerUserId: Long,
+    val kind: SecretChatRowKind,
+    /** Для входящего приглашения — ID инвайта; для остальных пусто. */
+    val inviteId: String,
+    /** Приветствие входящего приглашения; пусто, если его не было. */
+    val greeting: String,
+)
+
+enum class SecretChatRowKind { INCOMING_INVITE, OUTGOING_PENDING, ACCEPTED }
+
 class ChatAdapter(
     private val onChatClick: (ChatSummary) -> Unit,
     private val getFileUrl: suspend (String) -> String?,
     private val onChatLongClick: (ChatSummary) -> Unit = {},
+    private val onSecretRowClick: (SecretChatListRow) -> Unit = {},
+    private val onSecretAccept: (SecretChatListRow) -> Unit = {},
+    private val onSecretReject: (SecretChatListRow) -> Unit = {},
+    private val onSecretCancel: (SecretChatListRow) -> Unit = {},
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
@@ -47,6 +65,7 @@ class ChatAdapter(
         val unreadGroupPosition: UnreadGroupPosition = UnreadGroupPosition.NONE,
         val isFooter: Boolean = false,
         val accountStatus: AccountStatus = AccountStatus.ACTIVE,
+        val secret: SecretChatListRow? = null,
     )
 
     enum class UnreadGroupPosition { NONE, SINGLE, FIRST, MIDDLE, LAST }
@@ -120,16 +139,24 @@ class ChatAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: ChatDisplayItem) {
+            val secret = item.secret
+            if (secret != null) {
+                bindSecret(item, secret)
+                return
+            }
             val chat = item.chatData
 
             // Непрочитанный чат крупнее и заметнее: своя форма, фон, аватар и типографика
             applyUnreadStyle(item.unreadGroupPosition)
+            // Переиспользованная строка секретного инвайта не должна сохранить кнопки
+            binding.secretInviteActions.visibility = View.GONE
 
             // Название чата
             val savedMessages = chat.isSavedMessages(currentUserId)
             binding.chatTitle.text = if (savedMessages) binding.root.context.getString(R.string.saved_messages_title) else item.displayTitle.trim()
             val isPrivateChat = chat.chatType == Shared.ChatType.CHAT_TYPE_PRIVATE
             binding.privateChatLock.visibility = if (isPrivateChat) View.VISIBLE else View.GONE
+            binding.privateChatLock.contentDescription = null
             val badgeUserId = item.otherUserId.takeIf {
                 !savedMessages && !chat.isGroupChat && item.accountStatus == AccountStatus.ACTIVE
             } ?: 0L
@@ -238,6 +265,54 @@ class ChatAdapter(
             }
             binding.root.setOnLongClickListener {
                 onChatLongClick(chat)
+                true
+            }
+        }
+
+        /**
+         * Секретный чат в общем списке: замок вместо аватара-статуса, без превью сообщений, галочек и меню.
+         * Входящий инвайт показывает приветствие и кнопки; строка принятого чата открывает его.
+         */
+        private fun bindSecret(item: ChatDisplayItem, secret: SecretChatListRow) {
+            val context = binding.root.context
+            applyUnreadStyle(UnreadGroupPosition.NONE)
+            binding.chatTitle.text = item.displayTitle.trim()
+            binding.privateChatLock.visibility = View.VISIBLE
+            binding.privateChatLock.contentDescription = context.getString(R.string.secret_chat_icon_description)
+            PrimaryBadgeView.bind(binding.chatPrimaryBadge, 0L)
+            binding.chatPinnedIcon.visibility = View.GONE
+            binding.chatMutedIcon.visibility = View.GONE
+            AvatarLoader.loadByFileId(
+                imageView = binding.chatAvatar,
+                placeholderView = binding.chatAvatarPlaceholder,
+                fileId = null,
+                displayName = item.displayTitle,
+                userId = item.otherUserId,
+                size = 128
+            ) { null }
+            binding.privatePreviewSkeleton.visibility = View.GONE
+            binding.readStatus.visibility = View.GONE
+            binding.messageTime.visibility = View.GONE
+            binding.unreadBadgeCard.visibility = View.GONE
+            when (secret.kind) {
+                SecretChatRowKind.INCOMING_INVITE -> {
+                    binding.lastMessage.text = SecretInviteText.incomingLine(context, item.displayTitle, secret.greeting)
+                    binding.lastMessage.visibility = View.VISIBLE
+                }
+                SecretChatRowKind.OUTGOING_PENDING -> {
+                    binding.lastMessage.text = context.getString(R.string.secret_invite_waiting)
+                    binding.lastMessage.visibility = View.VISIBLE
+                }
+                SecretChatRowKind.ACCEPTED -> binding.lastMessage.visibility = View.GONE
+            }
+            binding.secretInviteActions.visibility =
+                if (secret.kind == SecretChatRowKind.INCOMING_INVITE) View.VISIBLE else View.GONE
+            binding.secretInviteAccept.setOnClickListener { onSecretAccept(secret) }
+            binding.secretInviteReject.setOnClickListener { onSecretReject(secret) }
+            binding.root.setOnClickListener { onSecretRowClick(secret) }
+            // Долгое нажатие отменяет только собственное ожидающее приглашение; остальные строки его поглощают.
+            binding.root.setOnLongClickListener {
+                if (secret.kind == SecretChatRowKind.OUTGOING_PENDING) onSecretCancel(secret)
                 true
             }
         }

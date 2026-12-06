@@ -111,6 +111,17 @@ public class TestHelper
         return new ReplyPreviewResolver(MessagesStorage, usersClient);
     }
 
+    /// <summary>
+    /// Настройки приватности, которые отдаёт мок UsersServerApi.GetUserPrivacy, по ID пользователя.
+    /// Пустые PrivacySettings означают все разрешения ALL.
+    /// </summary>
+    public static void SetupUserPrivacy(Mock<UsersServerApi.UsersServerApiClient> usersClient, Func<long, PrivacySettings> settingsByUserId)
+    {
+        usersClient.Setup(c => c.GetUserPrivacyAsync(It.IsAny<GetUserPrivacyRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns((GetUserPrivacyRequest request, Metadata? _, DateTime? _, CancellationToken _) =>
+                CreateAsyncCall(new GetUserPrivacyResponse { Settings = settingsByUserId(request.UserId) }));
+    }
+
     public static AsyncUnaryCall<TResponse> CreateAsyncCall<TResponse>(TResponse response)
     {
         return new AsyncUnaryCall<TResponse>(

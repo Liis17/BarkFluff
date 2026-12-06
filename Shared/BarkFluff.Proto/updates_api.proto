@@ -213,6 +213,7 @@ message SecretChatInviteEvent {
   bytes initial_envelope = 4;              // PreKeySignalMessage от отправителя (opaque)
   google.protobuf.Timestamp invited_at = 5; // Когда отправлен инвайт
   google.protobuf.Timestamp expires_at = 6; // Когда инвайт удалится из буфера (24ч)
+  string invite_group_id = 7;              // Группа инвайтов на все устройства получателя (пусто для одиночного инвайта)
 }
 
 message SecretChatInviteResolutionEvent {
@@ -221,6 +222,10 @@ message SecretChatInviteResolutionEvent {
   string recipient_device_id = 3;  // Устройство получателя
   bool accepted = 4;               // true = принят, false = отклонён
   bytes response_envelope = 5;     // Опциональный ответный SignalMessage от получателя (если он включил его в Accept)
+  string invite_group_id = 6;      // Группа инвайтов (пусто для одиночного инвайта)
+  // true — событие для другого устройства получателя: группа закрыта на устройстве recipient_device_id,
+  // локальное входящее приглашение invite_id нужно удалить. false — событие для устройства-инициатора.
+  bool resolved_elsewhere = 7;
 }
 
 message NewSecretMessageEvent {

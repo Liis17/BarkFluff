@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import barkfluff.shared.Shared
 import com.barkfluff.client.R
 import com.barkfluff.client.adapter.ChatAdapter
+import com.barkfluff.client.adapter.SecretChatListRow
+import com.barkfluff.client.adapter.SecretChatRowKind
+import com.barkfluff.client.repository.SecretChatRepository
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.CachedChatDisplay
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -45,6 +49,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -99,6 +105,8 @@ sealed interface ChatsEvent {
     data class ChatLoadError(val message: String) : ChatsEvent
     /** Действие над чатом в списке не выполнено: показать сообщение и откатить изменение. */
     data class ChatActionFailed(val messageRes: Int) : ChatsEvent
+    /** Входящий секретный инвайт принят: открыть созданный чат. */
+    data class OpenSecretChat(val chatId: String) : ChatsEvent
 }
 
 internal fun validChatSummaries(chats: List<ChatSummary>): List<ChatSummary> =
@@ -708,6 +716,7 @@ class ChatsViewModel @Inject constructor(
     private val chatDraftRepository: ChatDraftRepository,
     private val userSettingsGateway: UserSettingsGateway,
     private val chatRepository: ChatRepository,
+    private val secretChatRepository: SecretChatRepository,
 ) : ViewModel(), ChatListActionTarget {
 
     companion object {
@@ -742,6 +751,9 @@ class ChatsViewModel @Inject constructor(
         },
     )
     private var localDraftStates: Map<String, Boolean> = emptyMap()
+    private var secretRows: List<ChatAdapter.ChatDisplayItem> = emptyList()
+    private val secretPeerTitles = mutableMapOf<Long, String>()
+    private val secretInvitesInFlight = mutableSetOf<String>()
     private var loadChatsJob: Job? = null
     private var loadNextPageJob: Job? = null
     private var tokenCheckJob: Job? = null
@@ -770,6 +782,7 @@ class ChatsViewModel @Inject constructor(
         cacheScope = CacheScope.from(globalParam)
 
         subscribeToRealtimeEvents()
+        subscribeToSecretChats()
 
         viewModelScope.launch {
             chatDraftRepository.drafts.collect { drafts ->
@@ -1179,7 +1192,113 @@ class ChatsViewModel @Inject constructor(
     /** Списки всех страниц списка (фильтр папки + черновики + порядок). */
     private fun pageDisplayItemsFor(state: ChatsUiState): Map<String?, List<ChatAdapter.ChatDisplayItem>> {
         val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
-        return keys.associateWith { key -> resolveCachedDisplayItems(filteredChats(state, key)) }
+        return keys.associateWith { key ->
+            val chats = resolveCachedDisplayItems(filteredChats(state, key))
+            // Секретные чаты не входят в папки; на странице «Все» они над обычными чатами.
+            if (key == null) secretRows + chats else chats
+        }
+    }
+
+    private fun subscribeToSecretChats() {
+        viewModelScope.launch {
+            secretChatRepository.chatsRevision.collect { refreshSecretRows() }
+        }
+    }
+
+    /** Строки секретных чатов: входящие приглашения, ожидающие исходящие и принятые чаты. */
+    private suspend fun refreshSecretRows() {
+        val chats = if (globalParam.secretChatsEnabled) {
+            withContext(Dispatchers.IO) { secretChatRepository.listChats() }.filterNot { it.invitationExpired }
+        } else {
+            emptyList()
+        }
+        val fallbackTitle = appContext.getString(R.string.chat_title_default)
+        secretRows = chats.map { chat ->
+            val title = secretPeerTitle(chat.peerUserId) ?: fallbackTitle
+            val kind = when {
+                chat.accepted -> SecretChatRowKind.ACCEPTED
+                chat.role == SecretChatRepository.SecretChatRole.RECIPIENT -> SecretChatRowKind.INCOMING_INVITE
+                else -> SecretChatRowKind.OUTGOING_PENDING
+            }
+            ChatAdapter.ChatDisplayItem(
+                chatData = ChatSummary(
+                    id = chat.id,
+                    title = title,
+                    picture = "",
+                    isGroupChat = false,
+                    lastMessage = null,
+                    memberIds = emptyList(),
+                    countUnread = 0,
+                    firstUnreadMessageId = 0,
+                ),
+                displayTitle = title,
+                displayAvatarFileId = null,
+                otherUserId = chat.peerUserId,
+                secret = SecretChatListRow(
+                    chatId = chat.id,
+                    peerUserId = chat.peerUserId,
+                    kind = kind,
+                    inviteId = if (kind == SecretChatRowKind.INCOMING_INVITE) chat.inviteId else "",
+                    greeting = if (kind == SecretChatRowKind.INCOMING_INVITE) chat.initialPlaintext else "",
+                ),
+            )
+        }
+        applyFolderFilter()
+    }
+
+    private suspend fun secretPeerTitle(userId: Long): String? {
+        secretPeerTitles[userId]?.let { return it }
+        val profile = userProfileGateway.user(userId).getOrNull() ?: return null
+        val title = when (profile.accountStatus) {
+            AccountStatus.ACTIVE -> "${profile.firstName} ${profile.lastName}".trim().ifBlank { profile.username }
+            AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> appContext.getString(R.string.account_blocked_user)
+            AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> appContext.getString(R.string.account_deleted_user)
+        }.ifBlank { return null }
+        secretPeerTitles[userId] = title
+        return title
+    }
+
+    fun acceptSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.acceptIncomingInvite(row.inviteId) }
+                    .onSuccess { chat -> _events.emit(ChatsEvent.OpenSecretChat(chat.id)) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_unavailable)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
+            }
+        }
+    }
+
+    fun rejectSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.rejectIncomingInvite(row.inviteId) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_reject_failed)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
+            }
+        }
+    }
+
+    /** Отмена собственного ожидающего приглашения: локальный чат удаляется, инвайт на сервере истечёт сам. */
+    fun cancelOutgoingSecretChat(row: SecretChatListRow) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { secretChatRepository.cancelOutgoingInvite(row.chatId) }
+                .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_cancel_failed)) }
+        }
+    }
+
+    /**
+     * Одно действие на приглашение до ответа: повторное нажатие игнорируется, иначе второй accept
+     * увидел бы уже принятое приглашение как недоступное. Уведомление о приглашении снимается сразу.
+     */
+    private fun beginSecretInviteAction(inviteId: String): Boolean {
+        if (!secretInvitesInFlight.add(inviteId)) return false
+        NotificationHelper.cancelSecretInviteNotification(appContext, inviteId)
+        return true
     }
 
     private fun selectedDisplayItems(

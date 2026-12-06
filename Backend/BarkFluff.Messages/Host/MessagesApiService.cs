@@ -27,6 +27,7 @@ using BarkFluff.Messages.Features.MarkAsRead;
 using BarkFluff.Messages.Features.MarkPrivateMessagesAsRead;
 using BarkFluff.Messages.Features.PinMessage;
 using BarkFluff.Messages.Features.RejectPrivateChat;
+using BarkFluff.Messages.Features.ListPendingSecretChatInvites;
 using BarkFluff.Messages.Features.RejectSecretChatInvite;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.SearchMessages;
@@ -34,6 +35,7 @@ using BarkFluff.Messages.Features.SearchChats;
 using BarkFluff.Messages.Persistence.Services.Dtos;
 using BarkFluff.Messages.Features.SendPrivateMessage;
 using BarkFluff.Messages.Features.SendSecretChatInvite;
+using BarkFluff.Messages.Features.SendSecretChatUserInvite;
 using BarkFluff.Messages.Features.SendSecretMessage;
 using BarkFluff.Messages.Features.SetChatArchived;
 using BarkFluff.Messages.Features.SetChatMarkedUnread;
@@ -812,6 +814,33 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         };
 
         return await _mediator.Send(command);
+    }
+
+    public override async Task<SendSecretChatUserInviteResponse> SendSecretChatUserInvite(SendSecretChatUserInviteRequest request, ServerCallContext context)
+    {
+        var envelopes = new List<SecretInviteDeviceEnvelope>(request.Envelopes.Count);
+        foreach (var envelope in request.Envelopes)
+        {
+            if (!Guid.TryParse(envelope.RecipientDeviceId, out var recipientDeviceId))
+            {
+                throw new DeviceIdRequiredException();
+            }
+
+            envelopes.Add(new SecretInviteDeviceEnvelope(recipientDeviceId, envelope.InitialEnvelope.ToByteArray()));
+        }
+
+        var command = new SendSecretChatUserInviteCommand
+        {
+            RecipientUserId = request.RecipientUserId,
+            Envelopes = envelopes
+        };
+
+        return await _mediator.Send(command);
+    }
+
+    public override async Task<ListPendingSecretChatInvitesResponse> ListPendingSecretChatInvites(ListPendingSecretChatInvitesRequest request, ServerCallContext context)
+    {
+        return await _mediator.Send(new ListPendingSecretChatInvitesQuery());
     }
 
     public override async Task<SendSecretMessageResponse> SendSecretMessage(SendSecretMessageRequest request, ServerCallContext context)

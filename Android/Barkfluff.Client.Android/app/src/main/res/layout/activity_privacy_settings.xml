@@ -343,6 +343,148 @@
                 android:layout_marginStart="8dp"
                 android:layout_marginTop="22dp"
                 android:layout_marginBottom="8dp"
+                android:text="@string/privacy_section_chats"
+                android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section" />
+
+                <LinearLayout
+                    android:id="@+id/itemGroupInvitePermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:background="@drawable/bg_settings_item_top"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="20dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_groups"
+                        app:tint="@color/profile_settings_icon" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:text="@string/privacy_group_invite_permission"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/profile_settings_on_surface" />
+
+                    <TextView
+                        android:id="@+id/tvGroupInvitePermissionValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/profile_settings_on_surface_variant" />
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_chevron_right"
+                        app:tint="@color/profile_settings_on_surface_variant" />
+
+                </LinearLayout>
+
+                <Space android:layout_width="match_parent" android:layout_height="3dp" />
+
+                <LinearLayout
+                    android:id="@+id/itemPrivateChatPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:background="@drawable/bg_settings_item_middle"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="20dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_key"
+                        app:tint="@color/profile_settings_icon" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:text="@string/privacy_private_chat_permission"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/profile_settings_on_surface" />
+
+                    <TextView
+                        android:id="@+id/tvPrivateChatPermissionValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/profile_settings_on_surface_variant" />
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_chevron_right"
+                        app:tint="@color/profile_settings_on_surface_variant" />
+
+                </LinearLayout>
+
+                <Space android:layout_width="match_parent" android:layout_height="3dp" />
+
+                <LinearLayout
+                    android:id="@+id/itemSecretChatPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:background="@drawable/bg_settings_item_bottom"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="20dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_security"
+                        app:tint="@color/profile_settings_icon" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:text="@string/privacy_secret_chat_permission"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/profile_settings_on_surface" />
+
+                    <TextView
+                        android:id="@+id/tvSecretChatPermissionValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/profile_settings_on_surface_variant" />
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_chevron_right"
+                        app:tint="@color/profile_settings_on_surface_variant" />
+
+                </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/privacy_section_on_device"
                 android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section" />
 

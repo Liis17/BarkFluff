@@ -301,20 +301,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">私密聊天</string>
-    <string name="private_chat_description">基于口令的加密。聊天可在你的所有设备上访问。</string>
-    <string name="secret_chat_description">通过 Signal Protocol 端到端加密，仅绑定对方的一个设备。</string>
-    <string name="encrypted_chat_type">聊天类型</string>
-    <string name="encrypted_chat_type_private">私密</string>
-    <string name="encrypted_chat_type_secret">秘密</string>
-    <string name="encrypted_chat_peer">对方</string>
-    <string name="encrypted_chat_peer_device">对方设备</string>
-    <string name="encrypted_chat_create">创建聊天</string>
-    <string name="encrypted_chat_new_title">新建加密聊天</string>
-    <string name="hint_peer_user_id">用户 ID</string>
-    <string name="hint_passphrase">口令</string>
     <string name="encrypted_chat_passphrase_helper">至少 6 个字符。请通过安全渠道告知对方口令</string>
-    <string name="encrypted_chat_initial_helper">将与邀请一同发送</string>
-    <string name="hint_first_message">第一条消息</string>
     <string name="hint_encrypted_message">加密消息</string>
     <string name="hint_secret_message">秘密消息</string>
 
@@ -341,9 +328,6 @@
     <string name="search_users_title">搜索用户</string>
     <string name="search_users_prompt_title">你在找谁？</string>
     <string name="search_users_hint_long">请输入名字、姓氏或用户名（至少 3 个字符）</string>
-    <string name="search_private_hint">查找要进行私聊的用户</string>
-    <string name="search_private_title">谁将加入私聊？</string>
-    <string name="search_private_description">选择一位用户开始私聊</string>
     <string name="search_too_short">请输入至少 3 个字符</string>
     <string name="search_loading">正在搜索用户…</string>
     <string name="search_error_title">无法完成搜索</string>
@@ -846,7 +830,6 @@
     <string name="private_chat_invite_decline">拒绝</string>
     <string name="private_chat_invite_prompt">%1$s 邀请你加入私密聊天</string>
     <string name="cd_create_chat">创建聊天</string>
-    <string name="private_chat_password_title">私密聊天</string>
     <string name="private_chat_password_hint">共享密码</string>
     <string name="private_chat_remember_password">在此设备上保存密码</string>
     <string name="private_chat_lock_description">私密聊天</string>
@@ -1102,29 +1085,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">没有带 prekey-bundle 的设备</string>
-    <string name="encrypted_devices_load_failed">无法加载设备：%1$s</string>
-    <string name="encrypted_peer_id_invalid">请输入有效的对方 ID</string>
-    <string name="encrypted_passphrase_too_short">口令至少需要 6 个字符</string>
     <string name="private_chat_created">私密聊天已创建，请等待对方连接。</string>
     <string name="private_chat_existing_opened">已打开现有私密聊天</string>
     <string name="private_chat_create_failed">无法创建聊天：%1$s</string>
-    <string name="secret_initial_message_required">请输入第一条消息</string>
-    <string name="secret_peer_no_devices">对方没有带 prekey-bundle 的设备</string>
     <string name="secret_invite_sent">秘密聊天邀请已发送，等待确认。</string>
     <string name="secret_chat_create_failed">无法创建秘密聊天：%1$s</string>
     <string name="private_invite_accepted_by_peer">对方已接受私密聊天</string>
     <string name="private_invite_declined_by_peer">对方已拒绝私密聊天</string>
-    <string name="secret_chat_confirmed">秘密聊天已确认</string>
-    <string name="secret_chat_declined_by_peer">对方已拒绝秘密聊天</string>
     <string name="private_invite_title">私密聊天邀请</string>
     <string name="private_invite_message">用户 %1$d 邀请你加入私密聊天。请输入共享口令以解密。</string>
-    <string name="secret_invite_title">秘密聊天邀请</string>
-    <string name="secret_invite_message">用户 %1$d（设备 %2$s）想与此设备开始秘密聊天。\n\n使用 Signal Double Ratchet，消息仅在此设备上可见，不会保存到服务器。</string>
     <string name="private_chat_accepted">私密聊天已接受</string>
     <string name="private_chat_accept_failed">无法接受聊天：%1$s</string>
-    <string name="secret_chat_started">秘密聊天已开始</string>
-    <string name="secret_chat_accept_failed">无法接受：%1$s</string>
     <string name="passphrase_dialog_title">请输入口令</string>
     <string name="private_chat_accept_message">此聊天使用共享密码加密。请输入口令以接受请求。</string>
     <string name="private_chat_unlock_message">此聊天使用共享密码加密。请输入口令以解密历史记录。</string>
@@ -1134,11 +1105,7 @@
     <string name="private_chat_history_load_failed">无法加载历史记录：%1$s</string>
     <string name="private_chat_message_send_failed">无法发送：%1$s</string>
     <string name="chat_open_failed_detail">无法打开聊天：%1$s</string>
-    <string name="private_chat_password_description">双方都需要共享密码才能解密消息。</string>
-    <string name="private_chat_password_too_short">密码至少需要 6 个字符</string>
     <string name="private_chat_open_failed">无法打开私密聊天：%1$s</string>
-    <string name="private_chat_create_uncertain_title">无法确定私密聊天是否已创建</string>
-    <string name="private_chat_create_uncertain">请求可能已经创建聊天，但响应丢失。再次尝试前请检查聊天列表。</string>
     <string name="encrypted_chat_create_uncertain_title">无法确定聊天是否已创建</string>
     <string name="encrypted_chat_create_uncertain">请求可能已经创建聊天，但响应丢失。再次尝试前请检查聊天列表。</string>
 
@@ -1676,4 +1643,33 @@
     <string name="chat_pinned">已置顶</string>
     <string name="archive_title">归档</string>
     <string name="archive_empty">归档为空</string>
+    <string name="new_private_chat_title">新建私聊</string>
+    <string name="new_secret_chat_title">新建秘密聊天</string>
+    <string name="new_chat_change_user">更改</string>
+    <string name="new_chat_create_private">创建私聊</string>
+    <string name="new_chat_create_secret">创建秘密聊天</string>
+    <string name="secret_chat_greeting_label">问候语</string>
+    <string name="secret_chat_greeting_helper">可选。对方会在邀请中看到它</string>
+    <string name="secret_invite_notification_text">新的秘密聊天邀请</string>
+    <string name="secret_invite_incoming_plain">%1$s 想与你开始一个秘密聊天</string>
+    <string name="secret_invite_incoming_greeting">%1$s 想与你开始一个秘密聊天：“%2$s”</string>
+    <string name="secret_invite_waiting">等待确认</string>
+    <string name="secret_invite_unavailable">该邀请已不可用</string>
+    <string name="secret_invite_reject_failed">无法拒绝邀请</string>
+    <string name="secret_invite_cancel_title">取消邀请？</string>
+    <string name="secret_invite_cancel_message">此处的聊天会消失。对方在邀请过期前仍可看到该邀请，且无法撤回。</string>
+    <string name="secret_invite_cancel_confirm">取消邀请</string>
+    <string name="secret_invite_cancel_failed">无法取消邀请</string>
+    <string name="secret_invite_resolved_accepted">对方已接受秘密聊天邀请</string>
+    <string name="secret_invite_resolved_declined">对方已拒绝秘密聊天邀请</string>
+    <string name="secret_chat_icon_description">秘密聊天</string>
+    <string name="privacy_section_chats">创建聊天</string>
+    <string name="privacy_group_invite_permission">谁可以将我添加到群组</string>
+    <string name="privacy_private_chat_permission">谁可以与我创建私聊</string>
+    <string name="privacy_secret_chat_permission">谁可以与我创建秘密聊天</string>
+    <string name="encrypted_chat_create_failed_title">无法创建聊天</string>
+    <string name="private_chat_privacy_restricted">该用户不允许与其创建私密聊天。</string>
+    <string name="secret_chat_privacy_restricted">该用户不允许与其创建秘密聊天。</string>
+    <string name="group_privacy_restricted">该用户不允许被添加到群组。</string>
+    <string name="secret_chat_invite_refused">服务器拒绝了邀请。请更新应用或稍后再试。</string>
 </resources>

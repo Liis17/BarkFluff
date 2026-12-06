@@ -4,23 +4,28 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import barkfluff.users.UsersApiOuterClass
-import barkfluff.shared.Shared
-import com.google.protobuf.Timestamp
 import com.barkfluff.client.crypto.BarkFluffSignalStore
 import com.barkfluff.client.crypto.CryptoStoreScope
 import com.barkfluff.client.crypto.PrekeyServerUpdateRequiredException
 import com.barkfluff.client.grpc.GrpcApiTransport
+import com.barkfluff.client.grpc.UserErrorCodes
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import com.google.protobuf.ByteString
+import com.google.protobuf.Timestamp
+import barkfluff.shared.Shared
+import io.grpc.Metadata
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,10 +43,8 @@ import org.signal.libsignal.protocol.message.PreKeySignalMessage
 import org.signal.libsignal.protocol.message.SignalMessage
 import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyRecord
-import org.signal.libsignal.protocol.state.SessionRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
+import org.signal.libsignal.protocol.state.SessionRecord
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
@@ -136,170 +139,314 @@ class PqxdhHandshakeInstrumentedTest {
         }
     }
 
+    private companion object {
+        const val BOB_USER_ID = 2002L
+    }
+
+    /**
+     * Инвайт собеседнику уходит одной группой на все его устройства. Первое устройство, принявшее приглашение,
+     * закрывает группу: сессии остальных кандидатов удаляются, их приглашения становятся закрытыми.
+     */
     @Test
-    fun crossedInvitesMergeAndRepeatedCreateOrOrphanSessionDoesNotCreateDuplicateChat() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("crossed-alice")
-        val bobScope = newScope("crossed-bob")
-        val orphanScope = newScope("orphan-session")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        val orphan = newStore(context, orphanScope)
+    fun groupInviteReachesEveryRecipientDeviceAndWinnerClosesTheRest() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "group", listOf("bob-1", "bob-2"))
         try {
-            val aliceKeys = initializeDevice(alice, registrationId = 101, keyIdBase = 31)
-            val bobKeys = initializeDevice(bob, registrationId = 202, keyIdBase = 41)
-            val aliceBundle = createBundle("alice-device", aliceKeys.identity, aliceKeys.signed, aliceKeys.ec, aliceKeys.kyber, true)
-            val bobBundle = createBundle("bob-device", bobKeys.identity, bobKeys.signed, bobKeys.ec, bobKeys.kyber, true)
-            val aliceTransport = FakeSecretChatTransport(context, bobBundle, "alice")
-            val bobTransport = FakeSecretChatTransport(context, aliceBundle, "bob")
-            val aliceRepository = SecretChatRepository(aliceTransport, alice)
-            val bobRepository = SecretChatRepository(bobTransport, bob)
+            val pending = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hello").getOrThrow()
+            assertFalse(pending.pendingSend)
+            assertEquals(setOf("bob-1", "bob-2"), pending.candidates.keys)
+            assertEquals(1, scenario.aliceTransport.sentBatches.size)
 
-            val aliceChat = aliceRepository.createSecretChat(202, "bob-device", "hello from Alice").getOrThrow()
-            val bobChat = bobRepository.createSecretChat(101, "alice-device", "hello from Bob").getOrThrow()
-            val aliceInitialEnvelopeHash = aliceChat.initialEnvelopeHash
-            val bobInitialEnvelopeHash = bobChat.initialEnvelopeHash
-            val aliceSessionBindingId = aliceChat.sessionBindingId
-            val bobSessionBindingId = bobChat.sessionBindingId
-            val aliceChatAcceptedWhileOpen = async(start = CoroutineStart.UNDISPATCHED) {
-                aliceRepository.observeChat(aliceChat.id).first { it?.accepted == true }
-            }
-            aliceRepository.markInviteResolution(aliceChat.inviteId, accepted = true)
-            val acceptedWhileOpen = aliceChatAcceptedWhileOpen.await()!!
-            assertEquals(aliceSessionBindingId, acceptedWhileOpen.sessionBindingId)
-            assertTrue(aliceRepository.hasActiveSession(acceptedWhileOpen))
-            val rotatedBindingWhileOpen = async(start = CoroutineStart.UNDISPATCHED) {
-                aliceRepository.observeChat(aliceChat.id).first { it?.sessionBindingId != aliceSessionBindingId }
-            }
+            val bob1 = scenario.receive("bob-1", pending)
+            val bob2 = scenario.receive("bob-2", pending)
+            assertTrue(bob1.isNew)
+            assertEquals("hello", bob1.chat.initialPlaintext)
 
-            rotateFixtureKeys(alice, aliceKeys.identity, 61)
-            rotateFixtureKeys(bob, bobKeys.identity, 71)
+            // A duplicate delivery of the same envelope is recognised by its replay marker: no second chat.
+            val replayed = scenario.receive("bob-1", pending)
+            assertFalse(replayed.isNew)
+            assertEquals(bob1.chat.id, replayed.chat.id)
+            assertEquals(1, scenario.bobRepositories.getValue("bob-1").listChats().size)
 
-            val bobAccepted = bobRepository.acceptIncomingInvite(
-                inviteId = "alice-crossed-invite",
-                senderUserId = 101,
-                senderDeviceId = "alice-device",
-                initialEnvelope = aliceTransport.sentEnvelopes.single(),
-            ).getOrThrow()
-            val aliceAccepted = aliceRepository.acceptIncomingInvite(
-                inviteId = "bob-crossed-invite",
-                senderUserId = 202,
-                senderDeviceId = "bob-device",
-                initialEnvelope = bobTransport.sentEnvelopes.single(),
-            ).getOrThrow()
+            val bob1Repository = scenario.bobRepositories.getValue("bob-1")
+            assertTrue(bob1Repository.acceptIncomingInvite(bob1.chat.inviteId).isSuccess)
+            val history = mutableListOf<SecretChatRepository.HistoryMessage>()
+            bob1Repository.persistPendingHistory(bob1.chat.id) { history += it }
+            assertEquals(listOf("hello"), history.map { it.plaintext })
+            bob1Repository.persistPendingHistory(bob1.chat.id) { history += it }
+            assertEquals("delivered greeting is not written twice", 1, history.size)
 
-            assertEquals(bobChat.id, bobAccepted.first.id)
-            assertEquals(aliceChat.id, aliceAccepted.first.id)
-            assertEquals(bobInitialEnvelopeHash, bobAccepted.first.initialEnvelopeHash)
-            assertEquals(aliceInitialEnvelopeHash, aliceAccepted.first.initialEnvelopeHash)
-            assertNotEquals(bobSessionBindingId, bobAccepted.first.sessionBindingId)
-            assertNotEquals(aliceSessionBindingId, aliceAccepted.first.sessionBindingId)
-            assertEquals(aliceAccepted.first.sessionBindingId, rotatedBindingWhileOpen.await()?.sessionBindingId)
-            assertTrue(aliceRepository.hasActiveSession(aliceAccepted.first))
-            alice.transaction {
-                alice.writeMetadata("secret_chat::${aliceAccepted.first.id}", encodeVersion3Metadata(aliceAccepted.first))
-            }
-            val legacyMetadata = aliceRepository.getChat(aliceAccepted.first.id)!!
-            assertEquals(null, legacyMetadata.sessionBindingId)
-            assertTrue(aliceRepository.hasActiveSession(legacyMetadata))
-            val refreshedLegacy = aliceRepository.refreshActiveSessionBinding(legacyMetadata.id)!!
-            assertEquals(aliceAccepted.first.sessionBindingId, refreshedLegacy.sessionBindingId)
-            assertEquals(aliceAccepted.first.inviteIds, refreshedLegacy.inviteIds)
-            assertEquals(SecretChatRepository.SecretChatRole.BOTH, bobRepository.getChat(bobChat.id)?.role)
-            assertEquals(SecretChatRepository.SecretChatRole.BOTH, aliceRepository.getChat(aliceChat.id)?.role)
-            assertTrue(bobRepository.getChat(bobChat.id)!!.inviteIds.containsAll(setOf("bob-1", "alice-crossed-invite")))
-            assertTrue(aliceRepository.getChat(aliceChat.id)!!.inviteIds.containsAll(setOf("alice-1", "bob-crossed-invite")))
+            // The winning device answers; the sender binds the chat to it and drops the other candidate's session.
+            val winnerInvite = pending.candidates.getValue("bob-1")
+            assertTrue(scenario.aliceRepository.markInviteResolution(winnerInvite, accepted = true, recipientDeviceId = "bob-1"))
+            val bound = scenario.aliceRepository.getChat(pending.id)!!
+            assertEquals("bob-1", bound.peerDeviceId)
+            assertTrue(bound.accepted)
+            assertTrue(bound.candidates.isEmpty())
+            assertTrue(scenario.alice.containsSession(SignalProtocolAddress("bob-1", 1)))
+            assertFalse(scenario.alice.containsSession(SignalProtocolAddress("bob-2", 1)))
+            assertFalse(scenario.aliceRepository.markInviteResolution(winnerInvite, accepted = true, recipientDeviceId = "bob-1"))
 
-            val duplicate = bobRepository.acceptIncomingInvite(
-                inviteId = "alice-resend-new-server-id",
-                senderUserId = 101,
-                senderDeviceId = "alice-device",
-                initialEnvelope = aliceTransport.sentEnvelopes.single(),
-            ).getOrThrow()
-            assertEquals(bobChat.id, duplicate.first.id)
-            assertTrue(duplicate.first.inviteIds.contains("alice-resend-new-server-id"))
-            assertEquals(bobAccepted.first.sessionBindingId, duplicate.first.sessionBindingId)
-            assertTrue(bobTransport.acceptedInviteIds.contains("alice-resend-new-server-id"))
-
-            val repeatedCreate = aliceRepository.createSecretChat(202, "bob-device", "ignored after first create").getOrThrow()
-            assertEquals(aliceChat.id, repeatedCreate.id)
-            assertEquals(1, aliceTransport.fetchCount)
-            assertEquals(1, aliceTransport.sentEnvelopes.size)
-
-            val aliceHistory = linkedMapOf<String, SecretChatRepository.HistoryMessage>()
-            val bobHistory = linkedMapOf<String, SecretChatRepository.HistoryMessage>()
-            aliceRepository.persistPendingHistory(aliceChat.id) { aliceHistory[it.messageId] = it }
-            bobRepository.persistPendingHistory(bobChat.id) { bobHistory[it.messageId] = it }
-            assertEquals(setOf("hello from Alice", "hello from Bob"), aliceHistory.values.map { it.plaintext }.toSet())
-            assertEquals(2, aliceHistory.size)
-            assertEquals(2, bobHistory.size)
-            assertTrue(aliceHistory.values.any { it.senderUserId == aliceScope.userId && it.plaintext == "hello from Alice" })
-            assertTrue(bobHistory.values.any { it.senderUserId == bobScope.userId && it.plaintext == "hello from Bob" })
-            val reopenedBob = SecretChatRepository(bobTransport, newStore(context, bobScope))
-            reopenedBob.acceptIncomingInvite("another-server-retry", 101, "alice-device", aliceTransport.sentEnvelopes.single()).getOrThrow()
-            reopenedBob.persistPendingHistory(bobChat.id) { error("crossed invite retry must not duplicate history") }
-            alice.transaction {
-                alice.writeMetadata("secret_chat::${aliceAccepted.first.id}", encodeVersion3Metadata(aliceAccepted.first))
-            }
-            val legacyAcceptedChat = aliceRepository.getChat(aliceAccepted.first.id)!!
-            assertEquals(null, legacyAcceptedChat.sessionBindingId)
-            assertTrue(aliceRepository.hasActiveSession(legacyAcceptedChat))
-            aliceRepository.sendMessage(legacyAcceptedChat, "legacy accepted send without binding").getOrThrow()
-            assertEquals(aliceAccepted.first.sessionBindingId, aliceRepository.getChat(aliceAccepted.first.id)?.sessionBindingId)
-            assertEquals(aliceAccepted.first.inviteIds, aliceRepository.getChat(aliceAccepted.first.id)?.inviteIds)
-
-            val orphanKeys = initializeDevice(orphan, registrationId = 303, keyIdBase = 51)
-            val orphanAddress = SignalProtocolAddress("bob-device", 1)
-            orphan.transaction {
-                SessionBuilder(orphan, orphanAddress).process(bobBundle.toLibsignal("bob-device"))
-                SessionCipher(orphan, orphanAddress).encrypt("orphaned session".toByteArray(StandardCharsets.UTF_8))
-            }
-            val orphanTransport = FakeSecretChatTransport(context, bobBundle, "orphan")
-            val orphanRepository = SecretChatRepository(orphanTransport, orphan)
-            assertTrue(orphanRepository.listChats().isEmpty())
-            val recoveredChat = orphanRepository.createSecretChat(202, "bob-device", "new handshake").getOrThrow()
-            assertEquals(1, orphanTransport.fetchCount)
-            assertEquals(1, orphanTransport.sentEnvelopes.size)
-            assertEquals("new handshake", orphanRepository.getChat(recoveredChat.id)?.initialPlaintext)
+            // The second device learns about the resolution from its other device and forgets the invite.
+            scenario.bobRepositories.getValue("bob-2").markInvitedElsewhere(bob2.chat.inviteId)
+            assertNull(scenario.bobRepositories.getValue("bob-2").getChat(bob2.chat.id))
         } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
-            deleteScope(context, orphanScope)
+            scenario.close()
+        }
+    }
+
+    /** Пустое приветствие — только строка приглашения, без пустого пузыря в истории получателя. */
+    @Test
+    fun emptyGreetingLeavesNoHistoryEntryForRecipient() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "empty-greeting", listOf("bob-1"))
+        try {
+            val pending = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "").getOrThrow()
+            val bob = scenario.receive("bob-1", pending)
+            assertEquals("", bob.chat.initialPlaintext)
+            val bobRepository = scenario.bobRepositories.getValue("bob-1")
+            assertTrue(bobRepository.acceptIncomingInvite(bob.chat.inviteId).isSuccess)
+
+            val received = mutableListOf<SecretChatRepository.HistoryMessage>()
+            bobRepository.persistPendingHistory(bob.chat.id) { received += it }
+            assertTrue("empty greeting must not appear in history", received.isEmpty())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Отказ приватностью окончателен: ожидающий чат и сессии кандидатов удаляются, повтор создаёт новый чат. */
+    @Test
+    fun privacyRefusalRemovesPendingChatAndItsSessionsThenRetryStartsFresh() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "privacy", listOf("bob-1", "bob-2"))
+        try {
+            scenario.aliceTransport.sendFailure = statusFailure(Status.Code.FAILED_PRECONDITION, UserErrorCodes.PRIVACY_RESTRICTED)
+            val refused = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi")
+            assertTrue(refused.isFailure)
+            assertTrue(refused.exceptionOrNull()!!.isPrivacyRestricted())
+            assertTrue(scenario.aliceRepository.listChats().isEmpty())
+            assertFalse(scenario.alice.containsSession(SignalProtocolAddress("bob-1", 1)))
+            assertFalse(scenario.alice.containsSession(SignalProtocolAddress("bob-2", 1)))
+
+            scenario.aliceTransport.sendFailure = null
+            val retried = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi again").getOrThrow()
+            assertEquals(setOf("bob-1", "bob-2"), retried.candidates.keys)
+            assertEquals(1, scenario.aliceRepository.listChats().size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Сетевой сбой не отменяет приглашение: чат ждёт подтверждения, а повтор отправляет ту же группу. */
+    @Test
+    fun networkFailureKeepsPendingInviteAndRetryCompletesTheSameGroup() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "network", listOf("bob-1", "bob-2"))
+        try {
+            scenario.aliceTransport.sendFailure = statusFailure(Status.Code.UNAVAILABLE)
+            assertTrue(scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi").isFailure)
+            val waiting = scenario.aliceRepository.listChats().single()
+            assertTrue(waiting.pendingSend)
+            assertEquals(setOf("bob-1", "bob-2"), waiting.pendingEnvelopes.keys)
+
+            scenario.aliceTransport.sendFailure = null
+            scenario.aliceRepository.retryPendingOperations()
+            val sent = scenario.aliceRepository.listChats().single()
+            assertFalse(sent.pendingSend)
+            assertEquals(setOf("bob-1", "bob-2"), sent.candidates.keys)
+            assertEquals(1, scenario.aliceTransport.sentBatches.size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Отмена собственного ожидающего приглашения удаляет чат и сессии кандидатов локально, без отзыва на сервере. */
+    @Test
+    fun cancelOutgoingInviteRemovesPendingChatAndItsSessions() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "cancel", listOf("bob-1", "bob-2"))
+        try {
+            scenario.aliceTransport.sendFailure = statusFailure(Status.Code.UNAVAILABLE)
+            assertTrue(scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi").isFailure)
+            val waiting = scenario.aliceRepository.listChats().single()
+
+            assertTrue(scenario.aliceRepository.cancelOutgoingInvite(waiting.id).isSuccess)
+            assertTrue(scenario.aliceRepository.listChats().isEmpty())
+            assertFalse(scenario.alice.containsSession(SignalProtocolAddress("bob-1", 1)))
+            assertFalse(scenario.alice.containsSession(SignalProtocolAddress("bob-2", 1)))
+            assertTrue(scenario.aliceTransport.sentBatches.isEmpty())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Приглашение, пришедшее во время запроса ожидающих, сверка не удаляет; известное до запроса — удаляет, если сервер его закрыл. */
+    @Test
+    fun reconcileKeepsInviteThatArrivedWhileListingAndDropsClosedKnownInvite() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "reconcile", listOf("bob-1"))
+        try {
+            val pending = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi").getOrThrow()
+            val bobRepository = scenario.bobRepositories.getValue("bob-1")
+
+            val knownBeforeListing = bobRepository.incomingInviteIds()
+            val arrived = scenario.receive("bob-1", pending)
+            assertTrue(bobRepository.reconcileIncomingInvites(serverPendingIds = emptySet(), knownBeforeListing = knownBeforeListing).isEmpty())
+            assertNotNull(bobRepository.getChat(arrived.chat.id))
+
+            val known = bobRepository.incomingInviteIds()
+            assertEquals(listOf(arrived.chat.inviteId), bobRepository.reconcileIncomingInvites(serverPendingIds = emptySet(), knownBeforeListing = known))
+            assertNull(bobRepository.getChat(arrived.chat.id))
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Собственный accept без ответа сервера проиграл гонку другому устройству: локальный чат тоже удаляется. */
+    @Test
+    fun invitedElsewhereRemovesChatWhoseAcceptIsStillUnconfirmed() = runBlocking {
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "elsewhere", listOf("bob-1"))
+        try {
+            val pending = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi").getOrThrow()
+            val bobRepository = scenario.bobRepositories.getValue("bob-1")
+            val arrived = scenario.receive("bob-1", pending)
+
+            scenario.bobTransports.getValue("bob-1").acceptFailure = IllegalStateException("accept RPC unavailable")
+            assertTrue(bobRepository.acceptIncomingInvite(arrived.chat.inviteId).getOrThrow().accepted)
+
+            bobRepository.markInvitedElsewhere(arrived.chat.inviteId)
+            assertNull(bobRepository.getChat(arrived.chat.id))
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** PQXDH обязателен: без Kyber-ключа приглашение не создаётся и ничего не отправляется. */
+    @Test
+    fun bundleWithoutPostQuantumKeyRefusesInviteWithoutSending() = runBlocking {
+        val scenario = SecretScenario(
+            InstrumentationRegistry.getInstrumentation().context,
+            "no-pq",
+            listOf("bob-1"),
+            stripKyber = true,
+        )
+        try {
+            val result = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "hi")
+            assertTrue(result.exceptionOrNull() is PrekeyServerUpdateRequiredException)
+            assertTrue(scenario.aliceTransport.sentBatches.isEmpty())
+            assertTrue(scenario.aliceRepository.listChats().isEmpty())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Logout во время выборки prekey-bundle не сохраняет чат и не публикует приглашение. */
+    @Test
+    fun logoutDuringBundleFetchCannotPersistChatOrPublishInvite() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val scenario = SecretScenario(context, "logout", listOf("bob-1"))
+        try {
+            scenario.aliceTransport.fetchStarted = CompletableDeferred()
+            scenario.aliceTransport.fetchGate = CompletableDeferred()
+            val create = async { scenario.aliceRepository.createSecretChat(BOB_USER_ID, "must never publish") }
+            scenario.aliceTransport.fetchStarted!!.await()
+            scenario.alice.reset()
+            scenario.aliceTransport.fetchGate!!.complete(Unit)
+
+            assertTrue(create.await().isFailure)
+            assertTrue(scenario.aliceTransport.sentBatches.isEmpty())
+            val afterLogout = newStore(context, scenario.aliceScope)
+            assertTrue(SecretChatRepository(scenario.aliceTransport, afterLogout).listChats().isEmpty())
+            assertFalse(afterLogout.isInitialized())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * Алиса и устройства собеседника с PQXDH-ключами. Группа инвайтов уходит на все устройства собеседника;
+     * каждое устройство получает свой envelope и принимает приглашение своим хранилищем.
+     */
+    private inner class SecretScenario(
+        private val context: Context,
+        label: String,
+        bobDeviceIds: List<String>,
+        stripKyber: Boolean = false,
+    ) {
+        val aliceScope: CryptoStoreScope = newScope("$label-alice")
+        val alice: BarkFluffSignalStore = newStore(context, aliceScope).also {
+            initializeDevice(it, registrationId = 101, keyIdBase = 11)
+        }
+        val bobScopes: Map<String, CryptoStoreScope> = bobDeviceIds.associateWith { newScope("$label-$it") }
+        val bobStores: Map<String, BarkFluffSignalStore>
+        private val bobBundles: Map<String, UsersApiOuterClass.PrekeyBundle>
+        val bobKeys: Map<String, DeviceKeys>
+
+        init {
+            val stores = LinkedHashMap<String, BarkFluffSignalStore>()
+            val bundles = LinkedHashMap<String, UsersApiOuterClass.PrekeyBundle>()
+            val deviceKeys = LinkedHashMap<String, DeviceKeys>()
+            bobDeviceIds.forEachIndexed { index, deviceId ->
+                val store = newStore(context, bobScopes.getValue(deviceId))
+                val keys = initializeDevice(store, registrationId = 202, keyIdBase = 21 + index * 10)
+                val bundle = createBundle(deviceId, keys.identity, keys.signed, keys.ec, keys.kyber, lastResort = true)
+                stores[deviceId] = store
+                deviceKeys[deviceId] = keys
+                bundles[deviceId] = if (stripKyber) bundle.toBuilder().clearKyberPrekey().build() else bundle
+            }
+            bobStores = stores
+            bobKeys = deviceKeys
+            bobBundles = bundles
+        }
+
+        val aliceTransport = FakeSecretChatTransport(context, bobBundles)
+        val aliceRepository = SecretChatRepository(aliceTransport, alice)
+        val bobTransports: Map<String, FakeSecretChatTransport> =
+            bobDeviceIds.associateWith { FakeSecretChatTransport(context, emptyMap()) }
+        val bobRepositories: Map<String, SecretChatRepository> =
+            bobDeviceIds.associateWith { SecretChatRepository(bobTransports.getValue(it), bobStores.getValue(it)) }
+
+        /** Устройство собеседника принимает своё приглашение из последней группы Алисы. */
+        suspend fun receive(deviceId: String, sent: SecretChatRepository.SecretChat): SecretChatRepository.IncomingInvite =
+            bobRepositories.getValue(deviceId).receiveIncomingInvite(
+                inviteId = sent.candidates.getValue(deviceId),
+                inviteGroupId = sent.inviteGroupId,
+                senderUserId = aliceScope.userId,
+                senderDeviceId = aliceScope.deviceId,
+                initialEnvelope = aliceTransport.sentBatches.last().getValue(deviceId),
+                serverExpiresAtSeconds = 0L,
+            ).getOrThrow()!!
+
+        fun close() {
+            alice.completeHistoryClear(aliceScope)
+            bobStores.forEach { (deviceId, store) -> store.completeHistoryClear(bobScopes.getValue(deviceId)) }
+            (listOf(aliceScope) + bobScopes.values).forEach { deleteScope(context, it) }
         }
     }
 
     @Test
     fun incomingPrekeyBeforeInviteRotatesOnlySessionBindingAndReplayKeepsIt() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("binding-alice")
-        val bobScope = newScope("binding-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
+        val scenario = SecretScenario(context, "binding", listOf("bob-1"))
+        val alice = scenario.alice
+        val bob = scenario.bobStores.getValue("bob-1")
+        val bobKeys = scenario.bobKeys.getValue("bob-1")
+        val aliceRepository = scenario.aliceRepository
+        val bobRepository = scenario.bobRepositories.getValue("bob-1")
+        val bobTransport = scenario.bobTransports.getValue("bob-1")
         try {
-            initializeDevice(alice, 101, 11)
-            val bobKeys = initializeDevice(bob, 202, 21)
-            val originalBundle = createBundle("bob-device", bobKeys.identity, bobKeys.signed, bobKeys.ec, bobKeys.kyber, true)
-            val aliceTransport = FakeSecretChatTransport(context, originalBundle, "binding-alice")
-            val bobTransport = FakeSecretChatTransport(context, originalBundle, "binding-bob")
-            val aliceRepository = SecretChatRepository(aliceTransport, alice)
-            val bobRepository = SecretChatRepository(bobTransport, bob)
-            aliceRepository.createSecretChat(202, "bob-device", "original initial").getOrThrow()
-            val accepted = bobRepository.acceptIncomingInvite(
-                "original-invite", 101, "alice-device", aliceTransport.sentEnvelopes.single(),
-            ).getOrThrow().first
+            val aliceChat = aliceRepository.createSecretChat(BOB_USER_ID, "original initial").getOrThrow()
+            val received = scenario.receive("bob-1", aliceChat)
+            val accepted = bobRepository.acceptIncomingInvite(received.chat.inviteId).getOrThrow()
+            aliceRepository.markInviteResolution(aliceChat.candidates.getValue("bob-1"), true, "bob-1")
             val originalHash = accepted.initialEnvelopeHash
             val originalBinding = accepted.sessionBindingId
             bobRepository.persistPendingHistory(accepted.id) { }
 
             val rotatedKeys = rotateFixtureKeys(bob, bobKeys.identity, 61)
-            val rotatedBundle = createBundle("bob-device", rotatedKeys.identity, rotatedKeys.signed, rotatedKeys.ec, rotatedKeys.kyber, false)
+            val rotatedBundle = createBundle("bob-1", rotatedKeys.identity, rotatedKeys.signed, rotatedKeys.ec, rotatedKeys.kyber, false)
             val newPrekeyEnvelope = alice.transaction {
-                val address = SignalProtocolAddress("bob-device", 1)
-                SessionBuilder(alice, address).process(rotatedBundle.toLibsignal("bob-device"))
+                val address = SignalProtocolAddress("bob-1", 1)
+                SessionBuilder(alice, address).process(rotatedBundle.toLibsignal("bob-1"))
                 SessionCipher(alice, address).encrypt("replacement handshake".toByteArray(StandardCharsets.UTF_8)).serialize()
             }
             val earlyMessage = Shared.SecretEnvelope.newBuilder().setMessageId("replacement-prekey")
-                .setSenderUserId(101).setSenderDeviceId("alice-device")
+                .setSenderUserId(scenario.aliceScope.userId).setSenderDeviceId(scenario.aliceScope.deviceId)
                 .setEnvelope(ByteString.copyFrom(newPrekeyEnvelope))
                 .setSentAt(Timestamp.newBuilder().setSeconds(321)).build()
 
@@ -318,14 +465,15 @@ class PqxdhHandshakeInstrumentedTest {
             val redeliveredPrekey = earlyMessage.toBuilder().setMessageId("replacement-prekey-redelivered").build()
             assertTrue(bobRepository.decryptIncoming(redeliveredPrekey).getOrThrow().duplicate)
             assertEquals(rotatedChat.sessionBindingId, bobRepository.getChat(accepted.id)?.sessionBindingId)
-            val replayAccepted = bobRepository.acceptIncomingInvite(
-                "replacement-invite", 101, "alice-device", newPrekeyEnvelope,
-            ).getOrThrow().first
+            val replayAccepted = bobRepository.receiveIncomingInvite(
+                "replacement-invite", "replacement-group", scenario.aliceScope.userId,
+                scenario.aliceScope.deviceId, newPrekeyEnvelope, 0L,
+            ).getOrThrow()!!.chat
             assertEquals(rotatedChat.sessionBindingId, replayAccepted.sessionBindingId)
             assertEquals(originalHash, replayAccepted.initialEnvelopeHash)
 
             val bobReply = bob.transaction {
-                val encrypted = SessionCipher(bob, SignalProtocolAddress("alice-device", 1))
+                val encrypted = SessionCipher(bob, SignalProtocolAddress(scenario.aliceScope.deviceId, 1))
                     .encrypt("encrypted response".toByteArray(StandardCharsets.UTF_8))
                 assertEquals(CiphertextMessage.WHISPER_TYPE, encrypted.type)
                 encrypted.serialize()
@@ -335,20 +483,20 @@ class PqxdhHandshakeInstrumentedTest {
                 .build()
             assertTrue(bobRepository.decryptIncoming(redeliveredAfterResponse).getOrThrow().duplicate)
             assertEquals(rotatedChat.sessionBindingId, bobRepository.getChat(accepted.id)?.sessionBindingId)
-            aliceRepository.decryptIncoming(secretEnvelope("encrypted-response", 202, "bob-device", bobReply)).getOrThrow()
+            aliceRepository.decryptIncoming(secretEnvelope("encrypted-response", BOB_USER_ID, "bob-1", bobReply)).getOrThrow()
             val ordinaryAfterResponse = alice.transaction {
-                val encrypted = SessionCipher(alice, SignalProtocolAddress("bob-device", 1))
+                val encrypted = SessionCipher(alice, SignalProtocolAddress("bob-1", 1))
                     .encrypt("ordinary follow-up".toByteArray(StandardCharsets.UTF_8))
                 assertEquals(CiphertextMessage.WHISPER_TYPE, encrypted.type)
                 encrypted.serialize()
             }
             val ordinaryResult = bobRepository.decryptIncoming(
-                secretEnvelope("ordinary-follow-up", 101, "alice-device", ordinaryAfterResponse),
+                secretEnvelope("ordinary-follow-up", scenario.aliceScope.userId, scenario.aliceScope.deviceId, ordinaryAfterResponse),
             ).getOrThrow()
             assertFalse(ordinaryResult.isPrekeyMessage)
             assertEquals(rotatedChat.sessionBindingId, ordinaryResult.chat?.sessionBindingId)
 
-            val restartedRepository = SecretChatRepository(bobTransport, newStore(context, bobScope))
+            val restartedRepository = SecretChatRepository(bobTransport, newStore(context, scenario.bobScopes.getValue("bob-1")))
             val restartedChat = restartedRepository.getChat(accepted.id)!!
             assertEquals(replayAccepted.sessionBindingId, restartedChat.sessionBindingId)
             assertTrue(restartedRepository.hasActiveSession(restartedChat))
@@ -356,104 +504,47 @@ class PqxdhHandshakeInstrumentedTest {
             restartedRepository.persistPendingHistory(accepted.id) { recovered += it }
             assertEquals(setOf("replacement handshake", "ordinary follow-up"), recovered.map { it.plaintext }.toSet())
         } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
-        }
-    }
-
-    @Test
-    fun kyberOnlyPrekeyReplayBeforeInviteKeepsTheLiveBinding() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("kyber-replay-alice")
-        val bobScope = newScope("kyber-replay-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        try {
-            val bobKeys = initializeDevice(bob, 202, 21)
-            val aliceKeys = initializeDevice(alice, 101, 31)
-            val bobBundle = createBundle("bob-device", bobKeys.identity, bobKeys.signed, null, bobKeys.kyber, false)
-            val aliceBundle = createBundle("alice-device", aliceKeys.identity, aliceKeys.signed, aliceKeys.ec, aliceKeys.kyber, false)
-            val aliceTransport = FakeSecretChatTransport(context, bobBundle, "kyber-replay-alice")
-            val bobTransport = FakeSecretChatTransport(context, aliceBundle, "kyber-replay-bob")
-            val aliceRepository = SecretChatRepository(aliceTransport, alice)
-            val bobRepository = SecretChatRepository(bobTransport, bob)
-            aliceRepository.createSecretChat(202, "bob-device", "kyber-only first message").getOrThrow()
-            val initialEnvelope = aliceTransport.sentEnvelopes.single()
-            val initialMessage = Shared.SecretEnvelope.newBuilder()
-                .setMessageId("kyber-prekey-before-invite")
-                .setSenderUserId(101)
-                .setSenderDeviceId("alice-device")
-                .setEnvelope(ByteString.copyFrom(initialEnvelope))
-                .setSentAt(Timestamp.newBuilder().setSeconds(456))
-                .build()
-
-            val received = bobRepository.decryptIncoming(initialMessage).getOrThrow()
-            assertTrue(received.isPrekeyMessage)
-            val address = SignalProtocolAddress("alice-device", 1)
-            val binding = activeSessionBindingId(bob.loadSession(address).serialize(), 101, "alice-device")
-            assertTrue(binding != null)
-
-            val replay = initialMessage.toBuilder().setMessageId("kyber-prekey-redelivery").build()
-            assertTrue(bobRepository.decryptIncoming(replay).getOrThrow().duplicate)
-            assertEquals(binding, activeSessionBindingId(bob.loadSession(address).serialize(), 101, "alice-device"))
-
-            val accepted = bobRepository.acceptIncomingInvite("kyber-late-invite", 101, "alice-device", initialEnvelope)
-                .getOrThrow().first
-            assertEquals(binding, accepted.sessionBindingId)
-            assertEquals(
-                MessageDigest.getInstance("SHA-256").digest(initialEnvelope).joinToString("") { "%02x".format(it) },
-                accepted.initialEnvelopeHash,
-            )
-        } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
+            scenario.close()
         }
     }
 
     @Test
     fun ordinaryMessagePromotesAnArchivedSessionAndRestoresItsBinding() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("archived-alice")
-        val bobScope = newScope("archived-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
+        val scenario = SecretScenario(context, "archived", listOf("bob-1"))
+        val alice = scenario.alice
+        val bob = scenario.bobStores.getValue("bob-1")
+        val bobKeys = scenario.bobKeys.getValue("bob-1")
+        val aliceRepository = scenario.aliceRepository
+        val bobRepository = scenario.bobRepositories.getValue("bob-1")
         try {
-            val aliceKeys = initializeDevice(alice, 101, 11)
-            val bobKeys = initializeDevice(bob, 202, 21)
-            val aliceBundle = createBundle("alice-device", aliceKeys.identity, aliceKeys.signed, aliceKeys.ec, aliceKeys.kyber, false)
-            val bobBundle = createBundle("bob-device", bobKeys.identity, bobKeys.signed, bobKeys.ec, bobKeys.kyber, false)
-            val aliceTransport = FakeSecretChatTransport(context, bobBundle, "archived-alice")
-            val bobTransport = FakeSecretChatTransport(context, aliceBundle, "archived-bob")
-            val aliceRepository = SecretChatRepository(aliceTransport, alice)
-            val bobRepository = SecretChatRepository(bobTransport, bob)
-
-            val aliceChat = aliceRepository.createSecretChat(202, "bob-device", "session A initial").getOrThrow()
-            aliceRepository.markInviteResolution(aliceChat.inviteId, accepted = true)
-            val bobChat = bobRepository.acceptIncomingInvite(
-                "archived-session-a-invite", 101, "alice-device", aliceTransport.sentEnvelopes.single(),
-            ).getOrThrow().first
-            val aliceAddress = SignalProtocolAddress("bob-device", 1)
+            val aliceChat = aliceRepository.createSecretChat(BOB_USER_ID, "original initial").getOrThrow()
+            val received = scenario.receive("bob-1", aliceChat)
+            val accepted = bobRepository.acceptIncomingInvite(received.chat.inviteId).getOrThrow()
+            aliceRepository.markInviteResolution(aliceChat.candidates.getValue("bob-1"), true, "bob-1")
+            val bobChat = accepted
+            val aliceAddress = SignalProtocolAddress("bob-1", 1)
             val bobReply = bob.transaction {
-                SessionCipher(bob, SignalProtocolAddress("alice-device", 1))
+                SessionCipher(bob, SignalProtocolAddress(scenario.aliceScope.deviceId, 1))
                     .encrypt("reply on session A".toByteArray(StandardCharsets.UTF_8)).serialize()
             }
             aliceRepository.decryptIncoming(
-                secretEnvelope("reply-session-a", 202, "bob-device", bobReply),
+                secretEnvelope("reply-session-a", BOB_USER_ID, "bob-1", bobReply),
             ).getOrThrow()
             val aliceSessionA = alice.loadSession(aliceAddress).serialize()
             val bobBindingA = bobRepository.getChat(bobChat.id)!!.sessionBindingId
-            assertEquals(aliceChat.sessionBindingId, aliceRepository.getChat(aliceChat.id)?.sessionBindingId)
+            assertFalse(aliceRepository.getChat(aliceChat.id)?.sessionBindingId.isNullOrBlank())
 
             val rotatedBobKeys = rotateFixtureKeys(bob, bobKeys.identity, 61)
             val rotatedBundle = createBundle(
-                "bob-device", rotatedBobKeys.identity, rotatedBobKeys.signed, null, rotatedBobKeys.kyber, false,
+                "bob-1", rotatedBobKeys.identity, rotatedBobKeys.signed, null, rotatedBobKeys.kyber, false,
             )
             val sessionBHandshake = alice.transaction {
-                SessionBuilder(alice, aliceAddress).process(rotatedBundle.toLibsignal("bob-device"))
+                SessionBuilder(alice, aliceAddress).process(rotatedBundle.toLibsignal("bob-1"))
                 SessionCipher(alice, aliceAddress).encrypt("session B handshake".toByteArray(StandardCharsets.UTF_8)).serialize()
             }
             bobRepository.decryptIncoming(
-                secretEnvelope("session-b-handshake", 101, "alice-device", sessionBHandshake),
+                secretEnvelope("session-b-handshake", scenario.aliceScope.userId, scenario.aliceScope.deviceId, sessionBHandshake),
             ).getOrThrow()
             val bobBindingB = bobRepository.getChat(bobChat.id)!!.sessionBindingId
             assertNotEquals(bobBindingA, bobBindingB)
@@ -466,7 +557,7 @@ class PqxdhHandshakeInstrumentedTest {
                 encrypted.serialize()
             }
             val promoted = bobRepository.decryptIncoming(
-                secretEnvelope("archived-a-message", 101, "alice-device", archivedSessionMessage),
+                secretEnvelope("archived-a-message", scenario.aliceScope.userId, scenario.aliceScope.deviceId, archivedSessionMessage),
             ).getOrThrow()
 
             assertEquals("message from archived A", promoted.plaintext)
@@ -474,8 +565,7 @@ class PqxdhHandshakeInstrumentedTest {
             assertEquals(bobBindingA, bobRepository.getChat(bobChat.id)?.sessionBindingId)
             assertTrue(bobRepository.hasCurrentSessionBinding(bobChat.id, checkNotNull(bobBindingA)))
         } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
+            scenario.close()
         }
     }
 
@@ -488,368 +578,160 @@ class PqxdhHandshakeInstrumentedTest {
             .setSentAt(Timestamp.newBuilder().setSeconds(789))
             .build()
 
-    private fun encodeVersion3Metadata(chat: SecretChatRepository.SecretChat): String {
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use { output ->
-            output.writeInt(3)
-            output.writeLong(chat.peerUserId)
-            output.writeMetadataString(chat.peerDeviceId)
-            output.writeMetadataString(chat.inviteId)
-            output.writeMetadataString(chat.role.name)
-            output.writeBoolean(chat.accepted)
-            output.writeMetadataStrings(chat.inviteIds)
-            output.writeMetadataStrings(chat.pendingAcceptInviteIds)
-            output.writeMetadataString(chat.initialPlaintext)
-            output.writeMetadataBytes(chat.initialEnvelope)
-            output.writeBoolean(chat.pendingSend)
-            output.writeMetadataString(chat.initialEnvelopeHash.orEmpty())
-            output.writeLong(chat.expiresAtSeconds)
+    private fun rotateFixtureKeys(store: BarkFluffSignalStore, identity: IdentityKeyPair, keyIdBase: Int): DeviceKeys {
+        val signedPair = ECKeyPair.generate()
+        val signed = SignedPreKeyRecord(
+            keyIdBase,
+            System.currentTimeMillis(),
+            signedPair,
+            identity.privateKey.calculateSignature(signedPair.publicKey.serialize()),
+        )
+        val kyberPair = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
+        val kyber = KyberPreKeyRecord(
+            keyIdBase + 1,
+            System.currentTimeMillis(),
+            kyberPair,
+            identity.privateKey.calculateSignature(kyberPair.publicKey.serialize()),
+        )
+        store.transaction {
+            store.storeSignedPreKey(signed.id, signed)
+            store.storeKyberPreKey(kyber.id, kyber)
+            store.addLastResortKyberPreKeyId(kyber.id)
         }
-        return android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
-    }
-
-    private fun DataOutputStream.writeMetadataStrings(values: Set<String>) {
-        writeInt(values.size)
-        values.sorted().forEach { writeMetadataString(it) }
-    }
-
-    private fun DataOutputStream.writeMetadataString(value: String) {
-        val encoded = value.toByteArray(StandardCharsets.UTF_8)
-        writeInt(encoded.size)
-        write(encoded)
-    }
-
-    private fun DataOutputStream.writeMetadataBytes(value: ByteArray?) {
-        if (value == null) writeInt(-1) else {
-            writeInt(value.size)
-            write(value)
-        }
+        return DeviceKeys(identity, signed, null, kyber)
     }
 
     @Test
-    fun delayedInviteAndFailedHistoryHandoffRecoverAfterRestartWithoutResurrectingClearedText() = runBlocking {
+    fun failedHistoryHandoffRecoversAfterRestartWithoutResurrectingClearedText() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("handoff-alice")
-        val bobScope = newScope("handoff-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
+        val scenario = SecretScenario(context, "history-restart", listOf("bob-1"))
         try {
-            initializeDevice(alice, 101, 11)
-            val keys = initializeDevice(bob, 202, 21)
-            val bundle = createBundle("bob-device", keys.identity, keys.signed, keys.ec, keys.kyber, true)
-            val aliceTransport = FakeSecretChatTransport(context, bundle, "handoff").apply { expiresAtSeconds = 1 }
-            val bobTransport = FakeSecretChatTransport(context, bundle, "bob").apply { failNextAccept = true }
-            val aliceRepo = SecretChatRepository(aliceTransport, alice)
-            val expiredChat = aliceRepo.createSecretChat(202, "bob-device", "expired first handshake").getOrThrow()
-            aliceTransport.expiresAtSeconds = System.currentTimeMillis() / 1000 + 86_400
-            val aliceChat = aliceRepo.createSecretChat(202, "bob-device", "durable first text").getOrThrow()
-            assertEquals(expiredChat.id, aliceChat.id)
-            assertNotEquals(expiredChat.sessionBindingId, aliceChat.sessionBindingId)
-            assertNotEquals(expiredChat.initialEnvelopeHash, aliceChat.initialEnvelopeHash)
+            val pending = scenario.aliceRepository.createSecretChat(BOB_USER_ID, "durable first text").getOrThrow()
+            val received = scenario.receive("bob-1", pending)
+            val transport = scenario.bobTransports.getValue("bob-1")
+            val repository = scenario.bobRepositories.getValue("bob-1")
+            transport.acceptFailure = IllegalStateException("accept RPC unavailable")
+            assertTrue(repository.acceptIncomingInvite(received.chat.inviteId).getOrThrow().pendingAcceptInviteIds.isNotEmpty())
 
-            // The new PQXDH prekey envelope reaches the receiver before its invite.
-            val prekeyEnvelope = aliceTransport.sentEnvelopes.last()
-            val preInviteMessage = Shared.SecretEnvelope.newBuilder().setMessageId("message-before-invite")
-                .setSenderUserId(101).setSenderDeviceId("alice-device")
-                .setEnvelope(ByteString.copyFrom(prekeyEnvelope))
-                .setSentAt(Timestamp.newBuilder().setSeconds(123)).build()
-            val preInviteRepository = SecretChatRepository(bobTransport, bob)
-            val preInviteResult = preInviteRepository.decryptIncoming(preInviteMessage).getOrThrow()
-            assertTrue(preInviteResult.isPrekeyMessage)
-            assertEquals(null, preInviteResult.chat)
-
-            val reopened = SecretChatRepository(bobTransport, newStore(context, bobScope))
-            val chat = reopened.acceptIncomingInvite("late-invite", 101, "alice-device", prekeyEnvelope).getOrThrow().first
-            assertTrue(!chat.sessionBindingId.isNullOrBlank())
-            assertEquals(
-                MessageDigest.getInstance("SHA-256").digest(prekeyEnvelope).joinToString("") { "%02x".format(it) },
-                chat.initialEnvelopeHash,
-            )
-            assertTrue(reopened.getChat(chat.id)!!.pendingAcceptInviteIds.contains("late-invite"))
-            val acceptedBindingId = chat.sessionBindingId
-            val replayedInvite = reopened.acceptIncomingInvite("late-invite-replay", 101, "alice-device", prekeyEnvelope)
-                .getOrThrow().first
-            assertEquals(acceptedBindingId, replayedInvite.sessionBindingId)
-
-            // Ordinary ratchet messages and duplicate replay must retain the handshake identity.
-            val ratchetEnvelope = alice.transaction {
-                SessionCipher(alice, SignalProtocolAddress("bob-device", 1))
+            val reopened = SecretChatRepository(transport, newStore(context, scenario.bobScopes.getValue("bob-1")))
+            transport.acceptFailure = null
+            reopened.retryPendingOperations()
+            assertTrue(reopened.getChat(received.chat.id)!!.pendingAcceptInviteIds.isEmpty())
+            assertEquals(listOf(received.chat.inviteId), transport.acceptedInviteIds)
+            scenario.aliceRepository.markInviteResolution(pending.candidates.getValue("bob-1"), true, "bob-1")
+            val raw = scenario.alice.transaction {
+                SessionCipher(scenario.alice, SignalProtocolAddress("bob-1", 1))
                     .encrypt("message after invitation".toByteArray(StandardCharsets.UTF_8)).serialize()
             }
-            val envelope = Shared.SecretEnvelope.newBuilder().setMessageId("message-after-invite")
-                .setSenderUserId(101).setSenderDeviceId("alice-device")
-                .setEnvelope(ByteString.copyFrom(ratchetEnvelope))
-                .setSentAt(Timestamp.newBuilder().setSeconds(124)).build()
-            val ratchetResult = reopened.decryptIncoming(envelope).getOrThrow()
-            assertFalse(ratchetResult.isPrekeyMessage)
-            assertEquals(acceptedBindingId, ratchetResult.chat?.sessionBindingId)
-            assertEquals(acceptedBindingId, reopened.decryptIncoming(envelope).getOrThrow().chat?.sessionBindingId)
-            reopened.retryPendingOperations()
-            assertTrue(reopened.getChat(chat.id)!!.pendingAcceptInviteIds.isEmpty())
+            val envelope = secretEnvelope("history-message", scenario.aliceScope.userId, scenario.aliceScope.deviceId, raw)
+            assertEquals("message after invitation", reopened.decryptIncoming(envelope).getOrThrow().plaintext)
 
             val rows = linkedMapOf<String, SecretChatRepository.HistoryMessage>()
-            assertTrue(runCatching { reopened.persistPendingHistory(chat.id) {
-                rows[it.messageId] = it
-                error("process interrupted after cache upsert, before crypto marker commit")
-            } }.isFailure)
-            assertTrue(bobTransport.ackedMessageIds.isEmpty())
-            val recovered = SecretChatRepository(bobTransport, newStore(context, bobScope))
-            recovered.persistPendingHistory(chat.id) { rows[it.messageId] = it }
+            assertTrue(runCatching {
+                reopened.persistPendingHistory(received.chat.id) {
+                    rows[it.messageId] = it
+                    error("process interrupted after cache upsert, before crypto marker commit")
+                }
+            }.isFailure)
+            assertTrue(transport.ackedMessageIds.isEmpty())
+            val recovered = SecretChatRepository(transport, newStore(context, scenario.bobScopes.getValue("bob-1")))
+            recovered.persistPendingHistory(received.chat.id) { rows[it.messageId] = it }
             assertEquals(2, rows.size)
             assertEquals(setOf("durable first text", "message after invitation"), rows.values.map { it.plaintext }.toSet())
-            assertEquals(124000L, rows.getValue("in:message-after-invite").sentAtMillis)
-            assertEquals(setOf("message-before-invite", "message-after-invite"), bobTransport.ackedMessageIds.toSet())
+            assertEquals(789000L, rows.getValue("in:history-message").sentAtMillis)
+            assertEquals(listOf("history-message"), transport.ackedMessageIds)
             val delivered = recovered.decryptIncoming(envelope).getOrThrow()
             assertTrue(delivered.duplicate)
             assertFalse(delivered.historyPending)
             assertEquals("", delivered.plaintext)
-            recovered.persistPendingHistory(chat.id) { error("delivered message must not be handed off again") }
-
+            recovered.persistPendingHistory(received.chat.id) { error("delivered message must not be handed off again") }
             recovered.clearHistory { rows.clear() }
             assertTrue(recovered.decryptIncoming(envelope).getOrThrow().duplicate)
-            recovered.persistPendingHistory(chat.id) { error("cleared history must not resurrect") }
+            recovered.persistPendingHistory(received.chat.id) { error("cleared history must not resurrect") }
             assertTrue(rows.isEmpty())
-            assertTrue(bob.containsSession(SignalProtocolAddress("alice-device", 1)))
+            assertTrue(scenario.bobStores.getValue("bob-1").containsSession(SignalProtocolAddress(scenario.aliceScope.deviceId, 1)))
+
             val ownRows = mutableListOf<SecretChatRepository.HistoryMessage>()
-            aliceRepo.persistPendingHistory(aliceChat.id) { ownRows += it }
-            assertEquals(aliceScope.userId, ownRows.single().senderUserId)
+            scenario.aliceRepository.persistPendingHistory(pending.id) { ownRows += it }
+            assertEquals(scenario.aliceScope.userId, ownRows.single().senderUserId)
             assertEquals("durable first text", ownRows.single().plaintext)
-            assertEquals("", aliceRepo.getChat(aliceChat.id)!!.initialPlaintext)
-            aliceRepo.sendMessage(aliceChat, "sent before UI closed").getOrThrow()
+            val bound = scenario.aliceRepository.getChat(pending.id)!!
+            scenario.aliceRepository.sendMessage(bound, "sent before UI closed").getOrThrow()
             val sentRows = mutableListOf<SecretChatRepository.HistoryMessage>()
-            SecretChatRepository(aliceTransport, newStore(context, aliceScope)).persistPendingHistory(aliceChat.id) { sentRows += it }
+            SecretChatRepository(scenario.aliceTransport, newStore(context, scenario.aliceScope))
+                .persistPendingHistory(bound.id) { sentRows += it }
             assertEquals("out:sent-1", sentRows.single().messageId)
             assertEquals("sent before UI closed", sentRows.single().plaintext)
-            aliceRepo.createSecretChat(202, "bob-device", "ignored").getOrThrow()
-            aliceRepo.persistPendingHistory(aliceChat.id) { error("reopening must not duplicate the initial message") }
-            aliceRepo.sendMessage(aliceChat, "logout during handoff").getOrThrow()
-            val started = CompletableDeferred<Unit>()
-            val gate = CompletableDeferred<Unit>()
-            val interrupted = async {
-                runCatching { aliceRepo.persistPendingHistory(aliceChat.id) { started.complete(Unit); gate.await() } }
-            }
-            started.await()
-            alice.reset()
-            gate.complete(Unit)
-            assertTrue(interrupted.await().isFailure)
-            assertFalse(newStore(context, aliceScope).isInitialized())
         } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
-        }
-    }
-
-    @Test
-    fun logoutDuringBundleFetchCannotPersistChatOrPublishInvite() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val scope = newScope("logout-repository")
-        val store = newStore(context, scope)
-        try {
-            initializeDevice(store, 101, 31)
-            val transport = FakeSecretChatTransport(context, UsersApiOuterClass.PrekeyBundle.getDefaultInstance(), "logout")
-                .apply { fetchStarted = CompletableDeferred(); fetchGate = CompletableDeferred() }
-            val repository = SecretChatRepository(transport, store)
-            val create = async { repository.createSecretChat(202, "bob-device", "must never publish") }
-            transport.fetchStarted!!.await()
-            store.reset()
-            transport.fetchGate!!.complete(Unit)
-            assertTrue(create.await().isFailure)
-            assertTrue(transport.sentEnvelopes.isEmpty())
-            val reopened = SecretChatRepository(transport, newStore(context, scope))
-            assertTrue(reopened.listChats().isEmpty())
-            assertFalse(newStore(context, scope).isInitialized())
-        } finally {
-            deleteScope(context, scope)
-        }
-    }
-
-    @Test
-    fun expiredInvitationRestartsHandshakeWithStableChatIdAndFreshEnvelope() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("expiry-alice")
-        val bobScope = newScope("expiry-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        try {
-            initializeDevice(alice, 101, 41)
-            val keys = initializeDevice(bob, 202, 51)
-            val bundle = createBundle("bob-device", keys.identity, keys.signed, keys.ec, keys.kyber, true)
-            val transport = FakeSecretChatTransport(context, bundle, "expiry").apply { expiresAtSeconds = 1 }
-            val repo = SecretChatRepository(transport, alice)
-            val first = repo.createSecretChat(202, "bob-device", "first").getOrThrow()
-            repo.clearHistory { }
-            assertEquals("", repo.getChat(first.id)!!.initialPlaintext)
-            repo.persistPendingHistory(first.id) { error("clear must scrub pending initial plaintext too") }
-            transport.expiresAtSeconds = System.currentTimeMillis() / 1000 + 86400
-            val reopened = SecretChatRepository(transport, newStore(context, aliceScope))
-            val second = reopened.createSecretChat(202, "bob-device", "retry after expiry").getOrThrow()
-            assertEquals(first.id, second.id)
-            assertEquals(2, transport.fetchCount)
-            assertFalse(transport.sentEnvelopes[0].contentEquals(transport.sentEnvelopes[1]))
-            assertEquals(second.id, reopened.createSecretChat(202, "bob-device", "open pending").getOrThrow().id)
-            assertEquals(2, transport.sentEnvelopes.size)
-        } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
-        }
-    }
-
-    @Test
-    fun failedInviteSendRetriesTheSameDurableEnvelope() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("invite-retry-alice")
-        val bobScope = newScope("invite-retry-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        try {
-            initializeDevice(alice, registrationId = 101, keyIdBase = 81)
-            val bobKeys = initializeDevice(bob, registrationId = 202, keyIdBase = 91)
-            val bobBundle = createBundle("bob-device", bobKeys.identity, bobKeys.signed, bobKeys.ec, bobKeys.kyber, true)
-            val transport = FakeSecretChatTransport(context, bobBundle, "retry").apply { failNextInvite = true }
-            val repository = SecretChatRepository(transport, alice)
-
-            assertTrue(repository.createSecretChat(202, "bob-device", "first text").isFailure)
-            val pending = repository.listChats().single()
-            assertTrue(pending.pendingSend)
-            val firstEnvelope = pending.initialEnvelope!!.clone()
-
-            val retried = repository.createSecretChat(202, "bob-device", "ignored retry text").getOrThrow()
-
-            assertEquals(pending.id, retried.id)
-            assertFalse(retried.pendingSend)
-            assertEquals(1, transport.fetchCount)
-            assertEquals(2, transport.sentEnvelopes.size)
-            assertArrayEquals(firstEnvelope, transport.sentEnvelopes[0])
-            assertArrayEquals(firstEnvelope, transport.sentEnvelopes[1])
-        } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
-        }
-    }
-
-    @Test
-    fun rejectedAndReplacedInvitationsScrubPendingInitialAndKeepLateInviteMapping() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val aliceScope = newScope("l1-alice")
-        val bobScope = newScope("l1-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        try {
-            initializeDevice(alice, 101, 111)
-            val keys = initializeDevice(bob, 202, 121)
-            val bundle = createBundle("bob-device", keys.identity, keys.signed, keys.ec, keys.kyber, true)
-            val transport = FakeSecretChatTransport(context, bundle, "l1").apply { expiresAtSeconds = 1 }
-            val repo = SecretChatRepository(transport, alice)
-            val first = repo.createSecretChat(202, "bob-device", "expired first text").getOrThrow()
-            transport.expiresAtSeconds = System.currentTimeMillis() / 1000 + 86400
-            val second = repo.createSecretChat(202, "bob-device", "replacement text").getOrThrow()
-            assertEquals(first.id, second.id)
-            // A late resolution of the expired invitation still maps to the same chat.
-            assertEquals(first.id, repo.findByInviteId("l1-1")?.id)
-            val rows = mutableListOf<SecretChatRepository.HistoryMessage>()
-            repo.persistPendingHistory(first.id) { rows += it }
-            assertEquals(listOf("replacement text"), rows.map { it.plaintext })
-
-            repo.markInviteResolution("l1-1", accepted = false)
-            assertEquals(first.id, repo.getChat(first.id)?.id)
-            repo.markInviteResolution("l1-2", accepted = false)
-            assertEquals(null, repo.getChat(first.id))
-
-            val pendingChat = repo.createSecretChat(202, "bob-device", "rejected initial text").getOrThrow()
-            repo.markInviteResolution(pendingChat.inviteId, accepted = false)
-            assertEquals(null, repo.getChat(pendingChat.id))
-            assertFalse(replayContains(alice, "rejected initial text"))
-        } finally {
-            deleteScope(context, aliceScope)
-            deleteScope(context, bobScope)
+            scenario.close()
         }
     }
 
     @Test
     fun blockedAckDoesNotHoldHistoryLockForClearOrLogout() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val fixture = pendingIncomingFixture(context, "l4")
+        val scenario = SecretScenario(InstrumentationRegistry.getInstrumentation().context, "blocked-ack", listOf("bob-1"))
+        val transport = scenario.bobTransports.getValue("bob-1")
         try {
-            fixture.transport.ackStarted = CompletableDeferred()
-            fixture.transport.ackGate = CompletableDeferred()
-            val handoff = async { fixture.repo.persistPendingHistory(fixture.chatId) { } }
-            fixture.transport.ackStarted!!.await()
+            val chatId = scenario.preparePendingMessage("blocked-ack")
+            val repository = scenario.bobRepositories.getValue("bob-1")
+            transport.ackStarted = CompletableDeferred()
+            transport.ackGate = CompletableDeferred()
+            val handoff = async { repository.persistPendingHistory(chatId) { } }
+            withTimeout(5_000) { transport.ackStarted!!.await() }
             withTimeout(5_000) {
-                fixture.repo.awaitHistoryIdle()
-                fixture.repo.clearHistory { }
+                repository.awaitHistoryIdle()
+                repository.clearHistory { }
             }
-            fixture.transport.ackGate!!.complete(Unit)
-            assertEquals(setOf("l4-message"), handoff.await())
-            fixture.repo.persistPendingHistory(fixture.chatId) { error("cleared history must not resurrect") }
+            transport.ackGate!!.complete(Unit)
+            assertEquals(setOf("blocked-ack"), handoff.await())
+            repository.persistPendingHistory(chatId) { error("cleared history must not resurrect") }
+            withTimeout(5_000) { repository.awaitHistoryIdle() }
         } finally {
-            fixture.delete(context)
+            transport.ackGate?.complete(Unit)
+            scenario.close()
         }
     }
 
     @Test
     fun failedHistoryScrubStillClearsCacheAndRecoveryScrubsBeforeHandoff() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().context
-        val fixture = pendingIncomingFixture(context, "l5")
+        val scenario = SecretScenario(context, "failed-scrub", listOf("bob-1"))
         try {
+            val chatId = scenario.preparePendingMessage("failed-scrub")
+            val store = scenario.bobStores.getValue("bob-1")
+            val scope = scenario.bobScopes.getValue("bob-1")
             var cacheCleared = false
-            // Invalidating this instance makes its crypto transaction fail like a broken store.
-            fixture.store.invalidateForLogout()
-            assertTrue(runCatching { fixture.repo.clearHistory { cacheCleared = true } }.isFailure)
+            store.invalidateForLogout()
+            assertTrue(runCatching {
+                scenario.bobRepositories.getValue("bob-1").clearHistory { cacheCleared = true }
+            }.isFailure)
             assertTrue(cacheCleared)
-            assertTrue(fixture.store.hasHistoryClearPending(fixture.scope))
-
-            val restarted = newStore(context, fixture.scope)
-            SecretChatRepository(fixture.transport, restarted)
-                .persistPendingHistory(fixture.chatId) { error("cleared history must not resurrect after recovery") }
-            assertFalse(restarted.hasHistoryClearPending(fixture.scope))
-            assertFalse(replayContains(restarted, "l5 pending text"))
+            assertTrue(store.hasHistoryClearPending(scope))
+            val restarted = newStore(context, scope)
+            SecretChatRepository(scenario.bobTransports.getValue("bob-1"), restarted)
+                .persistPendingHistory(chatId) { error("cleared history must not resurrect after recovery") }
+            assertFalse(restarted.hasHistoryClearPending(scope))
+            assertFalse(replayContains(restarted, "pending text"))
         } finally {
-            fixture.delete(context)
+            scenario.close()
         }
     }
 
-    private class PendingIncomingFixture(
-        val scope: CryptoStoreScope,
-        val senderScope: CryptoStoreScope,
-        val store: BarkFluffSignalStore,
-        val repo: SecretChatRepository,
-        val transport: FakeSecretChatTransport,
-        val chatId: String,
-    )
-
-    private fun PendingIncomingFixture.delete(context: Context) {
-        deleteScope(context, scope)
-        deleteScope(context, senderScope)
-        context.getSharedPreferences("barkfluff_secret_history_clear", Context.MODE_PRIVATE).edit().clear().commit()
-    }
-
-    /** Bob holds one decrypted, not yet handed-off incoming message whose ack id is "<label>-message". */
-    private suspend fun pendingIncomingFixture(context: Context, label: String): PendingIncomingFixture {
-        val aliceScope = newScope("$label-alice")
-        val bobScope = newScope("$label-bob")
-        val alice = newStore(context, aliceScope)
-        val bob = newStore(context, bobScope)
-        initializeDevice(alice, 101, 131)
-        val keys = initializeDevice(bob, 202, 141)
-        val bundle = createBundle("bob-device", keys.identity, keys.signed, keys.ec, keys.kyber, true)
-        val aliceTransport = FakeSecretChatTransport(context, bundle, "$label-alice")
-        val bobTransport = FakeSecretChatTransport(context, bundle, label)
-        SecretChatRepository(aliceTransport, alice).createSecretChat(202, "bob-device", "$label first").getOrThrow()
-        val bobRepo = SecretChatRepository(bobTransport, bob)
-        val chat = bobRepo.acceptIncomingInvite("$label-invite", 101, "alice-device", aliceTransport.sentEnvelopes.single())
-            .getOrThrow().first
-        bobRepo.persistPendingHistory(chat.id) { }
-        val ciphertext = alice.transaction {
-            SessionCipher(alice, SignalProtocolAddress("bob-device", 1))
-                .encrypt("$label pending text".toByteArray(StandardCharsets.UTF_8)).serialize()
+    private suspend fun SecretScenario.preparePendingMessage(messageId: String): String {
+        val pending = aliceRepository.createSecretChat(BOB_USER_ID, "first greeting").getOrThrow()
+        val received = receive("bob-1", pending)
+        val repository = bobRepositories.getValue("bob-1")
+        repository.acceptIncomingInvite(received.chat.inviteId).getOrThrow()
+        repository.persistPendingHistory(received.chat.id) { }
+        aliceRepository.markInviteResolution(pending.candidates.getValue("bob-1"), true, "bob-1")
+        val raw = alice.transaction {
+            SessionCipher(alice, SignalProtocolAddress("bob-1", 1))
+                .encrypt("pending text".toByteArray(StandardCharsets.UTF_8)).serialize()
         }
-        val envelope = Shared.SecretEnvelope.newBuilder().setMessageId("$label-message")
-            .setSenderUserId(101).setSenderDeviceId("alice-device")
-            .setEnvelope(ByteString.copyFrom(ciphertext))
-            .setSentAt(Timestamp.newBuilder().setSeconds(456)).build()
-        assertEquals("$label pending text", bobRepo.decryptIncoming(envelope).getOrThrow().plaintext)
-        bobTransport.ackedMessageIds.clear()
-        return PendingIncomingFixture(bobScope, aliceScope, bob, bobRepo, bobTransport, chat.id)
+        val envelope = secretEnvelope(messageId, aliceScope.userId, aliceScope.deviceId, raw)
+        assertEquals("pending text", repository.decryptIncoming(envelope).getOrThrow().plaintext)
+        bobTransports.getValue("bob-1").ackedMessageIds.clear()
+        return received.chat.id
     }
 
     private fun replayContains(store: BarkFluffSignalStore, text: String): Boolean =
@@ -1049,29 +931,6 @@ class PqxdhHandshakeInstrumentedTest {
         return DeviceKeys(identity, signed, ec, kyber)
     }
 
-    private fun rotateFixtureKeys(store: BarkFluffSignalStore, identity: IdentityKeyPair, keyIdBase: Int): DeviceKeys {
-        val signedPair = ECKeyPair.generate()
-        val signed = SignedPreKeyRecord(
-            keyIdBase,
-            System.currentTimeMillis(),
-            signedPair,
-            identity.privateKey.calculateSignature(signedPair.publicKey.serialize()),
-        )
-        val kyberPair = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
-        val kyber = KyberPreKeyRecord(
-            keyIdBase + 1,
-            System.currentTimeMillis(),
-            kyberPair,
-            identity.privateKey.calculateSignature(kyberPair.publicKey.serialize()),
-        )
-        store.transaction {
-            store.storeSignedPreKey(signed.id, signed)
-            store.storeKyberPreKey(kyber.id, kyber)
-            store.addLastResortKyberPreKeyId(kyber.id)
-        }
-        return DeviceKeys(identity, signed, null, kyber)
-    }
-
     private fun newStore(context: Context, scope: CryptoStoreScope) = BarkFluffSignalStore(context) { scope }
 
     private data class DeviceKeys(
@@ -1081,62 +940,62 @@ class PqxdhHandshakeInstrumentedTest {
         val kyber: KyberPreKeyRecord,
     )
 
+    /**
+     * Транспорт без сети: устройства собеседника, запись отправленных групп инвайтов и управляемые сбои
+     * отправки и accept.
+     */
     private class FakeSecretChatTransport(
         context: Context,
-        private val bundle: UsersApiOuterClass.PrekeyBundle,
-        private val invitePrefix: String,
+        private val bundles: Map<String, UsersApiOuterClass.PrekeyBundle>,
     ) : GrpcApiTransport(context) {
-        val sentEnvelopes = mutableListOf<ByteArray>()
+        /** Успешно отправленные группы: устройство собеседника → envelope. */
+        val sentBatches = mutableListOf<Map<String, ByteArray>>()
         val acceptedInviteIds = mutableListOf<String>()
         val ackedMessageIds = mutableListOf<String>()
-        var failNextAccept = false
-        var expiresAtSeconds = 0L
+        var ackStarted: CompletableDeferred<Unit>? = null
+        var ackGate: CompletableDeferred<Unit>? = null
+        private var sentCount = 0
+        var sendFailure: Throwable? = null
+        var acceptFailure: Throwable? = null
         var fetchStarted: CompletableDeferred<Unit>? = null
         var fetchGate: CompletableDeferred<Unit>? = null
-        var sentCount = 0
-        var failNextInvite = false
-        var fetchCount = 0
-            private set
+
+        // Устройство без Kyber-ключа тоже объявлено поддерживающим PQXDH: ошибку должен дать сам bundle.
+        override suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> =
+            Result.success(
+                bundles.keys.map { deviceId ->
+                    UsersApiOuterClass.PeerDeviceInfo.newBuilder()
+                        .setDeviceId(deviceId)
+                        .setHasBundle(true)
+                        .setSupportsPqxdh(true)
+                        .build()
+                },
+            )
 
         override suspend fun fetchPrekeyBundle(
             userId: Long,
             deviceId: String,
         ): Result<UsersApiOuterClass.FetchPrekeyBundleResponse> {
-            fetchCount++
             fetchStarted?.complete(Unit)
             fetchGate?.await()
+            val bundle = bundles[deviceId] ?: return Result.failure(IllegalStateException("No bundle for $deviceId"))
+            return Result.success(UsersApiOuterClass.FetchPrekeyBundleResponse.newBuilder().setBundle(bundle).build())
+        }
+
+        override suspend fun sendSecretChatUserInvite(
+            recipientUserId: Long,
+            envelopes: List<Pair<String, ByteArray>>,
+        ): Result<GrpcApiTransport.SecretGroupInviteSent> {
+            sendFailure?.let { return Result.failure(it) }
+            sentBatches += envelopes.toMap()
             return Result.success(
-                UsersApiOuterClass.FetchPrekeyBundleResponse.newBuilder().setBundle(bundle).build(),
+                GrpcApiTransport.SecretGroupInviteSent(
+                    inviteGroupId = "group-${UUID.randomUUID()}",
+                    invites = envelopes.associate { (deviceId, _) -> deviceId to "invite-${UUID.randomUUID()}" },
+                    expiresAtSeconds = System.currentTimeMillis() / 1000L + 3600L,
+                ),
             )
         }
-
-        override suspend fun sendSecretChatInvite(
-            recipientUserId: Long,
-            recipientDeviceId: String,
-            initialEnvelope: ByteArray,
-        ): Result<GrpcApiTransport.SecretInviteSent> {
-            sentEnvelopes += initialEnvelope.clone()
-            if (failNextInvite) {
-                failNextInvite = false
-                return Result.failure(IllegalStateException("simulated lost invite acknowledgement"))
-            }
-            return Result.success(GrpcApiTransport.SecretInviteSent("$invitePrefix-${sentEnvelopes.size}", expiresAtSeconds))
-        }
-
-        override suspend fun acceptSecretChatInvite(
-            inviteId: String,
-            responseEnvelope: ByteArray,
-        ): Result<Unit> {
-            acceptedInviteIds += inviteId
-            if (failNextAccept) {
-                failNextAccept = false
-                return Result.failure(IllegalStateException("accept RPC unavailable"))
-            }
-            return Result.success(Unit)
-        }
-
-        var ackStarted: CompletableDeferred<Unit>? = null
-        var ackGate: CompletableDeferred<Unit>? = null
 
         override suspend fun ackSecretMessage(messageId: String): Result<Unit> {
             ackStarted?.complete(Unit)
@@ -1145,8 +1004,25 @@ class PqxdhHandshakeInstrumentedTest {
             return Result.success(Unit)
         }
 
-        override suspend fun sendSecretMessage(recipientUserId: Long, recipientDeviceId: String, envelope: ByteArray): Result<GrpcApiTransport.SecretMessageSent> =
+        override suspend fun sendSecretMessage(
+            recipientUserId: Long, recipientDeviceId: String, envelope: ByteArray,
+        ): Result<GrpcApiTransport.SecretMessageSent> =
             Result.success(GrpcApiTransport.SecretMessageSent("sent-${++sentCount}", 0))
+
+        override suspend fun acceptSecretChatInvite(inviteId: String, responseEnvelope: ByteArray): Result<Unit> {
+            acceptFailure?.let { return Result.failure(it) }
+            acceptedInviteIds += inviteId
+            return Result.success(Unit)
+        }
+    }
+
+    /** Ошибка gRPC с необязательным кодом `x-error-code` в трейлерах, как у сервера. */
+    private fun statusFailure(code: Status.Code, errorCode: String? = null): Throwable {
+        val trailers = Metadata()
+        if (errorCode != null) {
+            trailers.put(Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER), errorCode)
+        }
+        return StatusRuntimeException(Status.fromCode(code), trailers)
     }
 
     private fun newScope(label: String) = CryptoStoreScope(

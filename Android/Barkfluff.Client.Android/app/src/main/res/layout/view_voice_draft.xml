@@ -27,6 +27,6 @@
             android:contentDescription="@string/cd_voice_discard" android:src="@drawable/icon_delete" app:tint="?attr/colorOnSurfaceVariant" />
         <ImageButton android:id="@+id/voicePreviewSend" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp"
-            android:contentDescription="@string/cd_send" android:src="@drawable/icon_send" app:tint="?attr/colorPrimary" />
+            android:contentDescription="@string/cd_send" android:src="@drawable/icon_send_plane" app:tint="?attr/colorPrimary" />
     </LinearLayout>
 </LinearLayout>

@@ -1,6 +1,7 @@
 package com.barkfluff.client.grpc
 
 import io.grpc.Metadata
+import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
 
@@ -13,6 +14,18 @@ object AccountRestrictionErrorCodes {
 object MessageErrorCodes {
     const val MESSAGE_NOT_FOUND = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
 }
+
+object SecretChatErrorCodes {
+    /** SecretInviteNotFoundException: инвайт закрыт на другом устройстве или истёк. */
+    const val INVITE_NOT_FOUND = "B12F7A45-3D8E-4B27-AE33-1C5E0F4F2A8E"
+}
+
+object UserErrorCodes {
+    /** UserPrivacyRestrictedException: собеседник запретил действие настройками приватности. */
+    const val PRIVACY_RESTRICTED = "1EEF29E4-CEF2-4106-8A68-F1E684617A56"
+}
+
+fun Throwable.isPrivacyRestricted(): Boolean = grpcErrorCode() == UserErrorCodes.PRIVACY_RESTRICTED
 
 object ChatListErrorCodes {
     /** ChatPinLimitExceededException: лимит закреплённых чатов. */
@@ -29,3 +42,13 @@ fun Throwable.grpcErrorCode(): String? {
         }
     }
 }
+
+/** Код статуса gRPC из цепочки причин; null, если исключение не несёт статус gRPC. */
+fun Throwable.grpcStatusCode(): Status.Code? =
+    generateSequence(this) { it.cause }.firstNotNullOfOrNull { error ->
+        when (error) {
+            is StatusException -> error.status.code
+            is StatusRuntimeException -> error.status.code
+            else -> null
+        }
+    }
