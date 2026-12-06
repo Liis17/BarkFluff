@@ -22,28 +22,63 @@ class SecretChatInviteRulesTest {
     @Test
     fun expiredInviteIsStaleEvenWhenServerStillListsIt() {
         assertTrue(
-            SecretChatInviteRules.incomingInviteIsStale("invite", expiresAtSeconds = now, serverPendingIds = setOf("invite"), nowSeconds = now),
+            SecretChatInviteRules.incomingInviteIsStale(
+                "invite", expiresAtSeconds = now, serverPendingIds = setOf("invite"), knownBeforeListing = setOf("invite"), nowSeconds = now,
+            ),
         )
     }
 
     @Test
-    fun inviteClosedElsewhereIsStaleWhileServerListIsKnown() {
+    fun inviteClosedElsewhereIsStaleWhenItWasKnownBeforeListing() {
         assertTrue(
-            SecretChatInviteRules.incomingInviteIsStale("invite", expiresAtSeconds = now + 60, serverPendingIds = setOf("other"), nowSeconds = now),
+            SecretChatInviteRules.incomingInviteIsStale(
+                "invite", expiresAtSeconds = now + 60, serverPendingIds = setOf("other"), knownBeforeListing = setOf("invite"), nowSeconds = now,
+            ),
+        )
+    }
+
+    @Test
+    fun inviteReceivedWhileListingIsRunningSurvivesReconcileWithStaleList() {
+        assertFalse(
+            SecretChatInviteRules.incomingInviteIsStale(
+                "late", expiresAtSeconds = now + 60, serverPendingIds = setOf("other"), knownBeforeListing = setOf("invite"), nowSeconds = now,
+            ),
         )
     }
 
     @Test
     fun pendingInviteStaysWhenServerListingIsUnknownAndNotExpired() {
         assertFalse(
-            SecretChatInviteRules.incomingInviteIsStale("invite", expiresAtSeconds = now + 60, serverPendingIds = null, nowSeconds = now),
+            SecretChatInviteRules.incomingInviteIsStale(
+                "invite", expiresAtSeconds = now + 60, serverPendingIds = null, knownBeforeListing = setOf("invite"), nowSeconds = now,
+            ),
         )
     }
 
     @Test
     fun pendingInviteStaysWhenServerStillListsIt() {
         assertFalse(
-            SecretChatInviteRules.incomingInviteIsStale("invite", expiresAtSeconds = now + 60, serverPendingIds = setOf("invite"), nowSeconds = now),
+            SecretChatInviteRules.incomingInviteIsStale(
+                "invite", expiresAtSeconds = now + 60, serverPendingIds = setOf("invite"), knownBeforeListing = setOf("invite"), nowSeconds = now,
+            ),
         )
+    }
+
+    @Test
+    fun privacyRefusalIsTerminalWhateverStatusItCarries() {
+        assertTrue(SecretChatInviteRules.isTerminalSendRefusal(privacyRestricted = true, statusCode = null))
+    }
+
+    @Test
+    fun definitiveServerRefusalsAreTerminal() {
+        assertTrue(SecretChatInviteRules.isTerminalSendRefusal(false, io.grpc.Status.Code.FAILED_PRECONDITION))
+        assertTrue(SecretChatInviteRules.isTerminalSendRefusal(false, io.grpc.Status.Code.INVALID_ARGUMENT))
+    }
+
+    @Test
+    fun networkAndUnknownFailuresStayRetryable() {
+        assertFalse(SecretChatInviteRules.isTerminalSendRefusal(false, io.grpc.Status.Code.UNAVAILABLE))
+        assertFalse(SecretChatInviteRules.isTerminalSendRefusal(false, io.grpc.Status.Code.DEADLINE_EXCEEDED))
+        assertFalse(SecretChatInviteRules.isTerminalSendRefusal(false, null))
     }
 }

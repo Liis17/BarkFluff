@@ -443,8 +443,10 @@ class BarkFluffApplication : Application() {
         val globalParam = GlobalParam(this)
         if (!globalParam.secretChatsEnabled || globalParam.userId <= 0 || globalParam.accessToken.isNullOrBlank()) return
         try {
+            // Snapshot before the request: an invite that arrives while the list is in flight is not closed by it.
+            val knownBeforeListing = secretChatRepository.incomingInviteIds()
             val serverPending = grpcApiTransport.listPendingSecretChatInvites().getOrNull()
-            secretChatRepository.reconcileIncomingInvites(serverPending).forEach {
+            secretChatRepository.reconcileIncomingInvites(serverPending, knownBeforeListing).forEach {
                 NotificationHelper.cancelSecretInviteNotification(this, it)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {

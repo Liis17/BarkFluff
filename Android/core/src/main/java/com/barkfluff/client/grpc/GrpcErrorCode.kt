@@ -1,6 +1,7 @@
 package com.barkfluff.client.grpc
 
 import io.grpc.Metadata
+import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
 
@@ -41,3 +42,13 @@ fun Throwable.grpcErrorCode(): String? {
         }
     }
 }
+
+/** Код статуса gRPC из цепочки причин; null, если исключение не несёт статус gRPC. */
+fun Throwable.grpcStatusCode(): Status.Code? =
+    generateSequence(this) { it.cause }.firstNotNullOfOrNull { error ->
+        when (error) {
+            is StatusException -> error.status.code
+            is StatusRuntimeException -> error.status.code
+            else -> null
+        }
+    }

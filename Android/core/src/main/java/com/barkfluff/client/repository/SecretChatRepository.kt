@@ -13,6 +13,8 @@ import com.barkfluff.client.crypto.PrekeyServerUpdateRequiredException
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.SecretChatErrorCodes
 import com.barkfluff.client.grpc.grpcErrorCode
+import com.barkfluff.client.grpc.grpcStatusCode
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -284,7 +286,10 @@ class SecretChatRepository(
         Result.success(Unit)
     }
 
-    /** Инвайт принят или отклонён на другом устройстве этого пользователя: локальная копия удаляется. */
+    /**
+     * Инвайт принят или отклонён на другом устройстве этого пользователя: локальная копия удаляется.
+     * Если собственный accept ещё не подтверждён сервером, он проиграл гонку, и чат тоже удаляется.
+     */
     fun markInvitedElsewhere(inviteId: String) {
         dropIncomingInvite(signalStore.captureOperation(), inviteId)
     }
@@ -292,8 +297,9 @@ class SecretChatRepository(
     /**
      * Резолюция исходящей группы инвайтов. Принятие привязывает чат к устройству [recipientDeviceId]
      * и удаляет сессии остальных кандидатов; отклонение закрывает чат целиком.
+     * Возвращает true, если локальный ожидающий чат изменился (для уведомления инициатора).
      */
-    fun markInviteResolution(inviteId: String, accepted: Boolean, recipientDeviceId: String = "") {
+    fun markInviteResolution(inviteId: String, accepted: Boolean, recipientDeviceId: String = ""): Boolean {
         val operation = signalStore.captureOperation()
         val changed = signalStore.transaction(operation) {
             val chat = findByInviteId(inviteId) ?: return@transaction null
@@ -310,6 +316,33 @@ class SecretChatRepository(
             chat.id
         }
         changed?.let(::publishChat)
+        return changed != null
+    }
+
+    /**
+     * Отмена исходящего ожидающего приглашения на этом устройстве: чат и сессии кандидатов удаляются.
+     * Отзыва на сервере нет: инвайт остаётся у собеседника до истечения срока.
+     */
+    suspend fun cancelOutgoingInvite(chatId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val operation = signalStore.captureOperation()
+        val pending = getChat(chatId)?.takeIf { it.isOutgoingPending() } ?: return@withContext Result.success(Unit)
+        peerLock(pending.peerUserId, GROUP_LOCK).withLock {
+            try {
+                signalStore.assertCurrent(operation)
+                val removed = signalStore.transaction(operation) {
+                    getChat(chatId)?.takeIf { it.isOutgoingPending() }?.let {
+                        removeChatLocked(it)
+                        true
+                    } ?: false
+                }
+                if (removed) publishChat(chatId)
+                Result.success(Unit)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(tag, "cancelOutgoingInvite failed: ${e::class.java.simpleName}")
+                Result.failure(e)
+            }
+        }
     }
 
     suspend fun forgetChat(chatId: String) = withContext(Dispatchers.IO) {
@@ -509,6 +542,8 @@ class SecretChatRepository(
                 if (pending.isEmpty()) return@withLock emptyList()
                 val messages = pending.values.distinctBy { it.messageId }
                 for (record in messages) {
+                    // An empty greeting is only the invite line: nothing enters history, but the marker still closes delivery.
+                    if (record.plaintext.isEmpty()) continue
                     signalStore.assertCurrent(operation)
                     persist(HistoryMessage(record.messageId, record.senderUserId, record.plaintext, record.sentAtMillis))
                 }
@@ -644,27 +679,41 @@ class SecretChatRepository(
         }
     }
 
+    /** ID непринятых входящих приглашений на этом устройстве; снимок для [reconcileIncomingInvites] до запроса списка. */
+    fun incomingInviteIds(): Set<String> =
+        listChats().filter { it.role == SecretChatRole.RECIPIENT && !it.accepted }.mapTo(mutableSetOf()) { it.inviteId }
+
     /**
-     * Сверяет локальные входящие приглашения с сервером (список ожидающих на этом устройстве) и удаляет
-     * закрытые или истёкшие. Исходящие инвайты с истёкшим сроком тоже удаляются. Возвращает ID
-     * входящих приглашений, которые были удалены.
+     * Сверяет локальные входящие приглашения с сервером и удаляет закрытые или истёкшие. [knownBeforeListing] —
+     * [incomingInviteIds], снятые до запроса ожидающих: приглашения, появившиеся позже, не удаляются.
+     * Исходящие инвайты с истёкшим сроком тоже удаляются; исходящим без срока (старый формат) срок
+     * назначается один раз, от первого обнаружения. Возвращает ID входящих приглашений, которые были удалены.
      */
-    suspend fun reconcileIncomingInvites(serverPendingIds: Set<String>?): List<String> = withContext(Dispatchers.IO) {
-        val operation = signalStore.captureOperation()
-        val now = nowSeconds()
-        val removed = signalStore.transaction(operation) {
-            val chats = listChats()
-            val staleIncoming = chats.filter {
-                it.role == SecretChatRole.RECIPIENT && !it.accepted &&
-                    SecretChatInviteRules.incomingInviteIsStale(it.inviteId, it.expiresAtSeconds, serverPendingIds, now)
+    suspend fun reconcileIncomingInvites(serverPendingIds: Set<String>?, knownBeforeListing: Set<String>): List<String> =
+        withContext(Dispatchers.IO) {
+            val operation = signalStore.captureOperation()
+            val now = nowSeconds()
+            val (staleIncoming, expiredOutgoing) = signalStore.transaction(operation) {
+                val chats = listChats().map { chat ->
+                    if (chat.isOutgoingPending() && chat.expiresAtSeconds <= 0) {
+                        chat.copy(expiresAtSeconds = now + SecretChatInviteRules.INVITE_TTL_SECONDS).also(::saveMeta)
+                    } else {
+                        chat
+                    }
+                }
+                val staleIncoming = chats.filter {
+                    it.role == SecretChatRole.RECIPIENT && !it.accepted &&
+                        SecretChatInviteRules.incomingInviteIsStale(
+                            it.inviteId, it.expiresAtSeconds, serverPendingIds, knownBeforeListing, now,
+                        )
+                }
+                val expiredOutgoing = chats.filter { it.isOutgoingPending() && it.invitationExpired }
+                (staleIncoming + expiredOutgoing).forEach(::removeChatLocked)
+                staleIncoming to expiredOutgoing
             }
-            val expiredOutgoing = chats.filter { it.role != SecretChatRole.RECIPIENT && !it.accepted && it.invitationExpired }
-            (staleIncoming + expiredOutgoing).forEach(::removeChatLocked)
-            staleIncoming
+            (staleIncoming + expiredOutgoing).forEach { publishChat(it.id) }
+            staleIncoming.map { it.inviteId }
         }
-        removed.forEach { publishChat(it.id) }
-        removed.map { it.inviteId }
-    }
 
     fun listChats(): List<SecretChat> = signalStore.allMetadata(SECRET_CHAT_NAMESPACE)
         .mapNotNull { (key, value) ->
@@ -782,10 +831,17 @@ class SecretChatRepository(
             it.role == SecretChatRole.RECIPIENT && !it.accepted && (inviteId == it.inviteId || inviteId in it.inviteIds)
         }
 
+    /** Входящее приглашение, которое закрывается локально: непринятое либо принятое с неподтверждённым accept. */
+    private fun findClosableIncomingInvite(inviteId: String): SecretChat? =
+        findIncomingInvite(inviteId)
+            ?: listChats().firstOrNull {
+                it.role == SecretChatRole.RECIPIENT && it.accepted && inviteId in it.pendingAcceptInviteIds
+            }
+
     /** Удаляет входящее приглашение локально; replay-маркеры сохраняются. */
     private fun dropIncomingInvite(operation: CryptoOperation, inviteId: String) {
         val removed = signalStore.transaction(operation) {
-            val chat = findIncomingInvite(inviteId) ?: return@transaction null
+            val chat = findClosableIncomingInvite(inviteId) ?: return@transaction null
             removeChatLocked(chat)
             chat.id
         }
@@ -799,7 +855,11 @@ class SecretChatRepository(
     private fun removeChatLocked(chat: SecretChat) {
         scrubPendingInitial(chat.id)
         signalStore.writeMetadata(secretChatMetadataKey(chat.id), null)
-        deleteSessionsIfUnused((setOf(chat.peerDeviceId) + chat.candidates.keys).filter(String::isNotBlank), chat.id)
+        // Pending envelopes hold sessions of devices that were never sent to; they go with the chat.
+        deleteSessionsIfUnused(
+            (setOf(chat.peerDeviceId) + chat.candidates.keys + chat.pendingEnvelopes.keys).filter(String::isNotBlank),
+            chat.id,
+        )
     }
 
     /** Исходящая группа становится чатом с [winner]; сессии остальных кандидатов удаляются. */
@@ -856,7 +916,13 @@ class SecretChatRepository(
         }
         signalStore.assertCurrent(operation)
         val sent = grpc.sendSecretChatUserInvite(chat.peerUserId, chat.pendingEnvelopes.map { it.key to it.value })
-            .getOrElse { return Result.failure(it) }
+            .getOrElse { error ->
+                // A refusal that would repeat on every retry closes the local pending chat; other failures stay for retry.
+                if (SecretChatInviteRules.isTerminalSendRefusal(error.isPrivacyRestricted(), error.grpcStatusCode())) {
+                    discardPendingInvite(chat, operation)
+                }
+                return Result.failure(error)
+            }
         signalStore.assertCurrent(operation)
         val updated = signalStore.transaction(operation) {
             val current = getChat(chat.id)
@@ -872,6 +938,17 @@ class SecretChatRepository(
         }
         publishChat(updated.id)
         return Result.success(updated)
+    }
+
+    /** Исходящая группа инвайтов, ещё не закрытая ответом собеседника. */
+    private fun SecretChat.isOutgoingPending(): Boolean = role != SecretChatRole.RECIPIENT && !accepted
+
+    /** Удаляет ожидающий исходящий чат после отказа, который не пройдёт при повторе. */
+    private fun discardPendingInvite(chat: SecretChat, operation: CryptoOperation) {
+        signalStore.transaction(operation) {
+            getChat(chat.id)?.takeIf { it.pendingSend }?.let(::removeChatLocked)
+        }
+        publishChat(chat.id)
     }
 
     private fun peerLock(userId: Long, deviceId: String): Mutex =
