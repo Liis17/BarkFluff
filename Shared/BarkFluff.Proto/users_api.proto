@@ -984,6 +984,12 @@ message PrivacySettings {
   bool search_visible = 5;                        // показывать ли пользователя в выдаче поиска
   ProfileFieldVisibility online_visibility = 6;   // видимость онлайн-статуса
   bool deny_federated_dm = 7;                     // Запретить входящие сообщения с других серверов (default false = разрешено)
+  // Кто может добавлять пользователя в групповые чаты, создавать с ним приватный и секретный чат.
+  // optional: UpdatePrivacySettings меняет поле только при его наличии, чтобы старые клиенты не сбрасывали
+  // значение. В ответах поле всегда заполнено (ALL по умолчанию). FRIENDS пока трактуется как NONE.
+  optional ProfileFieldVisibility group_invite_permission = 8;
+  optional ProfileFieldVisibility private_chat_permission = 9;
+  optional ProfileFieldVisibility secret_chat_permission = 10;
 }
 
 message GetPrivacySettingsRequest { }

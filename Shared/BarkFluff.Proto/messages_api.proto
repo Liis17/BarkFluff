@@ -177,6 +177,16 @@ service MessagesApi {
 
   // Подтвердить доставку секретного сообщения (получатель). После ack сервер удаляет envelope из буфера.
   rpc AckSecretMessage(AckSecretMessageRequest) returns(AckSecretMessageResponse);
+
+  // Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+  // его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+  // инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+  // Учитывает настройку приватности получателя secret_chat_permission.
+  rpc SendSecretChatUserInvite(SendSecretChatUserInviteRequest) returns(SendSecretChatUserInviteResponse);
+
+  // Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+  // Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+  rpc ListPendingSecretChatInvites(ListPendingSecretChatInvitesRequest) returns(ListPendingSecretChatInvitesResponse);
 }
 
 message EditMessageRequest {
@@ -744,6 +754,33 @@ message AckSecretMessageRequest {
 }
 
 message AckSecretMessageResponse { }
+
+message SecretChatDeviceEnvelope {
+  string recipient_device_id = 1;  // Устройство получателя (из ListPeerDevices)
+  bytes initial_envelope = 2;      // PreKeySignalMessage для этого устройства (opaque)
+}
+
+message SendSecretChatUserInviteRequest {
+  int64 recipient_user_id = 1;                    // ID пользователя-получателя
+  repeated SecretChatDeviceEnvelope envelopes = 2; // 1..20 устройств, device_id без повторов
+}
+
+message SecretChatDeviceInvite {
+  string recipient_device_id = 1;
+  string invite_id = 2;
+}
+
+message SendSecretChatUserInviteResponse {
+  string invite_group_id = 1;                        // Общий ID группы инвайтов
+  repeated SecretChatDeviceInvite invites = 2;       // ID инвайта для каждого устройства
+  google.protobuf.Timestamp invite_expires_at = 3;   // Когда группа и инвайты удалятся из буфера (24ч)
+}
+
+message ListPendingSecretChatInvitesRequest { }
+
+message ListPendingSecretChatInvitesResponse {
+  repeated string invite_ids = 1; // Инвайты, ожидающие ответа на текущем устройстве
+}
 
 // Server API для межсервисного взаимодействия
 
