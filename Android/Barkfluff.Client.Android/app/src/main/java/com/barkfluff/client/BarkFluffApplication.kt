@@ -43,6 +43,7 @@ import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.security.AppLockController
 import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
+import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.OfflineMediaStore
@@ -85,6 +86,8 @@ class BarkFluffApplication : Application() {
     @Inject lateinit var clientRegistry: GrpcClientRegistry
 
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
+
+    @Inject lateinit var messageHistoryHub: MessageHistoryHub
 
     @Inject lateinit var chatRepository: ChatRepository
 
@@ -221,6 +224,7 @@ class BarkFluffApplication : Application() {
             }
         }
         System.loadLibrary("sqlcipher")
+        messageHistoryHub.start()
         // Применяем выбранный язык приложения до создания UI.
         // Для "system" сбрасывается override → используется системная локаль.
         LocaleManager.apply(GlobalParam(this).appLanguage)

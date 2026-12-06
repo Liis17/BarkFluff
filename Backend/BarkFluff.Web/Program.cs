@@ -678,7 +678,7 @@ static IReadOnlyList<ClusterConfig> BuildClusters(IConfiguration config, bool is
 
     // Сервисы с server-streaming RPC: YARP не должен убивать долгоживущие соединения.
     // calls — долгий SubscribeCallEvents (доставка входящих звонков, device-scope).
-    var streamingServices = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "updates", "onliner", "fast-auth", "calls" };
+    var streamingServices = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "updates", "onliner", "fast-auth", "calls", "messages" };
 
     var clusters = new List<ClusterConfig>();
     foreach (var (clusterId, configKey, defaultHost) in grpcClusters)

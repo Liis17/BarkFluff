@@ -272,6 +272,32 @@ async function test(name, fn) {
 }
 
 async function main() {
+    await test('authoritative history fences create/edit/delete Updates while preserving notifications and read receipts', async function () {
+        var h = createHarness({ chats: [chat('chat-a')] });
+        var hints = [];
+        h.BF.history = {
+            enabled: function () {
+                return true;
+            },
+            invalidate: function () {
+                hints.push(Array.from(arguments));
+            },
+            receipt: function () {
+                hints.push(['read'].concat(Array.from(arguments)));
+            }
+        };
+        h.emit('new_message', { chatId: 'chat-a', message: msg(88, 2, { historyRevision: 8 }) });
+        h.emit('message_edited', { chatId: 'chat-a', message: msg(88, 2, { historyRevision: 9 }) });
+        h.emit('message_deleted', { chatId: 'chat-a', messageId: 88 });
+        h.emit('message_read', { chatId: 'chat-a', messageId: 88, readBy: [1, 2] });
+        assert.equal(h.has('append'), false);
+        assert.equal(h.has('build'), false);
+        assert.equal(h.has('removeMessage'), false);
+        assert.equal(hints.length, 4);
+        assert.deepEqual(hints[0], ['chat-a', 0, 8]);
+        assert.deepEqual(hints[3], ['read', 'chat-a', 0, 88, [1, 2]]);
+    });
+
     await test('a message in another chat lifts the chat, counts it as unread, plays the chime and notifies', async function () {
         var h = createHarness({ chats: [chat('chat-a'), chat('chat-b', { countUnread: 2 }), chat('chat-c')] });
         h.emit('new_message', { chatId: 'chat-b', message: msg(10, 2) });

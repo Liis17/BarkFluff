@@ -19,6 +19,7 @@ jobs:
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py'
       - name: JavaScript tests
         run: |
+          npm --prefix Backend/BarkFluff.Web/scripts ci --ignore-scripts
           for test in Backend/BarkFluff.Web/scripts/test-*.js Tests/BarkFluff.AdminPanel.Tests/Frontend/test-*.js; do
             node "$test"
           done

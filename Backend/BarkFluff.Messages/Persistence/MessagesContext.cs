@@ -5,13 +5,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BarkFluff.Messages.Persistence;
 
-public class MessagesContext : DbContext
+public partial class MessagesContext : DbContext
 {
     public MessagesContext(DbContextOptions<MessagesContext> options) : base(options) { }
 
     public DbSet<Chat> Chats { get; set; }
 
     public DbSet<Message> Messages { get; set; }
+
+    public DbSet<MessageHistoryState> MessageHistoryStates { get; set; }
+
+    public DbSet<MessageChunkHash> MessageChunkHashes { get; set; }
 
     public DbSet<MessageOutboxEntry> MessageOutbox { get; set; }
 
@@ -42,6 +46,9 @@ public class MessagesContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("pg_trgm");
+        modelBuilder.Entity<MessageHistoryState>().HasKey(x => new { x.ChatId, x.ChatType });
+        modelBuilder.Entity<MessageChunkHash>().HasKey(x => new { x.ChatId, x.ChatType, x.ChunkId });
+        modelBuilder.Entity<MessageChunkHash>().Property(x => x.Hash).HasMaxLength(64);
         modelBuilder.ApplyConfiguration(new ChatConfiguration());
         modelBuilder.ApplyConfiguration(new ChatMemberConfiguration());
         modelBuilder.ApplyConfiguration(new MessageConfiguration());

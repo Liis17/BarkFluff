@@ -90,6 +90,7 @@
             attachmentSize: a.getAttachmentSize(),
             previewFileId: a.getPreviewFileId(),
             fileName: a.getFileName(),
+            originServer: a.getOriginServer ? a.getOriginServer() : '',
             imageWidth: a.getImageWidth ? a.getImageWidth() : 0,
             imageHeight: a.getImageHeight ? a.getImageHeight() : 0,
             forwardedMessage: a.getForwardedMessage ? mapForwarded(a.getForwardedMessage()) : null
@@ -101,6 +102,13 @@
         return {
             id: m.getId(),
             senderId: m.getSenderId(),
+            senderUuid: m.getSenderUuid ? m.getSenderUuid() : '',
+            federatedId: m.getFederatedId ? m.getFederatedId() : '',
+            serverSequence: m.getServerSequence ? m.getServerSequence() : 0,
+            historyRevision: m.getHistoryRevision ? m.getHistoryRevision() : 0,
+            isDeleted: m.getIsDeleted ? m.getIsDeleted() : false,
+            replyToMessageId: m.getReplyToMessageId ? m.getReplyToMessageId() : 0,
+            federatedReadBy: m.getFederatedReadByList ? m.getFederatedReadByList() : [],
             readBy: m.getReadByList(),
             sentAt: tsToMs(m.getSentAt()),
             // Тип сообщения — MessageContentType (0=UNKNOWN, 1=GENERIC, 2=SYSTEM).
@@ -152,6 +160,9 @@
             id: m.getId(),
             chatId: m.getChatId(),
             senderId: m.getSenderId(),
+            senderDeviceId: m.getSenderDeviceId ? m.getSenderDeviceId() : '',
+            serverSequence: m.getServerSequence ? m.getServerSequence() : 0,
+            historyRevision: m.getHistoryRevision ? m.getHistoryRevision() : 0,
             sentAt: tsToMs(m.getSentAt()),
             ciphertext: m.getCiphertext_asU8(),
             nonce: m.getNonce_asU8(),
@@ -206,13 +217,13 @@
 
     // --- API methods ---
 
-    function listChats(offset, size) {
+    function listChats(offset, size, signal) {
         var req = new (msgPb().ListChatsRequest)();
         var pg = new (sharedPb().PageRequest)();
         pg.setOffset(offset || 0);
         pg.setSize(Math.min(size || 50, 50));
         req.setPagination(pg);
-        return readCall(messages().listChats.bind(messages()), req).then(function (resp) {
+        return readCall(messages().listChats.bind(messages()), req, signal).then(function (resp) {
             return {
                 chats: resp.getChatsList().map(mapChat),
                 totalCount: resp.getTotalCount()
@@ -310,6 +321,70 @@
         req.setOffsetAfter(Math.min(offsetAfter || 0, 50));
         return readCall(messages().listMessages.bind(messages()), req).then(function (resp) {
             return { messages: resp.getMessagesList().map(mapMessage) };
+        });
+    }
+
+    function mapHistoryFrame(frame) {
+        var part = frame.getChunk();
+        return {
+            chatId: frame.getChatId(), chatType: frame.getChatType(), result: frame.getResult(),
+            scopeId: frame.getScopeId(), revision: frame.getRevision(), highWater: frame.getHighWaterSequence(),
+            lastFormed: frame.getLastFormedChunkId(), nextChunkId: frame.getNextChunkId(),
+            complete: frame.getComplete(), allComplete: frame.getAllComplete(),
+            invalidated: frame.getInvalidated(), heartbeat: frame.getHeartbeat(),
+            chunk: part ? {
+                id: part.getChunkId(), first: part.getFirstSequence(), last: part.getLastSequence(), hash: part.getHash(),
+                partIndex: part.getPartIndex(), lastPart: part.getLastPart(),
+                messages: frame.getChatType() === 1 ? part.getPrivateMessagesList().map(mapEncryptedMessage) : part.getMessagesList().map(mapMessage)
+            } : null
+        };
+    }
+    function supportsHistory() {
+        var pb = msgPb();
+        return typeof pb.SyncMessageHistoryRequest === 'function' &&
+            typeof pb.ValidateMessageChunkRequest === 'function' &&
+            typeof pb.GetMessageReadStatesRequest === 'function' &&
+            typeof messages().syncMessageHistory === 'function' &&
+            typeof messages().validateMessageChunk === 'function' &&
+            typeof messages().getMessageReadStates === 'function';
+    }
+    function syncMessageHistory(cursors, onFrame, options) {
+        options = options || {};
+        var req = new (msgPb().SyncMessageHistoryRequest)();
+        req.setChatsList(cursors.map(function (cursor) {
+            var item = new (msgPb().MessageHistoryCursor)();
+            item.setChatId(cursor.chatId);
+            item.setChatType(cursor.chatType);
+            item.setScopeId(cursor.scopeId || '');
+            item.setLastChunkId(cursor.lastChunkId || 0);
+            item.setLastChunkHash(cursor.lastChunkHash || '');
+            item.setHasCache(!!cursor.hasCache);
+            item.setExpectedRevision(cursor.expectedRevision || 0);
+            return item;
+        }));
+        req.setMaxChunksPerChat(4);
+        req.setFollow(!!options.follow);
+        return c().authStream(messages().syncMessageHistory.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, options.signal);
+    }
+    function validateMessageChunk(chatId, chatType, scopeId, chunkId, knownHash, onFrame, signal) {
+        var req = new (msgPb().ValidateMessageChunkRequest)();
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setScopeId(scopeId || '');
+        req.setChunkId(chunkId);
+        req.setKnownHash(knownHash || '');
+        return c().authStream(messages().validateMessageChunk.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, signal);
+    }
+    function getMessageReadStates(chatId, chatType, ids, signal) {
+        var req = new (msgPb().GetMessageReadStatesRequest)();
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setMessageIdsList(ids);
+        return readCall(messages().getMessageReadStates.bind(messages()), req, signal).then(function (response) {
+            return { chatId: response.getChatId(), chatType: response.getChatType(), result: response.getResult(),
+                readStates: response.getReadStatesList().map(function (state) {
+                    return { messageId: state.getMessageId(), readBy: state.getReadByList(), federatedReadBy: state.getFederatedReadByList() };
+                }) };
         });
     }
 
@@ -1233,6 +1308,10 @@
         deleteChatDraft: deleteChatDraft,
         getPersonChatId: getPersonChatId,
         listMessages: listMessages,
+        syncMessageHistory: syncMessageHistory,
+        supportsHistory: supportsHistory,
+        validateMessageChunk: validateMessageChunk,
+        getMessageReadStates: getMessageReadStates,
         sendMessage: sendMessage,
         markAsRead: markAsRead,
         editMessage: editMessage,

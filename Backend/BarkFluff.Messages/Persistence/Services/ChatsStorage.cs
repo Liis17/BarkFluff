@@ -868,8 +868,18 @@ public class ChatsStorage
                     && chat.PrivateInviteState == PrivateChatInviteState.Pending
                     && (chat.PrivateUserLowId == userId || chat.PrivateUserHighId == userId))
             .Where(chat => chat.Type == ChatType.Private
-                || _context.Messages.Any(message => message.ChatId == chat.Id && !message.IsDeleted))
-            .Select(chat => new
+                || _context.Messages.Any(message => message.ChatId == chat.Id && !message.IsDeleted));
+
+        return FilterUserChatVisibility(eligibleChats, userId);
+    }
+
+    // History requires actual membership, including for accepted private chats. Empty
+    // member chats can still return an authoritative empty tail before the first send.
+    internal IQueryable<Chat> GetUserVisibleMemberChats(long userId) => FilterUserChatVisibility(
+        _context.Chats.AsNoTracking().Where(chat => chat.Members!.Any(member => member.UserId == userId)), userId);
+
+    private IQueryable<Chat> FilterUserChatVisibility(IQueryable<Chat> eligibleChats, long userId) =>
+        eligibleChats.Select(chat => new
             {
                 Chat = chat,
                 HiddenAt = chat.Members!.Where(member => member.UserId == userId)
@@ -879,12 +889,9 @@ public class ChatsStorage
                         .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt
                     : _context.Messages.Where(message => message.ChatId == chat.Id && !message.IsDeleted)
                         .Max(message => (DateTime?)message.SentAt) ?? chat.CreatedAt,
-            });
-
-        return eligibleChats
+            })
             .Where(item => item.HiddenAt == null || item.LastActivityAt > item.HiddenAt)
             .Select(item => item.Chat);
-    }
 
     private IQueryable<Chat> BuildVisibleUserChatProjection(long userId)
     {

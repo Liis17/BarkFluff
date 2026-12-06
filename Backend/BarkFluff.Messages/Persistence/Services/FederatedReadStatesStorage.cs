@@ -60,8 +60,11 @@ public class FederatedReadStatesStorage
         return true;
     }
 
-    public Task<List<FederatedReadState>> GetForChatAsync(Guid chatId)
+    public static List<Guid> ResolveReaders(Guid? federatedId, DateTime sentAt, IEnumerable<FederatedReadState> states) =>
+        federatedId.HasValue ? states.Where(state => sentAt <= state.ReadAt).Select(state => state.UserUuid).ToList() : [];
+
+    public Task<List<FederatedReadState>> GetForChatAsync(Guid chatId, CancellationToken cancellationToken = default)
     {
-        return _context.FederatedReadStates.Where(s => s.ChatId == chatId).ToListAsync();
+        return _context.FederatedReadStates.Where(s => s.ChatId == chatId).ToListAsync(cancellationToken);
     }
 }
