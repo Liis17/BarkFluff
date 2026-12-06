@@ -105,10 +105,12 @@ figure.code.tall pre{max-height:520px}
       <a href="#otvetstvennost"><span lang="ru">Ответственность</span><span lang="en">Responsibility</span></a>
       <a href="#trebovaniya"><span lang="ru">Требования</span><span lang="en">Requirements</span></a>
       <a href="#dns"><span lang="ru">DNS и TLS</span><span lang="en">DNS and TLS</span></a>
-      <a href="#compose">docker-compose.yml</a>
-      <a href="#env">.env</a>
-      <a href="#zapusk"><span lang="ru">Первый запуск</span><span lang="en">First run</span></a>
-      <a href="#settings"><span lang="ru">Заполнить в Settings</span><span lang="en">Fill in Settings</span></a>
+      <a href="#komplekt"><span lang="ru">Комплект файлов</span><span lang="en">File kit</span></a>
+      <a href="#zapusk"><span lang="ru">Первичная настройка</span><span lang="en">Initial setup</span></a>
+      <a href="#settings"><span lang="ru">Заполнить в Setup</span><span lang="en">Fill in Setup</span></a>
+      <a href="#stek"><span lang="ru">Основной стек</span><span lang="en">Main stack</span></a>
+      <a href="#proverka"><span lang="ru">Проверка</span><span lang="en">Check</span></a>
+      <a href="#zvonki"><span lang="ru">Звонки</span><span lang="en">Calls</span></a>
       <a href="#federaciya"><span lang="ru">Федерация</span><span lang="en">Federation</span></a>
       <a href="#obsluzhivanie"><span lang="ru">Обслуживание</span><span lang="en">Maintenance</span></a>
     </nav>
@@ -138,21 +140,21 @@ figure.code.tall pre{max-height:520px}
         <ul lang="ru">
         <li><strong>Linux-хост</strong> с Docker и Docker Compose v2.</li>
         <li><strong>4 ГБ ОЗУ минимум</strong>, 8 ГБ комфортно: стек — это ~16 контейнеров, PostgreSQL, RabbitMQ, Redis и Seq.</li>
-        <li><strong>2 ядра CPU</strong> (параметры PostgreSQL в примере ниже подогнаны под 2 ядра / 8 ГБ).</li>
+        <li><strong>2 ядра CPU</strong> (параметры PostgreSQL в комплекте ниже подогнаны под 2 ядра / 8 ГБ).</li>
         <li><strong>Диск</strong> — от 20 ГБ; дальше растёт вместе с файлами пользователей.</li>
         <li><strong>Домен</strong> и wildcard-запись на субдомены сервисов.</li>
         <li><strong>TLS-сертификат</strong> на apex и субдомены — Let's Encrypt подходит.</li>
-        <li><strong>nginx</strong> перед стеком: сервисы слушают только внутри Docker-сети, TLS терминируется на nginx. Готовые конфиги лежат в репозитории в <code>docker/nginx/</code>.</li>
+        <li><strong>nginx</strong> перед стеком: сервисы слушают только внутри Docker-сети, TLS терминируется на nginx. Пример конфигов лежит в репозитории в <a href="https://github.com/Liis17/BarkFluff/tree/master/Docker/nightly/nginx"><code>Docker/nightly/nginx/</code></a>.</li>
         <li><strong>Доступ к реестру образов</strong> <code>docker.barkfluff.com</code>.</li>
       </ul>
       <ul lang="en">
         <li><strong>A Linux host</strong> with Docker and Docker Compose v2.</li>
         <li><strong>4 GB of RAM minimum</strong>, 8 GB for comfort: the stack is ~16 containers plus PostgreSQL, RabbitMQ, Redis and Seq.</li>
-        <li><strong>2 CPU cores</strong> (the PostgreSQL parameters in the example below are tuned for 2 cores / 8 GB).</li>
+        <li><strong>2 CPU cores</strong> (the PostgreSQL parameters in the kit below are tuned for 2 cores / 8 GB).</li>
         <li><strong>Disk</strong> — 20 GB or more; it grows with users' files.</li>
         <li><strong>A domain</strong> and a wildcard record for the service subdomains.</li>
         <li><strong>A TLS certificate</strong> for the apex and subdomains — Let's Encrypt works.</li>
-        <li><strong>nginx</strong> in front of the stack: services listen only inside the Docker network, and TLS terminates at nginx. Ready-made configs are in the repository under <code>docker/nginx/</code>.</li>
+        <li><strong>nginx</strong> in front of the stack: services listen only inside the Docker network, and TLS terminates at nginx. Example configs are in the repository under <a href="https://github.com/Liis17/BarkFluff/tree/master/Docker/nightly/nginx"><code>Docker/nightly/nginx/</code></a>.</li>
         <li><strong>Access to the image registry</strong> <code>docker.barkfluff.com</code>.</li>
       </ul>
       <div class="callout">
@@ -192,602 +194,138 @@ figure.code.tall pre{max-height:520px}
       <p lang="ru">Для <code>federation.</code> допустим самоподписанный сертификат: чужие ноды сверяют отпечаток открытого ключа (SPKI), а не цепочку удостоверяющего центра. А вот на apex-домене сертификат обязан быть валидным для обычных браузеров — по <code>https://example.com/.well-known/barkfluff</code> с вами знакомятся ноды, которые вас ещё не знают.</p>
       <p lang="en">A self-signed certificate is acceptable for <code>federation.</code>: other nodes check the fingerprint of the public key (SPKI), not the certificate authority chain. The certificate on the apex domain, however, must be valid for ordinary browsers — nodes that don't know you yet get introduced to you through <code>https://example.com/.well-known/barkfluff</code>.</p>
       </li>
-      <li class="step" id="compose">
+      <li class="step" id="komplekt">
         <span class="idx">03</span>
-        <h3>docker-compose.yml</h3>
-        <p lang="ru">Релизный стек. Отличия от dev-варианта из репозитория: образы без суффикса <code>-dev</code> и порты инфраструктуры не выставлены на хост — наружу смотрит только nginx.</p>
-      <p lang="en">The release stack. Differences from the dev variant in the repository: images without the <code>-dev</code> suffix, and the infrastructure ports are not exposed to the host — only nginx faces outward.</p>
-      <figure class="code tall">
-        <figcaption><b>docker-compose.yml</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
-        <pre><code>x-common-variables: &amp;common-variables
-  SETTINGS_SERVICE_URL: "${SETTINGS_SERVICE_URL}"
-  ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT}"
-
-services:
-<span lang="ru">  # === Основные микросервисы ===
-</span><span lang="en">  # === Core microservices ===
-</span>
-  settings:
-    image: docker.barkfluff.com/barkfluff-settings:latest
-    container_name: settings
-    restart: always
-    env_file:
-      - .env
-    environment:
-      &lt;&lt;: *common-variables
-      SETTINGS_HOST: ${SETTINGS_HOST}
-      SETTINGS_DBPORT: ${SETTINGS_DBPORT}
-      SETTINGS_DATABASE: ${SETTINGS_DATABASE}
-      SETTINGS_USERNAME: ${SETTINGS_USERNAME}
-      SETTINGS_PASSWORD: ${SETTINGS_PASSWORD}
-      SETTINGS_PORT: ${SETTINGS_PORT}
-      SETTINGS_SETUP_MODE: "false"
-    networks:
-      - barkfluff-network
-    depends_on:
-      postgres:
-        condition: service_healthy
-      postgres-bootstrap:
-        condition: service_completed_successfully
-
-  beacon:
-    image: docker.barkfluff.com/barkfluff-beacon:latest
-    container_name: beacon
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-      BEACON_PORT: ${BEACON_PORT}
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  identity:
-    image: docker.barkfluff.com/barkfluff-identity:latest
-    container_name: identity
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  users:
-    image: docker.barkfluff.com/barkfluff-users:latest
-    container_name: users
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  messages:
-    image: docker.barkfluff.com/barkfluff-messages:latest
-    container_name: messages
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  files:
-    image: docker.barkfluff.com/barkfluff-files:latest
-    container_name: files
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  notification:
-    image: docker.barkfluff.com/barkfluff-notification:latest
-    container_name: notification
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  fast-auth:
-    image: docker.barkfluff.com/barkfluff-fast-auth:latest
-    container_name: fast-auth
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-      FASTAUTH_PORT: ${FASTAUTH_PORT}
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  updates:
-    image: docker.barkfluff.com/barkfluff-updates:latest
-    container_name: updates
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  onliner:
-    image: docker.barkfluff.com/barkfluff-onliner:latest
-    container_name: onliner
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  federation:
-    image: docker.barkfluff.com/barkfluff-federation:latest
-    container_name: federation
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  cloud-messaging:
-    image: docker.barkfluff.com/barkfluff-cloud-messaging:latest
-    container_name: cloud-messaging
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-      Firebase__ProjectId: "${FIREBASE_PROJECT_ID}"
-      Firebase__PrivateKeyId: "${FIREBASE_PRIVATE_KEY_ID}"
-      Firebase__PrivateKey: "${FIREBASE_PRIVATE_KEY}"
-      Firebase__ClientEmail: "${FIREBASE_CLIENT_EMAIL}"
-      Firebase__ClientId: "${FIREBASE_CLIENT_ID}"
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  calls:
-    image: docker.barkfluff.com/barkfluff-calls:latest
-    container_name: calls
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-
-  bots:
-    image: docker.barkfluff.com/barkfluff-bots:latest
-    container_name: bots
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-      - users
-      - messages
-      - files
-
-  web:
-    image: docker.barkfluff.com/barkfluff-web:latest
-    container_name: web
-    restart: always
-    environment:
-      &lt;&lt;: *common-variables
-      MessagesService__Host: "http://messages:7007"
-      UsersService__Host: "http://users:7001"
-      FilesService__Host: "http://files:7005"
-      UpdatesService__Host: "http://updates:7015"
-      OnlinerService__Host: "http://onliner:7009"
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-      - identity
-      - users
-      - messages
-      - files
-      - updates
-      - onliner
-
-<span lang="ru">  # === Панель администрирования ===
-</span><span lang="en">  # === Administration panel ===
-</span>
-  admin-panel:
-    image: docker.barkfluff.com/barkfluff-admin-panel:latest
-    container_name: admin-panel
-    restart: always
-    user: root
-    environment:
-      &lt;&lt;: *common-variables
-      SettingsService__Host: "${SETTINGS_SERVICE_HOST}"
-      Telegram__BotToken: "${TELEGRAM_BOT_TOKEN}"
-      Telegram__Admins: "${TELEGRAM_ADMINS}"
-      Seq__ServerUrl: "http://seq:80"
-      Seq__ApiKey: "${SEQ_API_KEY:-}"
-      UsersService__Host: "${USERS_SERVICE_HOST}"
-      UsersService__Token: "${USERS_SERVICE_TOKEN}"
-      FilesService__Host: "${FILES_SERVICE_HOST}"
-      FilesService__Token: "${FILES_SERVICE_TOKEN}"
-      IdentityService__Host: "${IDENTITY_SERVICE_HOST}"
-      IdentityService__Token: "${IDENTITY_SERVICE_TOKEN}"
-      BotsService__Host: "${BOTS_SERVICE_HOST:-http://bots:7027}"
-      BotsService__Token: "${BOTS_SERVICE_TOKEN:-}"
-    volumes:
-<span lang="ru">      # Панель показывает состояние контейнеров и умеет их перезапускать.
-</span><span lang="en">      # The panel shows container state and can restart them.
-</span>      - /var/run/docker.sock:/var/run/docker.sock
-      - admin_panel_data:/app/db
-      - ./docker-compose.yml:/docker-compose.yml:ro
-      - ./.env:/.env:ro
-    networks:
-      - barkfluff-network
-    depends_on:
-      - settings
-      - seq
-
-<span lang="ru">  # === Инфраструктура ===
-</span><span lang="en">  # === Infrastructure ===
-</span>
-  postgres:
-    image: postgres:18
-    container_name: postgres_barkfluff
-    restart: always
-<span lang="ru">    # Тюнинг под 2 ядра / 8 ГБ: БД делит машину с остальными сервисами.
-</span><span lang="en">    # Tuned for 2 cores / 8 GB: the DB shares the machine with the other services.
-</span>    command:
-      - "postgres"
-      - "-c"
-      - "max_connections=150"
-      - "-c"
-      - "shared_buffers=768MB"
-      - "-c"
-      - "effective_cache_size=2GB"
-      - "-c"
-      - "maintenance_work_mem=192MB"
-      - "-c"
-      - "work_mem=12MB"
-      - "-c"
-      - "random_page_cost=1.1"
-      - "-c"
-      - "effective_io_concurrency=200"
-      - "-c"
-      - "max_wal_size=2GB"
-      - "-c"
-      - "min_wal_size=512MB"
-      - "-c"
-      - "checkpoint_completion_target=0.9"
-      - "-c"
-      - "wal_compression=on"
-      - "-c"
-      - "jit=off"
-    environment:
-      POSTGRES_USER: "${POSTGRES_USER}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DB: "${POSTGRES_DB:-postgres}"
-      PGDATA: /var/lib/postgresql/data/pgdata
-    volumes:
-      - pgdata:/var/lib/postgresql
-      - backup_volume:/backup
-<span lang="ru">    # Порт наружу не публикуется: доступ к БД — только изнутри Docker-сети.
-    # Для ручных подключений используйте SSH-туннель.
-</span><span lang="en">    # The port is not published: the DB is reachable only from inside the Docker network.
-    # For manual connections use an SSH tunnel.
-</span>    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    networks:
-      - barkfluff-network
-
-  postgres-bootstrap:
-    image: postgres:18
-    restart: "no"
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        for database in "$${SETTINGS_DATABASE:-settings}" identity users messages files onliner calls bots federation developers; do
-          echo "Ensuring PostgreSQL database exists: $$database"
-          createdb --if-not-exists --maintenance-db=postgres "$$database"
-        done
-    environment:
-      PGHOST: "postgres"
-      PGPORT: "5432"
-      PGUSER: "${POSTGRES_USER}"
-      PGPASSWORD: "${POSTGRES_PASSWORD}"
-      SETTINGS_DATABASE: "${SETTINGS_DATABASE:-settings}"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - barkfluff-network
-
-  rabbitmq:
-    image: rabbitmq:latest
-    container_name: rabbitmq
-    restart: always
-    environment:
-      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER}"
-      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS}"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    networks:
-      - barkfluff-network
-
-  redis:
-    image: redis:latest
-    container_name: redis
-    restart: always
-    command: redis-server --appendonly yes
-    volumes:
-      - redis_data:/data
-    networks:
-      - barkfluff-network
-
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z-cpuv1
-    container_name: minio
-    restart: always
-    environment:
-      MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
-      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
-    volumes:
-      - minio_data:/data
-    command: server /data --console-address ":9001"
-    networks:
-      - barkfluff-network
-
-  seq:
-    image: datalust/seq:latest
-    container_name: seq
-    restart: always
-    environment:
-      ACCEPT_EULA: "Y"
-      SEQ_FIRSTRUN_ADMINPASSWORD: "${SEQ_ADMIN_PASSWORD}"
-    volumes:
-      - seq_data:/data
-    networks:
-      - barkfluff-network
-
-  livekit:
-    image: livekit/livekit-server:latest
-    container_name: livekit
-    restart: always
-    command: --config /etc/livekit/livekit.yaml
-    volumes:
-<span lang="ru">      # Монтируется папка целиком, а не один файл: bind-mount одиночного файла,
-      # которого ещё нет на хосте, Docker молча подменяет каталогом.
-</span><span lang="en">      # The whole folder is mounted, not a single file: Docker silently replaces
-      # a bind-mounted single file that does not exist on the host yet with a directory.
-</span>      - ./livekit:/etc/livekit:ro
-    ports:
-<span lang="ru">      # 7880 (сигнализация) фронтит nginx по WSS и наружу не публикуется.
-      # WebRTC-медиа nginx проксировать не может — эти порты всегда прямые:
-</span><span lang="en">      # 7880 (signalling) is fronted by nginx over WSS and is not published externally.
-      # nginx cannot proxy WebRTC media — these ports are always direct:
-</span>      - "7881:7881"                     # ICE/TCP fallback
-      - "50000-50200:50000-50200/udp"   # RTC media (UDP)
-    networks:
-      - barkfluff-network
-
-networks:
-  barkfluff-network:
-    driver: bridge
-
-volumes:
-  pgdata:
-  rabbitmq_data:
-  redis_data:
-  minio_data:
-  backup_volume:
-  seq_data:
-  admin_panel_data:</code></pre>
-      </figure>
-      <div class="callout">
-        <div lang="ru">
-        <p><code>seq</code> (логи) и <code>minio</code> (консоль) веб-интерфейсы наружу не публикуются. Нужен доступ — заводите отдельный субдомен в nginx с авторизацией или ходите через SSH-туннель.</p>
-        </div>
-        <div lang="en">
-        <p>The <code>seq</code> (logs) and <code>minio</code> (console) web interfaces are not published externally. If you need access, add a separate nginx subdomain with authentication or go through an SSH tunnel.</p>
-        </div>
+        <h3><span lang="ru">Комплект файлов</span><span lang="en">The file kit</span></h3>
+        <p lang="ru">Нода поднимается из четырёх файлов одного релиза. Оба compose-файла читают общий <code>.env</code>, хранят PostgreSQL в одном томе <code>pgdata</code> и работают в одной Docker-сети. Поэтому основной стек видит настройки, сохранённые на шаге первичной настройки. Держите все файлы в одной папке и не задавайте разные имена проекта через <code>-p</code>.</p>
+      <p lang="en">The node is brought up from four files of one release. Both compose files read the shared <code>.env</code>, keep PostgreSQL in the same <code>pgdata</code> volume and run in one Docker network. That is why the main stack sees the settings saved during initial setup. Keep all the files in one folder and do not pass different project names with <code>-p</code>.</p>
+      <div class="scroll-x">
+      <table>
+        <thead><tr><th><span lang="ru">Файл</span><span lang="en">File</span></th><th><span lang="ru">Зачем</span><span lang="en">Purpose</span></th></tr></thead>
+        <tbody>
+          <tr><td><a href="/selfhosted/kit/docker-compose.setup.yml" download="docker-compose.setup.yml"><code>docker-compose.setup.yml</code></a></td><td><span lang="ru">Первый запуск: PostgreSQL, Settings в режиме настройки и Setup UI</span><span lang="en">First run: PostgreSQL, Settings in setup mode and Setup UI</span></td></tr>
+          <tr><td><a href="/selfhosted/kit/docker-compose.yml" download="docker-compose.yml"><code>docker-compose.yml</code></a></td><td><span lang="ru">Основной стек: все сервисы ноды и инфраструктура</span><span lang="en">Main stack: all node services and infrastructure</span></td></tr>
+          <tr><td><a href="/selfhosted/kit/env.example" download=".env"><code>.env</code></a></td><td><span lang="ru">Общие пароли, домен ноды и порты для обоих compose-файлов</span><span lang="en">Shared passwords, node domain and ports for both compose files</span></td></tr>
+          <tr><td><a href="/selfhosted/kit/livekit.yaml" download="livekit.yaml"><code>livekit/livekit.yaml</code></a></td><td><span lang="ru">Ключи медиасервера звонков; Setup требует ту же пару</span><span lang="en">Calls media server keys; Setup asks for the same pair</span></td></tr>
+        </tbody>
+      </table>
       </div>
-      </li>
-      <li class="step" id="env">
-        <span class="idx">04</span>
-        <h3>.env</h3>
-        <p lang="ru">Файл лежит рядом с <code>docker-compose.yml</code>. Здесь только то, без чего стек не поднимется: остальная конфигурация живёт в базе Settings (шаг 6).</p>
-      <p lang="en">The file sits next to <code>docker-compose.yml</code>. It holds only what the stack cannot start without: the rest of the configuration lives in the Settings database (step 6).</p>
-      <figure class="code tall">
-        <figcaption><b>.env</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
-        <pre><code><span lang="ru"># Имя инстанса в служебных заголовках и логах. Обычно — имя хоста.
-</span><span lang="en"># Instance name in service headers and logs. Usually the host name.
-</span>HOSTNAME=node-1
+      <p lang="ru">Скачайте комплект на сервер:</p>
+      <p lang="en">Download the kit to the server:</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>mkdir -p ~/barkfluff/livekit ~/barkfluff/secrets &amp;&amp; cd ~/barkfluff
+base=https://barkfluff.com/selfhosted/kit
+curl -fsSL -o docker-compose.setup.yml "$base/docker-compose.setup.yml"
+curl -fsSL -o docker-compose.yml "$base/docker-compose.yml"
+curl -fsSL -o .env "$base/env.example"
+curl -fsSL -o livekit/livekit.yaml "$base/livekit.yaml"</code></pre>
+      </figure>
 
-<span lang="ru"># Адрес Settings для остальных сервисов. Они идут к нему при старте
-# за своей конфигурацией, поэтому адрес внутренний и порт совпадает
-# с SETTINGS_PORT ниже.
-</span><span lang="en"># Settings address for the other services. They contact it at startup
-# to fetch their configuration, so the address is internal and the port
-# matches SETTINGS_PORT below.
-</span>SETTINGS_SERVICE_URL=http://settings:7003
-
-<span lang="ru"># Production включает боевые уровни логирования и отключает dev-заглушки.
-</span><span lang="en"># Production enables production log levels and disables dev stubs.
-</span>ASPNETCORE_ENVIRONMENT=Production
-
-# --- PostgreSQL ---
-<span lang="ru"># Учётка суперпользователя. При первом старте создаются только отсутствующие
-# базы сервисов; существующие базы и их данные не пересоздаются.
-</span><span lang="en"># Superuser account. On first start only the missing service databases are
-# created; existing databases and their data are not recreated.
-</span>POSTGRES_USER=barkfluff
-POSTGRES_PASSWORD=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-POSTGRES_DB=postgres
-POSTGRES_PORT=5432
-
-<span lang="ru"># --- База самого Settings ---
-# Единственный сервис, которому строку подключения нельзя взять из Settings.
-</span><span lang="en"># --- Settings' own database ---
-# The only service whose connection string cannot be taken from Settings.
-</span>SETTINGS_HOST=postgres_barkfluff
-SETTINGS_DBPORT=5432
-SETTINGS_DATABASE=settings
-SETTINGS_USERNAME=barkfluff
-SETTINGS_PASSWORD=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-
-<span lang="ru"># --- RabbitMQ (шина событий между сервисами) ---
-</span><span lang="en"># --- RabbitMQ (event bus between services) ---
-</span>RABBITMQ_DEFAULT_USER=barkfluff
-RABBITMQ_DEFAULT_PASS=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-
-<span lang="ru"># --- MinIO (S3-совместимое хранилище файлов) ---
-# Те же значения после Setup UI пойдут в S3Buckets:*:AccessKey / SecretKey в Settings.
-</span><span lang="en"># --- MinIO (S3-compatible file storage) ---
-# After Setup UI the same values go to S3Buckets:*:AccessKey / SecretKey in Settings.
-</span>MINIO_ROOT_USER=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-MINIO_ROOT_PASSWORD=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-
-<span lang="ru"># --- Порты сервисов ---
-# Читаются только теми сервисами, что берут порт из окружения;
-# остальные получают его из Settings.
-</span><span lang="en"># --- Service ports ---
-# Read only by the services that take their port from the environment;
-# the rest get it from Settings.
-</span>SETTINGS_PORT=7003
-SETUP_PORT=7032
-BEACON_PORT=7002
-FASTAUTH_PORT=7008
-
-<span lang="ru"># --- Seq (агрегатор логов) ---
-</span><span lang="en"># --- Seq (log aggregator) ---
-</span>SEQ_ADMIN_PASSWORD=<span lang="ru">смените-меня</span><span lang="en">change-me</span>
-SEQ_API_KEY=
-
-# --- Admin Panel ---
-<span lang="ru"># Вход в панель — через Telegram-бота: создайте бота у @BotFather и укажите
-# свой Telegram ID. Кто не в списке — в панель не попадёт.
-</span><span lang="en"># Panel login goes through a Telegram bot: create a bot with @BotFather and enter
-# your Telegram ID. Anyone not on the list cannot get into the panel.
-</span>TELEGRAM_BOT_TOKEN=<span lang="ru">токен-вашего-бота</span><span lang="en">your-bot-token</span>
-TELEGRAM_ADMINS=123456789:<span lang="ru">вашusername</span><span lang="en">yourusername</span>
-
-<span lang="ru"># Хосты сервисов для панели (внутренние адреса Docker-сети).
-</span><span lang="en"># Service hosts for the panel (internal Docker network addresses).
-</span>SETTINGS_SERVICE_HOST=http://settings:7003
-USERS_SERVICE_HOST=http://users:7001
-FILES_SERVICE_HOST=http://files:7005
-IDENTITY_SERVICE_HOST=http://identity:7000
-BOTS_SERVICE_HOST=http://bots:7027
-
-<span lang="ru"># Сервисные токены для панели. Settings генерирует их сам при первом
-# старте — после шага 5 скопируйте значения из панели или из БД сюда
-# и перезапустите admin-panel.
-</span><span lang="en"># Service tokens for the panel. Settings generates them itself on the first
-# start — after step 5 copy the values from the panel or from the DB here
-# and restart admin-panel.
-</span>USERS_SERVICE_TOKEN=
-FILES_SERVICE_TOKEN=
-IDENTITY_SERVICE_TOKEN=
-BOTS_SERVICE_TOKEN=
-
-<span lang="ru"># --- Firebase (push-уведомления на Android) ---
-# Из JSON сервисного аккаунта firebase-adminsdk. Не нужны — оставьте пустыми,
-# push просто не будет отправляться.
-</span><span lang="en"># --- Firebase (push notifications on Android) ---
-# From the firebase-adminsdk service account JSON. If not needed, leave them empty —
-# push notifications simply will not be sent.
-</span>FIREBASE_PROJECT_ID=
-FIREBASE_PRIVATE_KEY_ID=
-FIREBASE_PRIVATE_KEY=""
-FIREBASE_CLIENT_EMAIL=
-FIREBASE_CLIENT_ID=</code></pre>
+      <h4 class="sub-h" lang="ru">Пароли и домен в .env</h4>
+      <h4 class="sub-h" lang="en">Passwords and domain in .env</h4>
+      <p lang="ru">Команда заменяет каждое <code>change-me</code> отдельным случайным паролем. Затем откройте <code>.env</code> и впишите свой домен в <code>NODE_PUBLIC_DOMAIN</code>: из него Settings при первом старте соберёт адреса сервисов. Для панели администратора укажите <code>TELEGRAM_BOT_TOKEN</code> и <code>TELEGRAM_ADMINS</code>.</p>
+      <p lang="en">The command replaces each <code>change-me</code> with its own random password. Then open <code>.env</code> and put your domain into <code>NODE_PUBLIC_DOMAIN</code>: Settings builds the service addresses from it on the first start. For the admin panel, set <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_ADMINS</code>.</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>while grep -q change-me .env; do
+  sed -i "0,/change-me/s//$(openssl rand -hex 16)/" .env
+done
+chmod 600 .env
+nano .env</code></pre>
       </figure>
       <div class="callout warn">
         <div lang="ru">
-          <span class="tag">Пароли</span>
-          <p>Все значения <code>смените-меня</code> — обязательны к замене до первого запуска. Пароль PostgreSQL после старта менять больно: он уже записан в строки подключения внутри базы Settings.</p>
+          <span class="tag">Пароль PostgreSQL</span>
+          <p>Меняйте пароли только до первого запуска. Пароль PostgreSQL попадает в строки подключения всех сервисов внутри базы Settings, и после старта его уже нельзя просто поменять в <code>.env</code>.</p>
         </div>
         <div lang="en">
-          <span class="tag">Passwords</span>
-          <p>Every <code>change-me</code> value must be replaced before the first launch. Changing the PostgreSQL password after startup is painful: it is already written into the connection strings inside the Settings database.</p>
+          <span class="tag">PostgreSQL password</span>
+          <p>Change the passwords only before the first start. The PostgreSQL password ends up in every service's connection string inside the Settings database, and after the start you can no longer just change it in <code>.env</code>.</p>
         </div>
       </div>
+
+      <h4 class="sub-h" lang="ru">Токен Setup</h4>
+      <h4 class="sub-h" lang="en">Setup token</h4>
+      <p lang="ru">Setup UI и Settings читают общий токен из Docker secret <code>secrets/setup_token</code>. Без этого файла стек первичной настройки не запустится, а сам токен нужен для входа в Setup UI. Файл должен быть доступен на чтение: контейнеры работают не от root. Закрывает его от других пользователей сервера папка <code>secrets</code> с правами <code>700</code>.</p>
+      <p lang="en">Setup UI and Settings read a shared token from the Docker secret <code>secrets/setup_token</code>. Without this file the setup stack will not start, and the token itself is what you sign in to Setup UI with. The file must be readable: the containers do not run as root. The <code>secrets</code> folder with <code>700</code> permissions hides it from other users of the server.</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>openssl rand -hex 32 &gt; secrets/setup_token
+chmod 644 secrets/setup_token
+chmod 700 secrets</code></pre>
+      </figure>
+
+      <h4 class="sub-h" lang="ru">Ключи LiveKit</h4>
+      <h4 class="sub-h" lang="en">LiveKit keys</h4>
+      <p lang="ru">Setup требует пару ключей LiveKit, даже если звонки вы включите позже. Сгенерируйте её сразу: команда запишет пару в <code>livekit/livekit.yaml</code> и выведет её для Setup.</p>
+      <p lang="en">Setup asks for a LiveKit key pair even if you enable calls later. Generate it right away: the command writes the pair to <code>livekit/livekit.yaml</code> and prints it for Setup.</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>key="bf$(openssl rand -hex 6)"
+secret="$(openssl rand -hex 32)"
+sed -i "s/LIVEKIT_API_KEY/$key/g; s/LIVEKIT_API_SECRET/$secret/" livekit/livekit.yaml
+echo "LiveKit ApiKey:    $key"
+echo "LiveKit ApiSecret: $secret"</code></pre>
+      </figure>
       </li>
       <li class="step" id="zapusk">
-        <span class="idx">05</span>
-        <h3><span lang="ru">Первый запуск</span><span lang="en">First run</span></h3>
-        <p lang="ru">Сначала поднимите bootstrap-compose с PostgreSQL, Settings в режиме настройки и Setup UI. Остальные сервисы запускаются только после завершения формы.</p>
-      <p lang="en">First bring up the bootstrap compose with PostgreSQL, Settings in setup mode and Setup UI. The remaining services start only after the form is completed.</p>
+        <span class="idx">04</span>
+        <h3><span lang="ru">Первичная настройка</span><span lang="en">Initial setup</span></h3>
+        <p lang="ru">Сначала поднимается только стек настройки: PostgreSQL, Settings в режиме настройки и Setup UI. Остальные сервисы запускаются после завершения формы.</p>
+      <p lang="en">First only the setup stack starts: PostgreSQL, Settings in setup mode and Setup UI. The remaining services start after the form is completed.</p>
       <figure class="code">
         <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker login docker.barkfluff.com
-docker compose pull
-
-<span lang="ru"># 1. Поднимаем только Settings и Setup UI
-</span><span lang="en"># 1. Bring up only Settings and Setup UI
-</span>docker compose -f docker-compose.setup.yml up -d
-open http://127.0.0.1:7032
-
-<span lang="ru"># 2. После заполнения формы запускаем основной стек
-</span><span lang="en"># 2. After filling in the form, start the main stack
-</span>docker compose -f docker-compose.setup.yml down
-docker compose -f docker-compose.yml up -d
-docker compose ps</code></pre>
+docker compose -f docker-compose.setup.yml pull
+docker compose -f docker-compose.setup.yml up -d
+docker compose -f docker-compose.setup.yml ps -a</code></pre>
       </figure>
-      <p lang="ru">Bootstrap создаёт только отсутствующие базы. Settings применяет миграции к выбранной базе и добавляет только отсутствующие ключи каталога; существующие значения не перезаписываются. После завершения форма блокируется отпечатком каталога полей.</p>
-      <p lang="en">Bootstrap creates only the missing databases. Settings applies migrations to the selected database and adds only the missing catalog keys; existing values are not overwritten. Once finished, the form is locked by the field catalog fingerprint.</p>
+      <p lang="ru">В выводе <code>ps -a</code> у <code>postgres-bootstrap</code> должен быть статус <code>Exited (0)</code>, а <code>settings</code> и <code>barkfluff-setup</code> должны работать. Bootstrap создаёт только отсутствующие базы и не трогает существующие. Если он завершился с ошибкой, смотрите <code>docker compose -f docker-compose.setup.yml logs postgres-bootstrap</code>.</p>
+      <p lang="en">In the <code>ps -a</code> output, <code>postgres-bootstrap</code> must show <code>Exited (0)</code>, and <code>settings</code> and <code>barkfluff-setup</code> must be running. Bootstrap creates only the missing databases and leaves existing ones alone. If it failed, check <code>docker compose -f docker-compose.setup.yml logs postgres-bootstrap</code>.</p>
+
+      <h4 class="sub-h" lang="ru">Открыть Setup UI со своего компьютера</h4>
+      <h4 class="sub-h" lang="en">Open Setup UI from your computer</h4>
+      <p lang="ru">Setup UI слушает только <code>127.0.0.1</code> на сервере и наружу не открыт. Пробросьте порт через SSH-туннель: команду выполняйте в терминале своего компьютера (macOS, Linux или Windows с OpenSSH), а не на сервере.</p>
+      <p lang="en">Setup UI listens only on <code>127.0.0.1</code> on the server and is not exposed. Forward the port through an SSH tunnel: run the command in a terminal on your own computer (macOS, Linux or Windows with OpenSSH), not on the server.</p>
+      <figure class="code">
+        <figcaption><b><span lang="ru">bash, на своём компьютере</span><span lang="en">bash, on your computer</span></b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>ssh -N -L 7032:127.0.0.1:7032 user@your-server</code></pre>
+      </figure>
+      <p lang="ru">Пока туннель открыт, откройте в браузере <code>http://127.0.0.1:7032</code> и войдите с токеном. Посмотреть его можно на сервере командой <code>cat ~/barkfluff/secrets/setup_token</code>.</p>
+      <p lang="en">While the tunnel is open, go to <code>http://127.0.0.1:7032</code> in your browser and sign in with the token. You can print it on the server with <code>cat ~/barkfluff/secrets/setup_token</code>.</p>
       </li>
       <li class="step" id="settings">
-        <span class="idx">06</span>
-        <h3><span lang="ru">Что заполнить в Settings</span><span lang="en">What to fill in Settings</span></h3>
-        <p lang="ru">Setup UI последовательно показывает группы полей Settings и поясняет назначение каждого значения. Сохранение группы валидирует поля на сервере, а ошибки отображаются рядом с конкретным вводом.</p>
-      <p lang="en">Setup UI shows the Settings field groups one after another and explains the purpose of each value. Saving a group validates the fields on the server, and errors are displayed next to the specific input.</p>
+        <span class="idx">05</span>
+        <h3><span lang="ru">Что заполнить в Setup</span><span lang="en">What to fill in Setup</span></h3>
+        <p lang="ru">Setup UI последовательно показывает группы полей Settings и поясняет назначение каждого значения. Сохранение группы валидирует поля на сервере, а ошибки отображаются рядом с конкретным вводом. Settings применяет миграции и добавляет только отсутствующие ключи; существующие значения не перезаписываются. После завершения форма блокируется.</p>
+      <p lang="en">Setup UI shows the Settings field groups one after another and explains the purpose of each value. Saving a group validates the fields on the server, and errors are displayed next to the specific input. Settings applies migrations and adds only the missing keys; existing values are not overwritten. Once finished, the form is locked.</p>
 
-      <h4 class="sub-h" lang="ru">Обязательно: остаются пустыми после установки</h4>
-      <h4 class="sub-h" lang="en">Required: left empty after installation</h4>
-      <p lang="ru">Setup UI отмечает эти поля как обязательные — без них сервисы работать не будут.</p>
-      <p lang="en">Setup UI marks these fields as required — the services will not work without them.</p>
+      <h4 class="sub-h" lang="ru">Обязательно</h4>
+      <h4 class="sub-h" lang="en">Required</h4>
       <div class="scroll-x">
       <table>
-        <thead><tr><th>Section</th><th>Key</th><th><span lang="ru">Сервис</span><span lang="en">Service</span></th><th><span lang="ru">Что вписать</span><span lang="en">What to enter</span></th></tr></thead>
+        <thead><tr><th><span lang="ru">Группа</span><span lang="en">Group</span></th><th><span lang="ru">Ключи</span><span lang="en">Keys</span></th><th><span lang="ru">Что вписать</span><span lang="en">What to enter</span></th></tr></thead>
         <tbody>
-          <tr><td><code>Email</code></td><td><code>Host</code>, <code>Port</code>, <code>SenderEmail</code>, <code>SenderPassword</code></td><td>Notification</td><td><span lang="ru">SMTP-сервер и учётка отправителя. Без этого не уйдут коды подтверждения регистрации, восстановления пароля и 2FA — новые пользователи не зарегистрируются</span><span lang="en">SMTP server and sender account. Without this, the confirmation codes for registration, password recovery and 2FA will not be sent — new users will not be able to register</span></td></tr>
-          <tr><td><code>ServerProps</code></td><td><code>Name</code>, <code>PublicName</code>, <code>Description</code>, <code>Location</code>, <code>StatusEndpoint</code></td><td>Beacon</td><td><span lang="ru">Как нода называется и подписана в списке серверов у клиентов; необязательный <code>StatusEndpoint</code> добавляет ссылку на страницу статуса в каталог Navigator</span><span lang="en">How the node is named and labelled in the server list in clients; the optional <code>StatusEndpoint</code> adds a status page link to the Navigator catalog</span></td></tr>
-          <tr><td><code>ServerColor</code></td><td><code>Lite</code>, <code>Main</code>, <code>Hard</code></td><td>Beacon</td><td><span lang="ru">Три hex-цвета оформления ноды в клиентах</span><span lang="en">Three hex colours for the node's styling in clients</span></td></tr>
+          <tr><td><span lang="ru">Сервер</span><span lang="en">Server</span></td><td><code>ServerProps</code>, <code>ServerColor</code></td><td><span lang="ru">Название, описание и расположение ноды и три hex-цвета для клиентов. <code>StatusEndpoint</code> необязателен: он добавляет ссылку на страницу статуса в каталог Navigator</span><span lang="en">The node's name, description and location and three hex colours for clients. <code>StatusEndpoint</code> is optional: it adds a status page link to the Navigator catalog</span></td></tr>
+          <tr><td><span lang="ru">Регистрация</span><span lang="en">Registration</span></td><td><span lang="ru"><code>Email</code> или <code>TelegramAuth</code></span><span lang="en"><code>Email</code> or <code>TelegramAuth</code></span></td><td><span lang="ru">Хотя бы один канал для кодов регистрации, входа и 2FA. <strong>SMTP</strong>: сервер, порт, адрес и пароль отправителя. <strong>Telegram</strong>: включите его, укажите токен отдельного бота от @BotFather и название ноды. Бот должен отличаться от бота панели администратора и не использоваться на других нодах. Без канала регистрации пользователи не смогут зарегистрироваться</span><span lang="en">At least one channel for registration, login and 2FA codes. <strong>SMTP</strong>: server, port, sender address and password. <strong>Telegram</strong>: enable it, enter the token of a separate bot from @BotFather and the node name. The bot must differ from the admin panel bot and must not be used on other nodes. Without a registration channel, users cannot sign up</span></td></tr>
+          <tr><td><span lang="ru">Медиа</span><span lang="en">Media</span></td><td><code>ExternalEndpoint:MediaHost</code></td><td><span lang="ru"><code>https://files.example.com</code> с вашим доменом: по нему клиенты загружают вложения</span><span lang="en"><code>https://files.example.com</code> with your domain: clients load attachments from it</span></td></tr>
+          <tr><td><span lang="ru">Хранилище</span><span lang="en">Storage</span></td><td><code>S3Buckets:*</code> <code>AccessKey</code>, <code>SecretKey</code></td><td><span lang="ru"><code>MINIO_ROOT_USER</code> и <code>MINIO_ROOT_PASSWORD</code> из <code>.env</code>, для каждого из восьми бакетов</span><span lang="en"><code>MINIO_ROOT_USER</code> and <code>MINIO_ROOT_PASSWORD</code> from <code>.env</code>, for each of the eight buckets</span></td></tr>
+          <tr><td><span lang="ru">Звонки</span><span lang="en">Calls</span></td><td><code>LiveKit</code> <code>ApiKey</code>, <code>ApiSecret</code></td><td><span lang="ru">Пара, которую вывела команда на шаге 3. Она же записана в <code>livekit/livekit.yaml</code></span><span lang="en">The pair printed by the command in step 3. It is also written to <code>livekit/livekit.yaml</code></span></td></tr>
         </tbody>
       </table>
       </div>
 
-      <h4 class="sub-h" lang="ru">Поля с безопасными значениями по умолчанию</h4>
-      <h4 class="sub-h" lang="en">Fields with safe defaults</h4>
-      <p lang="ru">Проверьте значения в Setup UI: адреса из примера нужно заменить на домены вашей ноды, а секреты MinIO и LiveKit — на собственные. Ключи S3 и LiveKit намеренно остаются пустыми до первичной настройки.</p>
-      <p lang="en">Check the values in Setup UI: the example addresses must be replaced with your node's domains, and the MinIO and LiveKit secrets with your own. The S3 and LiveKit keys are intentionally left empty until the initial setup.</p>
+      <h4 class="sub-h" lang="ru">Проверьте значения по умолчанию</h4>
+      <h4 class="sub-h" lang="en">Check the defaults</h4>
       <div class="scroll-x">
       <table>
-        <thead><tr><th>Section</th><th>Key</th><th><span lang="ru">Стоит по умолчанию</span><span lang="en">Default</span></th><th><span lang="ru">Что вписать</span><span lang="en">What to enter</span></th></tr></thead>
+        <thead><tr><th>Section</th><th>Key</th><th><span lang="ru">По умолчанию</span><span lang="en">Default</span></th><th><span lang="ru">Когда менять</span><span lang="en">When to change</span></th></tr></thead>
         <tbody>
-          <tr><td><code>ExternalEndpoint</code></td><td><code>Host</code></td><td><span lang="ru"><code>https://identity.example.com</code> и т.д.</span><span lang="en"><code>https://identity.example.com</code> etc.</span></td><td><span lang="ru">Ваши субдомены — по записи на каждый сервис из таблицы в шаге 2. Отсюда клиенты узнают, куда ходить</span><span lang="en">Your subdomains — one record per service from the table in step 2. This is how clients learn where to connect</span></td></tr>
-          <tr><td><code>S3Buckets:*</code></td><td><code>AccessKey</code>, <code>SecretKey</code></td><td><span lang="ru">пусто до Setup</span><span lang="en">empty until Setup</span></td><td><span lang="ru"><code>MINIO_ROOT_USER</code> и <code>MINIO_ROOT_PASSWORD</code> из <code>.env</code>. Ключи прописываются отдельно для каждого из восьми бакетов</span><span lang="en"><code>MINIO_ROOT_USER</code> and <code>MINIO_ROOT_PASSWORD</code> from <code>.env</code>. The keys are set separately for each of the eight buckets</span></td></tr>
-          <tr><td><code>S3Buckets:*</code></td><td><code>ServiceUrl</code></td><td><code>http://minio:9000</code></td><td><span lang="ru">Оставить, если MinIO из этого же compose; заменить на адрес внешнего S3, если хранилище своё</span><span lang="en">Keep it if MinIO comes from this same compose; replace it with the address of an external S3 if you use your own storage</span></td></tr>
-          <tr><td><code>LiveKit</code></td><td><code>ApiKey</code>, <code>ApiSecret</code></td><td><span lang="ru">пусто до Setup</span><span lang="en">empty until Setup</span></td><td><span lang="ru">Свою пару — она же прописывается в <code>keys</code> в <code>livekit/livekit.yaml</code>. Иначе звонки сможет инициировать посторонний</span><span lang="en">Your own pair — it is also written to <code>keys</code> in <code>livekit/livekit.yaml</code>. Otherwise an outsider could initiate calls</span></td></tr>
-          <tr><td><code>LiveKit</code></td><td><code>PublicUrl</code></td><td><code>wss://calls.example.com</code></td><td><span lang="ru">Ваш субдомен LiveKit — по нему клиенты подключаются к медиасерверу</span><span lang="en">Your LiveKit subdomain — clients use it to connect to the media server</span></td></tr>
-          <tr><td><code>NavigatorUrl</code></td><td>—</td><td><code>http://navigator:7010</code></td><td><span lang="ru">Адрес каталога нод. Свой Navigator в compose не входит: укажите <code>https://navigator.barkfluff.com</code>, чтобы попасть в общий список, или свой каталог</span><span lang="en">Address of the node directory. Your own Navigator is not part of the compose: specify <code>https://navigator.barkfluff.com</code> to get into the shared list, or your own directory</span></td></tr>
+          <tr><td><code>ExternalEndpoint</code></td><td><code>Host</code></td><td><span lang="ru"><code>https://identity.</code> + <code>NODE_PUBLIC_DOMAIN</code> и т.д.</span><span lang="en"><code>https://identity.</code> + <code>NODE_PUBLIC_DOMAIN</code> etc.</span></td><td><span lang="ru">Если субдомены отличаются от таблицы в шаге 2. Отсюда клиенты узнают, куда ходить</span><span lang="en">If your subdomains differ from the table in step 2. This is how clients learn where to connect</span></td></tr>
+          <tr><td><code>S3Buckets:*</code></td><td><code>ServiceUrl</code></td><td><code>http://minio:9000</code></td><td><span lang="ru">Если используете внешний S3 вместо MinIO из compose</span><span lang="en">If you use an external S3 instead of MinIO from the compose</span></td></tr>
+          <tr><td><code>LiveKit</code></td><td><code>PublicUrl</code></td><td><span lang="ru"><code>wss://livekit.</code> + домен</span><span lang="en"><code>wss://livekit.</code> + domain</span></td><td><span lang="ru">Если LiveKit опубликован на другом адресе</span><span lang="en">If LiveKit is published at another address</span></td></tr>
+          <tr><td><code>NavigatorUrl</code></td><td></td><td><code>NODE_NAVIGATOR_URL</code></td><td><span lang="ru"><code>https://navigator.barkfluff.com</code> добавляет ноду в общий список; можно указать свой каталог</span><span lang="en"><code>https://navigator.barkfluff.com</code> adds the node to the shared list; you can set your own directory</span></td></tr>
         </tbody>
       </table>
       </div>
@@ -795,28 +333,75 @@ docker compose ps</code></pre>
       <h4 class="sub-h" lang="ru">Settings заполняет автоматически</h4>
       <h4 class="sub-h" lang="en">Settings fills in automatically</h4>
       <ul lang="ru">
-        <li><code>JwtSettings:SecretKey</code>, <code>Issuer</code>, <code>Audience</code>, <code>ExpiryMinutes</code> — ключ генерируется при первом старте. Смена ключа разлогинит всех.</li>
-        <li><code>UsersService</code>, <code>FilesService</code>, <code>MessagesService</code>, <code>IdentityService</code>, <code>OnlinerService</code>, <code>BotsService</code>, <code>FederationService</code> — внутренние адреса и токены межсервисного доступа.</li>
-        <li><code>IdentityDb</code>, <code>UsersDb</code>, <code>MessagesDb</code>, <code>FilesDb</code>, <code>OnlinerDb</code>, <code>CallsDb</code>, <code>BotsDb</code>, <code>FederationDb</code> — строки подключения, собранные из <code>POSTGRES_*</code>.</li>
-        <li><code>RabbitMQ</code>, <code>Redis</code>, <code>Seq</code>, <code>RunSettings:Port</code>, <code>TempFiles:ExpiresAt</code> — внутренние адреса и порты.</li>
+        <li><code>JwtSettings:SecretKey</code>, <code>Issuer</code>, <code>Audience</code>, <code>ExpiryMinutes</code>: ключ генерируется при первом старте. Смена ключа разлогинит всех.</li>
+        <li><code>UsersService</code>, <code>FilesService</code>, <code>MessagesService</code>, <code>IdentityService</code>, <code>OnlinerService</code>, <code>BotsService</code>, <code>FederationService</code>: внутренние адреса и токены межсервисного доступа.</li>
+        <li><code>IdentityDb</code>, <code>UsersDb</code>, <code>MessagesDb</code>, <code>FilesDb</code>, <code>OnlinerDb</code>, <code>CallsDb</code>, <code>BotsDb</code>, <code>FederationDb</code>: строки подключения, собранные из <code>POSTGRES_*</code>.</li>
+        <li><code>RabbitMQ</code>, <code>Redis</code>, <code>Seq</code>, <code>RunSettings:Port</code>, <code>TempFiles:ExpiresAt</code>: внутренние адреса и порты.</li>
       </ul>
       <ul lang="en">
-        <li><code>JwtSettings:SecretKey</code>, <code>Issuer</code>, <code>Audience</code>, <code>ExpiryMinutes</code> — the key is generated on the first start. Changing the key logs everyone out.</li>
-        <li><code>UsersService</code>, <code>FilesService</code>, <code>MessagesService</code>, <code>IdentityService</code>, <code>OnlinerService</code>, <code>BotsService</code>, <code>FederationService</code> — internal addresses and inter-service access tokens.</li>
-        <li><code>IdentityDb</code>, <code>UsersDb</code>, <code>MessagesDb</code>, <code>FilesDb</code>, <code>OnlinerDb</code>, <code>CallsDb</code>, <code>BotsDb</code>, <code>FederationDb</code> — connection strings assembled from <code>POSTGRES_*</code>.</li>
-        <li><code>RabbitMQ</code>, <code>Redis</code>, <code>Seq</code>, <code>RunSettings:Port</code>, <code>TempFiles:ExpiresAt</code> — internal addresses and ports.</li>
+        <li><code>JwtSettings:SecretKey</code>, <code>Issuer</code>, <code>Audience</code>, <code>ExpiryMinutes</code>: the key is generated on the first start. Changing the key logs everyone out.</li>
+        <li><code>UsersService</code>, <code>FilesService</code>, <code>MessagesService</code>, <code>IdentityService</code>, <code>OnlinerService</code>, <code>BotsService</code>, <code>FederationService</code>: internal addresses and inter-service access tokens.</li>
+        <li><code>IdentityDb</code>, <code>UsersDb</code>, <code>MessagesDb</code>, <code>FilesDb</code>, <code>OnlinerDb</code>, <code>CallsDb</code>, <code>BotsDb</code>, <code>FederationDb</code>: connection strings assembled from <code>POSTGRES_*</code>.</li>
+        <li><code>RabbitMQ</code>, <code>Redis</code>, <code>Seq</code>, <code>RunSettings:Port</code>, <code>TempFiles:ExpiresAt</code>: internal addresses and ports.</li>
       </ul>
+      </li>
+      <li class="step" id="stek">
+        <span class="idx">06</span>
+        <h3><span lang="ru">Основной стек</span><span lang="en">Main stack</span></h3>
+        <p lang="ru">Когда Setup UI сообщит о завершении, остановите стек настройки и запустите основной. Тома при этом не удаляются: основной стек подключит ту же базу с сохранёнными настройками.</p>
+      <p lang="en">Once Setup UI reports completion, stop the setup stack and start the main one. The volumes are not removed: the main stack attaches the same database with the saved settings.</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>docker compose -f docker-compose.setup.yml down
+docker compose pull
+docker compose up -d
+docker compose ps -a</code></pre>
+      </figure>
+      <p lang="ru">Все сервисы должны работать, а <code>postgres-bootstrap</code> снова завершиться с <code>Exited (0)</code>. Туннель к Setup UI больше не нужен. Затем подключите nginx с конфигами из шага 1 и сертификатами из шага 2.</p>
+      <p lang="en">All services must be running, and <code>postgres-bootstrap</code> must again end with <code>Exited (0)</code>. The tunnel to Setup UI is no longer needed. Then put nginx with the configs from step 1 and the certificates from step 2 in front.</p>
       <div class="callout">
         <div lang="ru">
-        <p>Токены из <code>*Service:Token</code> Settings выдаёт сервисам автоматически. После изменения операторских значений перезапустите затронутый контейнер.</p>
+        <p><code>seq</code> (логи) и <code>minio</code> (консоль) веб-интерфейсы наружу не публикуются. Для доступа используйте SSH-туннель или отдельный субдомен в nginx с авторизацией.</p>
         </div>
         <div lang="en">
-        <p>Settings issues the tokens from <code>*Service:Token</code> to the services automatically. After changing operator values, restart the affected container.</p>
+        <p>The <code>seq</code> (logs) and <code>minio</code> (console) web interfaces are not published externally. For access, use an SSH tunnel or a separate nginx subdomain with authentication.</p>
         </div>
       </div>
       </li>
-      <li class="step" id="federaciya">
+      <li class="step" id="proverka">
         <span class="idx">07</span>
+        <h3><span lang="ru">Проверка: первая переписка</span><span lang="en">Check: the first conversation</span></h3>
+        <p lang="ru">Короткий сквозной тест показывает, что регистрация, сообщения и хранилище работают вместе:</p>
+      <p lang="en">A short end-to-end test shows that registration, messages and storage work together:</p>
+      <ol lang="ru">
+        <li>Откройте веб-клиент <code>https://web.example.com</code> с вашим доменом.</li>
+        <li>Зарегистрируйте два аккаунта: в обычном окне и в приватном. Код подтверждения придёт по SMTP или от Telegram-бота регистрации, смотря что вы включили в Setup.</li>
+        <li>Найдите второй аккаунт по имени пользователя и отправьте ему сообщение.</li>
+        <li>Отправьте вложение, например картинку, и убедитесь, что второй аккаунт её открывает.</li>
+      </ol>
+      <ol lang="en">
+        <li>Open the web client at <code>https://web.example.com</code> with your domain.</li>
+        <li>Register two accounts: one in a normal window and one in a private one. The confirmation code arrives over SMTP or from the registration Telegram bot, depending on what you enabled in Setup.</li>
+        <li>Find the second account by username and send it a message.</li>
+        <li>Send an attachment, for example an image, and make sure the second account can open it.</li>
+      </ol>
+      <p lang="ru">Не пришёл код: смотрите логи <code>notification</code> для SMTP или <code>identity</code> для Telegram. Сообщение не доходит: <code>messages</code> и <code>updates</code>. Вложение не загружается: <code>files</code>, значение <code>MediaHost</code> и ключи S3.</p>
+      <p lang="en">No code arrived: check the <code>notification</code> logs for SMTP or <code>identity</code> for Telegram. The message does not arrive: <code>messages</code> and <code>updates</code>. The attachment does not upload: <code>files</code>, the <code>MediaHost</code> value and the S3 keys.</p>
+      </li>
+      <li class="step" id="zvonki">
+        <span class="idx">08</span>
+        <h3><span lang="ru">Звонки (по желанию)</span><span lang="en">Calls (optional)</span></h3>
+        <p lang="ru">Медиасервер LiveKit запускается только с профилем <code>calls</code>. Он использует ключи из <code>livekit/livekit.yaml</code>, которые вы уже ввели в Setup.</p>
+      <p lang="en">The LiveKit media server starts only with the <code>calls</code> profile. It uses the keys from <code>livekit/livekit.yaml</code> that you already entered in Setup.</p>
+      <figure class="code">
+        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <pre><code>docker compose --profile calls up -d</code></pre>
+      </figure>
+      <p lang="ru">Используйте профиль и в последующих командах <code>up</code>. Сигнализацию <code>livekit.</code> проксирует nginx по WSS. Медиа идёт напрямую: откройте на фаерволе <code>7881/tcp</code> и <code>50000-50200/udp</code>. Если сеть хостинга блокирует эти порты, звонки не установятся, а остальная нода продолжит работать.</p>
+      <p lang="en">Keep the profile in later <code>up</code> commands too. nginx proxies the <code>livekit.</code> signalling over WSS. Media goes directly: open <code>7881/tcp</code> and <code>50000-50200/udp</code> on the firewall. If the hosting network blocks these ports, calls will not connect, while the rest of the node keeps working.</p>
+      </li>
+      <li class="step" id="federaciya">
+        <span class="idx">09</span>
         <h3><span lang="ru">Федерация (по желанию)</span><span lang="en">Federation (optional)</span></h3>
         <p lang="ru">По умолчанию федерация выключена: нода работает сама по себе, пользователи общаются только внутри неё. Чтобы связать её с остальной сетью, заполните ключи сервиса Federation:</p>
       <p lang="en">Federation is off by default: the node works on its own, and users talk only within it. To connect it to the rest of the network, fill in the keys of the Federation service:</p>
@@ -854,7 +439,7 @@ docker compose ps</code></pre>
       </div>
       </li>
       <li class="step" id="obsluzhivanie">
-        <span class="idx">08</span>
+        <span class="idx">10</span>
         <h3><span lang="ru">Обслуживание</span><span lang="en">Maintenance</span></h3>
         <h4 class="sub-h" lang="ru">Логи</h4>
       <h4 class="sub-h" lang="en">Logs</h4>
@@ -887,7 +472,7 @@ docker compose logs -f --tail=200        <span lang="ru"># всё сразу</sp
       <figure class="code">
         <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker compose pull
-docker compose up -d</code></pre>
+docker compose up -d          <span lang="ru"># со звонками: docker compose --profile calls up -d</span><span lang="en"># with calls: docker compose --profile calls up -d</span></code></pre>
       </figure>
       <p lang="ru">Миграции базы сервисы накатывают сами при старте. Сначала снимите бэкап. Не используйте <code>docker compose down -v</code>: эта команда удаляет именованные volumes с данными.</p>
       <p lang="en">Services apply database migrations themselves at startup. Take a backup first. Do not use <code>docker compose down -v</code>: this command deletes the named volumes that hold the data.</p>
@@ -908,7 +493,7 @@ docker compose up -d</code></pre>
       </ul>
       </li>
       <li class="step" id="podderzhka">
-        <span class="idx">09</span>
+        <span class="idx">11</span>
         <h3><span lang="ru">Если что-то не поднялось</span><span lang="en">If something did not start</span></h3>
         <ul lang="ru">
         <li>Сервис перезапускается в цикле — смотрите его логи первым делом: чаще всего он не смог достучаться до Settings либо не нашёл свою запись в конфигурации.</li>
