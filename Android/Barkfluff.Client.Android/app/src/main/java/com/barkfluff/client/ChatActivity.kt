@@ -628,7 +628,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.replyPreviewBar.visibility = View.GONE
         binding.editPreviewBar.visibility = View.GONE
         binding.sendButton.setOnTouchListener(null)
-        binding.sendButton.setImageResource(R.drawable.icon_send)
+        binding.sendButton.setImageResource(R.drawable.icon_send_plane)
         binding.sendButton.contentDescription = getString(R.string.cd_send)
         binding.messageEditText.hint = getString(R.string.federated_first_message_hint)
         // Room owns the first message and its operation ID, including across recreate().
@@ -2463,7 +2463,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.sendButton.isEnabled = !composer.isVoiceStaging && !composer.isSending && !composer.isRestoring && !composer.isRestoringAttachments
         sendButtonVoiceMode = shouldShowVoiceButton()
         binding.sendButton.setImageResource(
-            if (sendButtonVoiceMode) R.drawable.icon_voice else R.drawable.icon_send
+            if (sendButtonVoiceMode) R.drawable.icon_voice else R.drawable.icon_send_plane
         )
         binding.sendButton.contentDescription = getString(
             if (sendButtonVoiceMode) R.string.cd_record_voice else R.string.cd_send
