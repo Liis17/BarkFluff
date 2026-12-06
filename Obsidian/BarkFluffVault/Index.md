@@ -19,7 +19,7 @@
 | [[Backend/GrpcServer]] | Общая backend-инфраструктура, XAuth, health и метрики | [[Backend/GrpcServer-ProjectMap|Карта]] |
 | [[Backend/Identity]] | JWT, challenge auth, OTP и сессии | [[Backend/Identity-Metrics|Метрики]], [[Backend/Identity-ProjectMap|Карта]] |
 | [[Backend/Users]] | Профили, устройства, недавние профили, prekeys и папки чатов | [[Backend/Users-ChatFolders-ClientGuide|ChatFolders-ClientGuide]], [[Backend/Users-Metrics|Метрики]], [[Backend/Users-ProjectMap|Карта]] |
-| [[Backend/Messages]] | Чаты, сообщения, поиск и federation operations | [[Backend/Messages-Metrics|Метрики]], [[Backend/Messages-PinnedMessages-ClientGuide|PinnedMessages-ClientGuide]], [[Backend/Messages-ProjectMap|Карта]], [[Backend/Messages-ChunkHistory-ClientGuide|Чанки истории]] |
+| [[Backend/Messages]] | Чаты, сообщения, поиск и federation operations | [[Backend/Messages-Metrics|Метрики]], [[Backend/Messages-PinnedMessages-ClientGuide|PinnedMessages-ClientGuide]], [[Backend/Messages-ProjectMap|Карта]], [[Backend/Messages-ChunkHistory-ClientGuide|Чанки истории]], [[Backend/Messages-ChatListState-ClientGuide|ChatListState-ClientGuide]] |
 | [[Backend/Files]] | S3, upload/download, превью и стикеры | [[Backend/Files-ProjectMap|Карта]] |
 | [[Backend/Updates]] | Потоки событий и push-routing | [[Backend/Updates-Metrics|Метрики]], [[Backend/Updates-ProjectMap|Карта]] |
 | [[Backend/Onliner]] | Presence и typing/recording | [[Backend/Onliner-Metrics|Метрики]], [[Backend/Onliner-ProjectMap|Карта]] |
