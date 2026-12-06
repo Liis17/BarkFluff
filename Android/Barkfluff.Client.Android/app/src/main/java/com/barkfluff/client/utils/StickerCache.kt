@@ -34,18 +34,7 @@ object StickerCache {
     private fun storePacks(packs: List<StickerPackSection>) {
         if (!::prefs.isInitialized) return
         try {
-            val arr = JSONArray()
-            for (pack in packs) {
-                arr.put(JSONObject().apply {
-                    put("packId", pack.packId)
-                    put("name", pack.name)
-                    put("coverStickerId", pack.coverStickerId)
-                    put("stickers", JSONArray().apply {
-                        pack.stickers.forEach { put(stickerToJson(it)) }
-                    })
-                })
-            }
-            prefs.edit().putString(KEY_PACKS, arr.toString()).apply()
+            prefs.edit().putString(KEY_PACKS, encodePacks(packs)).apply()
             Log.d(TAG, "Saved ${packs.size} packs to cache")
         } catch (e: Exception) {
             Log.e(TAG, "Error saving sticker cache", e)
@@ -59,21 +48,40 @@ object StickerCache {
         if (!::prefs.isInitialized) return null
         try {
             val json = prefs.getString(KEY_PACKS, null) ?: return null
-            val arr = JSONArray(json)
-            val packs = (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                val stickersArr = obj.getJSONArray("stickers")
-                StickerPackSection(
-                    packId = obj.getString("packId"),
-                    name = obj.getString("name"),
-                    coverStickerId = obj.optString("coverStickerId", ""),
-                    stickers = (0 until stickersArr.length()).map { jsonToSticker(stickersArr.getJSONObject(it)) },
-                )
-            }
-            return packs.takeIf { it.isNotEmpty() }
+            return decodePacks(json).takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             Log.e(TAG, "Error loading sticker cache", e)
             return null
+        }
+    }
+
+    /** Формат кэша наборов; internal, чтобы round-trip проверялся тестом без Android-контекста. */
+    internal fun encodePacks(packs: List<StickerPackSection>): String {
+        val arr = JSONArray()
+        for (pack in packs) {
+            arr.put(JSONObject().apply {
+                put("packId", pack.packId)
+                put("name", pack.name)
+                put("coverStickerId", pack.coverStickerId)
+                put("stickers", JSONArray().apply {
+                    pack.stickers.forEach { put(stickerToJson(it)) }
+                })
+            })
+        }
+        return arr.toString()
+    }
+
+    internal fun decodePacks(json: String): List<StickerPackSection> {
+        val arr = JSONArray(json)
+        return (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            val stickersArr = obj.getJSONArray("stickers")
+            StickerPackSection(
+                packId = obj.getString("packId"),
+                name = obj.getString("name"),
+                coverStickerId = obj.optString("coverStickerId", ""),
+                stickers = (0 until stickersArr.length()).map { jsonToSticker(stickersArr.getJSONObject(it)) },
+            )
         }
     }
 

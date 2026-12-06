@@ -20,8 +20,7 @@ object DeepLinkHandler {
      */
     fun parse(uri: Uri): DeepLinkCommand {
         if (uri.host.equals("addstickers", ignoreCase = true)) {
-            val shortName = uri.pathSegments.firstOrNull()?.let(StickerLink::parseShortName)
-            return shortName?.let { DeepLinkCommand.OpenStickerPack(it) } ?: DeepLinkCommand.Unknown
+            return parseStickerPack(uri.pathSegments.firstOrNull())
         }
 
         // uri.schemeSpecificPart даёт "//user-username=li_is" для bf://user-username=li_is
@@ -42,5 +41,11 @@ object DeepLinkHandler {
             "user-username" -> DeepLinkCommand.OpenUserChat(argument)
             else -> DeepLinkCommand.Unknown
         }
+    }
+
+    /** Первый сегмент пути bf://addstickers/<короткое имя>. Без android.net.Uri, поэтому проверяется на JVM. */
+    internal fun parseStickerPack(firstSegment: String?): DeepLinkCommand {
+        val shortName = firstSegment?.let(StickerLink::parseShortName)
+        return shortName?.let { DeepLinkCommand.OpenStickerPack(it) } ?: DeepLinkCommand.Unknown
     }
 }

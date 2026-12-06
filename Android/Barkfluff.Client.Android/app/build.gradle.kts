@@ -385,6 +385,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation("androidx.work:work-testing:2.9.1")
+    // Android-овский org.json в JVM-тестах — заглушка; нужна настоящая реализация для round-trip кэша стикеров.
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.room:room-testing:2.7.1")
     androidTestImplementation("androidx.work:work-testing:2.9.1")
 
