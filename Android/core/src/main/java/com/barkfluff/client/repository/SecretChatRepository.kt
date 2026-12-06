@@ -11,15 +11,18 @@ import com.barkfluff.client.crypto.DurableCryptoCommitException
 import com.barkfluff.client.crypto.InvalidPrekeyStateException
 import com.barkfluff.client.crypto.PrekeyServerUpdateRequiredException
 import com.barkfluff.client.grpc.GrpcApiTransport
-import kotlinx.coroutines.Dispatchers
+import com.barkfluff.client.grpc.SecretChatErrorCodes
+import com.barkfluff.client.grpc.grpcErrorCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.SessionBuilder
 import org.signal.libsignal.protocol.SessionCipher
@@ -35,13 +38,22 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class InvalidPrekeyBundleException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
 
-/** Persistent PQXDH sessions, invite retries, chat metadata, and replay protection. */
+/** Инвайт уже закрыт (принят или отклонён на другом устройстве), истёк или не найден на сервере. */
+class SecretInviteUnavailableException : IllegalStateException("Secret-chat invite is no longer available.")
+
+/** У собеседника нет устройств с PQXDH prekey-bundle. */
+class SecretChatNoDevicesException : IllegalStateException("Secret-chat recipient has no devices with PQXDH prekeys.")
+
+/**
+ * Секретные чаты поверх PQXDH-сессий: исходящая группа инвайтов на все устройства собеседника,
+ * входящие приглашения с расшифрованным приветствием, привязка чата к устройству-победителю,
+ * replay-защита и журнал истории.
+ */
 class SecretChatRepository(
     private val grpc: GrpcApiTransport,
     private val signalStore: BarkFluffSignalStore,
@@ -53,81 +65,74 @@ class SecretChatRepository(
     private val chatStates = ConcurrentHashMap<String, MutableStateFlow<SecretChat?>>()
     private val chatStatesLock = Any()
     private val historyMutex = Mutex()
+    private val revision = MutableStateFlow(0L)
 
-    suspend fun createSecretChat(
-        peerUserId: Long,
-        peerDeviceId: String,
-        initialPlaintext: String,
-    ): Result<SecretChat> = withContext(Dispatchers.IO) {
+    /** Меняется при любом изменении секретных чатов; экран списка пересобирает свои строки. */
+    val chatsRevision: StateFlow<Long> = revision.asStateFlow()
+
+    /**
+     * Создаёт исходящий секретный чат с пользователем: PQXDH-сессия и envelope с приветствием
+     * на каждое устройство собеседника с prekey-bundle, один запрос на сервер.
+     * Если уже есть принятый чат с пользователем или неистёкший исходящий инвайт, возвращает его.
+     */
+    suspend fun createSecretChat(peerUserId: Long, greeting: String): Result<SecretChat> = withContext(Dispatchers.IO) {
         val operation = signalStore.captureOperation()
-        peerLock(peerUserId, peerDeviceId).withLock {
+        peerLock(peerUserId, GROUP_LOCK).withLock {
             try {
                 signalStore.assertCurrent(operation)
-                var existing = findByPeer(peerUserId, peerDeviceId)
-                if (existing != null && !existing.accepted && existing.expiresAtSeconds == 0L) {
-                    // Old metadata had no server expiry. Give it one conservative maximum
-                    // invitation lifetime, persisted once, so it cannot remain stuck forever.
-                    val recovered = existing.copy(expiresAtSeconds = System.currentTimeMillis() / 1000L + INVITE_TTL_SECONDS)
-                    signalStore.transaction(operation) { saveMeta(recovered) }
-                    existing = recovered
+                require(peerUserId > 0 && peerUserId != operation.scope.userId) { "Secret-chat peer is invalid." }
+                val chats = listChats().filter { it.peerUserId == peerUserId }
+                chats.firstOrNull { it.accepted }?.let { return@withLock Result.success(it) }
+                val expired = chats.filter { it.role != SecretChatRole.RECIPIENT && !it.accepted && it.invitationExpired }
+                if (expired.isNotEmpty()) {
+                    signalStore.transaction(operation) { expired.forEach(::removeChatLocked) }
+                    expired.forEach { publishChat(it.id) }
                 }
-                if (existing != null && (existing.accepted || !existing.invitationExpired)) {
-                    if (existing.pendingSend && existing.initialEnvelope != null) {
-                        return@withLock sendPendingInvite(existing, operation).fold(
-                            onSuccess = { Result.success(it) },
-                            onFailure = {
-                                Log.w(tag, "Pending invite remains queued: ${it::class.java.simpleName}")
-                                Result.success(existing)
-                            },
-                        )
-                    }
-                    return@withLock Result.success(existing)
+                chats.firstOrNull { it.role != SecretChatRole.RECIPIENT && !it.accepted && !it.invitationExpired }?.let { pending ->
+                    return@withLock if (pending.pendingSend) sendPendingInvite(pending, operation) else Result.success(pending)
                 }
 
-                val fetched = grpc.fetchPrekeyBundle(peerUserId, peerDeviceId).getOrElse {
-                    return@withLock Result.failure(it)
+                val devices = grpc.listPeerDevices(peerUserId).getOrElse { return@withLock Result.failure(it) }
+                    .filter { it.hasBundle && it.supportsPqxdh && it.deviceId != operation.scope.deviceId }
+                    .map { it.deviceId }
+                    .distinct()
+                    .take(MAX_INVITE_DEVICES)
+                if (devices.isEmpty()) return@withLock Result.failure(SecretChatNoDevicesException())
+
+                val bundles = LinkedHashMap<String, PreKeyBundle>()
+                for (deviceId in devices) {
+                    val fetched = grpc.fetchPrekeyBundle(peerUserId, deviceId).getOrElse { return@withLock Result.failure(it) }
+                    signalStore.assertCurrent(operation)
+                    bundles[deviceId] = fetched.bundle.toLibsignal(deviceId)
                 }
-                signalStore.assertCurrent(operation)
-                val protoBundle = fetched.bundle
-                val bundle = protoBundle.toLibsignal(peerDeviceId)
-                val address = addressFor(peerDeviceId)
-                val chatId = existing?.id ?: UUID.randomUUID().toString()
-                val chat = signalStore.transaction(operation) {
-                    // An expired invitation is replaced: its undelivered initial plaintext must not
-                    // reach history, while its invite ids still map a late acceptance to this chat.
-                    existing?.let { scrubPendingInitial(it.id) }
-                    SessionBuilder(signalStore, address).process(bundle)
-                    val encrypted = SessionCipher(signalStore, address)
-                        .encrypt(initialPlaintext.toByteArray(Charsets.UTF_8))
-                    require(encrypted.type == CiphertextMessage.PREKEY_TYPE) {
-                        "First secret-chat envelope was not a PreKeySignalMessage."
+
+                val chatId = UUID.randomUUID().toString()
+                val pendingEnvelopes = signalStore.transaction(operation) {
+                    bundles.mapValues { (deviceId, bundle) ->
+                        val address = addressFor(deviceId)
+                        SessionBuilder(signalStore, address).process(bundle)
+                        val encrypted = SessionCipher(signalStore, address)
+                            .encrypt(greeting.toByteArray(Charsets.UTF_8))
+                        require(encrypted.type == CiphertextMessage.PREKEY_TYPE) {
+                            "First secret-chat envelope was not a PreKeySignalMessage."
+                        }
+                        encrypted.serialize()
                     }
-                    val envelope = encrypted.serialize()
-                    val sessionBindingId = currentSessionBinding(peerUserId, peerDeviceId)
-                    val created = SecretChat(
-                        id = chatId,
-                        peerUserId = peerUserId,
-                        peerDeviceId = peerDeviceId,
-                        inviteId = existing?.inviteId.orEmpty(),
-                        role = SecretChatRole.INITIATOR,
-                        accepted = false,
-                        inviteIds = existing?.inviteIds.orEmpty(),
-                        pendingAcceptInviteIds = existing?.pendingAcceptInviteIds.orEmpty(),
-                        initialPlaintext = initialPlaintext,
-                        initialEnvelope = envelope,
-                        pendingSend = true,
-                        initialEnvelopeHash = sha256(envelope),
-                        sessionBindingId = sessionBindingId,
-                        expiresAtSeconds = System.currentTimeMillis() / 1000L + INVITE_TTL_SECONDS,
-                    )
-                    saveMeta(created)
-                    signalStore.recordReplay(
-                        inviteReplayKey(operation.scope.userId, operation.scope.deviceId, envelope),
-                        encodeReplay(ReplayRecord(chatId, initialPlaintext, "init:${sha256(envelope)}",
-                            operation.scope.userId, operation.scope.deviceId, System.currentTimeMillis())),
-                    )
-                    created
                 }
+                val chat = SecretChat(
+                    id = chatId,
+                    peerUserId = peerUserId,
+                    peerDeviceId = "",
+                    inviteId = "",
+                    role = SecretChatRole.INITIATOR,
+                    accepted = false,
+                    initialPlaintext = greeting,
+                    pendingSend = true,
+                    initialEnvelopeHash = secretChatSha256(chatId),
+                    expiresAtSeconds = nowSeconds() + SecretChatInviteRules.INVITE_TTL_SECONDS,
+                    pendingEnvelopes = pendingEnvelopes,
+                )
+                signalStore.transaction(operation) { saveMeta(chat) }
                 publishChat(chat.id)
                 signalStore.assertCurrent(operation)
                 sendPendingInvite(chat, operation)
@@ -139,13 +144,19 @@ class SecretChatRepository(
         }
     }
 
-    /** Commits the decrypted initial message and chat before asking the server to accept it. */
-    suspend fun acceptIncomingInvite(
+    /**
+     * Сохраняет входящий инвайт: расшифровывает PreKeySignalMessage сразу при получении, чтобы показать
+     * приветствие до принятия. Повторная доставка того же envelope не расшифровывает его второй раз.
+     * Возвращает null, если чат с этим инвайтом уже закрыт локально.
+     */
+    suspend fun receiveIncomingInvite(
         inviteId: String,
+        inviteGroupId: String,
         senderUserId: Long,
         senderDeviceId: String,
         initialEnvelope: ByteArray,
-    ): Result<Pair<SecretChat, String>> = withContext(Dispatchers.IO) {
+        serverExpiresAtSeconds: Long,
+    ): Result<IncomingInvite?> = withContext(Dispatchers.IO) {
         val operation = signalStore.captureOperation()
         peerLock(senderUserId, senderDeviceId).withLock {
             try {
@@ -153,70 +164,106 @@ class SecretChatRepository(
                 require(inviteId.isNotBlank() && senderUserId > 0 && senderDeviceId.isNotBlank() && initialEnvelope.isNotEmpty()) {
                     "Secret-chat invite is incomplete."
                 }
+                val now = nowSeconds()
                 val replayKey = inviteReplayKey(senderUserId, senderDeviceId, initialEnvelope)
-                val accepted = signalStore.transaction(operation) {
+                val received = signalStore.transaction(operation) {
                     val duplicate = signalStore.readReplay(replayKey)
                     if (duplicate != null) {
                         val replay = decodeReplay(duplicate)
                         val existing = replay.chatId.takeIf(String::isNotBlank)?.let(::getChat)
-                            ?: findByPeer(senderUserId, senderDeviceId)
-                        // A prekey message can arrive before its invitation. Its ratchet was
-                        // already consumed, so recover the pending plaintext instead of decrypting twice.
-                        check(existing != null || replay.pending) { "Invite was already removed" }
-                        val activeBinding = currentSessionBinding(senderUserId, senderDeviceId)
-                        val createdFromReplay = existing == null
-                        val updated = (existing ?: SecretChat(
-                            UUID.randomUUID().toString(), senderUserId, senderDeviceId, "",
-                            SecretChatRole.RECIPIENT, true,
-                        )).withInvite(inviteId, accepted = true).copy(
-                            initialEnvelopeHash = if (createdFromReplay) sha256(initialEnvelope) else existing?.initialEnvelopeHash,
-                            sessionBindingId = activeBinding,
-                        )
-                        saveMeta(updated)
-                        signalStore.updateReplay(replayKey, encodeReplay(replay.copy(chatId = updated.id)))
-                        updated to replay.plaintext
-                    } else {
-                        val address = addressFor(senderDeviceId)
-                        val cipher = SessionCipher(signalStore, address)
-                        val plaintext = String(cipher.decrypt(PreKeySignalMessage(initialEnvelope)), Charsets.UTF_8)
-                        val existing = findByPeer(senderUserId, senderDeviceId)
-                        val sessionBindingId = currentSessionBinding(senderUserId, senderDeviceId)
-                        val chat = if (existing == null) {
-                            SecretChat(
-                                id = UUID.randomUUID().toString(),
-                                peerUserId = senderUserId,
-                                peerDeviceId = senderDeviceId,
-                                inviteId = inviteId,
-                                role = SecretChatRole.RECIPIENT,
-                                accepted = true,
-                                inviteIds = setOf(inviteId),
-                                pendingAcceptInviteIds = setOf(inviteId),
-                                initialPlaintext = plaintext,
-                                initialEnvelope = null,
-                                pendingSend = false,
-                                initialEnvelopeHash = sha256(initialEnvelope),
-                                sessionBindingId = sessionBindingId,
-                            )
-                        } else {
-                            existing.withInvite(inviteId, accepted = true).copy(
-                                role = if (existing.role == SecretChatRole.INITIATOR) SecretChatRole.BOTH else existing.role,
-                                initialPlaintext = existing.initialPlaintext.ifBlank { plaintext },
-                                sessionBindingId = sessionBindingId,
-                            )
-                        }
-                        saveMeta(chat)
-                        signalStore.recordReplay(replayKey, encodeReplay(ReplayRecord(
-                            chat.id, plaintext, "init:${sha256(initialEnvelope)}", senderUserId,
-                            senderDeviceId, System.currentTimeMillis(), sessionBindingId = sessionBindingId,
-                        )))
-                        chat to plaintext
+                        return@transaction existing?.let { IncomingInvite(it, isNew = false) }
                     }
+                    val plaintext = String(
+                        SessionCipher(signalStore, addressFor(senderDeviceId)).decrypt(PreKeySignalMessage(initialEnvelope)),
+                        Charsets.UTF_8,
+                    )
+                    val binding = currentSessionBinding(senderUserId, senderDeviceId)
+                    val expiresAt = SecretChatInviteRules.incomingExpiresAt(serverExpiresAtSeconds, now)
+                    val envelopeHash = secretChatSha256(initialEnvelope)
+                    // A chat that is already accepted keeps its history; the new invite only replaces its session.
+                    val existing = findByPeer(senderUserId, senderDeviceId)?.takeIf { it.role == SecretChatRole.RECIPIENT || it.accepted }
+                    val chat = when {
+                        existing == null -> SecretChat(
+                            id = UUID.randomUUID().toString(),
+                            peerUserId = senderUserId,
+                            peerDeviceId = senderDeviceId,
+                            inviteId = inviteId,
+                            role = SecretChatRole.RECIPIENT,
+                            accepted = false,
+                            inviteIds = setOf(inviteId),
+                            initialPlaintext = plaintext,
+                            initialEnvelopeHash = envelopeHash,
+                            expiresAtSeconds = expiresAt,
+                            sessionBindingId = binding,
+                            inviteGroupId = inviteGroupId,
+                        )
+                        existing.accepted -> existing.copy(
+                            inviteIds = existing.inviteIds + inviteId,
+                            sessionBindingId = binding,
+                        )
+                        else -> existing.copy(
+                            inviteId = inviteId,
+                            inviteIds = existing.inviteIds + inviteId,
+                            initialPlaintext = plaintext,
+                            initialEnvelopeHash = envelopeHash,
+                            expiresAtSeconds = expiresAt,
+                            sessionBindingId = binding,
+                            inviteGroupId = inviteGroupId,
+                        )
+                    }
+                    saveMeta(chat)
+                    signalStore.recordReplay(
+                        replayKey,
+                        encodeReplay(
+                            ReplayRecord(
+                                chatId = chat.id,
+                                plaintext = plaintext,
+                                messageId = "init:$envelopeHash",
+                                senderUserId = senderUserId,
+                                senderDeviceId = senderDeviceId,
+                                sentAtMillis = now * 1000L,
+                                sessionBindingId = binding,
+                            ),
+                        ),
+                    )
+                    IncomingInvite(chat, isNew = !chat.accepted)
                 }
                 signalStore.assertCurrent(operation)
-                val chat = accepted.first
-                publishChat(chat.id)
-                acceptPendingInvites(chat, operation)
-                Result.success(chat to accepted.second)
+                received?.chat?.let { publishChat(it.id) }
+                if (received?.chat?.accepted == true) {
+                    // The chat already exists; accept the new invite best-effort so the sender can bind its session.
+                    signalStore.assertCurrent(operation)
+                    grpc.acceptSecretChatInvite(inviteId)
+                }
+                Result.success(received)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(tag, "receiveIncomingInvite failed: ${e::class.java.simpleName}")
+                Result.failure(e)
+            }
+        }
+    }
+
+    /**
+     * Принимает входящий инвайт. Чат становится принятым локально сразу, серверный accept повторяется
+     * при сбое. Если сервер ответил «инвайт не найден», приглашение и чат удаляются.
+     */
+    suspend fun acceptIncomingInvite(inviteId: String): Result<SecretChat> = withContext(Dispatchers.IO) {
+        val operation = signalStore.captureOperation()
+        val candidate = findIncomingInvite(inviteId) ?: return@withContext Result.failure(SecretInviteUnavailableException())
+        peerLock(candidate.peerUserId, candidate.peerDeviceId).withLock {
+            try {
+                signalStore.assertCurrent(operation)
+                val accepted = signalStore.transaction(operation) {
+                    val current = findIncomingInvite(inviteId) ?: return@transaction null
+                    current.copy(accepted = true, pendingAcceptInviteIds = current.pendingAcceptInviteIds + inviteId)
+                        .also(::saveMeta)
+                } ?: return@withLock Result.failure(SecretInviteUnavailableException())
+                publishChat(accepted.id)
+                when (flushPendingAccept(accepted.id, inviteId, operation)) {
+                    AcceptOutcome.REMOVED -> Result.failure(SecretInviteUnavailableException())
+                    AcceptOutcome.DONE, AcceptOutcome.PENDING -> Result.success(getChat(accepted.id) ?: accepted)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w(tag, "acceptIncomingInvite failed: ${e::class.java.simpleName}")
@@ -225,40 +272,45 @@ class SecretChatRepository(
         }
     }
 
-    suspend fun rejectIncomingInvite(inviteId: String): Result<Unit> {
+    /** Отклоняет входящий инвайт на сервере и удаляет чат и сессию локально. */
+    suspend fun rejectIncomingInvite(inviteId: String): Result<Unit> = withContext(Dispatchers.IO) {
         val operation = signalStore.captureOperation()
         signalStore.assertCurrent(operation)
         val result = grpc.rejectSecretChatInvite(inviteId)
         signalStore.assertCurrent(operation)
-        return result
+        val closedOnServer = result.isSuccess || result.exceptionOrNull()?.grpcErrorCode() == SecretChatErrorCodes.INVITE_NOT_FOUND
+        if (!closedOnServer) return@withContext result
+        dropIncomingInvite(operation, inviteId)
+        Result.success(Unit)
     }
 
-    /** Mark a server resolution against any invite id created by a retry or crossed invite. */
-    fun markInviteResolution(inviteId: String, accepted: Boolean) {
+    /** Инвайт принят или отклонён на другом устройстве этого пользователя: локальная копия удаляется. */
+    fun markInvitedElsewhere(inviteId: String) {
+        dropIncomingInvite(signalStore.captureOperation(), inviteId)
+    }
+
+    /**
+     * Резолюция исходящей группы инвайтов. Принятие привязывает чат к устройству [recipientDeviceId]
+     * и удаляет сессии остальных кандидатов; отклонение закрывает чат целиком.
+     */
+    fun markInviteResolution(inviteId: String, accepted: Boolean, recipientDeviceId: String = "") {
         val operation = signalStore.captureOperation()
-        var changedChatId: String? = null
-        signalStore.transaction(operation) {
-            val chat = findByInviteId(inviteId) ?: return@transaction
-            changedChatId = chat.id
+        val changed = signalStore.transaction(operation) {
+            val chat = findByInviteId(inviteId) ?: return@transaction null
+            if (chat.role == SecretChatRole.RECIPIENT || chat.accepted) return@transaction null
             if (accepted) {
-                saveMeta(chat.copy(accepted = true, pendingSend = false))
-            } else if (!chat.accepted) {
-                val remaining = chat.inviteIds - inviteId
-                if (remaining.isEmpty() && chat.pendingSend) {
-                    // A replacement invitation is still queued; only the old id is resolved.
-                    saveMeta(chat.copy(inviteId = "", inviteIds = emptySet()))
-                } else if (remaining.isEmpty()) {
-                    scrubPendingInitial(chat.id)
-                    signalStore.writeMetadata(secretChatMetadataKey(chat.id), null)
-                } else {
-                    saveMeta(chat.copy(inviteId = remaining.first(), inviteIds = remaining))
+                val winner = recipientDeviceId.ifBlank {
+                    chat.candidates.entries.firstOrNull { it.value == inviteId }?.key.orEmpty()
                 }
+                if (winner.isBlank()) return@transaction null
+                bindWinnerLocked(chat, winner)
+            } else {
+                removeChatLocked(chat)
             }
+            chat.id
         }
-        changedChatId?.let(::publishChat)
+        changed?.let(::publishChat)
     }
-
-    fun markInitiatorChatAccepted(inviteId: String) = markInviteResolution(inviteId, accepted = true)
 
     suspend fun forgetChat(chatId: String) = withContext(Dispatchers.IO) {
         historyMutex.withLock {
@@ -319,7 +371,7 @@ class SecretChatRepository(
                         // not turn it into a send failure that invites a duplicate resend.
                         try {
                             signalStore.transaction(operation) {
-                                signalStore.recordReplay("message:out:${sha256("${chat.id}|${sent.messageId}")}",
+                                signalStore.recordReplay("message:out:${secretChatSha256("${chat.id}|${sent.messageId}")}",
                                     encodeReplay(ReplayRecord(chat.id, plaintext, "out:${sent.messageId}",
                                         operation.scope.userId, operation.scope.deviceId, System.currentTimeMillis())))
                             }
@@ -389,7 +441,10 @@ class SecretChatRepository(
                         cipher.decrypt(SignalMessage(raw))
                     }
                     val text = String(plaintextBytes, Charsets.UTF_8)
-                    val existingChat = findByPeer(senderUserId, senderDeviceId)
+                    // A message from a candidate device means that device accepted; bind the chat to it.
+                    val existingChat = findByPeer(senderUserId, senderDeviceId) ?: findCandidateChat(senderUserId, senderDeviceId)?.also {
+                        bindWinnerLocked(it, senderDeviceId)
+                    }?.let { getChat(it.id) }
                     val sessionBindingId = currentSessionBinding(senderUserId, senderDeviceId)
                     val chat = if (existingChat == null) null else existingChat.copy(sessionBindingId = sessionBindingId).also {
                         if (it.sessionBindingId != existingChat.sessionBindingId) saveMeta(it)
@@ -485,14 +540,14 @@ class SecretChatRepository(
             acks.toSet()
         }
 
-    // Upgrade the initial metadata written by the previous snapshot format exactly once.
+    /** Приветствие чата переносится в историю один раз: ключ совпадает с replay-ключом инвайта. */
     private fun migrateInitialHistory(chat: SecretChat, operation: CryptoOperation) {
         if (chat.initialPlaintext.isEmpty()) return
-        val hash = chat.initialEnvelopeHash ?: chat.initialEnvelope?.let(::sha256) ?: return
-        val outgoing = chat.initialEnvelope != null
+        val hash = chat.initialEnvelopeHash ?: return
+        val outgoing = chat.role != SecretChatRole.RECIPIENT
         val userId = if (outgoing) operation.scope.userId else chat.peerUserId
         val deviceId = if (outgoing) operation.scope.deviceId else chat.peerDeviceId
-        val key = "invite:${sha256("$userId|$deviceId|$hash")}"
+        val key = "invite:${secretChatSha256("$userId|$deviceId|$hash")}"
         signalStore.transaction(operation) {
             val existing = signalStore.readReplay(key)?.let(::decodeReplay)
             if (existing == null) {
@@ -563,23 +618,52 @@ class SecretChatRepository(
 
     suspend fun awaitHistoryIdle() { historyMutex.withLock { } }
 
-    /** Retries durable invite sends and accepts after process restart or a returned network. */
+    /**
+     * Повторяет отложенные отправки групп инвайтов и серверные accept после перезапуска или возврата сети.
+     */
     suspend fun retryPendingOperations() = withContext(Dispatchers.IO) {
         val operation = runCatching { signalStore.captureOperation() }.getOrNull() ?: return@withContext
         val chats = runCatching { listChats() }.getOrNull() ?: return@withContext
         for (chat in chats) {
             runCatching {
-                peerLock(chat.peerUserId, chat.peerDeviceId).withLock {
+                peerLock(chat.peerUserId, GROUP_LOCK).withLock {
                     signalStore.assertCurrent(operation)
-                    if (chat.pendingSend && !chat.invitationExpired && chat.initialEnvelope != null) sendPendingInvite(chat, operation)
                     val current = getChat(chat.id) ?: return@withLock
-                    acceptPendingInvites(current, operation)
+                    if (current.pendingSend && !current.invitationExpired && current.pendingEnvelopes.isNotEmpty()) {
+                        sendPendingInvite(current, operation)
+                    }
+                }
+                val latest = getChat(chat.id) ?: return@runCatching
+                for (inviteId in latest.pendingAcceptInviteIds) {
+                    flushPendingAccept(latest.id, inviteId, operation)
                 }
             }.onFailure {
                 if (it is CancellationException) throw it
                 Log.w(tag, "Secret chat retry remains pending: ${it::class.java.simpleName}")
             }
         }
+    }
+
+    /**
+     * Сверяет локальные входящие приглашения с сервером (список ожидающих на этом устройстве) и удаляет
+     * закрытые или истёкшие. Исходящие инвайты с истёкшим сроком тоже удаляются. Возвращает ID
+     * входящих приглашений, которые были удалены.
+     */
+    suspend fun reconcileIncomingInvites(serverPendingIds: Set<String>?): List<String> = withContext(Dispatchers.IO) {
+        val operation = signalStore.captureOperation()
+        val now = nowSeconds()
+        val removed = signalStore.transaction(operation) {
+            val chats = listChats()
+            val staleIncoming = chats.filter {
+                it.role == SecretChatRole.RECIPIENT && !it.accepted &&
+                    SecretChatInviteRules.incomingInviteIsStale(it.inviteId, it.expiresAtSeconds, serverPendingIds, now)
+            }
+            val expiredOutgoing = chats.filter { it.role != SecretChatRole.RECIPIENT && !it.accepted && it.invitationExpired }
+            (staleIncoming + expiredOutgoing).forEach(::removeChatLocked)
+            staleIncoming
+        }
+        removed.forEach { publishChat(it.id) }
+        removed.map { it.inviteId }
     }
 
     fun listChats(): List<SecretChat> = signalStore.allMetadata(SECRET_CHAT_NAMESPACE)
@@ -641,16 +725,26 @@ class SecretChatRepository(
         chatStates.getOrPut(chatId) { MutableStateFlow(getChat(chatId)) }.asStateFlow()
     }
 
+    /** Принятый или связанный чат с этим устройством собеседника. Пустое устройство не совпадает ни с чем. */
     fun findByPeer(peerUserId: Long, peerDeviceId: String): SecretChat? =
-        listChats().firstOrNull { it.peerUserId == peerUserId && it.peerDeviceId == peerDeviceId }
+        if (peerDeviceId.isBlank()) null
+        else listChats().firstOrNull { it.peerUserId == peerUserId && it.peerDeviceId == peerDeviceId }
+
+    /** Исходящая группа инвайтов, в которой устройство [deviceId] указано кандидатом. */
+    private fun findCandidateChat(peerUserId: Long, deviceId: String): SecretChat? =
+        listChats().firstOrNull {
+            it.peerUserId == peerUserId && it.role != SecretChatRole.RECIPIENT && !it.accepted && deviceId in it.candidates
+        }
 
     private fun publishChat(chatId: String) {
         synchronized(chatStatesLock) {
             chatStates[chatId]?.value = runCatching { getChat(chatId) }.getOrNull()
         }
+        revision.update { it + 1 }
     }
 
     private fun currentSessionBinding(peerUserId: Long, peerDeviceId: String): String? {
+        if (peerDeviceId.isBlank()) return null
         val address = addressFor(peerDeviceId)
         if (!signalStore.containsSession(address)) return null
         val record = signalStore.loadSession(address)
@@ -670,8 +764,11 @@ class SecretChatRepository(
                     signalStore.forgetSecretChats()
                 }
             }
-            if (removed != null) synchronized(chatStatesLock) {
-                chatStates.values.forEach { it.value = null }
+            if (removed != null) {
+                synchronized(chatStatesLock) {
+                    chatStates.values.forEach { it.value = null }
+                }
+                revision.update { it + 1 }
             }
             failures.firstOrNull()?.let { first ->
                 failures.drop(1).forEach(first::addSuppressed)
@@ -680,21 +777,95 @@ class SecretChatRepository(
         }
     }
 
-    private suspend fun sendPendingInvite(chat: SecretChat, operation: CryptoOperation): Result<SecretChat> {
-        val envelope = chat.initialEnvelope
-            ?: return Result.failure(InvalidPrekeyStateException("Pending secret-chat invite has no encrypted envelope."))
-        signalStore.assertCurrent(operation)
-        val sent = grpc.sendSecretChatInvite(chat.peerUserId, chat.peerDeviceId, envelope).getOrElse {
-            return Result.failure(it)
+    private fun findIncomingInvite(inviteId: String): SecretChat? =
+        listChats().firstOrNull {
+            it.role == SecretChatRole.RECIPIENT && !it.accepted && (inviteId == it.inviteId || inviteId in it.inviteIds)
         }
+
+    /** Удаляет входящее приглашение локально; replay-маркеры сохраняются. */
+    private fun dropIncomingInvite(operation: CryptoOperation, inviteId: String) {
+        val removed = signalStore.transaction(operation) {
+            val chat = findIncomingInvite(inviteId) ?: return@transaction null
+            removeChatLocked(chat)
+            chat.id
+        }
+        removed?.let(::publishChat)
+    }
+
+    /**
+     * Удаляет чат и его недоставленный plaintext; сессии устройств удаляются, если на них не ссылается
+     * другой чат. Вызывается внутри транзакции.
+     */
+    private fun removeChatLocked(chat: SecretChat) {
+        scrubPendingInitial(chat.id)
+        signalStore.writeMetadata(secretChatMetadataKey(chat.id), null)
+        deleteSessionsIfUnused((setOf(chat.peerDeviceId) + chat.candidates.keys).filter(String::isNotBlank), chat.id)
+    }
+
+    /** Исходящая группа становится чатом с [winner]; сессии остальных кандидатов удаляются. */
+    private fun bindWinnerLocked(chat: SecretChat, winner: String) {
+        val winnerInviteId = chat.candidates[winner] ?: chat.inviteId
+        saveMeta(
+            chat.copy(
+                peerDeviceId = winner,
+                inviteId = winnerInviteId,
+                accepted = true,
+                pendingSend = false,
+                candidates = emptyMap(),
+                pendingEnvelopes = emptyMap(),
+            ),
+        )
+        deleteSessionsIfUnused(chat.candidates.keys - winner, chat.id)
+    }
+
+    private fun deleteSessionsIfUnused(devices: Collection<String>, excludingChatId: String) {
+        if (devices.isEmpty()) return
+        val others = listChats().filter { it.id != excludingChatId }
+        devices.distinct()
+            .filter { device -> others.none { other -> other.peerDeviceId == device || device in other.candidates.keys } }
+            .forEach { signalStore.deleteSession(addressFor(it)) }
+    }
+
+    private enum class AcceptOutcome { DONE, PENDING, REMOVED }
+
+    /** Серверный accept входящего инвайта. «Не найден» означает, что приглашение закрыто — чат удаляется. */
+    private suspend fun flushPendingAccept(chatId: String, inviteId: String, operation: CryptoOperation): AcceptOutcome {
+        signalStore.assertCurrent(operation)
+        val result = grpc.acceptSecretChatInvite(inviteId)
+        signalStore.assertCurrent(operation)
+        if (result.isSuccess) {
+            signalStore.transaction(operation) {
+                getChat(chatId)?.let { saveMeta(it.copy(pendingAcceptInviteIds = it.pendingAcceptInviteIds - inviteId)) }
+            }
+            publishChat(chatId)
+            return AcceptOutcome.DONE
+        }
+        if (result.exceptionOrNull()?.grpcErrorCode() == SecretChatErrorCodes.INVITE_NOT_FOUND) {
+            signalStore.transaction(operation) { getChat(chatId)?.let(::removeChatLocked) }
+            publishChat(chatId)
+            return AcceptOutcome.REMOVED
+        }
+        Log.w(tag, "AcceptSecretChatInvite remains pending: ${result.exceptionOrNull()?.javaClass?.simpleName}")
+        return AcceptOutcome.PENDING
+    }
+
+    /** Отправляет группу инвайтов одним запросом; при успехе сохраняет ID групп и кандидатов. */
+    private suspend fun sendPendingInvite(chat: SecretChat, operation: CryptoOperation): Result<SecretChat> {
+        if (chat.pendingEnvelopes.isEmpty()) {
+            return Result.failure(InvalidPrekeyStateException("Pending secret-chat invite has no encrypted envelopes."))
+        }
+        signalStore.assertCurrent(operation)
+        val sent = grpc.sendSecretChatUserInvite(chat.peerUserId, chat.pendingEnvelopes.map { it.key to it.value })
+            .getOrElse { return Result.failure(it) }
         signalStore.assertCurrent(operation)
         val updated = signalStore.transaction(operation) {
             val current = getChat(chat.id)
                 ?: throw InvalidPrekeyStateException("Pending secret-chat metadata disappeared.")
-            val inviteIds = current.inviteIds + sent.inviteId
             current.copy(
-                inviteId = current.inviteId.ifBlank { sent.inviteId },
-                inviteIds = inviteIds,
+                inviteGroupId = sent.inviteGroupId,
+                inviteIds = sent.invites.values.toSet(),
+                candidates = sent.invites,
+                pendingEnvelopes = emptyMap(),
                 pendingSend = false,
                 expiresAtSeconds = sent.expiresAtSeconds.takeIf { it > 0 } ?: current.expiresAtSeconds,
             ).also(::saveMeta)
@@ -703,113 +874,28 @@ class SecretChatRepository(
         return Result.success(updated)
     }
 
-    private suspend fun acceptPendingInvites(chat: SecretChat, operation: CryptoOperation) {
-        for (inviteId in chat.pendingAcceptInviteIds) {
-            signalStore.assertCurrent(operation)
-            val result = grpc.acceptSecretChatInvite(inviteId)
-            signalStore.assertCurrent(operation)
-            if (result.isSuccess) {
-                signalStore.transaction(operation) {
-                    val current = getChat(chat.id) ?: return@transaction
-                    saveMeta(current.copy(pendingAcceptInviteIds = current.pendingAcceptInviteIds - inviteId))
-                }
-                publishChat(chat.id)
-            } else {
-                Log.w(tag, "AcceptSecretChatInvite remains pending: ${result.exceptionOrNull()?.javaClass?.simpleName}")
-            }
-        }
-    }
-
     private fun peerLock(userId: Long, deviceId: String): Mutex =
         peerLocks.getOrPut("$userId::$deviceId") { Mutex() }
 
     private fun addressFor(peerDeviceId: String): SignalProtocolAddress = SignalProtocolAddress(peerDeviceId, 1)
 
     private fun saveMeta(chat: SecretChat) {
-        signalStore.writeMetadata(secretChatMetadataKey(chat.id), encodeChat(chat))
+        signalStore.writeMetadata(secretChatMetadataKey(chat.id), SecretChatMetadataCodec.encode(chat))
     }
 
     private fun decodeMeta(chatId: String, encoded: String): SecretChat? = try {
-        if (encoded.contains('|')) decodeLegacyMeta(chatId, encoded) else decodeChat(chatId, encoded)
+        SecretChatMetadataCodec.decode(chatId, encoded)
     } catch (e: Exception) {
         if (e is CancellationException) throw e
         Log.w(tag, "Could not decode secret-chat metadata: ${e::class.java.simpleName}")
         null
     }
 
-    private fun decodeLegacyMeta(chatId: String, encoded: String): SecretChat? {
-        val parts = encoded.split('|')
-        if (parts.size < 5) return null
-        return SecretChat(
-            id = chatId,
-            peerUserId = parts[0].toLong(),
-            peerDeviceId = parts[1],
-            inviteId = parts[2],
-            role = SecretChatRole.valueOf(parts[3]),
-            accepted = parts[4] == "1",
-            inviteIds = setOf(parts[2]).filter(String::isNotBlank).toSet(),
-        )
-    }
-
-    private fun encodeChat(chat: SecretChat): String {
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use { output ->
-            output.writeInt(CHAT_METADATA_VERSION)
-            output.writeLong(chat.peerUserId)
-            output.writeString(chat.peerDeviceId)
-            output.writeString(chat.inviteId)
-            output.writeString(chat.role.name)
-            output.writeBoolean(chat.accepted)
-            output.writeStrings(chat.inviteIds)
-            output.writeStrings(chat.pendingAcceptInviteIds)
-            output.writeString(chat.initialPlaintext)
-            output.writeByteArray(chat.initialEnvelope)
-            output.writeBoolean(chat.pendingSend)
-            output.writeString(chat.initialEnvelopeHash.orEmpty())
-            output.writeLong(chat.expiresAtSeconds)
-            output.writeString(chat.sessionBindingId.orEmpty())
-        }
-        return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-    }
-
-    private fun decodeChat(chatId: String, encoded: String): SecretChat {
-        DataInputStream(ByteArrayInputStream(Base64.decode(encoded, Base64.NO_WRAP))).use { input ->
-            val version = input.readInt()
-            require(version in 2..CHAT_METADATA_VERSION) { "Unknown secret-chat metadata version" }
-            return SecretChat(
-                id = chatId,
-                peerUserId = input.readLong(),
-                peerDeviceId = input.readString(),
-                inviteId = input.readString(),
-                role = SecretChatRole.valueOf(input.readString()),
-                accepted = input.readBoolean(),
-                inviteIds = input.readStrings(),
-                pendingAcceptInviteIds = input.readStrings(),
-                initialPlaintext = input.readString(),
-                initialEnvelope = input.readByteArray(),
-                pendingSend = input.readBoolean(),
-                initialEnvelopeHash = input.readString().ifBlank { null },
-                expiresAtSeconds = if (version >= 3) input.readLong() else 0,
-                sessionBindingId = if (version >= 4) input.readString().ifBlank { null } else null,
-            )
-        }
-    }
-
-    private fun SecretChat.withInvite(inviteId: String, accepted: Boolean): SecretChat {
-        val ids = inviteIds + inviteId
-        return copy(
-            inviteId = this.inviteId.ifBlank { inviteId },
-            inviteIds = ids,
-            pendingAcceptInviteIds = if (inviteId in inviteIds) pendingAcceptInviteIds else pendingAcceptInviteIds + inviteId,
-            accepted = this.accepted || accepted,
-        )
-    }
-
     private fun inviteReplayKey(senderUserId: Long, senderDeviceId: String, envelope: ByteArray): String =
-        "invite:${sha256("$senderUserId|$senderDeviceId|${sha256(envelope)}")}"
+        "invite:${secretChatSha256("$senderUserId|$senderDeviceId|${secretChatSha256(envelope)}")}"
 
     private fun messageReplayKey(senderUserId: Long, senderDeviceId: String, messageId: String): String =
-        "message:${sha256("$senderUserId|$senderDeviceId|$messageId")}"
+        "message:${secretChatSha256("$senderUserId|$senderDeviceId|$messageId")}"
 
     private fun encodeReplay(record: ReplayRecord): String {
         val bytes = ByteArrayOutputStream()
@@ -841,17 +927,6 @@ class SecretChatRepository(
             }
         }
 
-    private fun DataOutputStream.writeStrings(values: Set<String>) {
-        writeInt(values.size)
-        values.sorted().forEach { writeString(it) }
-    }
-
-    private fun DataInputStream.readStrings(): Set<String> {
-        val size = readInt()
-        require(size in 0..MAX_INVITE_IDS) { "Invalid invite id count" }
-        return buildSet { repeat(size) { add(readString()) } }
-    }
-
     private fun DataOutputStream.writeString(value: String) {
         val bytes = value.toByteArray(StandardCharsets.UTF_8)
         writeInt(bytes.size)
@@ -864,41 +939,37 @@ class SecretChatRepository(
         return String(ByteArray(size).also(::readFully), StandardCharsets.UTF_8)
     }
 
-    private fun DataOutputStream.writeByteArray(value: ByteArray?) {
-        if (value == null) writeInt(-1) else {
-            writeInt(value.size)
-            write(value)
-        }
-    }
-
-    private fun DataInputStream.readByteArray(): ByteArray? {
-        val size = readInt()
-        if (size == -1) return null
-        require(size in 0..MAX_METADATA_BYTES) { "Invalid secret-chat envelope size" }
-        return ByteArray(size).also(::readFully)
-    }
-
     data class SecretChat(
         val id: String,
         val peerUserId: Long,
+        /** Устройство собеседника, к которому привязан чат; пусто, пока исходящая группа инвайтов открыта. */
         val peerDeviceId: String,
         val inviteId: String,
         val role: SecretChatRole,
         val accepted: Boolean,
         val inviteIds: Set<String> = inviteId.takeIf(String::isNotBlank)?.let(::setOf).orEmpty(),
         val pendingAcceptInviteIds: Set<String> = emptySet(),
+        /** Приветствие, которое ещё не перенесено в историю чата. */
         val initialPlaintext: String = "",
-        val initialEnvelope: ByteArray? = null,
         val pendingSend: Boolean = false,
         val initialEnvelopeHash: String? = null,
         val expiresAtSeconds: Long = 0,
         val sessionBindingId: String? = null,
+        /** ID группы инвайтов исходящего чата или входящего приглашения. */
+        val inviteGroupId: String = "",
+        /** Исходящая группа: устройство собеседника → ID его инвайта, пока чат не привязан. */
+        val candidates: Map<String, String> = emptyMap(),
+        /** Исходящая группа: устройство собеседника → PreKeySignalMessage, ещё не отправленный на сервер. */
+        val pendingEnvelopes: Map<String, ByteArray> = emptyMap(),
     ) {
         val invitationExpired: Boolean get() = !accepted && expiresAtSeconds > 0 &&
-            expiresAtSeconds <= System.currentTimeMillis() / 1000L
+            expiresAtSeconds <= nowSeconds()
     }
 
     enum class SecretChatRole { INITIATOR, RECIPIENT, BOTH }
+
+    /** Входящее приглашение, сохранённое локально. [isNew] — оно должно появиться в списке и уведомлении. */
+    data class IncomingInvite(val chat: SecretChat, val isNew: Boolean)
 
     data class DecryptedSecret(
         val messageId: String,
@@ -922,20 +993,15 @@ class SecretChatRepository(
 
     companion object {
         private const val SECRET_CHAT_NAMESPACE = "secret_chat::"
-        private const val CHAT_METADATA_VERSION = 4
-        private const val INVITE_TTL_SECONDS = 24 * 60 * 60L
-        private const val MAX_INVITE_IDS = 1000
+        private const val MAX_INVITE_DEVICES = 20
         private const val MAX_METADATA_BYTES = 16 * 1024 * 1024
         private const val ACK_TIMEOUT_MS = 15_000L
+        /** Ключ блокировки исходящих инвайтов собеседника (все его устройства сразу). */
+        private const val GROUP_LOCK = "*"
 
         private fun secretChatMetadataKey(chatId: String) = "$SECRET_CHAT_NAMESPACE$chatId"
 
-
-        private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-            .digest(bytes)
-            .joinToString("") { "%02x".format(it) }
-
-        private fun sha256(value: String): String = sha256(value.toByteArray(StandardCharsets.UTF_8))
+        private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
     }
 }
 

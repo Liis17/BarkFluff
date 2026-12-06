@@ -339,7 +339,13 @@
             android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
-            android:name=".CreateEncryptedChatActivity"
+            android:name=".NewPrivateChatActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".NewSecretChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
             android:windowSoftInputMode="adjustResize" />

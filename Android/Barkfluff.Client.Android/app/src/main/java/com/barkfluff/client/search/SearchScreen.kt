@@ -88,7 +88,6 @@ import com.barkfluff.client.view.AvatarView
 
 @Composable
 fun SearchScreen(
-    isPrivateMode: Boolean,
     uiState: SearchUiState,
     isActionInProgress: Boolean,
     onQueryChanged: (String) -> Unit,
@@ -120,11 +119,7 @@ fun SearchScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             SearchHeader(
                 query = uiState.query,
-                placeholder = if (isPrivateMode) {
-                    stringResourceCompat(R.string.search_private_hint)
-                } else {
-                    stringResourceCompat(R.string.search_users_hint)
-                },
+                placeholder = stringResourceCompat(R.string.search_users_hint),
                 focusRequester = focusRequester,
                 onQueryChanged = onQueryChanged,
                 onSubmit = onSubmit,
@@ -141,7 +136,6 @@ fun SearchScreen(
                 SearchPhaseTransition(uiState.phase) { phase ->
                     SearchPhaseContent(
                         phase = phase,
-                        isPrivateMode = isPrivateMode,
                         uiState = uiState,
                         isActionInProgress = isActionInProgress,
                         onRetry = onRetry,
@@ -255,7 +249,6 @@ internal fun SearchHeader(
 @Composable
 private fun SearchPhaseContent(
     phase: SearchPhase,
-    isPrivateMode: Boolean,
     uiState: SearchUiState,
     isActionInProgress: Boolean,
     onRetry: () -> Unit,
@@ -288,7 +281,7 @@ private fun SearchPhaseContent(
     }
 
     when (phase) {
-        SearchPhase.Idle -> if (!isPrivateMode && uiState.recentProfiles.isNotEmpty()) {
+        SearchPhase.Idle -> if (uiState.recentProfiles.isNotEmpty()) {
             RecentProfilesRow(
                 profiles = uiState.recentProfiles,
                 onClick = onUserClick,
@@ -298,16 +291,8 @@ private fun SearchPhaseContent(
         } else {
             SearchMessageState(
                 icon = R.drawable.icon_search,
-                title = if (isPrivateMode) {
-                    stringResourceCompat(R.string.search_private_title)
-                } else {
-                    stringResourceCompat(R.string.search_users_prompt_title)
-                },
-                description = if (isPrivateMode) {
-                    stringResourceCompat(R.string.search_private_description)
-                } else {
-                    stringResourceCompat(R.string.search_users_hint_long)
-                }
+                title = stringResourceCompat(R.string.search_users_prompt_title),
+                description = stringResourceCompat(R.string.search_users_hint_long),
             )
         }
 

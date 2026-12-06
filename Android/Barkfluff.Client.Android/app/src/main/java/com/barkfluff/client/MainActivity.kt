@@ -530,17 +530,8 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             when (result.getString(CreateChatBottomSheet.RESULT_TYPE)) {
                 CreateChatBottomSheet.TYPE_REGULAR -> startActivity(Intent(this, SearchActivity::class.java))
                 CreateChatBottomSheet.TYPE_GROUP -> startActivity(Intent(this, CreateGroupChatActivity::class.java))
-                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(
-                    Intent(this, SearchActivity::class.java)
-                        .putExtra(SearchActivity.EXTRA_MODE, SearchActivity.MODE_PRIVATE)
-                )
-                CreateChatBottomSheet.TYPE_SECRET -> startActivity(
-                    Intent(this, CreateEncryptedChatActivity::class.java)
-                        .putExtra(
-                            CreateEncryptedChatActivity.EXTRA_INITIAL_TYPE,
-                            CreateEncryptedChatActivity.INITIAL_TYPE_SECRET
-                        )
-                )
+                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(Intent(this, NewPrivateChatActivity::class.java))
+                CreateChatBottomSheet.TYPE_SECRET -> startActivity(Intent(this, NewSecretChatActivity::class.java))
             }
         }
 
