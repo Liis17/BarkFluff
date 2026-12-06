@@ -916,6 +916,10 @@ open class GrpcApiTransport(context: Context) {
             pinned = chat.pinned,
             pinnedAt = if (chat.pinned) chat.pinnedAt.seconds * 1000L + chat.pinnedAt.nanos / 1_000_000L else 0L,
             markedUnread = chat.markedUnread,
+            muted = chat.muted,
+            mutedUntil = if (chat.muted && chat.hasMutedUntil()) {
+                chat.mutedUntil.seconds * 1000L + chat.mutedUntil.nanos / 1_000_000L
+            } else 0L,
         )
     }
 
@@ -2016,6 +2020,8 @@ open class GrpcApiTransport(context: Context) {
         val pinned: Boolean = false,
         val pinnedAt: Long = 0L,
         val markedUnread: Boolean = false,
+        val muted: Boolean = false,
+        val mutedUntil: Long = 0L,
     )
 
     data class ChatPage(val chats: List<ChatData>, val totalCount: Int)

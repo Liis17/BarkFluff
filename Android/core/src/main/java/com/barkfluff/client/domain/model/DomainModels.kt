@@ -92,6 +92,10 @@ data class ChatSummary(
     val pinned: Boolean = false,
     val pinnedAt: Long = 0L,
     val markedUnread: Boolean = false,
+    /** Уведомления чата отключены текущим пользователем (по данным сервера на момент чтения). */
+    val muted: Boolean = false,
+    /** До какого времени отключены уведомления, мс; 0 — не задано (навсегда, если [muted]). */
+    val mutedUntil: Long = 0L,
 )
 
 data class LastMessageSummary(
@@ -214,6 +218,8 @@ internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
     pinned = pinned,
     pinnedAt = pinnedAt,
     markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = mutedUntil,
 )
 
 internal fun GrpcApiTransport.ChatFolder.toDomain() = ChatFolder(
@@ -264,6 +270,8 @@ internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
     pinned = pinned,
     pinnedAt = if (pinned) pinnedAt.toEpochMillis() else 0L,
     markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = if (muted && hasMutedUntil()) mutedUntil.toEpochMillis() else 0L,
 )
 
 internal fun Int.toFederatedChatStatus(): FederatedChatStatus = when (this) {
