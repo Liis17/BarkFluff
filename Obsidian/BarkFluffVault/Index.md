@@ -55,17 +55,19 @@
 | [[Clients/DesignDocument]] | Продуктовый UI/UX ориентир из dd.md | — |
 | [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]], [[Clients/Android-ChunkHistory|История по чанкам]] |
 | [[Clients/Windows-WPF]] | Legacy WPF клиент | [[Clients/Windows-WPF-ProjectMap|Карта]] |
-| [[Clients/Windows-WPF-V2]] | WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
-| [[Clients/Windows-WinUI]] | WinUI 3 клиент | — |
+| [[Clients/Windows-WPF-V2]] | Устаревший WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
+| [[Clients/Windows-WinUI]] | Актуальный Windows-клиент на WinUI 3 | — |
 | [[Clients/Windows-WebApiCore]] | Общий Windows транспорт/менеджеры | [[Clients/Windows-WebApiCore-ProjectMap|Карта]] |
 | [[Clients/Windows-UpdaterCLI]] | Отдельный legacy инсталлятор/апдейтер | — |
-| [[Clients/Linux-Qt]] | Qt 6/C++ клиент | — |
+| [[Clients/Linux-Qt]] | Отменённый Qt 6/C++ клиент | — |
 | [[Clients/macOS]] | SwiftUI клиент и общие Swift-пакеты | [[Clients/macOS-ProjectMap|Карта]] |
 | [[Clients/iOS]] | SwiftUI мобильный клиент | [[Clients/iOS-ProjectMap|Карта]] |
 | [[Clients/Developers-Web]] | React/Vite портал разработчиков | — |
 | [[Clients/Web]] | Vanilla-JS браузерный мессенджер | [[Clients/Web-Network-Reliability|Сеть]], [[Clients/Web-ChunkHistory|Чанки и локальная история]] |
 
 [Проект протокола вложений в приватных чатах и тестовые векторы](../../Docs/private-chat-attachments.md). Поддержка в клиентах пока отсутствует.
+
+[Паритет функций клиентов](../../Docs/client-feature-parity.md) — матрица функций по клиентам и бэклог отставаний.
 
 ## Tools
 
