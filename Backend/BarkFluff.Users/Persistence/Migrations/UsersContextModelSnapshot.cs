@@ -261,7 +261,13 @@ namespace BarkFluff.Users.Persistence.Migrations
                     b.Property<int>("EmailVisibility")
                         .HasColumnType("integer");
 
+                    b.Property<int>("GroupInvitePermission")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OnlineVisibility")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PrivateChatPermission")
                         .HasColumnType("integer");
 
                     b.Property<bool>("ProfileVisibleOnSite")
@@ -269,6 +275,9 @@ namespace BarkFluff.Users.Persistence.Migrations
 
                     b.Property<bool>("SearchVisible")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("SecretChatPermission")
+                        .HasColumnType("integer");
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");

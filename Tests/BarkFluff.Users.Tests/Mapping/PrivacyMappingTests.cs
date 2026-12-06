@@ -61,6 +61,17 @@ public class PrivacyMappingTests
     }
 
     [Fact]
+    public void ToGrpc_AlwaysFillsPermissionFields()
+    {
+        var grpc = new Domain.Privacy().ToGrpc();
+
+        grpc.HasGroupInvitePermission.Should().BeTrue();
+        grpc.HasPrivateChatPermission.Should().BeTrue();
+        grpc.HasSecretChatPermission.Should().BeTrue();
+        grpc.GroupInvitePermission.Should().Be(Proto.Users.ProfileFieldVisibility.All);
+    }
+
+    [Fact]
     public void ToGrpc_ToDomain_RoundtripPreservesAllValues()
     {
         var original = new Domain.Privacy
