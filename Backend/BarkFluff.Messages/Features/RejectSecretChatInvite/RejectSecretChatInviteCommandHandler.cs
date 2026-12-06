@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Messages;
@@ -54,6 +55,8 @@ public class RejectSecretChatInviteCommandHandler : IRequestHandler<RejectSecret
             throw new NoAccessToChatException();
         }
 
+        await SecretInviteGroupCloser.CloseAsync(_buffer, _queueSender, invite, accepted: false);
+
         await _queueSender.SendInviteResolution(
             request.InviteId,
             invite.SenderUserId,
@@ -61,7 +64,8 @@ public class RejectSecretChatInviteCommandHandler : IRequestHandler<RejectSecret
             _userContext.UserId,
             deviceId,
             accepted: false,
-            responseEnvelope: Array.Empty<byte>());
+            responseEnvelope: Array.Empty<byte>(),
+            inviteGroupId: invite.InviteGroupId);
 
         _metrics.Increment("secret_chat_invites_rejected");
 

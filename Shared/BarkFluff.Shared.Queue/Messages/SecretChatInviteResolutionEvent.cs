@@ -20,4 +20,7 @@ public class SecretChatInviteResolutionEvent
     public bool Accepted { get; set; }
 
     public byte[] ResponseEnvelope { get; set; } = Array.Empty<byte>();
+
+    /// <summary>Группа инвайтов; пусто для одиночного инвайта.</summary>
+    public string InviteGroupId { get; set; } = string.Empty;
 }

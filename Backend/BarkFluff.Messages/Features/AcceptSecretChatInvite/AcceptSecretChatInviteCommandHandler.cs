@@ -71,6 +71,8 @@ public class AcceptSecretChatInviteCommandHandler : IRequestHandler<AcceptSecret
             cancellationToken: cancellationToken);
         UserAccountStatusGuard.EnsureActive(sender.User.AccountStatus);
 
+        await SecretInviteGroupCloser.CloseAsync(_buffer, _queueSender, invite, accepted: true);
+
         await _queueSender.SendInviteResolution(
             request.InviteId,
             invite.SenderUserId,
@@ -78,7 +80,8 @@ public class AcceptSecretChatInviteCommandHandler : IRequestHandler<AcceptSecret
             _userContext.UserId,
             deviceId,
             accepted: true,
-            responseEnvelope: request.ResponseEnvelope);
+            responseEnvelope: request.ResponseEnvelope,
+            inviteGroupId: invite.InviteGroupId);
 
         _metrics.Increment("secret_chat_invites_accepted");
 
