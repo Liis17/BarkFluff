@@ -173,6 +173,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <android.widget.Space
+                android:id="@+id/spaceBeforeDev"
                 android:layout_width="match_parent"
                 android:layout_height="12dp" />
 
@@ -269,6 +270,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <android.widget.Space
+                android:id="@+id/spaceBeforeNightly"
                 android:layout_width="match_parent"
                 android:layout_height="12dp" />
 
