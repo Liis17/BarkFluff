@@ -22,9 +22,9 @@ public class SetCallAudioQualityTests
         subs.RegisterSubscription(1, Guid.NewGuid(), callerStream);
         subs.RegisterSubscription(2, Guid.NewGuid(), calleeStream);
 
-        await service.SetAudioQualityAsync(
+        await service.SetCallAudioQuality(
             new SetCallAudioQualityRequest { CallId = call.Id.ToString(), Quality = CallAudioQuality.High },
-            CancellationToken.None);
+            TestHelper.CreateCallContext());
 
         // Сохранено как общее состояние звонка.
         quality.GetAudio(call.Id).Should().Be(CallAudioQualityKind.High);
@@ -50,9 +50,9 @@ public class SetCallAudioQualityTests
         // Меняет получатель (callee=2) — качество голоса общее, вправе любой участник.
         var service = TestHelper.CreateService(db, actingUserId: 2, new CallEventSubscriptionsManager(), quality);
 
-        await service.SetAudioQualityAsync(
+        await service.SetCallAudioQuality(
             new SetCallAudioQualityRequest { CallId = call.Id.ToString(), Quality = CallAudioQuality.Medium },
-            CancellationToken.None);
+            TestHelper.CreateCallContext());
 
         quality.GetAudio(call.Id).Should().Be(CallAudioQualityKind.Medium);
     }
@@ -64,9 +64,9 @@ public class SetCallAudioQualityTests
         var call = TestHelper.AddDirectCall(db, 1, 2, CallStatus.Ringing);
         var service = TestHelper.CreateService(db, 1, new CallEventSubscriptionsManager(), new CallQualityStore());
 
-        var act = () => service.SetAudioQualityAsync(
+        var act = () => service.SetCallAudioQuality(
             new SetCallAudioQualityRequest { CallId = call.Id.ToString(), Quality = CallAudioQuality.Low },
-            CancellationToken.None);
+            TestHelper.CreateCallContext());
 
         (await act.Should().ThrowAsync<RpcException>())
             .Which.StatusCode.Should().Be(StatusCode.FailedPrecondition);
@@ -79,9 +79,9 @@ public class SetCallAudioQualityTests
         var call = TestHelper.AddDirectCall(db, caller: 1, callee: 2, CallStatus.Active);
         var service = TestHelper.CreateService(db, actingUserId: 99, new CallEventSubscriptionsManager(), new CallQualityStore());
 
-        var act = () => service.SetAudioQualityAsync(
+        var act = () => service.SetCallAudioQuality(
             new SetCallAudioQualityRequest { CallId = call.Id.ToString(), Quality = CallAudioQuality.Medium },
-            CancellationToken.None);
+            TestHelper.CreateCallContext());
 
         (await act.Should().ThrowAsync<RpcException>())
             .Which.StatusCode.Should().Be(StatusCode.PermissionDenied);
@@ -93,9 +93,9 @@ public class SetCallAudioQualityTests
         var db = TestHelper.CreateContext();
         var service = TestHelper.CreateService(db, 1, new CallEventSubscriptionsManager(), new CallQualityStore());
 
-        var act = () => service.SetAudioQualityAsync(
+        var act = () => service.SetCallAudioQuality(
             new SetCallAudioQualityRequest { CallId = Guid.NewGuid().ToString(), Quality = CallAudioQuality.High },
-            CancellationToken.None);
+            TestHelper.CreateCallContext());
 
         (await act.Should().ThrowAsync<RpcException>())
             .Which.StatusCode.Should().Be(StatusCode.NotFound);

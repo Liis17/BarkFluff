@@ -39,7 +39,7 @@ public class SessionRevokedConsumer(
     }
 
     /// <summary>
-    /// LiveKit identity — всегда userId (без device-scope, см. CallLifecycleHandler.CreateToken),
+    /// LiveKit identity — всегда userId (без device-scope, см. CallParticipationHandler),
     /// поэтому отзыв одной сессии кикает пользователя из звонка независимо от устройства.
     /// Групповые комнаты не хранят список участников в БД, поэтому пробуем удалить из всех
     /// активных групповых комнат — RemoveParticipant на отсутствующем участнике не считается ошибкой.

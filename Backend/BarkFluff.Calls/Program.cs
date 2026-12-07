@@ -68,7 +68,12 @@ public class Program
                 .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase);
             return new RoomServiceClient(httpUrl, settings.ApiKey, settings.ApiSecret);
         });
-        builder.Services.AddScoped<CallLifecycleHandler>();
+        builder.Services.AddScoped<CallAccess>();
+        builder.Services.AddScoped<CallNotifications>();
+        builder.Services.AddScoped<InitiateCallHandler>();
+        builder.Services.AddScoped<CallParticipationHandler>();
+        builder.Services.AddScoped<CallTerminationHandler>();
+        builder.Services.AddScoped<CallQueriesHandler>();
         // Доставка событий звонка — через RabbitMQ fan-out (корректно при нескольких инстансах).
         builder.Services.AddScoped<ICallEventDispatcher, CallEventDispatcher>();
 
@@ -141,7 +146,7 @@ public class Program
         app.MapPost("/livekit/webhook", async (
             HttpRequest request,
             WebhookReceiver receiver,
-            CallLifecycleHandler calls,
+            CallTerminationHandler calls,
             ILogger<Program> logger) =>
         {
             using var reader = new StreamReader(request.Body);
