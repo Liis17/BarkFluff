@@ -6,14 +6,10 @@ import androidx.lifecycle.ViewModel
 class TransientSecretViewModel : ViewModel() {
     var primary: String = ""
     var confirmation: String = ""
-    var rememberPrivateChatKey: Boolean = false
-    var privateChatDialogUserId: Long? = null
 
     fun clear() {
         primary = ""
         confirmation = ""
-        rememberPrivateChatKey = false
-        privateChatDialogUserId = null
     }
 
     override fun onCleared() {

@@ -43,6 +43,7 @@ public class ListChatsCommandHandlerTests
             _h.ChatDraftsStorage,
             _usersClient.Object,
             _filesClient.Object,
+            _h.ChatListState,
             TestHelper.CreateLogger<ListChatsCommandHandler>());
     }
 

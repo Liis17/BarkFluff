@@ -33,6 +33,32 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetChat" metadata.
+        public enum GetChat: Sendable {
+            /// Request type for "GetChat".
+            public typealias Input = Barkfluff_Messages_GetChatRequest
+            /// Response type for "GetChat".
+            public typealias Output = Barkfluff_Messages_Chat
+            /// Descriptor for "GetChat".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "GetChat",
+                type: .unary
+            )
+        }
+        /// Namespace for "SearchChats" metadata.
+        public enum SearchChats: Sendable {
+            /// Request type for "SearchChats".
+            public typealias Input = Barkfluff_Messages_SearchChatsRequest
+            /// Response type for "SearchChats".
+            public typealias Output = Barkfluff_Messages_SearchChatsResponse
+            /// Descriptor for "SearchChats".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SearchChats",
+                type: .unary
+            )
+        }
         /// Namespace for "ListMessages" metadata.
         public enum ListMessages: Sendable {
             /// Request type for "ListMessages".
@@ -43,6 +69,58 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
                 method: "ListMessages",
+                type: .unary
+            )
+        }
+        /// Namespace for "SyncMessageHistory" metadata.
+        public enum SyncMessageHistory: Sendable {
+            /// Request type for "SyncMessageHistory".
+            public typealias Input = Barkfluff_Messages_SyncMessageHistoryRequest
+            /// Response type for "SyncMessageHistory".
+            public typealias Output = Barkfluff_Messages_MessageHistoryFrame
+            /// Descriptor for "SyncMessageHistory".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SyncMessageHistory",
+                type: .serverStreaming
+            )
+        }
+        /// Namespace for "ValidateMessageChunk" metadata.
+        public enum ValidateMessageChunk: Sendable {
+            /// Request type for "ValidateMessageChunk".
+            public typealias Input = Barkfluff_Messages_ValidateMessageChunkRequest
+            /// Response type for "ValidateMessageChunk".
+            public typealias Output = Barkfluff_Messages_MessageHistoryFrame
+            /// Descriptor for "ValidateMessageChunk".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "ValidateMessageChunk",
+                type: .serverStreaming
+            )
+        }
+        /// Namespace for "GetMessageReadStates" metadata.
+        public enum GetMessageReadStates: Sendable {
+            /// Request type for "GetMessageReadStates".
+            public typealias Input = Barkfluff_Messages_GetMessageReadStatesRequest
+            /// Response type for "GetMessageReadStates".
+            public typealias Output = Barkfluff_Messages_GetMessageReadStatesResponse
+            /// Descriptor for "GetMessageReadStates".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "GetMessageReadStates",
+                type: .unary
+            )
+        }
+        /// Namespace for "SearchMessages" metadata.
+        public enum SearchMessages: Sendable {
+            /// Request type for "SearchMessages".
+            public typealias Input = Barkfluff_Messages_SearchMessagesRequest
+            /// Response type for "SearchMessages".
+            public typealias Output = Barkfluff_Messages_SearchMessagesResponse
+            /// Descriptor for "SearchMessages".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SearchMessages",
                 type: .unary
             )
         }
@@ -98,6 +176,58 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "AddUser" metadata.
+        public enum AddUser: Sendable {
+            /// Request type for "AddUser".
+            public typealias Input = Barkfluff_Messages_AddUserRequest
+            /// Response type for "AddUser".
+            public typealias Output = Barkfluff_Messages_AddUserResponse
+            /// Descriptor for "AddUser".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "AddUser",
+                type: .unary
+            )
+        }
+        /// Namespace for "DeleteChat" metadata.
+        public enum DeleteChat: Sendable {
+            /// Request type for "DeleteChat".
+            public typealias Input = Barkfluff_Messages_DeleteChatRequest
+            /// Response type for "DeleteChat".
+            public typealias Output = Barkfluff_Messages_DeleteChatResponse
+            /// Descriptor for "DeleteChat".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "DeleteChat",
+                type: .unary
+            )
+        }
+        /// Namespace for "LeaveChat" metadata.
+        public enum LeaveChat: Sendable {
+            /// Request type for "LeaveChat".
+            public typealias Input = Barkfluff_Messages_LeaveChatRequest
+            /// Response type for "LeaveChat".
+            public typealias Output = Barkfluff_Messages_LeaveChatResponse
+            /// Descriptor for "LeaveChat".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "LeaveChat",
+                type: .unary
+            )
+        }
+        /// Namespace for "UpdateGroupChat" metadata.
+        public enum UpdateGroupChat: Sendable {
+            /// Request type for "UpdateGroupChat".
+            public typealias Input = Barkfluff_Messages_UpdateGroupChatRequest
+            /// Response type for "UpdateGroupChat".
+            public typealias Output = Barkfluff_Messages_UpdateGroupChatResponse
+            /// Descriptor for "UpdateGroupChat".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "UpdateGroupChat",
+                type: .unary
+            )
+        }
         /// Namespace for "MarkAsRead" metadata.
         public enum MarkAsRead: Sendable {
             /// Request type for "MarkAsRead".
@@ -108,6 +238,19 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
                 method: "MarkAsRead",
+                type: .unary
+            )
+        }
+        /// Namespace for "MarkChatAsReadUpTo" metadata.
+        public enum MarkChatAsReadUpTo: Sendable {
+            /// Request type for "MarkChatAsReadUpTo".
+            public typealias Input = Barkfluff_Messages_MarkChatAsReadUpToRequest
+            /// Response type for "MarkChatAsReadUpTo".
+            public typealias Output = Barkfluff_Messages_MarkChatAsReadUpToResponse
+            /// Descriptor for "MarkChatAsReadUpTo".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "MarkChatAsReadUpTo",
                 type: .unary
             )
         }
@@ -147,6 +290,45 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
                 method: "GetChatInfo",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetChatDraft" metadata.
+        public enum GetChatDraft: Sendable {
+            /// Request type for "GetChatDraft".
+            public typealias Input = Barkfluff_Messages_GetChatDraftRequest
+            /// Response type for "GetChatDraft".
+            public typealias Output = Barkfluff_Messages_GetChatDraftResponse
+            /// Descriptor for "GetChatDraft".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "GetChatDraft",
+                type: .unary
+            )
+        }
+        /// Namespace for "UpsertChatDraft" metadata.
+        public enum UpsertChatDraft: Sendable {
+            /// Request type for "UpsertChatDraft".
+            public typealias Input = Barkfluff_Messages_UpsertChatDraftRequest
+            /// Response type for "UpsertChatDraft".
+            public typealias Output = Barkfluff_Messages_UpsertChatDraftResponse
+            /// Descriptor for "UpsertChatDraft".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "UpsertChatDraft",
+                type: .unary
+            )
+        }
+        /// Namespace for "DeleteChatDraft" metadata.
+        public enum DeleteChatDraft: Sendable {
+            /// Request type for "DeleteChatDraft".
+            public typealias Input = Barkfluff_Messages_DeleteChatDraftRequest
+            /// Response type for "DeleteChatDraft".
+            public typealias Output = Barkfluff_Messages_DeleteChatDraftResponse
+            /// Descriptor for "DeleteChatDraft".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "DeleteChatDraft",
                 type: .unary
             )
         }
@@ -225,6 +407,45 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
                 method: "UnpinAll",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetChatArchived" metadata.
+        public enum SetChatArchived: Sendable {
+            /// Request type for "SetChatArchived".
+            public typealias Input = Barkfluff_Messages_SetChatArchivedRequest
+            /// Response type for "SetChatArchived".
+            public typealias Output = Barkfluff_Messages_SetChatArchivedResponse
+            /// Descriptor for "SetChatArchived".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatArchived",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetChatPinned" metadata.
+        public enum SetChatPinned: Sendable {
+            /// Request type for "SetChatPinned".
+            public typealias Input = Barkfluff_Messages_SetChatPinnedRequest
+            /// Response type for "SetChatPinned".
+            public typealias Output = Barkfluff_Messages_SetChatPinnedResponse
+            /// Descriptor for "SetChatPinned".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatPinned",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetChatMarkedUnread" metadata.
+        public enum SetChatMarkedUnread: Sendable {
+            /// Request type for "SetChatMarkedUnread".
+            public typealias Input = Barkfluff_Messages_SetChatMarkedUnreadRequest
+            /// Response type for "SetChatMarkedUnread".
+            public typealias Output = Barkfluff_Messages_SetChatMarkedUnreadResponse
+            /// Descriptor for "SetChatMarkedUnread".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SetChatMarkedUnread",
                 type: .unary
             )
         }
@@ -319,6 +540,19 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "MarkPrivateMessagesAsRead" metadata.
+        public enum MarkPrivateMessagesAsRead: Sendable {
+            /// Request type for "MarkPrivateMessagesAsRead".
+            public typealias Input = Barkfluff_Messages_MarkPrivateMessagesAsReadRequest
+            /// Response type for "MarkPrivateMessagesAsRead".
+            public typealias Output = Barkfluff_Messages_MarkPrivateMessagesAsReadResponse
+            /// Descriptor for "MarkPrivateMessagesAsRead".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "MarkPrivateMessagesAsRead",
+                type: .unary
+            )
+        }
         /// Namespace for "SendSecretChatInvite" metadata.
         public enum SendSecretChatInvite: Sendable {
             /// Request type for "SendSecretChatInvite".
@@ -387,21 +621,38 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
         /// Descriptors for all methods in the "barkfluff.messages.MessagesApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ListChats.descriptor,
+            GetChat.descriptor,
+            SearchChats.descriptor,
             ListMessages.descriptor,
+            SyncMessageHistory.descriptor,
+            ValidateMessageChunk.descriptor,
+            GetMessageReadStates.descriptor,
+            SearchMessages.descriptor,
             ListChatMembers.descriptor,
             SendMessage.descriptor,
             CreateGroupChat.descriptor,
             KickUser.descriptor,
+            AddUser.descriptor,
+            DeleteChat.descriptor,
+            LeaveChat.descriptor,
+            UpdateGroupChat.descriptor,
             MarkAsRead.descriptor,
+            MarkChatAsReadUpTo.descriptor,
             ListChatAttachments.descriptor,
             GetPersonChatId.descriptor,
             GetChatInfo.descriptor,
+            GetChatDraft.descriptor,
+            UpsertChatDraft.descriptor,
+            DeleteChatDraft.descriptor,
             EditMessage.descriptor,
             DeleteMessage.descriptor,
             PinMessage.descriptor,
             UnpinMessage.descriptor,
             ListPinnedMessages.descriptor,
             UnpinAll.descriptor,
+            SetChatArchived.descriptor,
+            SetChatPinned.descriptor,
+            SetChatMarkedUnread.descriptor,
             CreatePrivateChat.descriptor,
             AcceptPrivateChat.descriptor,
             RejectPrivateChat.descriptor,
@@ -409,6 +660,7 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             ListPrivateMessages.descriptor,
             EditPrivateMessage.descriptor,
             DeletePrivateMessage.descriptor,
+            MarkPrivateMessagesAsRead.descriptor,
             SendSecretChatInvite.descriptor,
             AcceptSecretChatInvite.descriptor,
             RejectSecretChatInvite.descriptor,
@@ -456,6 +708,52 @@ extension Barkfluff_Messages_MessagesApi {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListChatsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "GetChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить один видимый вызывающему чат, даже если он не загружен в ListChats.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_Chat` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_Chat>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_Chat>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SearchChats" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поиск видимых чатов по названию группы или локальному/федеративному собеседнику.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SearchChatsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SearchChatsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SearchChatsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func searchChats<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchChatsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SearchChatsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SearchChatsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchChatsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "ListMessages" method.
         ///
         /// > Source IDL Documentation:
@@ -477,6 +775,99 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ListMessagesResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListMessagesResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SyncMessageHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Bounded startup pages across chats. With follow=true, completion is followed by
+        /// > revision invalidations. Reconnect using the last fully persisted formed chunk.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SyncMessageHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SyncMessageHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MessageHistoryFrame` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func syncMessageHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SyncMessageHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SyncMessageHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MessageHistoryFrame>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ValidateMessageChunk" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Lazy authoritative validation of one formed chunk, including tombstones.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ValidateMessageChunkRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ValidateMessageChunkRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MessageHistoryFrame` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func validateMessageChunk<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateMessageChunkRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ValidateMessageChunkRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MessageHistoryFrame>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetMessageReadStates" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Refresh read receipts for a visible cached window without fetching content.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetMessageReadStatesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetMessageReadStatesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetMessageReadStatesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getMessageReadStates<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetMessageReadStatesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetMessageReadStatesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetMessageReadStatesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetMessageReadStatesResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SearchMessages" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поиск текста сообщений с фильтрами по автору, дате и вложениям
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SearchMessagesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SearchMessagesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SearchMessagesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func searchMessages<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchMessagesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SearchMessagesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SearchMessagesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchMessagesResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "ListChatMembers" method.
@@ -571,6 +962,102 @@ extension Barkfluff_Messages_MessagesApi {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_KickUserResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "AddUser" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Добавить пользователя в групповой чат
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_AddUserRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_AddUserRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_AddUserResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func addUser<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_AddUserRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_AddUserRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_AddUserResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_AddUserResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "DeleteChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить личный/приватный чат (не для групп — см. LeaveChat). Без delete_for_everyone
+        /// > чат пропадает из списка только у вызывающего; с ним — дополнительно физически стирается
+        /// > контент всех сообщений чата у обоих участников. Для федеративных DM delete_for_everyone
+        /// > игнорируется (нет протокола синхронного стирания на удалённой ноде).
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func deleteChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteChatResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "LeaveChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Покинуть групповой чат (не для DM/приватных — см. DeleteChat). Чат и его сообщения
+        /// > пропадают только у вызывающего, остальные участники не затрагиваются.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_LeaveChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_LeaveChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_LeaveChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func leaveChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_LeaveChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_LeaveChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_LeaveChatResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_LeaveChatResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "UpdateGroupChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Изменить групповой чат (название и/или аватар)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_UpdateGroupChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_UpdateGroupChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_UpdateGroupChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func updateGroupChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_UpdateGroupChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_UpdateGroupChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UpdateGroupChatResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpdateGroupChatResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "MarkAsRead" method.
         ///
         /// > Source IDL Documentation:
@@ -592,6 +1079,29 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MarkAsReadResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkAsReadResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "MarkChatAsReadUpTo" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отметить непрочитанные сообщения чата до указанного id включительно.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_MarkChatAsReadUpToRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_MarkChatAsReadUpToRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MarkChatAsReadUpToResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func markChatAsReadUpTo<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkChatAsReadUpToRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_MarkChatAsReadUpToRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MarkChatAsReadUpToResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkChatAsReadUpToResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "ListChatAttachments" method.
@@ -661,6 +1171,75 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetChatInfoResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatInfoResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить сохранённый черновик обычного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetChatDraftResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatDraftResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "UpsertChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Создать или заменить черновик обычного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_UpsertChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_UpsertChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_UpsertChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func upsertChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_UpsertChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_UpsertChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UpsertChatDraftResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpsertChatDraftResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "DeleteChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить черновик, только если его версия не изменилась
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func deleteChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteChatDraftResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatDraftResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "EditMessage" method.
@@ -799,6 +1378,75 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UnpinAllResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UnpinAllResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatArchived" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Переместить чат в архив или вернуть из него
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatArchivedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatArchivedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatArchived<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatArchivedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatArchivedResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatPinned" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Закрепить чат вверху списка или открепить
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatPinnedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatPinnedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatPinned<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatPinnedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatPinnedResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetChatMarkedUnread" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поставить или снять отметку «непрочитанный»
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatMarkedUnreadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatMarkedUnreadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setChatMarkedUnread<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "CreatePrivateChat" method.
@@ -961,6 +1609,29 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeletePrivateMessageResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeletePrivateMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "MarkPrivateMessagesAsRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отметить все зашифрованные сообщения до указанного как прочитанные.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_MarkPrivateMessagesAsReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_MarkPrivateMessagesAsReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MarkPrivateMessagesAsReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func markPrivateMessagesAsRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "SendSecretChatInvite" method.
@@ -1133,6 +1804,74 @@ extension Barkfluff_Messages_MessagesApi {
             )
         }
 
+        /// Call the "GetChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить один видимый вызывающему чат, даже если он не загружен в ListChats.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_Chat` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_Chat>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_Chat>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.GetChat.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SearchChats" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поиск видимых чатов по названию группы или локальному/федеративному собеседнику.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SearchChatsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SearchChatsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SearchChatsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func searchChats<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchChatsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SearchChatsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SearchChatsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchChatsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SearchChats.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "ListMessages" method.
         ///
         /// > Source IDL Documentation:
@@ -1160,6 +1899,139 @@ extension Barkfluff_Messages_MessagesApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Messages_MessagesApi.Method.ListMessages.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SyncMessageHistory" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Bounded startup pages across chats. With follow=true, completion is followed by
+        /// > revision invalidations. Reconnect using the last fully persisted formed chunk.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SyncMessageHistoryRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SyncMessageHistoryRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MessageHistoryFrame` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func syncMessageHistory<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SyncMessageHistoryRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SyncMessageHistoryRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MessageHistoryFrame>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SyncMessageHistory.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ValidateMessageChunk" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Lazy authoritative validation of one formed chunk, including tombstones.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ValidateMessageChunkRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ValidateMessageChunkRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MessageHistoryFrame` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func validateMessageChunk<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateMessageChunkRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ValidateMessageChunkRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MessageHistoryFrame>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.ValidateMessageChunk.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetMessageReadStates" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Refresh read receipts for a visible cached window without fetching content.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetMessageReadStatesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetMessageReadStatesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetMessageReadStatesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getMessageReadStates<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetMessageReadStatesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetMessageReadStatesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetMessageReadStatesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetMessageReadStatesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.GetMessageReadStates.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SearchMessages" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поиск текста сообщений с фильтрами по автору, дате и вложениям
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SearchMessagesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SearchMessagesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SearchMessagesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func searchMessages<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchMessagesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SearchMessagesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SearchMessagesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchMessagesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SearchMessages.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1303,6 +2175,146 @@ extension Barkfluff_Messages_MessagesApi {
             )
         }
 
+        /// Call the "AddUser" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Добавить пользователя в групповой чат
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_AddUserRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_AddUserRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_AddUserResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func addUser<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_AddUserRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_AddUserRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_AddUserResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_AddUserResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.AddUser.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "DeleteChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить личный/приватный чат (не для групп — см. LeaveChat). Без delete_for_everyone
+        /// > чат пропадает из списка только у вызывающего; с ним — дополнительно физически стирается
+        /// > контент всех сообщений чата у обоих участников. Для федеративных DM delete_for_everyone
+        /// > игнорируется (нет протокола синхронного стирания на удалённой ноде).
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func deleteChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteChatResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.DeleteChat.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "LeaveChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Покинуть групповой чат (не для DM/приватных — см. DeleteChat). Чат и его сообщения
+        /// > пропадают только у вызывающего, остальные участники не затрагиваются.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_LeaveChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_LeaveChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_LeaveChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func leaveChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_LeaveChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_LeaveChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_LeaveChatResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_LeaveChatResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.LeaveChat.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "UpdateGroupChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Изменить групповой чат (название и/или аватар)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_UpdateGroupChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_UpdateGroupChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_UpdateGroupChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func updateGroupChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_UpdateGroupChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_UpdateGroupChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UpdateGroupChatResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpdateGroupChatResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.UpdateGroupChat.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "MarkAsRead" method.
         ///
         /// > Source IDL Documentation:
@@ -1330,6 +2342,40 @@ extension Barkfluff_Messages_MessagesApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Messages_MessagesApi.Method.MarkAsRead.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "MarkChatAsReadUpTo" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отметить непрочитанные сообщения чата до указанного id включительно.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_MarkChatAsReadUpToRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_MarkChatAsReadUpToRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MarkChatAsReadUpToResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func markChatAsReadUpTo<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkChatAsReadUpToRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_MarkChatAsReadUpToRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MarkChatAsReadUpToResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkChatAsReadUpToResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.MarkChatAsReadUpTo.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1432,6 +2478,108 @@ extension Barkfluff_Messages_MessagesApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Messages_MessagesApi.Method.GetChatInfo.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить сохранённый черновик обычного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetChatDraftResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatDraftResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.GetChatDraft.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "UpsertChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Создать или заменить черновик обычного чата
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_UpsertChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_UpsertChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_UpsertChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func upsertChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_UpsertChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_UpsertChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_UpsertChatDraftResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpsertChatDraftResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.UpsertChatDraft.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "DeleteChatDraft" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить черновик, только если его версия не изменилась
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatDraftRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteChatDraftRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteChatDraftResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func deleteChatDraft<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatDraftRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteChatDraftRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteChatDraftResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatDraftResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.DeleteChatDraft.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1636,6 +2784,108 @@ extension Barkfluff_Messages_MessagesApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Messages_MessagesApi.Method.UnpinAll.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetChatArchived" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Переместить чат в архив или вернуть из него
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatArchivedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatArchivedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatArchived<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatArchivedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatArchivedResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatArchived.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetChatPinned" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Закрепить чат вверху списка или открепить
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatPinnedRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatPinnedResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatPinned<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatPinnedRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatPinnedResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatPinned.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetChatMarkedUnread" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Поставить или снять отметку «непрочитанный»
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SetChatMarkedUnreadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SetChatMarkedUnreadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setChatMarkedUnread<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SetChatMarkedUnread.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1882,6 +3132,40 @@ extension Barkfluff_Messages_MessagesApi {
             )
         }
 
+        /// Call the "MarkPrivateMessagesAsRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отметить все зашифрованные сообщения до указанного как прочитанные.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_MarkPrivateMessagesAsReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_MarkPrivateMessagesAsReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_MarkPrivateMessagesAsReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func markPrivateMessagesAsRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.MarkPrivateMessagesAsRead.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "SendSecretChatInvite" method.
         ///
         /// > Source IDL Documentation:
@@ -2090,6 +3374,64 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить один видимый вызывающему чат, даже если он не загружен в ListChats.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_GetChatRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChat<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_Chat>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getChat(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_GetChatRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_Chat>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SearchChats" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поиск видимых чатов по названию группы или локальному/федеративному собеседнику.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SearchChatsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func searchChats<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchChatsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchChatsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.searchChats(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SearchChatsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SearchChatsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "ListMessages" method.
     ///
     /// > Source IDL Documentation:
@@ -2114,6 +3456,119 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ListMessagesRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ListMessagesResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SyncMessageHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Bounded startup pages across chats. With follow=true, completion is followed by
+    /// > revision invalidations. Reconnect using the last fully persisted formed chunk.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SyncMessageHistoryRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func syncMessageHistory<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SyncMessageHistoryRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.syncMessageHistory(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SyncMessageHistoryRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_MessageHistoryFrame>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ValidateMessageChunk" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Lazy authoritative validation of one formed chunk, including tombstones.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ValidateMessageChunkRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func validateMessageChunk<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateMessageChunkRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.validateMessageChunk(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ValidateMessageChunkRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_MessageHistoryFrame>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetMessageReadStates" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Refresh read receipts for a visible cached window without fetching content.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_GetMessageReadStatesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getMessageReadStates<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_GetMessageReadStatesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetMessageReadStatesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getMessageReadStates(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_GetMessageReadStatesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_GetMessageReadStatesResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SearchMessages" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поиск текста сообщений с фильтрами по автору, дате и вложениям
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SearchMessagesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func searchMessages<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SearchMessagesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchMessagesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.searchMessages(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SearchMessagesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SearchMessagesResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2235,6 +3690,126 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "AddUser" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Добавить пользователя в групповой чат
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_AddUserRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func addUser<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_AddUserRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_AddUserResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.addUser(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_AddUserRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_AddUserResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить личный/приватный чат (не для групп — см. LeaveChat). Без delete_for_everyone
+    /// > чат пропадает из списка только у вызывающего; с ним — дополнительно физически стирается
+    /// > контент всех сообщений чата у обоих участников. Для федеративных DM delete_for_everyone
+    /// > игнорируется (нет протокола синхронного стирания на удалённой ноде).
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteChat<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.deleteChat(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_DeleteChatRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_DeleteChatResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "LeaveChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Покинуть групповой чат (не для DM/приватных — см. DeleteChat). Чат и его сообщения
+    /// > пропадают только у вызывающего, остальные участники не затрагиваются.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_LeaveChatRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func leaveChat<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_LeaveChatRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_LeaveChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.leaveChat(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_LeaveChatRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_LeaveChatResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UpdateGroupChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Изменить групповой чат (название и/или аватар)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_UpdateGroupChatRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func updateGroupChat<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_UpdateGroupChatRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpdateGroupChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.updateGroupChat(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_UpdateGroupChatRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_UpdateGroupChatResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "MarkAsRead" method.
     ///
     /// > Source IDL Documentation:
@@ -2259,6 +3834,35 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_MarkAsReadRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_MarkAsReadResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "MarkChatAsReadUpTo" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отметить непрочитанные сообщения чата до указанного id включительно.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_MarkChatAsReadUpToRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markChatAsReadUpTo<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkChatAsReadUpToRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkChatAsReadUpToResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.markChatAsReadUpTo(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_MarkChatAsReadUpToRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_MarkChatAsReadUpToResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2346,6 +3950,93 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_GetChatInfoRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_GetChatInfoResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить сохранённый черновик обычного чата
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_GetChatDraftRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChatDraft<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatDraftRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getChatDraft(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_GetChatDraftRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_GetChatDraftResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UpsertChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Создать или заменить черновик обычного чата
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_UpsertChatDraftRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func upsertChatDraft<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_UpsertChatDraftRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpsertChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.upsertChatDraft(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_UpsertChatDraftRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_UpsertChatDraftResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить черновик, только если его версия не изменилась
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_DeleteChatDraftRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteChatDraft<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatDraftRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.deleteChatDraft(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_DeleteChatDraftRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_DeleteChatDraftResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2520,6 +4211,93 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_UnpinAllRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_UnpinAllResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatArchived" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Переместить чат в архив или вернуть из него
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatArchivedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatArchived<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatArchived(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatArchivedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatArchivedResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatPinned" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Закрепить чат вверху списка или открепить
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatPinnedRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatPinned<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatPinned(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatPinnedRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatPinnedResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatMarkedUnread" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поставить или снять отметку «непрочитанный»
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SetChatMarkedUnreadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatMarkedUnread<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setChatMarkedUnread(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SetChatMarkedUnreadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SetChatMarkedUnreadResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2729,6 +4507,35 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "MarkPrivateMessagesAsRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отметить все зашифрованные сообщения до указанного как прочитанные.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_MarkPrivateMessagesAsReadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markPrivateMessagesAsRead<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.markPrivateMessagesAsRead(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SendSecretChatInvite" method.
     ///
     /// > Source IDL Documentation:
@@ -2915,6 +4722,72 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить один видимый вызывающему чат, даже если он не загружен в ListChats.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChat<Result>(
+        _ message: Barkfluff_Messages_GetChatRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_Chat>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_GetChatRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getChat(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SearchChats" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поиск видимых чатов по названию группы или локальному/федеративному собеседнику.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func searchChats<Result>(
+        _ message: Barkfluff_Messages_SearchChatsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchChatsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SearchChatsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.searchChats(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "ListMessages" method.
     ///
     /// > Source IDL Documentation:
@@ -2942,6 +4815,135 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.listMessages(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SyncMessageHistory" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Bounded startup pages across chats. With follow=true, completion is followed by
+    /// > revision invalidations. Reconnect using the last fully persisted formed chunk.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func syncMessageHistory<Result>(
+        _ message: Barkfluff_Messages_SyncMessageHistoryRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SyncMessageHistoryRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.syncMessageHistory(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ValidateMessageChunk" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Lazy authoritative validation of one formed chunk, including tombstones.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func validateMessageChunk<Result>(
+        _ message: Barkfluff_Messages_ValidateMessageChunkRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Messages_MessageHistoryFrame>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ValidateMessageChunkRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.validateMessageChunk(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetMessageReadStates" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Refresh read receipts for a visible cached window without fetching content.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getMessageReadStates<Result>(
+        _ message: Barkfluff_Messages_GetMessageReadStatesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetMessageReadStatesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_GetMessageReadStatesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getMessageReadStates(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SearchMessages" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поиск текста сообщений с фильтрами по автору, дате и вложениям
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func searchMessages<Result>(
+        _ message: Barkfluff_Messages_SearchMessagesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SearchMessagesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SearchMessagesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.searchMessages(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -3080,6 +5082,142 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "AddUser" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Добавить пользователя в групповой чат
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func addUser<Result>(
+        _ message: Barkfluff_Messages_AddUserRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_AddUserResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_AddUserRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.addUser(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить личный/приватный чат (не для групп — см. LeaveChat). Без delete_for_everyone
+    /// > чат пропадает из списка только у вызывающего; с ним — дополнительно физически стирается
+    /// > контент всех сообщений чата у обоих участников. Для федеративных DM delete_for_everyone
+    /// > игнорируется (нет протокола синхронного стирания на удалённой ноде).
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteChat<Result>(
+        _ message: Barkfluff_Messages_DeleteChatRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.deleteChat(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "LeaveChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Покинуть групповой чат (не для DM/приватных — см. DeleteChat). Чат и его сообщения
+    /// > пропадают только у вызывающего, остальные участники не затрагиваются.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func leaveChat<Result>(
+        _ message: Barkfluff_Messages_LeaveChatRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_LeaveChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_LeaveChatRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.leaveChat(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UpdateGroupChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Изменить групповой чат (название и/или аватар)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func updateGroupChat<Result>(
+        _ message: Barkfluff_Messages_UpdateGroupChatRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpdateGroupChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_UpdateGroupChatRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.updateGroupChat(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "MarkAsRead" method.
     ///
     /// > Source IDL Documentation:
@@ -3107,6 +5245,39 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.markAsRead(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "MarkChatAsReadUpTo" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отметить непрочитанные сообщения чата до указанного id включительно.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markChatAsReadUpTo<Result>(
+        _ message: Barkfluff_Messages_MarkChatAsReadUpToRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkChatAsReadUpToResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_MarkChatAsReadUpToRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.markChatAsReadUpTo(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -3206,6 +5377,105 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.getChatInfo(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить сохранённый черновик обычного чата
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChatDraft<Result>(
+        _ message: Barkfluff_Messages_GetChatDraftRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_GetChatDraftRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getChatDraft(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UpsertChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Создать или заменить черновик обычного чата
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func upsertChatDraft<Result>(
+        _ message: Barkfluff_Messages_UpsertChatDraftRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_UpsertChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_UpsertChatDraftRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.upsertChatDraft(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteChatDraft" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить черновик, только если его версия не изменилась
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteChatDraft<Result>(
+        _ message: Barkfluff_Messages_DeleteChatDraftRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteChatDraftResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_DeleteChatDraftRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.deleteChatDraft(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -3404,6 +5674,105 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.unpinAll(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatArchived" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Переместить чат в архив или вернуть из него
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatArchived<Result>(
+        _ message: Barkfluff_Messages_SetChatArchivedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatArchivedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatArchivedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatArchived(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatPinned" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Закрепить чат вверху списка или открепить
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatPinned<Result>(
+        _ message: Barkfluff_Messages_SetChatPinnedRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatPinnedResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatPinnedRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatPinned(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetChatMarkedUnread" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Поставить или снять отметку «непрочитанный»
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setChatMarkedUnread<Result>(
+        _ message: Barkfluff_Messages_SetChatMarkedUnreadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SetChatMarkedUnreadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SetChatMarkedUnreadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setChatMarkedUnread(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -3642,6 +6011,39 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
         )
     }
 
+    /// Call the "MarkPrivateMessagesAsRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отметить все зашифрованные сообщения до указанного как прочитанные.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func markPrivateMessagesAsRead<Result>(
+        _ message: Barkfluff_Messages_MarkPrivateMessagesAsReadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_MarkPrivateMessagesAsReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_MarkPrivateMessagesAsReadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.markPrivateMessagesAsRead(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SendSecretChatInvite" method.
     ///
     /// > Source IDL Documentation:
@@ -3860,6 +6262,19 @@ public enum Barkfluff_Messages_MessagesServerApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetChatInfoServer" metadata.
+        public enum GetChatInfoServer: Sendable {
+            /// Request type for "GetChatInfoServer".
+            public typealias Input = Barkfluff_Messages_GetChatInfoServerRequest
+            /// Response type for "GetChatInfoServer".
+            public typealias Output = Barkfluff_Messages_GetChatInfoServerResponse
+            /// Descriptor for "GetChatInfoServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "GetChatInfoServer",
+                type: .unary
+            )
+        }
         /// Namespace for "PostCallSystemMessage" metadata.
         public enum PostCallSystemMessage: Sendable {
             /// Request type for "PostCallSystemMessage".
@@ -3873,12 +6288,251 @@ public enum Barkfluff_Messages_MessagesServerApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "SendMessageServer" metadata.
+        public enum SendMessageServer: Sendable {
+            /// Request type for "SendMessageServer".
+            public typealias Input = Barkfluff_Messages_SendMessageServerRequest
+            /// Response type for "SendMessageServer".
+            public typealias Output = Barkfluff_Messages_SendMessageResponse
+            /// Descriptor for "SendMessageServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "SendMessageServer",
+                type: .unary
+            )
+        }
+        /// Namespace for "EnqueueReliableChatPush" metadata.
+        public enum EnqueueReliableChatPush: Sendable {
+            /// Request type for "EnqueueReliableChatPush".
+            public typealias Input = Barkfluff_Messages_EnqueueReliableChatPushRequest
+            /// Response type for "EnqueueReliableChatPush".
+            public typealias Output = Barkfluff_Messages_EnqueueReliableChatPushResponse
+            /// Descriptor for "EnqueueReliableChatPush".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "EnqueueReliableChatPush",
+                type: .unary
+            )
+        }
+        /// Namespace for "ClaimReliableChatPush" metadata.
+        public enum ClaimReliableChatPush: Sendable {
+            /// Request type for "ClaimReliableChatPush".
+            public typealias Input = Barkfluff_Messages_ClaimReliableChatPushRequest
+            /// Response type for "ClaimReliableChatPush".
+            public typealias Output = Barkfluff_Messages_ClaimReliableChatPushResponse
+            /// Descriptor for "ClaimReliableChatPush".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ClaimReliableChatPush",
+                type: .unary
+            )
+        }
+        /// Namespace for "ValidateReliableChatPushRecipients" metadata.
+        public enum ValidateReliableChatPushRecipients: Sendable {
+            /// Request type for "ValidateReliableChatPushRecipients".
+            public typealias Input = Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest
+            /// Response type for "ValidateReliableChatPushRecipients".
+            public typealias Output = Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse
+            /// Descriptor for "ValidateReliableChatPushRecipients".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ValidateReliableChatPushRecipients",
+                type: .unary
+            )
+        }
+        /// Namespace for "RecordReliableChatPushDevices" metadata.
+        public enum RecordReliableChatPushDevices: Sendable {
+            /// Request type for "RecordReliableChatPushDevices".
+            public typealias Input = Barkfluff_Messages_RecordReliableChatPushDevicesRequest
+            /// Response type for "RecordReliableChatPushDevices".
+            public typealias Output = Barkfluff_Messages_RecordReliableChatPushDevicesResponse
+            /// Descriptor for "RecordReliableChatPushDevices".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "RecordReliableChatPushDevices",
+                type: .unary
+            )
+        }
+        /// Namespace for "CompleteReliableChatPush" metadata.
+        public enum CompleteReliableChatPush: Sendable {
+            /// Request type for "CompleteReliableChatPush".
+            public typealias Input = Barkfluff_Messages_CompleteReliableChatPushRequest
+            /// Response type for "CompleteReliableChatPush".
+            public typealias Output = Barkfluff_Messages_CompleteReliableChatPushResponse
+            /// Descriptor for "CompleteReliableChatPush".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "CompleteReliableChatPush",
+                type: .unary
+            )
+        }
+        /// Namespace for "EditMessageServer" metadata.
+        public enum EditMessageServer: Sendable {
+            /// Request type for "EditMessageServer".
+            public typealias Input = Barkfluff_Messages_EditMessageServerRequest
+            /// Response type for "EditMessageServer".
+            public typealias Output = Barkfluff_Messages_EditMessageResponse
+            /// Descriptor for "EditMessageServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "EditMessageServer",
+                type: .unary
+            )
+        }
+        /// Namespace for "DeleteMessageServer" metadata.
+        public enum DeleteMessageServer: Sendable {
+            /// Request type for "DeleteMessageServer".
+            public typealias Input = Barkfluff_Messages_DeleteMessageServerRequest
+            /// Response type for "DeleteMessageServer".
+            public typealias Output = Barkfluff_Messages_DeleteMessageResponse
+            /// Descriptor for "DeleteMessageServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "DeleteMessageServer",
+                type: .unary
+            )
+        }
+        /// Namespace for "ImportFederatedChat" metadata.
+        public enum ImportFederatedChat: Sendable {
+            /// Request type for "ImportFederatedChat".
+            public typealias Input = Barkfluff_Messages_ImportFederatedChatRequest
+            /// Response type for "ImportFederatedChat".
+            public typealias Output = Barkfluff_Messages_ImportFederatedChatResponse
+            /// Descriptor for "ImportFederatedChat".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ImportFederatedChat",
+                type: .unary
+            )
+        }
+        /// Namespace for "ImportFederatedMessage" metadata.
+        public enum ImportFederatedMessage: Sendable {
+            /// Request type for "ImportFederatedMessage".
+            public typealias Input = Barkfluff_Messages_ImportFederatedMessageRequest
+            /// Response type for "ImportFederatedMessage".
+            public typealias Output = Barkfluff_Messages_ImportFederatedMessageResponse
+            /// Descriptor for "ImportFederatedMessage".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ImportFederatedMessage",
+                type: .unary
+            )
+        }
+        /// Namespace for "ApplyFederatedEdit" metadata.
+        public enum ApplyFederatedEdit: Sendable {
+            /// Request type for "ApplyFederatedEdit".
+            public typealias Input = Barkfluff_Messages_ApplyFederatedEditRequest
+            /// Response type for "ApplyFederatedEdit".
+            public typealias Output = Barkfluff_Messages_ApplyFederatedEditResponse
+            /// Descriptor for "ApplyFederatedEdit".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ApplyFederatedEdit",
+                type: .unary
+            )
+        }
+        /// Namespace for "ApplyFederatedDelete" metadata.
+        public enum ApplyFederatedDelete: Sendable {
+            /// Request type for "ApplyFederatedDelete".
+            public typealias Input = Barkfluff_Messages_ApplyFederatedDeleteRequest
+            /// Response type for "ApplyFederatedDelete".
+            public typealias Output = Barkfluff_Messages_ApplyFederatedDeleteResponse
+            /// Descriptor for "ApplyFederatedDelete".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ApplyFederatedDelete",
+                type: .unary
+            )
+        }
+        /// Namespace for "ApplyFederatedRead" metadata.
+        public enum ApplyFederatedRead: Sendable {
+            /// Request type for "ApplyFederatedRead".
+            public typealias Input = Barkfluff_Messages_ApplyFederatedReadRequest
+            /// Response type for "ApplyFederatedRead".
+            public typealias Output = Barkfluff_Messages_ApplyFederatedReadResponse
+            /// Descriptor for "ApplyFederatedRead".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ApplyFederatedRead",
+                type: .unary
+            )
+        }
+        /// Namespace for "ExportChatEvents" metadata.
+        public enum ExportChatEvents: Sendable {
+            /// Request type for "ExportChatEvents".
+            public typealias Input = Barkfluff_Messages_ExportChatEventsRequest
+            /// Response type for "ExportChatEvents".
+            public typealias Output = Barkfluff_Messages_ExportChatEventsResponse
+            /// Descriptor for "ExportChatEvents".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "ExportChatEvents",
+                type: .unary
+            )
+        }
+        /// Namespace for "CheckFileFederationAccess" metadata.
+        public enum CheckFileFederationAccess: Sendable {
+            /// Request type for "CheckFileFederationAccess".
+            public typealias Input = Barkfluff_Messages_CheckFileFederationAccessRequest
+            /// Response type for "CheckFileFederationAccess".
+            public typealias Output = Barkfluff_Messages_CheckFileFederationAccessResponse
+            /// Descriptor for "CheckFileFederationAccess".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "CheckFileFederationAccess",
+                type: .unary
+            )
+        }
+        /// Namespace for "CheckFederatedPresenceAccess" metadata.
+        public enum CheckFederatedPresenceAccess: Sendable {
+            /// Request type for "CheckFederatedPresenceAccess".
+            public typealias Input = Barkfluff_Messages_CheckFederatedPresenceAccessRequest
+            /// Response type for "CheckFederatedPresenceAccess".
+            public typealias Output = Barkfluff_Messages_CheckFederatedPresenceAccessResponse
+            /// Descriptor for "CheckFederatedPresenceAccess".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "CheckFederatedPresenceAccess",
+                type: .unary
+            )
+        }
+        /// Namespace for "CheckFedFileUserAccess" metadata.
+        public enum CheckFedFileUserAccess: Sendable {
+            /// Request type for "CheckFedFileUserAccess".
+            public typealias Input = Barkfluff_Messages_CheckFedFileUserAccessRequest
+            /// Response type for "CheckFedFileUserAccess".
+            public typealias Output = Barkfluff_Messages_CheckFedFileUserAccessResponse
+            /// Descriptor for "CheckFedFileUserAccess".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesServerApi"),
+                method: "CheckFedFileUserAccess",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.messages.MessagesServerApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetUserAllMessages.descriptor,
             CheckChatMembership.descriptor,
             GetChatMemberIds.descriptor,
-            PostCallSystemMessage.descriptor
+            GetChatInfoServer.descriptor,
+            PostCallSystemMessage.descriptor,
+            SendMessageServer.descriptor,
+            EnqueueReliableChatPush.descriptor,
+            ClaimReliableChatPush.descriptor,
+            ValidateReliableChatPushRecipients.descriptor,
+            RecordReliableChatPushDevices.descriptor,
+            CompleteReliableChatPush.descriptor,
+            EditMessageServer.descriptor,
+            DeleteMessageServer.descriptor,
+            ImportFederatedChat.descriptor,
+            ImportFederatedMessage.descriptor,
+            ApplyFederatedEdit.descriptor,
+            ApplyFederatedDelete.descriptor,
+            ApplyFederatedRead.descriptor,
+            ExportChatEvents.descriptor,
+            CheckFileFederationAccess.descriptor,
+            CheckFederatedPresenceAccess.descriptor,
+            CheckFedFileUserAccess.descriptor
         ]
     }
 }
@@ -3967,6 +6621,29 @@ extension Barkfluff_Messages_MessagesServerApi {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatMemberIdsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "GetChatInfoServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить публичные метаданные чата по id, без привязки к конкретному пользователю (для админ-панели)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatInfoServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatInfoServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetChatInfoServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getChatInfoServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatInfoServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatInfoServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetChatInfoServerResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatInfoServerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "PostCallSystemMessage" method.
         ///
         /// > Source IDL Documentation:
@@ -3988,6 +6665,386 @@ extension Barkfluff_Messages_MessagesServerApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_PostCallSystemMessageResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_PostCallSystemMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SendMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отправить сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторизацию отправителя (членство бота в чате, запрет инициации чата) выполняет вызывающий сервис.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SendMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SendMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SendMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func sendMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SendMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SendMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SendMessageResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "EnqueueReliableChatPush" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Durable push для обычных сообщений. Вызывается только CloudMessaging и остаётся идемпотентным по event_id.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_EnqueueReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_EnqueueReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_EnqueueReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func enqueueReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_EnqueueReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_EnqueueReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_EnqueueReliableChatPushResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EnqueueReliableChatPushResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ClaimReliableChatPush" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ClaimReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ClaimReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ClaimReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func claimReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ClaimReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ClaimReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ClaimReliableChatPushResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ClaimReliableChatPushResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ValidateReliableChatPushRecipients" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func validateReliableChatPushRecipients<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "RecordReliableChatPushDevices" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_RecordReliableChatPushDevicesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_RecordReliableChatPushDevicesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_RecordReliableChatPushDevicesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func recordReliableChatPushDevices<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CompleteReliableChatPush" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CompleteReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CompleteReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CompleteReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func completeReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CompleteReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CompleteReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CompleteReliableChatPushResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CompleteReliableChatPushResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "EditMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отредактировать сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторство проверяется внутри: редактировать можно только свои сообщения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_EditMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_EditMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_EditMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func editMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_EditMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_EditMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_EditMessageResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EditMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "DeleteMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторство проверяется внутри: удалять можно только свои сообщения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func deleteMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteMessageResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ImportFederatedChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Импортировать федеративный чат, созданный на другой ноде
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ImportFederatedChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ImportFederatedChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func importFederatedChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ImportFederatedChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ImportFederatedChatResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedChatResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ImportFederatedMessage" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Импортировать сообщение, полученное от ноды-партнёра
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedMessageRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ImportFederatedMessageRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ImportFederatedMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func importFederatedMessage<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedMessageRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ImportFederatedMessageRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ImportFederatedMessageResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ApplyFederatedEdit" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить правку сообщения, пришедшую с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedEditRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedEditRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedEditResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func applyFederatedEdit<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedEditRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedEditRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedEditResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedEditResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ApplyFederatedDelete" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить удаление сообщения, пришедшее с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedDeleteRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedDeleteRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedDeleteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func applyFederatedDelete<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedDeleteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedDeleteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedDeleteResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedDeleteResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ApplyFederatedRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить отметку "прочитано", пришедшую с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func applyFederatedRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedReadResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedReadResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ExportChatEvents" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отдать события чата после курсора (catch-up для ноды-партнёра, через Federation)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ExportChatEventsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ExportChatEventsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ExportChatEventsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func exportChatEvents<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ExportChatEventsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ExportChatEventsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ExportChatEventsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ExportChatEventsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CheckFileFederationAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что файл вложения разрешено отдавать указанной ноде-партнёру
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFileFederationAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFileFederationAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFileFederationAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func checkFileFederationAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFileFederationAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFileFederationAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFileFederationAccessResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFileFederationAccessResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CheckFederatedPresenceAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что у ноды-подписчика есть основание видеть presence наших пользователей
+        /// > (этап 4.1): требуется активный федеративный чат с этой нодой.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFederatedPresenceAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFederatedPresenceAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFederatedPresenceAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func checkFederatedPresenceAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CheckFedFileUserAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что ПОЛЬЗОВАТЕЛЬ вправе скачать federated-вложение (этап 3.3), и вернуть
+        /// > снапшот его метаданных. Второй, независимый от origin, уровень проверки доступа.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFedFileUserAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFedFileUserAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFedFileUserAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func checkFedFileUserAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFedFileUserAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFedFileUserAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFedFileUserAccessResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFedFileUserAccessResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -4109,6 +7166,40 @@ extension Barkfluff_Messages_MessagesServerApi {
             )
         }
 
+        /// Call the "GetChatInfoServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Получить публичные метаданные чата по id, без привязки к конкретному пользователю (для админ-панели)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_GetChatInfoServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_GetChatInfoServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_GetChatInfoServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getChatInfoServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatInfoServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_GetChatInfoServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_GetChatInfoServerResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatInfoServerResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.GetChatInfoServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "PostCallSystemMessage" method.
         ///
         /// > Source IDL Documentation:
@@ -4136,6 +7227,573 @@ extension Barkfluff_Messages_MessagesServerApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Messages_MessagesServerApi.Method.PostCallSystemMessage.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SendMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отправить сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторизацию отправителя (членство бота в чате, запрет инициации чата) выполняет вызывающий сервис.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SendMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SendMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SendMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func sendMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SendMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SendMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SendMessageResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendMessageResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.SendMessageServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "EnqueueReliableChatPush" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Durable push для обычных сообщений. Вызывается только CloudMessaging и остаётся идемпотентным по event_id.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_EnqueueReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_EnqueueReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_EnqueueReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func enqueueReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_EnqueueReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_EnqueueReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_EnqueueReliableChatPushResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EnqueueReliableChatPushResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.EnqueueReliableChatPush.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ClaimReliableChatPush" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ClaimReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ClaimReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ClaimReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func claimReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ClaimReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ClaimReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ClaimReliableChatPushResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ClaimReliableChatPushResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ClaimReliableChatPush.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ValidateReliableChatPushRecipients" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func validateReliableChatPushRecipients<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ValidateReliableChatPushRecipients.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "RecordReliableChatPushDevices" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_RecordReliableChatPushDevicesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_RecordReliableChatPushDevicesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_RecordReliableChatPushDevicesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func recordReliableChatPushDevices<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.RecordReliableChatPushDevices.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CompleteReliableChatPush" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CompleteReliableChatPushRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CompleteReliableChatPushRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CompleteReliableChatPushResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func completeReliableChatPush<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CompleteReliableChatPushRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CompleteReliableChatPushRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CompleteReliableChatPushResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CompleteReliableChatPushResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.CompleteReliableChatPush.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "EditMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отредактировать сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторство проверяется внутри: редактировать можно только свои сообщения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_EditMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_EditMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_EditMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func editMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_EditMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_EditMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_EditMessageResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EditMessageResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.EditMessageServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "DeleteMessageServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить сообщение от имени пользователя (вызывает сервис Bots).
+        /// > Авторство проверяется внутри: удалять можно только свои сообщения.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_DeleteMessageServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_DeleteMessageServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_DeleteMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func deleteMessageServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteMessageServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_DeleteMessageServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_DeleteMessageResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteMessageResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.DeleteMessageServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ImportFederatedChat" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Импортировать федеративный чат, созданный на другой ноде
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedChatRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ImportFederatedChatRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ImportFederatedChatResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func importFederatedChat<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedChatRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ImportFederatedChatRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ImportFederatedChatResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedChatResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ImportFederatedChat.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ImportFederatedMessage" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Импортировать сообщение, полученное от ноды-партнёра
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedMessageRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ImportFederatedMessageRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ImportFederatedMessageResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func importFederatedMessage<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedMessageRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ImportFederatedMessageRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ImportFederatedMessageResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedMessageResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ImportFederatedMessage.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ApplyFederatedEdit" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить правку сообщения, пришедшую с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedEditRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedEditRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedEditResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func applyFederatedEdit<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedEditRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedEditRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedEditResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedEditResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ApplyFederatedEdit.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ApplyFederatedDelete" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить удаление сообщения, пришедшее с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedDeleteRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedDeleteRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedDeleteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func applyFederatedDelete<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedDeleteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedDeleteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedDeleteResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedDeleteResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ApplyFederatedDelete.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ApplyFederatedRead" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Применить отметку "прочитано", пришедшую с другой ноды
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedReadRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ApplyFederatedReadRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ApplyFederatedReadResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func applyFederatedRead<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedReadRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ApplyFederatedReadRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ApplyFederatedReadResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedReadResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ApplyFederatedRead.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ExportChatEvents" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Отдать события чата после курсора (catch-up для ноды-партнёра, через Federation)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ExportChatEventsRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ExportChatEventsRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ExportChatEventsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func exportChatEvents<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ExportChatEventsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ExportChatEventsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ExportChatEventsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ExportChatEventsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.ExportChatEvents.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CheckFileFederationAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что файл вложения разрешено отдавать указанной ноде-партнёру
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFileFederationAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFileFederationAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFileFederationAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func checkFileFederationAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFileFederationAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFileFederationAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFileFederationAccessResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFileFederationAccessResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.CheckFileFederationAccess.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CheckFederatedPresenceAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что у ноды-подписчика есть основание видеть presence наших пользователей
+        /// > (этап 4.1): требуется активный федеративный чат с этой нодой.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFederatedPresenceAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFederatedPresenceAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFederatedPresenceAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func checkFederatedPresenceAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.CheckFederatedPresenceAccess.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CheckFedFileUserAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Проверить, что ПОЛЬЗОВАТЕЛЬ вправе скачать federated-вложение (этап 3.3), и вернуть
+        /// > снапшот его метаданных. Второй, независимый от origin, уровень проверки доступа.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_CheckFedFileUserAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_CheckFedFileUserAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_CheckFedFileUserAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func checkFedFileUserAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFedFileUserAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_CheckFedFileUserAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_CheckFedFileUserAccessResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFedFileUserAccessResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesServerApi.Method.CheckFedFileUserAccess.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -4235,6 +7893,35 @@ extension Barkfluff_Messages_MessagesServerApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetChatInfoServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить публичные метаданные чата по id, без привязки к конкретному пользователю (для админ-панели)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_GetChatInfoServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChatInfoServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_GetChatInfoServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatInfoServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getChatInfoServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_GetChatInfoServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_GetChatInfoServerResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "PostCallSystemMessage" method.
     ///
     /// > Source IDL Documentation:
@@ -4259,6 +7946,488 @@ extension Barkfluff_Messages_MessagesServerApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_PostCallSystemMessageRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_PostCallSystemMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SendMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отправить сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторизацию отправителя (членство бота в чате, запрет инициации чата) выполняет вызывающий сервис.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SendMessageServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func sendMessageServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SendMessageServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.sendMessageServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SendMessageServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SendMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EnqueueReliableChatPush" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Durable push для обычных сообщений. Вызывается только CloudMessaging и остаётся идемпотентным по event_id.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_EnqueueReliableChatPushRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func enqueueReliableChatPush<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_EnqueueReliableChatPushRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EnqueueReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.enqueueReliableChatPush(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_EnqueueReliableChatPushRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_EnqueueReliableChatPushResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ClaimReliableChatPush" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ClaimReliableChatPushRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func claimReliableChatPush<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ClaimReliableChatPushRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ClaimReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.claimReliableChatPush(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ClaimReliableChatPushRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ClaimReliableChatPushResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ValidateReliableChatPushRecipients" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func validateReliableChatPushRecipients<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.validateReliableChatPushRecipients(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RecordReliableChatPushDevices" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_RecordReliableChatPushDevicesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func recordReliableChatPushDevices<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.recordReliableChatPushDevices(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CompleteReliableChatPush" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_CompleteReliableChatPushRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func completeReliableChatPush<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_CompleteReliableChatPushRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CompleteReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.completeReliableChatPush(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_CompleteReliableChatPushRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_CompleteReliableChatPushResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EditMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отредактировать сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторство проверяется внутри: редактировать можно только свои сообщения.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_EditMessageServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func editMessageServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_EditMessageServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EditMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.editMessageServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_EditMessageServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_EditMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторство проверяется внутри: удалять можно только свои сообщения.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_DeleteMessageServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteMessageServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_DeleteMessageServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.deleteMessageServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_DeleteMessageServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_DeleteMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ImportFederatedChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Импортировать федеративный чат, созданный на другой ноде
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedChatRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importFederatedChat<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedChatRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.importFederatedChat(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ImportFederatedChatRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ImportFederatedChatResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ImportFederatedMessage" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Импортировать сообщение, полученное от ноды-партнёра
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ImportFederatedMessageRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importFederatedMessage<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedMessageRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.importFederatedMessage(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ImportFederatedMessageRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ImportFederatedMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedEdit" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить правку сообщения, пришедшую с другой ноды
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedEditRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedEdit<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedEditRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedEditResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.applyFederatedEdit(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ApplyFederatedEditRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ApplyFederatedEditResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedDelete" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить удаление сообщения, пришедшее с другой ноды
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedDeleteRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedDelete<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedDeleteRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedDeleteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.applyFederatedDelete(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ApplyFederatedDeleteRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ApplyFederatedDeleteResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить отметку "прочитано", пришедшую с другой ноды
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ApplyFederatedReadRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedRead<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedReadRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.applyFederatedRead(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ApplyFederatedReadRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ApplyFederatedReadResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ExportChatEvents" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отдать события чата после курсора (catch-up для ноды-партнёра, через Federation)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ExportChatEventsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func exportChatEvents<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ExportChatEventsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ExportChatEventsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.exportChatEvents(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ExportChatEventsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ExportChatEventsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFileFederationAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что файл вложения разрешено отдавать указанной ноде-партнёру
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_CheckFileFederationAccessRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFileFederationAccess<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFileFederationAccessRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFileFederationAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.checkFileFederationAccess(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_CheckFileFederationAccessRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_CheckFileFederationAccessResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFederatedPresenceAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что у ноды-подписчика есть основание видеть presence наших пользователей
+    /// > (этап 4.1): требуется активный федеративный чат с этой нодой.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_CheckFederatedPresenceAccessRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFederatedPresenceAccess<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.checkFederatedPresenceAccess(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFedFileUserAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что ПОЛЬЗОВАТЕЛЬ вправе скачать federated-вложение (этап 3.3), и вернуть
+    /// > снапшот его метаданных. Второй, независимый от origin, уровень проверки доступа.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_CheckFedFileUserAccessRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFedFileUserAccess<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_CheckFedFileUserAccessRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFedFileUserAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.checkFedFileUserAccess(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_CheckFedFileUserAccessRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_CheckFedFileUserAccessResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -4367,6 +8536,39 @@ extension Barkfluff_Messages_MessagesServerApi.ClientProtocol {
         )
     }
 
+    /// Call the "GetChatInfoServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Получить публичные метаданные чата по id, без привязки к конкретному пользователю (для админ-панели)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getChatInfoServer<Result>(
+        _ message: Barkfluff_Messages_GetChatInfoServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_GetChatInfoServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_GetChatInfoServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getChatInfoServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "PostCallSystemMessage" method.
     ///
     /// > Source IDL Documentation:
@@ -4394,6 +8596,556 @@ extension Barkfluff_Messages_MessagesServerApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.postCallSystemMessage(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SendMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отправить сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторизацию отправителя (членство бота в чате, запрет инициации чата) выполняет вызывающий сервис.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func sendMessageServer<Result>(
+        _ message: Barkfluff_Messages_SendMessageServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SendMessageServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.sendMessageServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EnqueueReliableChatPush" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Durable push для обычных сообщений. Вызывается только CloudMessaging и остаётся идемпотентным по event_id.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func enqueueReliableChatPush<Result>(
+        _ message: Barkfluff_Messages_EnqueueReliableChatPushRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EnqueueReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_EnqueueReliableChatPushRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.enqueueReliableChatPush(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ClaimReliableChatPush" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func claimReliableChatPush<Result>(
+        _ message: Barkfluff_Messages_ClaimReliableChatPushRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ClaimReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ClaimReliableChatPushRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.claimReliableChatPush(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ValidateReliableChatPushRecipients" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func validateReliableChatPushRecipients<Result>(
+        _ message: Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.validateReliableChatPushRecipients(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RecordReliableChatPushDevices" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func recordReliableChatPushDevices<Result>(
+        _ message: Barkfluff_Messages_RecordReliableChatPushDevicesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_RecordReliableChatPushDevicesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_RecordReliableChatPushDevicesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.recordReliableChatPushDevices(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CompleteReliableChatPush" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func completeReliableChatPush<Result>(
+        _ message: Barkfluff_Messages_CompleteReliableChatPushRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CompleteReliableChatPushResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_CompleteReliableChatPushRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.completeReliableChatPush(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EditMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отредактировать сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторство проверяется внутри: редактировать можно только свои сообщения.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func editMessageServer<Result>(
+        _ message: Barkfluff_Messages_EditMessageServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_EditMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_EditMessageServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.editMessageServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteMessageServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить сообщение от имени пользователя (вызывает сервис Bots).
+    /// > Авторство проверяется внутри: удалять можно только свои сообщения.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteMessageServer<Result>(
+        _ message: Barkfluff_Messages_DeleteMessageServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_DeleteMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_DeleteMessageServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.deleteMessageServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ImportFederatedChat" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Импортировать федеративный чат, созданный на другой ноде
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importFederatedChat<Result>(
+        _ message: Barkfluff_Messages_ImportFederatedChatRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedChatResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedChatRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.importFederatedChat(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ImportFederatedMessage" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Импортировать сообщение, полученное от ноды-партнёра
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func importFederatedMessage<Result>(
+        _ message: Barkfluff_Messages_ImportFederatedMessageRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ImportFederatedMessageResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ImportFederatedMessageRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.importFederatedMessage(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedEdit" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить правку сообщения, пришедшую с другой ноды
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedEdit<Result>(
+        _ message: Barkfluff_Messages_ApplyFederatedEditRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedEditResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedEditRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.applyFederatedEdit(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedDelete" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить удаление сообщения, пришедшее с другой ноды
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedDelete<Result>(
+        _ message: Barkfluff_Messages_ApplyFederatedDeleteRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedDeleteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedDeleteRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.applyFederatedDelete(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ApplyFederatedRead" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Применить отметку "прочитано", пришедшую с другой ноды
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func applyFederatedRead<Result>(
+        _ message: Barkfluff_Messages_ApplyFederatedReadRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ApplyFederatedReadResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ApplyFederatedReadRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.applyFederatedRead(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ExportChatEvents" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Отдать события чата после курсора (catch-up для ноды-партнёра, через Federation)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func exportChatEvents<Result>(
+        _ message: Barkfluff_Messages_ExportChatEventsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ExportChatEventsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ExportChatEventsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.exportChatEvents(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFileFederationAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что файл вложения разрешено отдавать указанной ноде-партнёру
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFileFederationAccess<Result>(
+        _ message: Barkfluff_Messages_CheckFileFederationAccessRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFileFederationAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_CheckFileFederationAccessRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.checkFileFederationAccess(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFederatedPresenceAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что у ноды-подписчика есть основание видеть presence наших пользователей
+    /// > (этап 4.1): требуется активный федеративный чат с этой нодой.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFederatedPresenceAccess<Result>(
+        _ message: Barkfluff_Messages_CheckFederatedPresenceAccessRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFederatedPresenceAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_CheckFederatedPresenceAccessRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.checkFederatedPresenceAccess(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFedFileUserAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Проверить, что ПОЛЬЗОВАТЕЛЬ вправе скачать federated-вложение (этап 3.3), и вернуть
+    /// > снапшот его метаданных. Второй, независимый от origin, уровень проверки доступа.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFedFileUserAccess<Result>(
+        _ message: Barkfluff_Messages_CheckFedFileUserAccessRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_CheckFedFileUserAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_CheckFedFileUserAccessRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.checkFedFileUserAccess(
             request: request,
             options: options,
             onResponse: handleResponse

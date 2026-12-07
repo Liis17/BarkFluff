@@ -111,6 +111,7 @@ class UserProfileActivity : AppCompatActivity() {
     private var chatAvatarFileId: String? = null
     private var isChatMuted: Boolean = false
     private var profileRestricted: Boolean = false
+    private var peerIsBot: Boolean = false
     private lateinit var badgeIconAdapter: BadgeIconAdapter
     private var primaryBadge: UserBadgeInfo? = null
 
@@ -127,6 +128,8 @@ class UserProfileActivity : AppCompatActivity() {
         private const val EXTRA_CHAT_AVATAR_FILE_ID = "chat_avatar_file_id"
         private const val MENU_TOGGLE_MUTE = 1
         private const val MENU_CHAT_BACKGROUND = 2
+        private const val MENU_PRIVATE_CHAT = 3
+        private const val MENU_SECRET_CHAT = 4
 
         fun createIntent(
             context: Context,
@@ -496,29 +499,45 @@ class UserProfileActivity : AppCompatActivity() {
 
     /** Меню «три точки»: уведомления чата и фон чата. */
     private fun showProfileMenu(anchor: View) {
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(
+        val items = buildList {
+            add(
                 M3ContextMenu.Item(
                     id = MENU_TOGGLE_MUTE,
                     title = getString(if (isChatMuted) R.string.chat_menu_unmute else R.string.chat_menu_mute),
                     icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
                 ),
+            )
+            add(
                 M3ContextMenu.Item(
                     id = MENU_CHAT_BACKGROUND,
                     title = getString(R.string.profile_chat_background),
                     icon = R.drawable.icon_image,
                 ),
-            ),
+            )
+            if (canStartEncryptedChat()) {
+                add(M3ContextMenu.Item(MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
+                if (globalParam.secretChatsEnabled) {
+                    add(M3ContextMenu.Item(MENU_SECRET_CHAT, getString(R.string.create_chat_secret), R.drawable.icon_security))
+                }
+            }
+        }
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
             onItemSelected = { item ->
                 when (item.id) {
                     MENU_TOGGLE_MUTE -> toggleChatMute()
                     MENU_CHAT_BACKGROUND -> showChatBackgroundDialog()
+                    MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
+                    MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }
             },
         )
     }
+
+    private fun canStartEncryptedChat(): Boolean =
+        !isGroupChat && !isOwnProfile && NewEncryptedChatActivity.canStartWith(otherUserId, peerIsBot, !profileRestricted)
 
     private fun showChatBackgroundDialog() {
         lifecycleScope.launch {
@@ -979,6 +998,7 @@ class UserProfileActivity : AppCompatActivity() {
                 if (userResult.isSuccess) {
                     val user = userResult.getOrNull()!!
                     profileRestricted = user.accountStatus != AccountStatus.ACTIVE
+                    peerIsBot = user.isBot
                     val displayName = if (profileRestricted) {
                         accountStatusLabel(user.accountStatus)
                     } else {

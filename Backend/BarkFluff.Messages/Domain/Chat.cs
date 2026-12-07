@@ -58,4 +58,17 @@ public class Chat
     public Guid? FederatedUuidLow { get; set; }
 
     public Guid? FederatedUuidHigh { get; set; }
+
+    // Состояние чата для текущего пользователя — вычисляется в выборке из ChatMember, не хранится в Chat.
+    public DateTime? MemberArchivedAt { get; set; }
+
+    public DateTime? MemberPinnedAt { get; set; }
+
+    public bool MemberMarkedUnread { get; set; }
+
+    // Есть видимое сообщение новее MemberArchivedAt (вычисляется в выборке).
+    public bool HasMessageAfterArchive { get; set; }
+
+    // Итоговый признак архива для текущего пользователя — вычисляется ChatListStateService.
+    public bool Archived { get; set; }
 }

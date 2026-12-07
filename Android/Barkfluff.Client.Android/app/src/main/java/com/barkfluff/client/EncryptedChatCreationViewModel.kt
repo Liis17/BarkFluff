@@ -3,7 +3,9 @@ package com.barkfluff.client
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import com.barkfluff.client.repository.PrivateChatRepository
+import com.barkfluff.client.repository.isTerminalSecretInviteRefusal
 import com.barkfluff.client.repository.SecretChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -32,8 +34,8 @@ sealed interface EncryptedChatCreationState {
 
 @HiltViewModel
 class EncryptedChatCreationViewModel private constructor(
-    private val createPrivateOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
-    private val createSecretOperation: suspend (Long, String, String) -> Result<EncryptedChatCreationResult>,
+    private val createPrivateOperation: suspend (Long, String, Boolean) -> Result<EncryptedChatCreationResult>,
+    private val createSecretOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -43,13 +45,13 @@ class EncryptedChatCreationViewModel private constructor(
         secretChatRepository: SecretChatRepository,
         savedStateHandle: SavedStateHandle,
     ) : this(
-        createPrivateOperation = { peerUserId, passphrase ->
-            privateChatRepository.createPrivateChat(peerUserId, passphrase).map {
+        createPrivateOperation = { peerUserId, passphrase, rememberKey ->
+            privateChatRepository.createPrivateChat(peerUserId, passphrase, rememberKey).map {
                 EncryptedChatCreationResult(it.chat.id, it.chat.title, it.created)
             }
         },
-        createSecretOperation = { peerUserId, peerDeviceId, initialMessage ->
-            secretChatRepository.createSecretChat(peerUserId, peerDeviceId, initialMessage).map {
+        createSecretOperation = { peerUserId, greeting ->
+            secretChatRepository.createSecretChat(peerUserId, greeting).map {
                 EncryptedChatCreationResult(it.id)
             }
         },
@@ -57,8 +59,8 @@ class EncryptedChatCreationViewModel private constructor(
     )
 
     internal constructor(
-        createPrivateOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
-        createSecretOperation: suspend (Long, String, String) -> Result<EncryptedChatCreationResult>,
+        createPrivateOperation: suspend (Long, String, Boolean) -> Result<EncryptedChatCreationResult>,
+        createSecretOperation: suspend (Long, String) -> Result<EncryptedChatCreationResult>,
         savedStateHandle: SavedStateHandle,
         testConstructorMarker: Unit,
     ) : this(createPrivateOperation, createSecretOperation, savedStateHandle)
@@ -68,17 +70,17 @@ class EncryptedChatCreationViewModel private constructor(
     private var resultClaimed = false
     private var uncertainNoticeClaimed = false
 
-    fun createPrivate(peerUserId: Long, passphrase: String) {
+    fun createPrivate(peerUserId: Long, passphrase: String, rememberKey: Boolean = false) {
         start(EncryptedChatCreationType.PRIVATE) {
-            createPrivateOperation(peerUserId, passphrase).map {
+            createPrivateOperation(peerUserId, passphrase, rememberKey).map {
                 EncryptedChatCreationState.Created(EncryptedChatCreationType.PRIVATE, it.chatId, it.title, it.wasCreated)
             }
         }
     }
 
-    fun createSecret(peerUserId: Long, peerDeviceId: String, initialMessage: String) {
+    fun createSecret(peerUserId: Long, greeting: String) {
         start(EncryptedChatCreationType.SECRET) {
-            createSecretOperation(peerUserId, peerDeviceId, initialMessage).map {
+            createSecretOperation(peerUserId, greeting).map {
                 EncryptedChatCreationState.Created(EncryptedChatCreationType.SECRET, it.chatId)
             }
         }
@@ -102,7 +104,10 @@ class EncryptedChatCreationViewModel private constructor(
         type: EncryptedChatCreationType,
         operation: suspend () -> Result<EncryptedChatCreationState.Created>,
     ) {
-        if (_state.value != EncryptedChatCreationState.Idle) return
+        val current = _state.value
+        val retryAfterRefusal = current is EncryptedChatCreationState.Uncertain && current.isDefinitiveRefusal()
+        if (current != EncryptedChatCreationState.Idle && !retryAfterRefusal) return
+        uncertainNoticeClaimed = false
         savedStateHandle[KEY_OPERATION] = type.name
         _state.value = EncryptedChatCreationState.Creating
         viewModelScope.launch {
@@ -125,8 +130,22 @@ class EncryptedChatCreationViewModel private constructor(
                         _state.value = created
                     }
                 },
-                onFailure = { error -> _state.value = EncryptedChatCreationState.Uncertain(type, error) },
+                onFailure = { error ->
+                    val uncertain = EncryptedChatCreationState.Uncertain(type, error)
+                    // A definitive refusal created nothing (the secret-chat repository already dropped its local
+                    // pending chat), so a later attempt is allowed.
+                    if (uncertain.isDefinitiveRefusal()) savedStateHandle.remove<String>(KEY_OPERATION)
+                    _state.value = uncertain
+                },
             )
+        }
+    }
+
+    private fun EncryptedChatCreationState.Uncertain.isDefinitiveRefusal(): Boolean {
+        val failure = error ?: return false
+        return when (type) {
+            EncryptedChatCreationType.PRIVATE -> failure.isPrivacyRestricted()
+            EncryptedChatCreationType.SECRET -> failure.isTerminalSecretInviteRefusal()
         }
     }
 

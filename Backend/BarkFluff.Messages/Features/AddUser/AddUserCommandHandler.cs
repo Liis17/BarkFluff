@@ -92,6 +92,8 @@ public class AddUserCommandHandler : IRequestHandler<AddUserCommand>
             new GetByIdRequest() { UserId = request.UserId },
             cancellationToken: cancellationToken);
         UserAccountStatusGuard.EnsureActive(addedUserInfoResponse.User.AccountStatus);
+        await PrivacyPermissionGuard.EnsureAllowedAsync(
+            _usersServerApiClient, _userContext.UserId, request.UserId, settings => settings.GroupInvitePermission, cancellationToken);
 
         await _chatsStorage.AddChatMember(request.ChatId, request.UserId);
 

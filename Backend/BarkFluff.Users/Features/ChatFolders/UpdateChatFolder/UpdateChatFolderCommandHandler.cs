@@ -43,6 +43,12 @@ public class UpdateChatFolderCommandHandler : IRequestHandler<UpdateChatFolderCo
             }
         }
 
+        string? iconKey = null;
+        if (request.UpdateIconKey)
+        {
+            iconKey = ChatFolderIconKey.Normalize(request.FolderIconKey);
+        }
+
         var folder = await _chatFolderStorage.UpdateAsync(
             _userContext.UserId,
             folderId,
@@ -50,7 +56,9 @@ public class UpdateChatFolderCommandHandler : IRequestHandler<UpdateChatFolderCo
             request.UpdateIcon,
             request.FolderIcon,
             request.UpdateChatList,
-            request.ChatList);
+            request.ChatList,
+            request.UpdateIconKey,
+            iconKey);
 
         if (folder is null)
         {

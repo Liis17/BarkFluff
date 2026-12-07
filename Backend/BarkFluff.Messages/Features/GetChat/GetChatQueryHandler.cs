@@ -16,7 +16,8 @@ public sealed class GetChatQueryHandler(
     ChatsStorage chatsStorage,
     ChatDraftsStorage draftsStorage,
     UsersServerApi.UsersServerApiClient usersClient,
-    FilesServerApi.FilesServerApiClient filesClient)
+    FilesServerApi.FilesServerApiClient filesClient,
+    ChatListStateService chatListState)
     : IRequestHandler<GetChatQuery, Chat>
 {
     public async Task<Chat> Handle(GetChatQuery request, CancellationToken cancellationToken)
@@ -29,7 +30,7 @@ public sealed class GetChatQueryHandler(
             throw UnavailableChat();
 
         var response = await ChatResponseEnricher.ToGrpcAsync(
-            [chat], userContext.UserId, draftsStorage, usersClient, filesClient, cancellationToken);
+            [chat], userContext.UserId, draftsStorage, usersClient, filesClient, chatListState, cancellationToken);
         return response[0];
     }
 

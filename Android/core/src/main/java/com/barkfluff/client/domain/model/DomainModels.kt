@@ -87,6 +87,15 @@ data class ChatSummary(
     val remotePeerServerName: String = "",
     val isFederated: Boolean = false,
     val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
+    /** Состояние чата в списке текущего пользователя: видно только ему. */
+    val archived: Boolean = false,
+    val pinned: Boolean = false,
+    val pinnedAt: Long = 0L,
+    val markedUnread: Boolean = false,
+    /** Уведомления чата отключены текущим пользователем (по данным сервера на момент чтения). */
+    val muted: Boolean = false,
+    /** До какого времени отключены уведомления, мс; 0 — не задано (навсегда, если [muted]). */
+    val mutedUntil: Long = 0L,
 )
 
 data class LastMessageSummary(
@@ -136,6 +145,8 @@ data class ChatFolder(
     val folderIcon: String,
     val chatIds: List<String>,
     val sortOrder: Int,
+    /** Имя векторной иконки из пака Icons/; пусто — иконка не задана или папка создана старым клиентом. */
+    val folderIconKey: String = "",
 )
 
 data class MediaUpload(
@@ -203,6 +214,12 @@ internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
     remotePeerServerName = remotePeerServerName,
     isFederated = isFederated,
     federatedStatus = federatedStatus.toFederatedChatStatus(),
+    archived = archived,
+    pinned = pinned,
+    pinnedAt = pinnedAt,
+    markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = mutedUntil,
 )
 
 internal fun GrpcApiTransport.ChatFolder.toDomain() = ChatFolder(
@@ -211,7 +228,10 @@ internal fun GrpcApiTransport.ChatFolder.toDomain() = ChatFolder(
     folderIcon = folderIcon,
     chatIds = chatIds,
     sortOrder = sortOrder,
+    folderIconKey = folderIconKey,
 )
+
+private fun com.google.protobuf.Timestamp.toEpochMillis(): Long = seconds * 1000L + nanos / 1_000_000L
 
 internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
     id = id,
@@ -246,6 +266,12 @@ internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
     remotePeerServerName = membersList.firstOrNull { it.userId <= 0L && it.userUuid.isNotBlank() }?.serverName.orEmpty(),
     isFederated = isFederated,
     federatedStatus = federatedStatus.number.toFederatedChatStatus(),
+    archived = archived,
+    pinned = pinned,
+    pinnedAt = if (pinned) pinnedAt.toEpochMillis() else 0L,
+    markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = if (muted && hasMutedUntil()) mutedUntil.toEpochMillis() else 0L,
 )
 
 internal fun Int.toFederatedChatStatus(): FederatedChatStatus = when (this) {

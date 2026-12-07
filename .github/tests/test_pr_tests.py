@@ -64,8 +64,8 @@ class PrTestSelectionTests(unittest.TestCase):
                 self.assertEqual(select([path]), (dict.fromkeys(SUITES, True), None))
 
     def test_shared_code_selects_only_its_consumers(self):
-        # Android and macOS keep their own .proto copies; only Windows clients build from Shared.
-        self.assert_suites(['Shared/BarkFluff.Proto/messages_api.proto'], ['backend', 'windows', 'frontend'])
+        # Android builds its client protos from Shared; macOS keeps generated Swift in BFProto.
+        self.assert_suites(['Shared/BarkFluff.Proto/messages_api.proto'], ['backend', 'windows', 'android', 'frontend'])
         self.assert_suites(['Shared/BarkFluff.Shared.Auth/Example.cs'], ['backend', 'windows'])
         self.assert_suites(['Shared/BarkFluff.Shared.Queue/Example.cs'], ['backend'])
         self.assert_suites(['Shared/BarkFluff.Bft/Example.cs'], ['backend'])

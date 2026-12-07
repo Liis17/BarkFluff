@@ -24,7 +24,14 @@ class ChatSkeletonAdapter(
         holder.stopPulse()
     }
 
+    /** Отдельный тип: страницы списка делят один RecycledViewPool с чатами (тип 0). */
+    override fun getItemViewType(position: Int): Int = VIEW_TYPE_SKELETON
+
     override fun getItemCount(): Int = skeletonCount
+
+    private companion object {
+        const val VIEW_TYPE_SKELETON = 2
+    }
 
     class SkeletonViewHolder(binding: ItemChatSkeletonBinding) : RecyclerView.ViewHolder(binding.root) {
         private val pulseViews = listOf(binding.skeletonAvatar, binding.skeletonLine1, binding.skeletonLine2)

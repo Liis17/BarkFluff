@@ -306,20 +306,7 @@
     <string name="private_chat_invite_decline">Decline</string>
     <string name="private_chat_invite_prompt">%1$s invites you to a private chat</string>
     <string name="private_chat_title">Private chat</string>
-    <string name="private_chat_description">Passphrase-based encryption. The chat is available on all your devices.</string>
-    <string name="secret_chat_description">End-to-end encryption through Signal Protocol. Linked to one device of the other person.</string>
-    <string name="encrypted_chat_type">Chat type</string>
-    <string name="encrypted_chat_type_private">Private</string>
-    <string name="encrypted_chat_type_secret">Secret</string>
-    <string name="encrypted_chat_peer">Peer</string>
-    <string name="encrypted_chat_peer_device">Peer device</string>
-    <string name="encrypted_chat_create">Create chat</string>
-    <string name="encrypted_chat_new_title">New encrypted chat</string>
-    <string name="hint_peer_user_id">User ID</string>
-    <string name="hint_passphrase">Passphrase</string>
     <string name="encrypted_chat_passphrase_helper">At least 6 characters. Share the passphrase via a secure channel</string>
-    <string name="encrypted_chat_initial_helper">Will be sent along with the invitation</string>
-    <string name="hint_first_message">First message</string>
     <string name="hint_encrypted_message">Encrypted message</string>
     <string name="hint_secret_message">Secret message</string>
 
@@ -346,9 +333,6 @@
     <string name="search_users_title">Search users</string>
     <string name="search_users_prompt_title">Who are you looking for?</string>
     <string name="search_users_hint_long">Enter first name, last name or username (at least 3 characters)</string>
-    <string name="search_private_hint">Find a user for a private chat</string>
-    <string name="search_private_title">Who should join the private chat?</string>
-    <string name="search_private_description">Choose a user to start a private chat</string>
     <string name="search_too_short">Enter at least 3 characters</string>
     <string name="search_loading">Searching for users…</string>
     <string name="search_error_title">Search couldn’t be completed</string>
@@ -511,10 +495,13 @@
     <string name="personalization_blur_strength">Blur strength</string>
     <string name="personalization_dim_background">Background dimming</string>
     <string name="personalization_folders">Folders</string>
-    <string name="personalization_compact_folders">Compact folders</string>
-    <string name="personalization_compact_folders_subtitle">Show icon only</string>
-    <string name="personalization_folder_tabs_no_outline">Remove folder outlines</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Keep only icons and active folder highlight</string>
+    <string name="personalization_folder_tab_style">Folder tab style</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon above name</string>
+    <string name="folder_tab_style_icon_only">Icons only</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Hide chats from “All chats”</string>
     <string name="personalization_exclude_from_all_subtitle">If a chat is in a folder, it won\'t show in the “All chats” tab</string>
     <string name="personalization_chat_background">Chat background</string>
@@ -690,9 +677,29 @@
     <string name="group_members_count">%1$d members</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">No stickers</string>
-    <string name="stickers_empty_subtitle">No sticker packs added yet</string>
     <string name="stickers_load_failed">Could not load stickers</string>
+    <string name="sticker_recent">Recent</string>
+    <string name="sticker_add_by_link">Add by link</string>
+    <string name="sticker_link_hint">Pack link or short name</string>
+    <string name="sticker_empty_title">No stickers yet</string>
+    <string name="sticker_empty_hint">Tap a sticker in a chat to open its pack, or paste a link to a pack.</string>
+    <string name="sticker_no_matches">No stickers</string>
+    <string name="sticker_open_pack">Open pack</string>
+    <string name="sticker_add_pack">Add pack</string>
+    <string name="sticker_remove_pack">Remove pack</string>
+    <string name="sticker_copy_link">Copy link</string>
+    <string name="sticker_link_copied">Copied</string>
+    <string name="sticker_pack_added">Pack added</string>
+    <string name="sticker_pack_removed">Pack removed</string>
+    <string name="sticker_pack_action_failed">Could not update the pack</string>
+    <string name="sticker_pack_limit_exceeded">You have reached the limit of added sticker packs</string>
+    <string name="sticker_pack_not_found">Sticker pack not found</string>
+    <string name="sticker_pack_empty">This pack has no stickers</string>
+    <string name="sticker_pack_menu">Pack actions</string>
+    <string name="sticker_search_hint">Search by emoji…</string>
+    <string name="sticker_tabs_title">Sticker pack tabs</string>
+    <string name="sticker_tabs_bottom">Bottom</string>
+    <string name="sticker_tabs_side">Left</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Reply</string>
@@ -832,7 +839,6 @@
 
     <!-- Accessibility and recently added UI -->
     <string name="cd_create_chat">Create chat</string>
-    <string name="private_chat_password_title">Private chat</string>
     <string name="private_chat_password_hint">Shared password</string>
     <string name="private_chat_remember_password">Save password on this device</string>
     <string name="private_chat_lock_description">Private chat</string>
@@ -1090,29 +1096,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">No devices with a prekey bundle</string>
-     <string name="encrypted_devices_load_failed">Couldn\'t load devices: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Enter a valid peer ID</string>
-    <string name="encrypted_passphrase_too_short">The passphrase must be at least 6 characters</string>
     <string name="private_chat_created">Private chat created. Wait for the other person to connect.</string>
     <string name="private_chat_existing_opened">Opened existing private chat</string>
      <string name="private_chat_create_failed">Couldn\'t create the chat: %1$s</string>
-    <string name="secret_initial_message_required">Enter the first message</string>
-    <string name="secret_peer_no_devices">The other person has no devices with a prekey bundle</string>
     <string name="secret_invite_sent">Secret chat invitation sent. Waiting for confirmation.</string>
      <string name="secret_chat_create_failed">Couldn\'t create the secret chat: %1$s</string>
     <string name="private_invite_accepted_by_peer">The other person accepted the private chat</string>
     <string name="private_invite_declined_by_peer">The other person declined the private chat</string>
-    <string name="secret_chat_confirmed">Secret chat confirmed</string>
-    <string name="secret_chat_declined_by_peer">The other person declined the secret chat</string>
     <string name="private_invite_title">Private chat invitation</string>
     <string name="private_invite_message">User %1$d invited you to a private chat. Enter the shared passphrase to decrypt it.</string>
-    <string name="secret_invite_title">Secret chat invitation</string>
-    <string name="secret_invite_message">User %1$d (device %2$s) wants to start a secret chat with this device.\n\nThis uses Signal Double Ratchet — messages are visible only on this device and are not stored on the server.</string>
     <string name="private_chat_accepted">Private chat accepted</string>
      <string name="private_chat_accept_failed">Couldn\'t accept the chat: %1$s</string>
-    <string name="secret_chat_started">Secret chat started</string>
-     <string name="secret_chat_accept_failed">Couldn\'t accept: %1$s</string>
     <string name="passphrase_dialog_title">Enter passphrase</string>
     <string name="private_chat_accept_message">This chat is encrypted with a shared password. Enter the passphrase to accept the request.</string>
     <string name="private_chat_unlock_message">This chat is encrypted with a shared password. Enter the passphrase to decrypt the history.</string>
@@ -1122,11 +1116,7 @@
      <string name="private_chat_history_load_failed">Couldn\'t load history: %1$s</string>
      <string name="private_chat_message_send_failed">Couldn\'t send: %1$s</string>
      <string name="chat_open_failed_detail">Couldn\'t open the chat: %1$s</string>
-    <string name="private_chat_password_description">Both participants need the shared password to decrypt messages.</string>
-    <string name="private_chat_password_too_short">The password must contain at least 6 characters</string>
      <string name="private_chat_open_failed">Couldn\'t open the private chat: %1$s</string>
-    <string name="private_chat_create_uncertain_title">Private chat creation status is unknown</string>
-    <string name="private_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
     <string name="encrypted_chat_create_uncertain_title">Chat creation status is unknown</string>
     <string name="encrypted_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
 
@@ -1641,4 +1631,56 @@
     <string name="app_lock_notification_hidden">Message hidden while the app is locked.</string>
     <string name="app_lock_notification_action_pending">Unlock the app to confirm a notification action.</string>
     <string name="widget_app_locked">Unlock the app to view chats.</string>
+    <string name="chat_action_failed">Couldn\'t complete the action</string>
+    <string name="chat_list_action_unsupported">The server doesn\'t support this action</string>
+    <string name="chat_pin_limit">You can pin up to 10 chats</string>
+    <string name="chat_action_pin">Pin</string>
+    <string name="chat_action_unpin">Unpin</string>
+    <string name="chat_action_mark_read">Mark as read</string>
+    <string name="chat_action_mark_unread">Mark as unread</string>
+    <string name="chat_action_mute">Mute notifications</string>
+    <string name="chat_action_unmute">Unmute notifications</string>
+    <string name="chat_action_archive">Archive</string>
+    <string name="chat_action_unarchive">Unarchive</string>
+    <string name="chat_action_delete">Delete chat</string>
+    <string name="chat_action_leave">Leave group</string>
+    <string name="chat_delete_title">Delete chat?</string>
+    <string name="chat_delete_message">The chat will be removed from your list.</string>
+    <string name="chat_delete_for_both">Also delete for %1$s</string>
+    <string name="chat_delete_action">Delete</string>
+    <string name="chat_leave_title">Leave group?</string>
+    <string name="chat_leave_message">You will stop receiving group messages.</string>
+    <string name="chat_leave_action">Leave</string>
+    <string name="chat_pinned">Pinned</string>
+    <string name="archive_title">Archive</string>
+    <string name="archive_empty">The archive is empty</string>
+    <string name="new_private_chat_title">New private chat</string>
+    <string name="new_secret_chat_title">New secret chat</string>
+    <string name="new_chat_change_user">Change</string>
+    <string name="new_chat_create_private">Create private chat</string>
+    <string name="new_chat_create_secret">Create secret chat</string>
+    <string name="secret_chat_greeting_label">Greeting</string>
+    <string name="secret_chat_greeting_helper">Optional. The other person will see it in the invitation</string>
+    <string name="secret_invite_notification_text">New secret chat invitation</string>
+    <string name="secret_invite_incoming_plain">%1$s wants to start a secret chat with you</string>
+    <string name="secret_invite_incoming_greeting">%1$s wants to start a secret chat with you: “%2$s”</string>
+    <string name="secret_invite_waiting">Waiting for confirmation</string>
+    <string name="secret_invite_unavailable">This invitation is no longer available</string>
+    <string name="secret_invite_reject_failed">Couldn’t decline the invitation</string>
+    <string name="secret_invite_cancel_title">Cancel the invitation?</string>
+    <string name="secret_invite_cancel_message">The chat disappears here. The recipient can still see the invitation until it expires, and it cannot be withdrawn.</string>
+    <string name="secret_invite_cancel_confirm">Cancel invitation</string>
+    <string name="secret_invite_cancel_failed">Unable to cancel the invitation</string>
+    <string name="secret_invite_resolved_accepted">The recipient accepted your secret chat invitation</string>
+    <string name="secret_invite_resolved_declined">The recipient declined your secret chat invitation</string>
+    <string name="secret_chat_icon_description">Secret chat</string>
+    <string name="privacy_section_chats">Creating chats</string>
+    <string name="privacy_group_invite_permission">Who can add me to groups</string>
+    <string name="privacy_private_chat_permission">Who can start a private chat with me</string>
+    <string name="privacy_secret_chat_permission">Who can start a secret chat with me</string>
+    <string name="encrypted_chat_create_failed_title">Couldn\'t create the chat</string>
+    <string name="private_chat_privacy_restricted">This user doesn\'t allow private chats with them.</string>
+    <string name="secret_chat_privacy_restricted">This user doesn\'t allow secret chats with them.</string>
+    <string name="group_privacy_restricted">This user doesn\'t allow being added to groups.</string>
+    <string name="secret_chat_invite_refused">The server refused the invitation. Update the app or try again later.</string>
 </resources>

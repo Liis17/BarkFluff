@@ -984,6 +984,12 @@ message PrivacySettings {
   bool search_visible = 5;                        // показывать ли пользователя в выдаче поиска
   ProfileFieldVisibility online_visibility = 6;   // видимость онлайн-статуса
   bool deny_federated_dm = 7;                     // Запретить входящие сообщения с других серверов (default false = разрешено)
+  // Кто может добавлять пользователя в групповые чаты, создавать с ним приватный и секретный чат.
+  // optional: UpdatePrivacySettings меняет поле только при его наличии, чтобы старые клиенты не сбрасывали
+  // значение. В ответах поле всегда заполнено (ALL по умолчанию). FRIENDS пока трактуется как NONE.
+  optional ProfileFieldVisibility group_invite_permission = 8;
+  optional ProfileFieldVisibility private_chat_permission = 9;
+  optional ProfileFieldVisibility secret_chat_permission = 10;
 }
 
 message GetPrivacySettingsRequest { }
@@ -1084,6 +1090,9 @@ message ChatFolderData {
   string folder_icon = 3;      // строка-идентификатор иконки (пусто если не задана)
   repeated string chat_list = 4; // ID чатов в папке (Guid строкой, тот же формат, что Chat.id из messages_api)
   int32 sort_order = 5;        // порядок отображения (меньше = выше)
+  // Имя векторной иконки из общего пака Icons/ без расширения (например "work").
+  // Пусто — не задана. Старые клиенты её не знают и показывают folder_icon (emoji).
+  string folder_icon_key = 6;
 }
 
 message GetChatFoldersRequest { }
@@ -1095,6 +1104,7 @@ message GetChatFoldersResponse {
 message CreateChatFolderRequest {
   string folder_name = 1; // название (обязательно)
   string folder_icon = 2; // иконка (опционально, пусто = не задана)
+  string folder_icon_key = 3; // имя векторной иконки из Icons/ (опционально, пусто = не задана)
 }
 
 message CreateChatFolderResponse {
@@ -1107,6 +1117,7 @@ message UpdateChatFolderRequest {
   optional string folder_icon = 3;       // новая иконка (пустая строка = очистить)
   bool has_chat_list_update = 4;         // если true — заменить ChatList на значения ниже
   repeated string chat_list = 5;          // Guid'ы чатов; используется только когда has_chat_list_update=true
+  optional string folder_icon_key = 6;   // новая векторная иконка (пустая строка = очистить)
 }
 
 message UpdateChatFolderResponse {

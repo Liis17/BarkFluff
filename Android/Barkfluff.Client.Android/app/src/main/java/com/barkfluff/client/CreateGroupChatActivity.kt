@@ -146,6 +146,9 @@ class CreateGroupChatActivity : AppCompatActivity() {
                         is GroupCreationState.Uncertain -> if (groupCreationViewModel.consumeUncertainNotice()) {
                             Toast.makeText(this@CreateGroupChatActivity, R.string.create_group_result_uncertain, Toast.LENGTH_LONG).show()
                         }
+                        GroupCreationState.PrivacyRestricted -> if (groupCreationViewModel.consumePrivacyNotice()) {
+                            Toast.makeText(this@CreateGroupChatActivity, R.string.group_privacy_restricted, Toast.LENGTH_LONG).show()
+                        }
                         GroupCreationState.Failed -> Toast.makeText(
                             this@CreateGroupChatActivity,
                             R.string.create_group_avatar_failed,
@@ -349,7 +352,7 @@ class CreateGroupChatActivity : AppCompatActivity() {
     }
 
     private fun canStartGroupCreation(): Boolean = when (groupCreationViewModel.state.value) {
-        GroupCreationState.Idle, GroupCreationState.Failed -> true
+        GroupCreationState.Idle, GroupCreationState.Failed, GroupCreationState.PrivacyRestricted -> true
         else -> false
     }
 

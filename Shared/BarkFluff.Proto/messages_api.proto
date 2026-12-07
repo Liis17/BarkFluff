@@ -104,6 +104,21 @@ service MessagesApi {
   // Открепить все сообщения в чате
   rpc UnpinAll(UnpinAllRequest) returns(UnpinAllResponse);
 
+  // -- Состояние чата в списке текущего пользователя ----------------------------
+  //
+  // Архив, закрепление и отметка «непрочитанный» видны только вызывающему пользователю
+  // и не меняют чат у других участников. После изменения Updates рассылает
+  // ChatListStateChangedEvent на все устройства пользователя. Секретные чаты не поддерживаются.
+
+  // Переместить чат в архив или вернуть из него
+  rpc SetChatArchived(SetChatArchivedRequest) returns(SetChatArchivedResponse);
+
+  // Закрепить чат вверху списка или открепить
+  rpc SetChatPinned(SetChatPinnedRequest) returns(SetChatPinnedResponse);
+
+  // Поставить или снять отметку «непрочитанный»
+  rpc SetChatMarkedUnread(SetChatMarkedUnreadRequest) returns(SetChatMarkedUnreadResponse);
+
   // -- Приватные чаты (E2E через passphrase) ------------------------------------
   //
   // Сервер хранит только шифротекст (EncryptedMessage) и метаданные чата
@@ -162,6 +177,16 @@ service MessagesApi {
 
   // Подтвердить доставку секретного сообщения (получатель). После ack сервер удаляет envelope из буфера.
   rpc AckSecretMessage(AckSecretMessageRequest) returns(AckSecretMessageResponse);
+
+  // Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+  // его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+  // инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+  // Учитывает настройку приватности получателя secret_chat_permission.
+  rpc SendSecretChatUserInvite(SendSecretChatUserInviteRequest) returns(SendSecretChatUserInviteResponse);
+
+  // Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+  // Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+  rpc ListPendingSecretChatInvites(ListPendingSecretChatInvitesRequest) returns(ListPendingSecretChatInvitesResponse);
 }
 
 message EditMessageRequest {
@@ -213,6 +238,27 @@ message UnpinAllRequest {
 message UnpinAllResponse {
   int32 unpinned_count = 1; // Сколько сообщений было откреплено
 }
+
+message SetChatArchivedRequest {
+  string chat_id = 1; // Идентификатор чата
+  bool archived = 2;  // true — в архив, false — вернуть из архива
+}
+
+message SetChatArchivedResponse { }
+
+message SetChatPinnedRequest {
+  string chat_id = 1; // Идентификатор чата
+  bool pinned = 2;    // true — закрепить, false — открепить
+}
+
+message SetChatPinnedResponse { }
+
+message SetChatMarkedUnreadRequest {
+  string chat_id = 1;      // Идентификатор чата
+  bool marked_unread = 2;  // true — отметить непрочитанным, false — снять отметку
+}
+
+message SetChatMarkedUnreadResponse { }
 
 message MarkAsReadRequest {
   repeated int64 message_ids = 1; // Идентификаторы сообщений
@@ -466,6 +512,19 @@ message Chat {
   // синхронного стирания копии на чужой ноде.
   bool is_federated = 18;
   FederatedChatStatus federated_status = 19;
+
+  // Чат в архиве текущего пользователя. Чат с включёнными уведомлениями возвращается
+  // из архива, как только в нём появляется входящее сообщение новее момента архивации;
+  // заглушённый чат остаётся в архиве.
+  bool archived = 20;
+
+  // Чат закреплён текущим пользователем. ListChats отдаёт закреплённые чаты первыми,
+  // по убыванию pinned_at.
+  bool pinned = 21;
+  google.protobuf.Timestamp pinned_at = 22; // Момент закрепления (пусто, если pinned=false)
+
+  // Пользователь вручную отметил чат непрочитанным. Отметка снимается при чтении чата.
+  bool marked_unread = 23;
 }
 
 message ChatMember {
@@ -695,6 +754,33 @@ message AckSecretMessageRequest {
 }
 
 message AckSecretMessageResponse { }
+
+message SecretChatDeviceEnvelope {
+  string recipient_device_id = 1;  // Устройство получателя (из ListPeerDevices)
+  bytes initial_envelope = 2;      // PreKeySignalMessage для этого устройства (opaque)
+}
+
+message SendSecretChatUserInviteRequest {
+  int64 recipient_user_id = 1;                    // ID пользователя-получателя
+  repeated SecretChatDeviceEnvelope envelopes = 2; // 1..20 устройств, device_id без повторов
+}
+
+message SecretChatDeviceInvite {
+  string recipient_device_id = 1;
+  string invite_id = 2;
+}
+
+message SendSecretChatUserInviteResponse {
+  string invite_group_id = 1;                        // Общий ID группы инвайтов
+  repeated SecretChatDeviceInvite invites = 2;       // ID инвайта для каждого устройства
+  google.protobuf.Timestamp invite_expires_at = 3;   // Когда группа и инвайты удалятся из буфера (24ч)
+}
+
+message ListPendingSecretChatInvitesRequest { }
+
+message ListPendingSecretChatInvitesResponse {
+  repeated string invite_ids = 1; // Инвайты, ожидающие ответа на текущем устройстве
+}
 
 // Server API для межсервисного взаимодействия
 

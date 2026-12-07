@@ -268,4 +268,14 @@ public class MessageQueueSender
 
         await _publishEndpoint.Publish(hiddenEvent);
     }
+
+    /// <summary>
+    /// Публикация состояния списка чата из outbox (см. ChatListStateChangedEvent). Запись создаётся
+    /// вместе с изменением участника в ChatsStorage, поэтому публиковать её напрямую нельзя.
+    /// </summary>
+    public Task PublishChatListStateOutbox(ChatListStateChangedEvent message, Guid eventId, CancellationToken cancellationToken)
+    {
+        return _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = eventId,
+            cancellationToken);
+    }
 }

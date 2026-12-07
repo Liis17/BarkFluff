@@ -8,7 +8,7 @@ Parent: [[Clients/Android]]. Серверный контракт: [[Backend/Mess
 
 `app` содержит постоянное хранилище и жизненный цикл. `RoomMessageHistoryStore` реализует `MessageHistoryStore` для одного аккаунта (`CacheScope.id`): страница записывается одной транзакцией (хвост, сформированные чанки и курсор), tombstones и приватные слоты хранятся как сериализованные proto (`Shared.Message` / `Shared.EncryptedMessage`); ключей шифрования в кеше нет. `MessageHistoryHub` держит один координатор на активный аккаунт, отдаёт сессию экранам и переводит realtime-события в инвалидацию.
 
-## Хранение (Room v13)
+## Хранение (Room, таблицы с v13)
 
 Таблицы `cached_history_chat_states` (курсор чата и `serverScopeId`), `cached_history_chunks` (заголовок чанка, `chunkId = 0` — хвост) и `cached_history_slots` (слот по sequence с payload). Ключ строки включает `scopeId`, `chatId`, `chatType`. Миграция `MIGRATION_12_13` только создаёт три таблицы и не трогает существующие строки; схема экспортируется в `app/schemas/.../13.json`. Тест миграции: `app/src/androidTest/.../cache/MessageHistoryMigrationTest.kt`. `clearHistoryCache` очищает эти таблицы вместе с остальной историей.
 

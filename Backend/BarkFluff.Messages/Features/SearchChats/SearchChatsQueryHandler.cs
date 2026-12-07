@@ -19,7 +19,8 @@ public sealed class SearchChatsQueryHandler(
     ChatsStorage chatsStorage,
     ChatDraftsStorage draftsStorage,
     UsersServerApi.UsersServerApiClient usersClient,
-    FilesServerApi.FilesServerApiClient filesClient)
+    FilesServerApi.FilesServerApiClient filesClient,
+    ChatListStateService chatListState)
     : IRequestHandler<SearchChatsQuery, SearchChatsResponse>
 {
     private const int MaxPageSize = 50;
@@ -89,7 +90,7 @@ public sealed class SearchChatsQueryHandler(
 
         var chats = await chatsStorage.GetVisibleUserChatsByIds(userContext.UserId, ids, cancellationToken);
         var responseChats = await ChatResponseEnricher.ToGrpcAsync(
-            chats, userContext.UserId, draftsStorage, usersClient, filesClient, cancellationToken);
+            chats, userContext.UserId, draftsStorage, usersClient, filesClient, chatListState, cancellationToken);
         var response = new SearchChatsResponse { Chats = { responseChats } };
         if (hasMore && ids.Count > 0)
             response.NextCursor = EncodeCursor(userContext.UserId, query, request.IncludeSavedMessages, ids[^1]);

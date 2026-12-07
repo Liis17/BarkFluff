@@ -456,7 +456,10 @@ services:
       - |
         for database in "$${SETTINGS_DATABASE:-settings}" identity users messages files onliner calls bots federation developers; do
           echo "Ensuring PostgreSQL database exists: $$database"
-          createdb --if-not-exists --maintenance-db=postgres "$$database"
+          exists="$$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'" -d postgres)"
+          if [ "$$exists" != "1" ]; then
+            createdb --maintenance-db=postgres "$$database"
+          fi
         done
     environment:
       PGHOST: "postgres"

@@ -196,6 +196,48 @@
             android:paddingVertical="4dp"
             android:visibility="gone" />
 
+        <!-- Архив: скрыта, вытягивается жестом вниз у верхнего края «Все» (высоту ведёт ChatsFragment).
+             Открывает ArchiveActivity, когда раскрыта больше чем наполовину. -->
+        <LinearLayout
+            android:id="@+id/archiveRow"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="24dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/icon_archive"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:text="@string/archive_title"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/archiveUnread"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorPrimary"
+                android:visibility="gone"
+                tools:text="3"
+                tools:visibility="visible" />
+
+        </LinearLayout>
+
         <!-- Мини-плеер аудио: под поиском, над началом списка. Заполняет AudioMiniPlayerHost. -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/chatsMiniPlayerSlot"
@@ -211,20 +253,15 @@
 
     </LinearLayout>
 
-    <!-- Список чатов -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/chatRecyclerView"
+    <!-- Страницы списка: «Все» и каждая папка. Каждая страница — свой RecyclerView, создаётся в ChatsFragment. -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/chatPager"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingHorizontal="8dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="16dp"
         app:layout_constraintTop_toBottomOf="@id/headerContainer"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        tools:listitem="@layout/item_chat" />
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Пустое состояние -->
     <LinearLayout

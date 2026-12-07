@@ -36,7 +36,7 @@ public class GetChatQueryHandlerTests
             }));
         var handler = new GetChatQueryHandler(
             helper.CreateUserContext(1), helper.ChatsStorage, helper.ChatDraftsStorage,
-            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object, helper.ChatListState);
 
         var privateResponse = await handler.Handle(new GetChatQuery(privateChat.Id.ToString()), CancellationToken.None);
         var regularResponse = await handler.Handle(new GetChatQuery(regular.Id.ToString()), CancellationToken.None);
@@ -69,7 +69,7 @@ public class GetChatQueryHandlerTests
         var handler = new GetChatQueryHandler(
             helper.CreateUserContext(1), helper.ChatsStorage, helper.ChatDraftsStorage,
             new Mock<UsersServerApi.UsersServerApiClient>().Object,
-            new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            new Mock<FilesServerApi.FilesServerApiClient>().Object, helper.ChatListState);
 
         foreach (var target in new[] { "bad-id", nonMember.Id.ToString(), hidden.Id.ToString(), secret.Id.ToString() })
         {
@@ -122,7 +122,7 @@ public class GetChatQueryHandlerTests
             }));
         var handler = new GetChatQueryHandler(
             helper.CreateUserContext(1), helper.ChatsStorage, helper.ChatDraftsStorage,
-            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object, helper.ChatListState);
 
         var restrictedResponse = await handler.Handle(new GetChatQuery(restricted.Id.ToString()), CancellationToken.None);
         var remoteResponse = await handler.Handle(new GetChatQuery(remote.Id.ToString()), CancellationToken.None);

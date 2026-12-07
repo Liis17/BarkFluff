@@ -8,6 +8,7 @@ import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import barkfluff.users.UsersApiOuterClass
 import com.barkfluff.client.domain.model.AuthenticationCapabilities
+import com.barkfluff.client.domain.model.ChatListActionUnsupportedException
 import com.barkfluff.client.domain.model.AuthenticationChallenge
 import com.barkfluff.client.domain.model.AuthenticationChallengeReference
 import com.barkfluff.client.domain.model.AuthenticationCompletion
@@ -193,6 +194,21 @@ interface ChatDirectoryGateway {
     suspend fun removeMember(chatId: String, userId: Long): Result<Unit>
     suspend fun createGroup(userIds: List<Long>, title: String, pictureFileId: String? = null): Result<ChatSummary>
     suspend fun updateGroup(chatId: String, title: String? = null, pictureFileId: String? = null): Result<ChatSummary>
+
+    // Состояние чата в списке видно только вызывающему пользователю. Ноды без RPC дают
+    // ChatListActionUnsupportedException. Реализации по умолчанию не нужны рабочему коду.
+    suspend fun setArchived(chatId: String, archived: Boolean): Result<Unit> =
+        Result.failure(ChatListActionUnsupportedException())
+    suspend fun setPinned(chatId: String, pinned: Boolean): Result<Unit> =
+        Result.failure(ChatListActionUnsupportedException())
+    suspend fun setMarkedUnread(chatId: String, markedUnread: Boolean): Result<Unit> =
+        Result.failure(ChatListActionUnsupportedException())
+    /** DeleteChat для личных и приватных чатов. */
+    suspend fun deleteChat(chatId: String, deleteForEveryone: Boolean): Result<Unit> =
+        Result.failure(ChatListActionUnsupportedException())
+    /** LeaveChat для групповых чатов. */
+    suspend fun leaveChat(chatId: String): Result<Unit> =
+        Result.failure(ChatListActionUnsupportedException())
 }
 
 interface MessageSearchGateway {
@@ -242,8 +258,14 @@ interface MessageGateway {
 
 interface ChatFolderGateway {
     suspend fun folders(): Result<List<ChatFolder>>
-    suspend fun create(name: String, icon: String): Result<ChatFolder>
-    suspend fun update(folderId: String, name: String, icon: String, chatIds: List<String>): Result<ChatFolder>
+    suspend fun create(name: String, icon: String, iconKey: String = ""): Result<ChatFolder>
+    suspend fun update(
+        folderId: String,
+        name: String,
+        icon: String,
+        chatIds: List<String>,
+        iconKey: String? = null,
+    ): Result<ChatFolder>
     suspend fun delete(folderId: String): Result<Unit>
     suspend fun addChat(folderId: String, chatId: String): Result<ChatFolder>
     suspend fun removeChat(folderId: String, chatId: String): Result<ChatFolder>
@@ -260,8 +282,13 @@ interface FileMediaGateway {
 }
 
 interface StickerGateway {
-    suspend fun packs(offset: Int = 0, size: Int = 50): Result<List<barkfluff.files.FilesApiOuterClass.StickerPackInfo>>
-    suspend fun stickerPack(packId: String): Result<List<barkfluff.files.FilesApiOuterClass.StickerInfo>>
+    /** Добавленные пользователем наборы со стикерами, недавно добавленные первыми. */
+    suspend fun myPacks(): Result<List<barkfluff.files.FilesApiOuterClass.StickerPackContent>>
+    suspend fun packById(packId: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun packByFile(fileId: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun packByShortName(shortName: String): Result<barkfluff.files.FilesApiOuterClass.GetStickerPackResponse>
+    suspend fun addPack(packId: String): Result<Unit>
+    suspend fun removePack(packId: String): Result<Unit>
 }
 
 interface RealtimeGateway {

@@ -16,7 +16,6 @@ import android.transition.Fade
 import android.transition.TransitionManager
 import android.transition.TransitionSet
 import android.util.Log
-import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
@@ -33,6 +32,7 @@ import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityMainBinding
 import com.barkfluff.client.deeplink.DeepLinkCommand
 import com.barkfluff.client.deeplink.DeepLinkHandler
+import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.cache.CacheScope
@@ -44,7 +44,6 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.shape.ShapeAppearanceModel
 import dagger.hilt.android.AndroidEntryPoint
 import io.grpc.Metadata
 import io.grpc.Status
@@ -76,7 +75,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var currentTabIndex = TAB_CHATS
     private var chatUnreadCount = 0
     private var profileUpdateAvailable = false
-    private var fabCornerRadiusDp = FLOATING_FAB_CORNER_RADIUS_DP
 
     companion object {
         private const val TAB_CHATS = 0
@@ -91,8 +89,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val KEY_ROUTE_DATA = "notification_route_data"
         private const val KEY_ROUTE_NOTIFICATION = "notification_route_is_notification"
         private const val KEY_ROUTE_PRIVATE_INVITE = "notification_route_private_invite"
-        private const val FLOATING_FAB_CORNER_RADIUS_DP = 22
-        private const val FLOATING_FAB_PRESSED_CORNER_RADIUS_DP = 32
 
     }
 
@@ -164,7 +160,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         } else {
             clearConsumedRouteIntent()
         }
-        handlePendingDeepLink()
         checkForUpdates()
         registerPrekeyBundleIfNeeded()
         startRealtimeAfterLogin()
@@ -204,6 +199,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     override fun onResume() {
         super.onResume()
         if (AppLockGate.isDeferredCreate(this)) return
+        // Покрывает холодный старт и живую activity: DeepLinkActivity кладёт ссылку в pendingDeepLink
+        // и запускает SplashActivity, который возвращает пользователя в уже открытый MainActivity.
+        handlePendingDeepLink()
         if (::binding.isInitialized) {
             applyBottomNavigationVisibility()
             if (!isPhoneFloatingNavigation()) {
@@ -423,9 +421,16 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val pendingLink = app.pendingDeepLink ?: return
         app.pendingDeepLink = null
 
-        val command = DeepLinkHandler.parse(pendingLink)
-        if (command is DeepLinkCommand.OpenUserChat) {
-            resolveDeepLinkUser(command.username)
+        when (val command = DeepLinkHandler.parse(pendingLink)) {
+            is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
+            is DeepLinkCommand.OpenStickerPack -> {
+                if (supportFragmentManager.findFragmentByTag(StickerPackSheet.TAG) == null) {
+                    StickerPackSheet
+                        .newInstance(StickerPackSheet.Source.SHORT_NAME, command.shortName, allowSend = false)
+                        .show(supportFragmentManager, StickerPackSheet.TAG)
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -525,17 +530,8 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             when (result.getString(CreateChatBottomSheet.RESULT_TYPE)) {
                 CreateChatBottomSheet.TYPE_REGULAR -> startActivity(Intent(this, SearchActivity::class.java))
                 CreateChatBottomSheet.TYPE_GROUP -> startActivity(Intent(this, CreateGroupChatActivity::class.java))
-                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(
-                    Intent(this, SearchActivity::class.java)
-                        .putExtra(SearchActivity.EXTRA_MODE, SearchActivity.MODE_PRIVATE)
-                )
-                CreateChatBottomSheet.TYPE_SECRET -> startActivity(
-                    Intent(this, CreateEncryptedChatActivity::class.java)
-                        .putExtra(
-                            CreateEncryptedChatActivity.EXTRA_INITIAL_TYPE,
-                            CreateEncryptedChatActivity.INITIAL_TYPE_SECRET
-                        )
-                )
+                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(Intent(this, NewPrivateChatActivity::class.java))
+                CreateChatBottomSheet.TYPE_SECRET -> startActivity(Intent(this, NewSecretChatActivity::class.java))
             }
         }
 
@@ -548,16 +544,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
                     .show(supportFragmentManager, CreateChatBottomSheet.TAG)
             }
-        }
-        binding.createChatFab.setOnTouchListener { _, event ->
-            if (isPhoneFloatingNavigation()) {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> animateFloatingFabCornerRadius(FLOATING_FAB_PRESSED_CORNER_RADIUS_DP)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        animateFloatingFabCornerRadius(FLOATING_FAB_CORNER_RADIUS_DP)
-                }
-            }
-            false
         }
         updateCreateChatFabVisibility()
     }
@@ -781,21 +767,6 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             TAB_CHATS -> getString(R.string.cd_chats_with_unread, chatUnreadCount)
             TAB_PROFILE -> getString(R.string.cd_profile)
             else -> label
-        }
-    }
-
-    private fun animateFloatingFabCornerRadius(targetRadiusDp: Int) {
-        if (!ValueAnimator.areAnimatorsEnabled() || fabCornerRadiusDp == targetRadiusDp) return
-        ValueAnimator.ofInt(fabCornerRadiusDp, targetRadiusDp).apply {
-            duration = 120L
-            addUpdateListener { animator ->
-                val radiusDp = animator.animatedValue as Int
-                fabCornerRadiusDp = radiusDp
-                binding.createChatFab.shapeAppearanceModel = ShapeAppearanceModel.builder()
-                    .setAllCornerSizes(dpToPx(radiusDp).toFloat())
-                    .build()
-            }
-            start()
         }
     }
 

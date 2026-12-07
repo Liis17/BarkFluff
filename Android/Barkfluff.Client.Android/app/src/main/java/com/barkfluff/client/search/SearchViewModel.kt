@@ -283,7 +283,7 @@ class SearchViewModel @Inject constructor(
         )
     }
 
-    private fun toSearchUser(user: UserProfile): SearchUser {
+    internal fun toSearchUser(user: UserProfile): SearchUser {
         val restricted = user.accountStatus != AccountStatus.ACTIVE
         val displayName = "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
         val displayUsername = if (restricted) "" else user.username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()

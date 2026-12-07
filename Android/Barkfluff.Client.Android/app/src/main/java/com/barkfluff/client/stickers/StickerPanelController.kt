@@ -9,40 +9,63 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
+/**
+ * Панель стикеров: показывает кэш добавленных наборов сразу, затем заменяет его ответом ListMyStickerPacks.
+ * Неуспешный запрос оставляет последний успешный снимок и показывает ошибку с повтором.
+ * Пустой успешный ответ очищает кэш наборов.
+ */
 class StickerPanelController(
     private val scope: CoroutineScope,
     private val gateway: StickerGateway,
-    private val loadCache: () -> List<StickerPanelItem>?,
-    private val saveCache: (List<StickerPanelItem>) -> Unit,
+    private val loadCache: suspend () -> List<StickerPackSection>?,
+    private val saveCache: suspend (List<StickerPackSection>) -> Unit,
     private val clearCache: () -> Unit,
+    private val recentStickerIds: () -> List<String>,
+    private val recentTitle: String,
     private val render: (List<StickerPanelItem>) -> Unit,
 ) {
-    private enum class Status { Loading, Error, Empty }
+    private enum class Status { Loading, Error }
 
-    private var snapshot: List<StickerPanelItem> = emptyList()
+    private var packs: List<StickerPackSection> = emptyList()
     private var status: Status? = null
+    private var query: String = ""
     private var requestActive = false
+    private var reloadRequested = false
+    private var opening = false
 
+    /** Последний ответ сервера получен в этом процессе. */
     var loaded: Boolean = false
         private set
 
+    /**
+     * Открытие панели: показывает кэш и перечитывает наборы с сервера.
+     * Повторный вызов, пока идёт загрузка кэша или запрос, ничего не меняет.
+     */
     fun open() {
-        if (requestActive || loaded) return
-
-        val context = scope.coroutineContext
-        context.ensureActive()
-        val cached = loadCache()?.filter(::isContentItem).orEmpty()
-        context.ensureActive()
-
-        if (cached.isNotEmpty()) {
-            snapshot = cached
-            loaded = true
-            status = null
-        } else {
-            status = Status.Loading
+        if (requestActive || opening) return
+        opening = true
+        scope.launch {
+            val cached = try {
+                loadCache().orEmpty()
+            } finally {
+                opening = false
+            }
+            if (!loaded && packs.isEmpty() && cached.isNotEmpty()) {
+                packs = cached
+            }
+            status = if (packs.isEmpty()) Status.Loading else null
+            renderCurrent(currentCoroutineContext())
+            requestOrQueue()
         }
-        renderCurrent(context)
-        startRequest()
+    }
+
+    /** Наборы изменились (добавлен или удалён): перечитать после текущего запроса, если он идёт. */
+    fun onPacksChanged() {
+        requestOrQueue()
+    }
+
+    private fun requestOrQueue() {
+        if (requestActive) reloadRequested = true else startRequest()
     }
 
     fun retry() {
@@ -53,6 +76,13 @@ class StickerPanelController(
         status = Status.Loading
         renderCurrent(context)
         startRequest()
+    }
+
+    /** Поиск по emoji: перестраивает ленту без нового запроса. */
+    fun setQuery(text: String) {
+        if (query == text) return
+        query = text
+        renderCurrent(scope.coroutineContext)
     }
 
     private fun startRequest() {
@@ -69,49 +99,36 @@ class StickerPanelController(
                 renderCurrent(context)
             } finally {
                 requestActive = false
+                if (reloadRequested) {
+                    reloadRequested = false
+                    startRequest()
+                }
             }
         }
     }
 
     private suspend fun refresh() {
         val context = currentCoroutineContext()
-        val packsResult = gateway.packs()
+        val response = gateway.myPacks()
         context.ensureActive()
-        val packs = packsResult.getOrThrow()
+        val contents = response.getOrThrow()
 
-        if (packs.isEmpty()) {
-            context.ensureActive()
-            clearCache()
-            context.ensureActive()
-            snapshot = emptyList()
-            loaded = true
-            status = Status.Empty
-            renderCurrent(context)
-            return
-        }
-
-        val updated = mutableListOf<StickerPanelItem>()
-        for (pack in packs) {
-            updated.add(
-                StickerPanelItem.PackHeader(
-                    packId = pack.id,
-                    packName = pack.name,
-                    stickerCount = pack.stickerCount,
-                    coverStickerId = pack.coverStickerId,
-                )
+        val updated = contents.map {
+            StickerPackSection(
+                packId = it.pack.id,
+                name = it.pack.name,
+                coverStickerId = it.pack.coverStickerId,
+                stickers = it.stickersList,
             )
-
-            val stickersResult = gateway.stickerPack(pack.id)
-            context.ensureActive()
-            val stickers = stickersResult.getOrThrow()
-            updated.addAll(stickers.map { StickerPanelItem.Sticker(it, pack.id) })
         }
-
-        val newSnapshot = updated.toList()
         context.ensureActive()
-        saveCache(newSnapshot)
+        if (updated.isEmpty()) {
+            clearCache()
+        } else {
+            saveCache(updated)
+        }
         context.ensureActive()
-        snapshot = newSnapshot
+        packs = updated
         loaded = true
         status = null
         renderCurrent(context)
@@ -119,19 +136,14 @@ class StickerPanelController(
 
     private fun renderCurrent(context: CoroutineContext) {
         context.ensureActive()
+        val content = StickerPanelLayout.build(packs, recentStickerIds(), query, recentTitle)
         val items = when (status) {
-            Status.Loading -> snapshot + StickerPanelItem.Loading
-            Status.Error -> if (snapshot.isEmpty()) {
-                listOf(StickerPanelItem.Error)
-            } else {
-                snapshot + StickerPanelItem.Error
+            Status.Loading -> content + StickerPanelItem.Loading
+            Status.Error -> if (content.isEmpty()) listOf(StickerPanelItem.Error) else content + StickerPanelItem.Error
+            null -> content.ifEmpty {
+                listOf(if (packs.isEmpty() || query.isBlank()) StickerPanelItem.Empty else StickerPanelItem.NoMatches)
             }
-            Status.Empty -> listOf(StickerPanelItem.Empty)
-            null -> snapshot
         }
         render(items)
     }
-
-    private fun isContentItem(item: StickerPanelItem): Boolean =
-        item is StickerPanelItem.PackHeader || item is StickerPanelItem.Sticker
 }

@@ -1,5 +1,6 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.grpc.isPrivacyRestricted
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,8 @@ sealed interface AddGroupMemberState {
     data class Adding(val userId: Long) : AddGroupMemberState
     data class Added(val userId: Long) : AddGroupMemberState
     data class Uncertain(val userId: Long) : AddGroupMemberState
+    /** Сервер отказал: пользователь запретил добавлять себя в группы. */
+    data class PrivacyRestricted(val userId: Long) : AddGroupMemberState
 }
 
 @HiltViewModel
@@ -28,10 +31,11 @@ class AddGroupMemberViewModel @Inject constructor(
     private val _state = MutableStateFlow(restoreState())
     val state: StateFlow<AddGroupMemberState> = _state.asStateFlow()
     private var uncertainNoticeClaimed = false
+    private var privacyNoticeClaimed = false
     private var successNoticeClaimed = false
 
     fun addMember(chatId: String, userId: Long) {
-        if (_state.value != AddGroupMemberState.Idle) return
+        if (_state.value != AddGroupMemberState.Idle && _state.value !is AddGroupMemberState.PrivacyRestricted) return
         savedStateHandle[KEY_PENDING_USER_ID] = userId
         _state.value = AddGroupMemberState.Adding(userId)
         viewModelScope.launch {
@@ -48,12 +52,24 @@ class AddGroupMemberViewModel @Inject constructor(
                     savedStateHandle[KEY_COMPLETED_USER_ID] = userId
                     _state.value = AddGroupMemberState.Added(userId)
                 },
-                onFailure = {
-                    // The server may have added the member before the response was lost.
-                    _state.value = AddGroupMemberState.Uncertain(userId)
+                onFailure = { error ->
+                    if (error.isPrivacyRestricted()) {
+                        savedStateHandle.remove<Long>(KEY_PENDING_USER_ID)
+                        privacyNoticeClaimed = false
+                        _state.value = AddGroupMemberState.PrivacyRestricted(userId)
+                    } else {
+                        // The server may have added the member before the response was lost.
+                        _state.value = AddGroupMemberState.Uncertain(userId)
+                    }
                 },
             ) ?: run { _state.value = AddGroupMemberState.Uncertain(userId) }
         }
+    }
+
+    fun claimPrivacyNotice(): Boolean {
+        if (_state.value !is AddGroupMemberState.PrivacyRestricted || privacyNoticeClaimed) return false
+        privacyNoticeClaimed = true
+        return true
     }
 
     fun claimUncertainNotice(): Boolean {

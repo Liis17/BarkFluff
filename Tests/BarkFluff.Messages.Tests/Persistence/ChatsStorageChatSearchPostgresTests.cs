@@ -1,11 +1,15 @@
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.SearchChats;
+using BarkFluff.Messages.Features.Shared;
+using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Users;
 using Grpc.Core;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Npgsql;
 
 namespace BarkFluff.Messages.Tests.Persistence;
@@ -55,7 +59,8 @@ public class ChatsStorageChatSearchPostgresTests
             .Returns(TestHelper.CreateAsyncCall(new GetMutedChatIdsResponse()));
         var handler = new SearchChatsQueryHandler(
             new TestHelper().CreateUserContext(1), storage, new ChatDraftsStorage(context),
-            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object,
+            new ChatListStateService(storage));
         var firstPage = await handler.Handle(new SearchChatsQuery
         {
             Query = "NEEDLE 100%_", PageSize = 50,
@@ -170,7 +175,8 @@ public class ChatsStorageChatSearchPostgresTests
             .Returns(TestHelper.CreateAsyncCall(new MatchChatPeersResponse()));
         var handler = new SearchChatsQueryHandler(
             new TestHelper().CreateUserContext(1), new ChatsStorage(context), new ChatDraftsStorage(context),
-            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object);
+            users.Object, new Mock<FilesServerApi.FilesServerApiClient>().Object,
+            new ChatListStateService(new ChatsStorage(context)));
 
         var response = await handler.Handle(new SearchChatsQuery { Query = "needle", PageSize = 50 }, CancellationToken.None);
 

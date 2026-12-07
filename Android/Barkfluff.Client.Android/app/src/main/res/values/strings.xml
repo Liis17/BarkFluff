@@ -262,7 +262,6 @@
     <string name="create_chat_regular">Обычный чат</string>
     <string name="create_chat_group">Групповой чат</string>
     <string name="create_chat_private">Приватный чат</string>
-    <string name="private_chat_password_title">Приватный чат</string>
     <string name="private_chat_password_hint">Общий пароль</string>
     <string name="private_chat_remember_password">Сохранить пароль на устройстве</string>
     <string name="private_chat_lock_description">Приватный чат</string>
@@ -361,20 +360,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Приватный чат</string>
-    <string name="private_chat_description">Шифрование по passphrase. Чат доступен на всех ваших устройствах.</string>
-    <string name="secret_chat_description">End-to-End через Signal Protocol. Привязан к одному устройству собеседника.</string>
-    <string name="encrypted_chat_type">Тип чата</string>
-    <string name="encrypted_chat_type_private">Приватный</string>
-    <string name="encrypted_chat_type_secret">Секретный</string>
-    <string name="encrypted_chat_peer">Собеседник</string>
-    <string name="encrypted_chat_peer_device">Устройство собеседника</string>
-    <string name="encrypted_chat_create">Создать чат</string>
-    <string name="encrypted_chat_new_title">Новый зашифрованный чат</string>
-    <string name="hint_peer_user_id">ID пользователя</string>
-    <string name="hint_passphrase">Passphrase</string>
     <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Сообщите passphrase собеседнику в безопасном канале</string>
-    <string name="encrypted_chat_initial_helper">Будет отправлено вместе с приглашением</string>
-    <string name="hint_first_message">Первое сообщение</string>
     <string name="hint_encrypted_message">Зашифрованное сообщение</string>
     <string name="hint_secret_message">Секретное сообщение</string>
 
@@ -401,9 +387,6 @@
     <string name="search_users_title">Поиск пользователей</string>
     <string name="search_users_prompt_title">Кого ищем?</string>
     <string name="search_users_hint_long">Введите имя, фамилию или username (минимум 3 символа)</string>
-    <string name="search_private_hint">Найти пользователя для приватного чата</string>
-    <string name="search_private_title">Кого добавить в приватный чат?</string>
-    <string name="search_private_description">Выберите пользователя, чтобы начать приватный чат</string>
     <string name="search_too_short">Введите минимум 3 символа</string>
     <string name="search_loading">Ищем пользователей…</string>
     <string name="search_error_title">Не удалось выполнить поиск</string>
@@ -612,10 +595,13 @@
     <string name="personalization_blur_strength">Сила размытия</string>
     <string name="personalization_dim_background">Затемнение фона</string>
     <string name="personalization_folders">Папки</string>
-    <string name="personalization_compact_folders">Компактные папки</string>
-    <string name="personalization_compact_folders_subtitle">Показывать только иконку</string>
-    <string name="personalization_folder_tabs_no_outline">Убрать обводку у папок</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Оставить только иконку и подсветку активной папки</string>
+    <string name="personalization_folder_tab_style">Стиль вкладок папок</string>
+    <string name="folder_tab_style_underline">Подчёркивание</string>
+    <string name="folder_tab_style_icon_above">Иконка над названием</string>
+    <string name="folder_tab_style_icon_only">Только иконки</string>
+    <string name="folder_tab_style_tiles">Плитки</string>
+    <string name="folder_tab_style_preview_all">Все</string>
+    <string name="folder_tab_style_preview_work">Работа</string>
     <string name="personalization_exclude_from_all">Убирать чаты из «Все чаты»</string>
     <string name="personalization_exclude_from_all_subtitle">Если чат входит в папку, он не будет показан во вкладке «Все чаты»</string>
     <string name="personalization_main_tabs">Панель вкладок</string>
@@ -830,9 +816,29 @@
     <string name="group_members_count">%1$d участников</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">Нет стикеров</string>
-    <string name="stickers_empty_subtitle">Стикерпаки пока не добавлены</string>
     <string name="stickers_load_failed">Не удалось загрузить стикеры</string>
+    <string name="sticker_recent">Недавние</string>
+    <string name="sticker_add_by_link">Добавить по ссылке</string>
+    <string name="sticker_link_hint">Ссылка или короткое имя набора</string>
+    <string name="sticker_empty_title">Пока нет стикеров</string>
+    <string name="sticker_empty_hint">Нажмите на стикер в чате, чтобы открыть его набор, или вставьте ссылку на набор.</string>
+    <string name="sticker_no_matches">Стикеров нет</string>
+    <string name="sticker_open_pack">Открыть набор</string>
+    <string name="sticker_add_pack">Добавить набор</string>
+    <string name="sticker_remove_pack">Удалить набор</string>
+    <string name="sticker_copy_link">Скопировать ссылку</string>
+    <string name="sticker_link_copied">Скопировано</string>
+    <string name="sticker_pack_added">Набор добавлен</string>
+    <string name="sticker_pack_removed">Набор удалён</string>
+    <string name="sticker_pack_action_failed">Не удалось изменить набор</string>
+    <string name="sticker_pack_limit_exceeded">Достигнут лимит добавленных наборов стикеров</string>
+    <string name="sticker_pack_not_found">Набор стикеров не найден</string>
+    <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
+    <string name="sticker_pack_menu">Действия с набором</string>
+    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
+    <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Ответить</string>
@@ -1113,29 +1119,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">Нет устройств с prekey-bundle</string>
-    <string name="encrypted_devices_load_failed">Не удалось загрузить устройства: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Введите корректный ID собеседника</string>
-    <string name="encrypted_passphrase_too_short">Passphrase должен быть не короче 6 символов</string>
     <string name="private_chat_created">Приватный чат создан, дождитесь подключения собеседника</string>
     <string name="private_chat_existing_opened">Открыт существующий приватный чат</string>
     <string name="private_chat_create_failed">Не удалось создать чат: %1$s</string>
-    <string name="secret_initial_message_required">Введите первое сообщение</string>
-    <string name="secret_peer_no_devices">У собеседника нет устройств с prekey-bundle</string>
     <string name="secret_invite_sent">Секретный чат отправлен, ждём подтверждения</string>
     <string name="secret_chat_create_failed">Не удалось создать секретный чат: %1$s</string>
     <string name="private_invite_accepted_by_peer">Собеседник принял приватный чат</string>
     <string name="private_invite_declined_by_peer">Собеседник отклонил приватный чат</string>
-    <string name="secret_chat_confirmed">Секретный чат подтверждён</string>
-    <string name="secret_chat_declined_by_peer">Секретный чат отклонён собеседником</string>
     <string name="private_invite_title">Приглашение в приватный чат</string>
     <string name="private_invite_message">Пользователь %1$d пригласил вас в приватный чат. Введите общий passphrase для расшифровки.</string>
-    <string name="secret_invite_title">Приглашение в секретный чат</string>
-    <string name="secret_invite_message">Пользователь %1$d (устройство %2$s) хочет начать секретный чат с этим устройством.\n\nЭто Signal Double Ratchet — сообщения видны только на этом устройстве и не сохраняются на сервере.</string>
     <string name="private_chat_accepted">Приватный чат принят</string>
     <string name="private_chat_accept_failed">Не удалось принять чат: %1$s</string>
-    <string name="secret_chat_started">Секретный чат начат</string>
-    <string name="secret_chat_accept_failed">Не удалось принять: %1$s</string>
     <string name="passphrase_dialog_title">Введите passphrase</string>
     <string name="private_chat_accept_message">Этот чат зашифрован общим паролем. Введите passphrase, чтобы принять запрос.</string>
     <string name="private_chat_unlock_message">Этот чат зашифрован общим паролем. Введите passphrase для расшифровки истории.</string>
@@ -1145,11 +1139,7 @@
     <string name="private_chat_history_load_failed">Не удалось загрузить историю: %1$s</string>
     <string name="private_chat_message_send_failed">Не удалось отправить: %1$s</string>
     <string name="chat_open_failed_detail">Не удалось открыть чат: %1$s</string>
-    <string name="private_chat_password_description">Общий пароль нужен обоим участникам для расшифровки сообщений.</string>
-    <string name="private_chat_password_too_short">Пароль должен содержать не менее 6 символов</string>
     <string name="private_chat_open_failed">Не удалось открыть приватный чат: %1$s</string>
-    <string name="private_chat_create_uncertain_title">Неизвестен результат создания чата</string>
-    <string name="private_chat_create_uncertain">Запрос мог создать чат, но ответ не получен. Проверьте список чатов, прежде чем создавать его снова.</string>
     <string name="encrypted_chat_create_uncertain_title">Неизвестен результат создания чата</string>
     <string name="encrypted_chat_create_uncertain">Запрос мог создать чат, но ответ не получен. Проверьте список чатов, прежде чем создавать его снова.</string>
 
@@ -1692,4 +1682,57 @@
     <string name="app_lock_notification_hidden">Сообщение скрыто, пока приложение заблокировано.</string>
     <string name="app_lock_notification_action_pending">Разблокируйте приложение, чтобы подтвердить действие с уведомлением.</string>
     <string name="widget_app_locked">Разблокируйте приложение, чтобы открыть чаты.</string>
+    <string name="chat_action_failed">Не удалось выполнить действие</string>
+    <string name="chat_list_action_unsupported">Сервер не поддерживает это действие</string>
+    <string name="chat_pin_limit">Можно закрепить не больше 10 чатов</string>
+    <string name="chat_action_pin">Закрепить</string>
+    <string name="chat_action_unpin">Открепить</string>
+    <string name="chat_action_mark_read">Прочитано</string>
+    <string name="chat_action_mark_unread">Пометить непрочитанным</string>
+    <string name="chat_action_mute">Выключить уведомления</string>
+    <string name="chat_action_unmute">Включить уведомления</string>
+    <string name="chat_action_archive">В архив</string>
+    <string name="chat_action_unarchive">Из архива</string>
+    <string name="chat_action_delete">Удалить чат</string>
+    <string name="chat_action_leave">Покинуть группу</string>
+    <string name="chat_delete_title">Удалить чат?</string>
+    <string name="chat_delete_message">Чат исчезнет из вашего списка.</string>
+    <string name="chat_delete_for_both">Удалить также для %1$s</string>
+    <string name="chat_delete_action">Удалить</string>
+    <string name="chat_leave_title">Покинуть группу?</string>
+    <string name="chat_leave_message">Вы перестанете получать сообщения группы.</string>
+    <string name="chat_leave_action">Покинуть</string>
+    <string name="chat_pinned">Закреплён</string>
+    <string name="archive_title">Архив</string>
+    <string name="archive_empty">В архиве пока пусто</string>
+
+    <string name="new_private_chat_title">Новый приватный чат</string>
+    <string name="new_secret_chat_title">Новый секретный чат</string>
+    <string name="new_chat_change_user">Изменить</string>
+    <string name="new_chat_create_private">Создать приватный чат</string>
+    <string name="new_chat_create_secret">Создать секретный чат</string>
+    <string name="secret_chat_greeting_label">Приветствие</string>
+    <string name="secret_chat_greeting_helper">Необязательно. Собеседник увидит его в приглашении</string>
+    <string name="secret_invite_notification_text">Новое приглашение в секретный чат</string>
+    <string name="secret_invite_incoming_plain">%1$s хочет начать с вами секретный чат</string>
+    <string name="secret_invite_incoming_greeting">%1$s хочет начать с вами секретный чат: «%2$s»</string>
+    <string name="secret_invite_waiting">Ожидает подтверждения</string>
+    <string name="secret_invite_unavailable">Приглашение уже недоступно</string>
+    <string name="secret_invite_reject_failed">Не удалось отклонить приглашение</string>
+    <string name="secret_invite_cancel_title">Отменить приглашение?</string>
+    <string name="secret_invite_cancel_message">Чат пропадёт здесь. Собеседник сможет видеть приглашение до истечения срока, отозвать его нельзя.</string>
+    <string name="secret_invite_cancel_confirm">Отменить приглашение</string>
+    <string name="secret_invite_cancel_failed">Не удалось отменить приглашение</string>
+    <string name="secret_invite_resolved_accepted">Собеседник принял приглашение в секретный чат</string>
+    <string name="secret_invite_resolved_declined">Собеседник отклонил приглашение в секретный чат</string>
+    <string name="secret_chat_icon_description">Секретный чат</string>
+    <string name="privacy_section_chats">Создание чатов</string>
+    <string name="privacy_group_invite_permission">Кто может добавлять меня в группы</string>
+    <string name="privacy_private_chat_permission">Кто может создавать со мной приватный чат</string>
+    <string name="privacy_secret_chat_permission">Кто может создавать со мной секретный чат</string>
+    <string name="encrypted_chat_create_failed_title">Не удалось создать чат</string>
+    <string name="private_chat_privacy_restricted">Пользователь не разрешает создавать с ним приватные чаты.</string>
+    <string name="secret_chat_privacy_restricted">Пользователь не разрешает создавать с ним секретные чаты.</string>
+    <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
+    <string name="secret_chat_invite_refused">Сервер отклонил приглашение. Обновите приложение или попробуйте позже.</string>
 </resources>

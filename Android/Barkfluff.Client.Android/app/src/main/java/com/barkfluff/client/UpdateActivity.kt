@@ -97,6 +97,7 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         setupToolbar()
         setupCurrentVersion()
+        setupChannelCards()
         setupClickListeners()
         observeDownloadState()
         if (!handleInstallStatusIntent(intent)) {
@@ -131,6 +132,20 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.toolbar.setNavigationOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
+    }
+
+    private fun currentChannel(): String = when (BuildConfig.UPDATE_CHANNEL) {
+        CHANNEL_DEV, CHANNEL_NIGHTLY -> BuildConfig.UPDATE_CHANNEL
+        else -> CHANNEL_RELEASE
+    }
+
+    private fun setupChannelCards() {
+        val current = currentChannel()
+        binding.cardRelease.visibility = if (current == CHANNEL_RELEASE) View.VISIBLE else View.GONE
+        binding.cardDev.visibility = if (current == CHANNEL_DEV) View.VISIBLE else View.GONE
+        binding.cardNightly.visibility = if (current == CHANNEL_NIGHTLY) View.VISIBLE else View.GONE
+        binding.spaceBeforeDev.visibility = View.GONE
+        binding.spaceBeforeNightly.visibility = View.GONE
     }
 
     private fun setupCurrentVersion() {
@@ -169,6 +184,8 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.buttonCheckUpdates.isEnabled = false
         binding.buttonCheckUpdates.text = getString(R.string.update_checking)
 
+        // Показываем только канал текущей сборки: APK других каналов имеет другой
+        // applicationId и встал бы вторым приложением, а не обновлением.
         val channels = listOf(
             ChannelViews(
                 channel = CHANNEL_RELEASE,
@@ -194,7 +211,7 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 button = binding.buttonUpdateNightly,
                 skeleton = binding.skeletonNightly
             )
-        )
+        ).filter { it.channel == currentChannel() }
 
         channels.forEach { views ->
             views.textVersion.visibility = View.GONE
@@ -259,11 +276,7 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (remoteVersion != null && currentVersion != null) {
             when {
                 remoteVersion > currentVersion!! -> {
-                    // Обновляться можно только по своему каналу: у чужих каналов другой
-                    // applicationId, их APK встал бы вторым приложением, а не обновлением.
-                    if (views.channel == BuildConfig.UPDATE_CHANNEL) {
-                        button.visibility = View.VISIBLE
-                    }
+                    button.visibility = View.VISIBLE
                     textStatus.text = getString(R.string.update_available)
                     textStatus.setTextColor(getColor(android.R.color.holo_green_dark))
                 }

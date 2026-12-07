@@ -12,7 +12,7 @@ Parent: [[Clients/Android]]
 | V1 UI | Android/Barkfluff.Client.Android/app/src/main/java/com/barkfluff/client |
 | Shared Android core | Android/core/src/main/java/com/barkfluff/client |
 | Android manifest/resources | Android/Barkfluff.Client.Android/app/src/main/AndroidManifest.xml, Android/Barkfluff.Client.Android/app/src/main/res |
-| RPC schemas | Android/core/src/main/proto |
+| RPC schemas | Shared/BarkFluff.Proto: клиентские файлы из `sharedProtoFiles` в Android/core/build.gradle.kts |
 | App Room schemas | Android/Barkfluff.Client.Android/app/schemas |
 
 ## :core
@@ -25,24 +25,24 @@ Parent: [[Clients/Android]]
 | security | TlsTransportFactory и TlsCallFactory, TlsTrustStore, TlsCertificateProbe, endpoint policy |
 | bft | BftProxyManager, BftServiceRouter, BftReconnectPolicy, BftTunnel и виртуальные сокеты |
 | data | GlobalParam, включая стабильные socket* endpoints, BFT service map и отдельные зашифрованные app-lock grants/snapshots |
-| repository | ChatRepository, PrivateChatRepository, SecretChatRepository |
+| repository | ChatRepository, PrivateChatRepository, SecretChatRepository, SecretChatMetadataCodec (версии метаданных и миграция), SecretChatInviteRules (срок 24 ч) |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
-| src/main/proto | Beacon, Navigator, Identity, Users, Files, Messages, Updates, Calls и общие типы |
 
 ## :app-v1
 
 | Пакет / вход | Назначение |
 |---|---|
-| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
+| Корень package com.barkfluff.client | Activities/Fragments и controllers, включая `NewEncryptedChatActivity.kt` (базовый экран и `NewPrivateChatActivity`, `NewSecretChatActivity`), `SecretInviteText`, `PrivacySettingsActivity` с `privacyUpdateRequest`, ArchiveActivity и ArchiveViewModel, AppLockActivity/AppLockSettingsActivity, PrivateChatController, OutgoingMessagesActivity, DeepLinkActivity/BftProxyLinkImporter, ProxySettingsActivity и composition root BarkFluffApplication |
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, PrivateChatTimeline, PrivateHistoryPagination, MessageNavigator и timeline coordination |
 | adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
-| cache | SQLCipher Room v13, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11→12→13, outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact); история по чанкам: `RoomMessageHistoryStore`, `MessageHistoryCacheEntities` ([[Clients/Android-ChunkHistory]]) |
+| cache | SQLCipher Room v15, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11→12→13→14→15 (состояние чата в списке, `folderIconKey`, `muted` и `mutedUntil`), outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact); история по чанкам: `RoomMessageHistoryStore`, `MessageHistoryCacheEntities` ([[Clients/Android-ChunkHistory]]) |
 | history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote`, окно `HistoryWindow` и `ChatHistoryTimeline<T>`, вид слотов `HistorySlotKinds.kt` (обычный и приватный), прочтения `HistoryReadStates` (только обычный чат), превью ответов `HistoryReplyPreviews`, маршрутизация realtime `HistoryRealtimeRoute` |
 | history (app) | `MessageHistoryHub`: координатор на активный аккаунт, realtime-инвалидация, старт из `BarkFluffApplication`, остановка при выходе; `chat/ChunkChatHistory`: окно обычного чата для `ChatViewModel`; `chat/PrivateChunkChatHistory`: окно приватного чата для `PrivateChatController` |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
+| chatlist | ChatListLogic (зоны и действия свайпа, пункты меню, страницы папок, каталог иконок папок), ChatRowGestures (жесты строки), ArchivePullGesture (вытягивание строки «Архив»), FolderUnderlineDecoration (полоса вкладок папок), ChatListActions и ChatActionsBottomSheet (меню и диалоги), FolderIconBinder, FolderTabStylePreview |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |

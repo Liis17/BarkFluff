@@ -292,6 +292,12 @@ data class CachedChatEntity(
     @ColumnInfo(defaultValue = "''") val remotePeerServerName: String = "",
     @ColumnInfo(defaultValue = "0") val isFederated: Boolean = false,
     @ColumnInfo(defaultValue = "0") val federatedStatusNumber: Int = 0,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val pinnedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val markedUnread: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val muted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val mutedUntil: Long = 0L,
 )
 
 @Entity(tableName = "federated_first_messages", primaryKeys = ["scopeId", "targetUuid"])
@@ -390,7 +396,8 @@ data class CachedChatFolderEntity(
     val folderName: String,
     val folderIcon: String,
     val chatIds: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    @ColumnInfo(defaultValue = "''") val folderIconKey: String = "",
 )
 
 @Entity(tableName = "cached_chat_displays", primaryKeys = ["scopeId", "chatId"])
@@ -1139,7 +1146,7 @@ interface ChatCacheDao {
         CachedHistoryChunkEntity::class,
         CachedHistorySlotEntity::class
     ],
-    version = 13,
+    version = 15,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -3309,7 +3316,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12, MIGRATION_12_13,
+                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             )
             .build()
     }
@@ -3537,6 +3544,12 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             remotePeerServerName = remotePeerServerName,
             isFederated = isFederated,
             federatedStatusNumber = federatedStatus.ordinal,
+            archived = archived,
+            pinned = pinned,
+            pinnedAt = pinnedAt,
+            markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
 
     private fun CachedChatEntity.toChatData(): ChatSummary {
@@ -3576,7 +3589,13 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             isFederated = isFederated,
             federatedStatus = FederatedChatStatus.values().getOrElse(federatedStatusNumber) {
                 FederatedChatStatus.UNSPECIFIED
-            }
+            },
+            archived = archived,
+            pinned = pinned,
+            pinnedAt = pinnedAt,
+            markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
     }
 
@@ -3608,7 +3627,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatIds.joinToString(SEPARATOR),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     private fun CachedChatFolderEntity.toChatFolder() = ChatFolder(
@@ -3616,7 +3636,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatIds.toStringList(),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     private fun String.toLongList(): List<Long> =
@@ -3785,6 +3806,25 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                         "plaintext TEXT, ciphertext BLOB, nonce BLOB, " +
                         "PRIMARY KEY(scopeId, deviceId, chatId, kind))"
                 )
+            }
+        }
+
+        /** Архив, закрепление и отметка «непрочитанный» чатов, иконка папки. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinnedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN markedUnread INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chat_folders ADD COLUMN folderIconKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** Уведомления чата и срок отключения: значок заглушения и правило возврата из архива. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN mutedUntil INTEGER NOT NULL DEFAULT 0")
             }
         }
 

@@ -11,6 +11,7 @@ public static class ChatFolderMapping
             FolderId = domain.FolderId.ToString(),
             FolderName = domain.FolderName,
             FolderIcon = domain.FolderIcon ?? string.Empty,
+            FolderIconKey = domain.FolderIconKey ?? string.Empty,
             SortOrder = domain.SortOrder,
         };
         data.ChatList.AddRange(domain.ChatList.Select(id => id.ToString()));

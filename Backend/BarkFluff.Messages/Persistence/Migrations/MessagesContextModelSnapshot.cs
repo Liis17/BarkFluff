@@ -132,6 +132,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ChatId")
                         .HasColumnType("uuid");
 
@@ -139,6 +142,12 @@ namespace BarkFluff.Messages.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MarkedUnread")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PinnedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ServerName")

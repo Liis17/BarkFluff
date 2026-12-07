@@ -1,6 +1,7 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Exceptions.Messages;
 
@@ -13,17 +14,20 @@ public sealed class MarkChatAsReadUpToCommandHandler : IRequestHandler<MarkChatA
     private readonly MessagesStorage _messagesStorage;
     private readonly ChatsStorage _chatsStorage;
     private readonly UserContext _userContext;
+    private readonly ChatListStateService _chatListState;
     private readonly MetricsCollector _metrics;
 
     public MarkChatAsReadUpToCommandHandler(
         MessagesStorage messagesStorage,
         ChatsStorage chatsStorage,
         UserContext userContext,
+        ChatListStateService chatListState,
         MetricsCollector metrics)
     {
         _messagesStorage = messagesStorage;
         _chatsStorage = chatsStorage;
         _userContext = userContext;
+        _chatListState = chatListState;
         _metrics = metrics;
     }
 
@@ -39,6 +43,8 @@ public sealed class MarkChatAsReadUpToCommandHandler : IRequestHandler<MarkChatA
 
         var anchor = await _messagesStorage.GetMessageById(request.UpToMessageId, cancellationToken);
         if (anchor is null || anchor.ChatId != request.ChatId) throw new MessageNotFoundException();
+
+        await _chatListState.ClearMarkedUnreadAsync(_userContext.UserId, [request.ChatId], cancellationToken);
 
         var (changedCount, hasMore) = await _messagesStorage.MarkChatMessagesAsReadUpToWithOutboxAsync(
             request.ChatId,
