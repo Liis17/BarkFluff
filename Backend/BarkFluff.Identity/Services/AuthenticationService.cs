@@ -22,7 +22,7 @@ namespace BarkFluff.Identity.Services;
 public sealed partial class AuthenticationService(
     IdentityContext db, AuthenticationStore store, AuthenticationSecrets secrets,
     UsersServerApi.UsersServerApiClient users, PasswordsStorage passwords,
-    NotificationQueueSender notifications,
+    NotificationQueueSender notifications, LoginNotificationService loginNotifications,
     ITelegramAuthBot bot, TelegramAuthOptions telegram,
     IConfiguration configuration, RequestContext request, UserContext currentUser,
     IIdentityAbuseGuard guard, TimeProvider clock)
@@ -304,5 +304,49 @@ public sealed partial class AuthenticationService(
         }
         c.State = AuthChallengeState.Approved;
         return true;
+    }
+
+    internal async Task VerifyPassword(long userId, string login, string password, CancellationToken ct,
+        bool notifyFailure = false, string? username = null)
+    {
+        await guard.EnsureLoginAllowedAsync(login, request.TrustedIpAddress, ct);
+        if (userId != 0) await guard.EnsureUserAllowedAsync(userId, ct);
+        var hash = userId == 0 ? null : await passwords.GetUserPasswordHash(userId);
+        if (string.IsNullOrEmpty(password) || !PasswordHasher.VerifyPassword(password, hash))
+        {
+            var failure = await guard.RegisterLoginFailureAsync(login, request.TrustedIpAddress, userId == 0 ? null : userId, ct);
+            await guard.DelayAfterFailureAsync(failure.Attempts, ct);
+            if (notifyFailure && userId != 0 && !failure.Locked)
+                await loginNotifications.SendAsync(userId, NotificationType.FailedLogin, username ?? login,
+                    request.TrustedIpAddress ?? request.IpAddress ?? string.Empty, request.DeviceName ?? "Unknown",
+                    request.OperationSystem ?? string.Empty, $"{request.AppName} v.{request.AppVersion}",
+                    "неизвестно", Now, ct);
+            throw new InvalidLoginOrPasswordException();
+        }
+    }
+
+    internal async Task PrepareSignIn(AuthenticationChallenge c, AuthUserProperty? settings, OtpTypeId requestedFactor, bool recovery, CancellationToken ct)
+    {
+        c.UseRecoveryCode = recovery;
+        if (c.LoginMode == AuthLoginMode.Password)
+        {
+            c.State = AuthChallengeState.Approved;
+            return;
+        }
+        c.Factor = c.LoginMode == AuthLoginMode.TelegramLogin ? OtpTypeId.Telegram :
+            requestedFactor == OtpTypeId.Unknown ? PreferredAvailableFactor(settings) : requestedFactor;
+        if (c.LoginMode == AuthLoginMode.PasswordSecondFactor && !recovery)
+        {
+            var available = AvailableFactors(settings).ToArray();
+            if (requestedFactor == OtpTypeId.Unknown && !available.Contains(c.Factor))
+                c.Factor = available.FirstOrDefault();
+            if (!available.Contains(c.Factor)) throw Unavailable("No enabled second factor is available on this node");
+        }
+        if (recovery) return;
+        c.TelegramId = settings?.TelegramId;
+        if (c.Factor == OtpTypeId.Email && !recovery)
+            c.Email = (await users.GetAccountRestrictionAsync(
+                new GetAccountRestrictionRequest { UserId = c.UserId }, cancellationToken: ct)).Email;
+        await Deliver(c, ct);
     }
 }

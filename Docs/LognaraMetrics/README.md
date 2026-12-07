@@ -325,10 +325,10 @@
 | `account_confirmation_failed_expired` | Подтверждений: код истёк | попыток | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:77 |
 | `account_confirmation_failed_incorrect` | Подтверждений: неверный код | попыток | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:98 |
 | `account_confirmation_failed_not_found` | Подтверждений: не найдено | попыток | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:56 BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:65 |
-| `account_creation_attempts` | Попыток создания аккаунта | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:80 |
+| `account_creation_attempts` | Попыток создания аккаунта | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:97 |
 | `accounts_confirmed` | Подтверждённых аккаунтов | аккаунтов | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:170 |
 | `accounts_drafted` | Создано черновиков аккаунтов | аккаунтов | delta | sum |  | Аккаунт до подтверждения email. | BarkFluff.Identity\Features\CreateAccount\CreateAccountCommandHandler.cs:62 |
-| `auth_login_attempts` | Попыток входа (аутентификаций) | входов | delta | sum |  | Входящий RPC Authenticate. | BarkFluff.Identity\Host\IdentityApiService.cs:50 |
+| `auth_login_attempts` | Попыток входа (аутентификаций) | входов | delta | sum |  | Входящий RPC Authenticate. | BarkFluff.Identity\Host\IdentityApiService.cs:67 |
 | `auth_login_failed` | Неудачных попыток входа | попыток | delta | sum |  | Все типы провала (пароль, 2FA, отсутствие пользователя). | BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:114 BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:130 BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:152 BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:260 BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:292 |
 | `auth_login_failed_invalid_password` | Вход отклонён: неверный пароль | попыток | delta | sum |  |  | BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:153 |
 | `auth_login_failed_user_not_found` | Вход отклонён: пользователь не найден | попыток | delta | sum |  |  | BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:115 |
@@ -368,29 +368,29 @@
 | `password_reset_confirmation_failed_not_found` | Подтверждения сброса: не найдено | попыток | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmResetPassword\ConfirmResetPasswordCommandHandler.cs:89 |
 | `password_reset_initiated_authenticator` | Сбросов через TOTP | запросов | delta | sum |  |  | BarkFluff.Identity\Features\ResetPassword\ResetPasswordCommandHandler.cs:134 |
 | `password_reset_initiated_email` | Сбросов через email | запросов | delta | sum |  |  | BarkFluff.Identity\Features\ResetPassword\ResetPasswordCommandHandler.cs:199 |
-| `password_reset_requests` | Запросов сброса пароля | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:165 |
+| `password_reset_requests` | Запросов сброса пароля | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:182 |
 | `password_reset_user_not_found` | Запросов сброса: пользователь не найден | запросов | delta | sum |  |  | BarkFluff.Identity\Features\ResetPassword\ResetPasswordCommandHandler.cs:94 |
 | `password_resets_confirmed` | Завершённых сбросов пароля | паролей | delta | sum |  |  | BarkFluff.Identity\Features\ConfirmResetPassword\ConfirmResetPasswordCommandHandler.cs:230 |
 | `rabbitmq_events_consumed` | Принято событий RabbitMQ | событий | delta | sum |  | SessionRevokedConsumer. | BarkFluff.Identity\Consumers\SessionRevokedConsumer.cs:17 |
-| `server_bot_token_creations` | Созданий токенов ботов (сервер-сервис) | токенов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:117 |
-| `server_bot_token_reads` | Прочтений токенов ботов (сервер-сервис) | токенов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:127 |
-| `server_force_password_changes` | Форсирования смены пароля | запросов | delta | sum |  | Требование смены пароля от other-серверов. | BarkFluff.Identity\Host\IdentityServerApiService.cs:106 |
-| `server_otp_disable_attempts` | Запросов отключения 2FA (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:50 |
-| `server_otp_lookups` | State-запросов 2FA (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:38 |
-| `server_session_creation_attempts` | Запросов создания сессии (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:88 |
-| `server_session_lookups` | Запросов сессий (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:63 |
-| `server_session_removal_attempts` | Запросов удаления сессии (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:75 |
+| `server_bot_token_creations` | Созданий токенов ботов (сервер-сервис) | токенов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:121 |
+| `server_bot_token_reads` | Прочтений токенов ботов (сервер-сервис) | токенов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:131 |
+| `server_force_password_changes` | Форсирования смены пароля | запросов | delta | sum |  | Требование смены пароля от other-серверов. | BarkFluff.Identity\Host\IdentityServerApiService.cs:110 |
+| `server_otp_disable_attempts` | Запросов отключения 2FA (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:54 |
+| `server_otp_lookups` | State-запросов 2FA (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:42 |
+| `server_session_creation_attempts` | Запросов создания сессии (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:92 |
+| `server_session_lookups` | Запросов сессий (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:67 |
+| `server_session_removal_attempts` | Запросов удаления сессии (сервер-сервис) | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityServerApiService.cs:79 |
 | `server_session_removal_failed_not_found` | Удалений серверных сессий: не найдено | попыток | delta | sum |  |  | BarkFluff.Identity\Features\RemoveActiveSessionServer\RemoveActiveSessionServerCommandHandler.cs:52 |
 | `server_sessions_created` | Создано сессий для серверов | сессий | delta | sum |  | Server API: создание сессии по запросу сервиса. | BarkFluff.Identity\Features\CreateSessionForUserServer\CreateSessionForUserServerCommandHandler.cs:116 |
 | `server_sessions_removed` | Удалено серверных сессий | сессий | delta | sum |  |  | BarkFluff.Identity\Features\RemoveActiveSessionServer\RemoveActiveSessionServerCommandHandler.cs:47 |
 | `service_started_unix` | Время старта сервиса | unix-с | gauge | last |  | Датчик, фиксируется один раз при старте процесса; перезапуски видны по скачкам. | BarkFluff.Identity\Program.cs:137 |
-| `session_removal_attempts` | Попыток удаления сессии | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:116 |
+| `session_removal_attempts` | Попыток удаления сессии | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:133 |
 | `session_removal_failed_not_found` | Удалений сессий: не найдено | попыток | delta | sum |  |  | BarkFluff.Identity\Features\RemoveActiveSession\RemoveActiveSessionCommandHandler.cs:64 |
 | `session_revocations_received` | Получено событий отзыва сессии | событий | delta | sum |  |  | BarkFluff.Identity\Consumers\SessionRevokedConsumer.cs:18 |
 | `sessions_created` | Создано сессий | сессий | delta | sum |  | Все пути, создающие сессию (вход/подтверждение/сброс или серверные). | BarkFluff.Identity\Features\Auth\AuthCommandHandler.cs:362 BarkFluff.Identity\Features\ConfirmAccount\ConfirmAccountCommandHandler.cs:171 BarkFluff.Identity\Features\ConfirmResetPassword\ConfirmResetPasswordCommandHandler.cs:231 BarkFluff.Identity\Features\CreateSessionForUserServer\CreateSessionForUserServerCommandHandler.cs:117 |
 | `sessions_removed` | Удалено сессий пользователем | сессий | delta | sum |  | Явное удаление сессии вручную. | BarkFluff.Identity\Features\RemoveActiveSession\RemoveActiveSessionCommandHandler.cs:53 |
 | `sessions_revoked` | Отозванных сессий (вход) | сессий | delta | sum |  | SessionRevokedConsumer: отзыв сессии получен от Identity. | BarkFluff.Identity\Features\Logout\LogoutCommandHandler.cs:58 BarkFluff.Identity\Features\RemoveActiveSession\RemoveActiveSessionCommandHandler.cs:54 BarkFluff.Identity\Features\RemoveActiveSessionServer\RemoveActiveSessionServerCommandHandler.cs:48 |
-| `tokens_refresh_attempts` | Попыток обновления токенов | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:65 |
+| `tokens_refresh_attempts` | Попыток обновления токенов | запросов | delta | sum |  |  | BarkFluff.Identity\Host\IdentityApiService.cs:82 |
 | `tokens_refresh_invalid` | Неверных refresh-токенов | токенов | delta | sum |  |  | BarkFluff.Identity\Features\CreateToken\CreateTokenCommandHandler.cs:27 |
 | `tokens_refreshed` | Обновлённых токенов | токенов | delta | sum |  | Выдача новой пары токенов. | BarkFluff.Identity\Features\CreateToken\CreateTokenCommandHandler.cs:40 |
 

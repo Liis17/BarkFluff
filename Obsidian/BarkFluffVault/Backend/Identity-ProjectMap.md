@@ -4,10 +4,10 @@
 
 - Program.cs — Settings, PostgreSQL, Redis, gRPC, MassTransit, XAuth и hosted workers.
 - Host/IdentityApiService*.cs — публичный IdentityApi; Host/IdentityServerApiService.cs — service-to-service API с Service policy.
-- Services/SignInScenarioService — registration, challenge sign-in, login mode resolution, FastAuth и session issuance.
-- Services/PasswordRecoveryScenarioService — challenge password recovery and proof consumption when setting the recovered password.
-- Services/OtpVerificationScenarioService — challenge reauthentication, factor setup/removal gates and recovery codes; legacy factor handlers remain MediatR commands.
-- Services/AuthenticationChallengeCompletionService — shared CompleteAuthChallenge validation and dispatch by challenge purpose.
+- Services/SignInScenarioService*.cs — registration, challenge sign-in, login mode resolution, FastAuth и session issuance.
+- Services/PasswordRecoveryScenarioService.cs — challenge password recovery and proof consumption when setting the recovered password.
+- Services/OtpVerificationScenarioService.cs — challenge reauthentication, factor setup/removal gates and recovery codes; legacy factor handlers remain MediatR commands.
+- Services/AuthenticationChallengeCompletionService.cs — shared CompleteAuthChallenge validation and dispatch by challenge purpose.
 - Services/AuthenticationService*.cs — common challenge state, TTL, delivery, Telegram callbacks, account security/binding and notification settings.
 - Features/ и Persistence/ — legacy RPC flows, хранилища и доменные модели; Persistence/Migrations/ — schema.
 - Security/ — request abuse guard, security options и failure results.

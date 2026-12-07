@@ -11,7 +11,6 @@ namespace BarkFluff.Identity.Services;
 
 public sealed class OtpVerificationScenarioService(
     AuthenticationService authentication,
-    SignInScenarioService signIn,
     IdentityContext db,
     AuthenticationStore store,
     UsersServerApi.UsersServerApiClient users)
@@ -116,12 +115,20 @@ public sealed class OtpVerificationScenarioService(
             var settings = await authentication.Settings(userId, ct);
             var account = await users.GetByIdAsync(new GetByIdRequest { UserId = userId }, cancellationToken: ct);
             if (AuthenticationPolicy.Mode(settings) != AuthLoginMode.TelegramLogin)
-                await signIn.VerifyPassword(userId, account.User.Username, input.Password, ct);
+                await authentication.VerifyPassword(userId, account.User.Username, input.Password, ct);
             var (challenge, reference) = authentication.NewChallenge(
                 AuthenticationPurpose.Reauthentication, userId, account.User.Username, settings);
-            await signIn.PrepareSignIn(challenge, settings, input.Factor, input.UseRecoveryCode, ct);
+            await authentication.PrepareSignIn(challenge, settings, input.Factor, input.UseRecoveryCode, ct);
             db.AuthenticationChallenges.Add(challenge);
             return await authentication.Describe(challenge, reference, ct);
         }, ct);
+    }
+
+    internal CompleteAuthChallengeResponse CompleteReauthentication(
+        AuthenticationChallenge challenge, AuthChallengeReference reference)
+    {
+        if (challenge.ProofConsumed || authentication.AuthenticatedUser() != challenge.UserId)
+            throw AuthenticationService.Denied();
+        return new CompleteAuthChallengeResponse { State = AuthChallengeState.Completed, SecurityProof = reference };
     }
 }

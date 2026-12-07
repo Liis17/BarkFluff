@@ -11,6 +11,7 @@ public sealed class AuthenticationChallengeCompletionService(
     AuthenticationService authentication,
     SignInScenarioService signIn,
     PasswordRecoveryScenarioService passwordRecovery,
+    OtpVerificationScenarioService otpVerification,
     IdentityContext db,
     UsersServerApi.UsersServerApiClient users,
     IIdentityAbuseGuard guard)
@@ -65,11 +66,7 @@ public sealed class AuthenticationChallengeCompletionService(
                 challenge.PolicyVersion = settings.PolicyVersion;
             }
             else if (challenge.Purpose == AuthenticationPurpose.Reauthentication)
-            {
-                if (challenge.ProofConsumed || authentication.AuthenticatedUser() != challenge.UserId)
-                    throw AuthenticationService.Denied();
-                response.SecurityProof = input.Challenge;
-            }
+                response = otpVerification.CompleteReauthentication(challenge, input.Challenge!);
             else if (challenge.Purpose == AuthenticationPurpose.PasswordRecovery)
                 response = passwordRecovery.CompleteRecovery(challenge, input.Challenge!);
             else if (challenge.Purpose == AuthenticationPurpose.FastAuth)
