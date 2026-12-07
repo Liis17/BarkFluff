@@ -61,6 +61,7 @@ public class Program
 
         builder.Services.AddScoped<BotsStorage>();
         builder.Services.AddScoped<BotUpdatesStorage>();
+        builder.Services.AddScoped<BotUpdatesStreamService>();
         builder.Services.AddScoped<BotFatherSessionsStorage>();
         builder.Services.AddScoped<BotFatherService>();
         builder.Services.AddScoped<SystemBotsSeeder>();

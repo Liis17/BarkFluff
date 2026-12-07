@@ -134,6 +134,8 @@ BFCore использует `.xcstrings`: для тестов нужен Xcode b
 | Проверка | Источник и provider |
 |----------|--------------------|
 | Files storage/relational queries | `Tests/BarkFluff.Files.Tests/TestHelper.cs`: SQLite in-memory, открытое соединение и `EnsureCreated` |
+| Files upload transport | `Tests/BarkFluff.Files.Tests/Host/UploadControllerTests.cs`: HTTP controller entry point с production `UploadFileOperation`, SQLite и новыми DI scopes/context reads; повтор завершённой загрузки, upload failure, отмена, release и retry |
+| Bots updates stream | `Tests/BarkFluff.Bots.Tests/Host/BotsExternalApiServiceTests.cs`: gRPC stream entry point, SQLite scopes, reconnect offsets, failed write replay and no `BotsContext` during stream writes |
 | Messages обычные handler-тесты | `Tests/BarkFluff.Messages.Tests/TestHelper.cs`: EF InMemory |
 | Messages transactional outbox | `Tests/BarkFluff.Messages.Tests/Persistence/MessagesStorageOutboxRelationalTests.cs`: SQLite; dispatcher unit tests используют InMemory/fakes |
 | Messages encrypted-history pagination | `Tests/BarkFluff.Messages.Tests/Persistence/EncryptedMessagesStorageRelationalTests.cs`: SQLite relational translation; отдельного PostgreSQL fixture для этой пагинации нет |
