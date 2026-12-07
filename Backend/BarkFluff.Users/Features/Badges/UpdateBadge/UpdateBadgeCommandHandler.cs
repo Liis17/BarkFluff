@@ -8,12 +8,12 @@ namespace BarkFluff.Users.Features.Badges.UpdateBadge;
 
 public class UpdateBadgeCommandHandler : IRequestHandler<UpdateBadgeCommand, UpdateBadgeResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<UpdateBadgeCommandHandler> _logger;
 
-    public UpdateBadgeCommandHandler(UsersStorage usersStorage, ILogger<UpdateBadgeCommandHandler> logger)
+    public UpdateBadgeCommandHandler(BadgeStorage badgeStorage, ILogger<UpdateBadgeCommandHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -21,7 +21,7 @@ public class UpdateBadgeCommandHandler : IRequestHandler<UpdateBadgeCommand, Upd
     {
         _logger.LogInformation("Обновление бейджа {BadgeId}", request.Id);
 
-        var badge = await _usersStorage.UpdateBadgeAsync(
+        var badge = await _badgeStorage.UpdateBadgeAsync(
             request.Id,
             request.Name,
             request.Description,

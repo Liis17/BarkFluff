@@ -8,12 +8,12 @@ namespace BarkFluff.Users.Features.Badges.UpdateUserBadgesPriority;
 
 public class UpdateUserBadgePriorityCommandHandler : IRequestHandler<UpdateUserBadgePriorityCommand, UpdateUserBadgePriorityResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<UpdateUserBadgePriorityCommandHandler> _logger;
 
-    public UpdateUserBadgePriorityCommandHandler(UsersStorage usersStorage, ILogger<UpdateUserBadgePriorityCommandHandler> logger)
+    public UpdateUserBadgePriorityCommandHandler(BadgeStorage badgeStorage, ILogger<UpdateUserBadgePriorityCommandHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -26,7 +26,7 @@ public class UpdateUserBadgePriorityCommandHandler : IRequestHandler<UpdateUserB
             request.NewPriority
         );
 
-        var userBadge = await _usersStorage.UpdateUserBadgePriorityAsync(
+        var userBadge = await _badgeStorage.UpdateUserBadgePriorityAsync(
             request.UserId,
             request.BadgeId,
             request.NewPriority);

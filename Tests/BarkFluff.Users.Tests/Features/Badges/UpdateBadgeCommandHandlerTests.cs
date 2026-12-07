@@ -20,7 +20,7 @@ public class UpdateBadgeCommandHandlerTests : IAsyncDisposable
         var badge = await _h.SeedBadge("Old");
         badge.MiniImageUrl = "https://old.com/mini.png";
         await _h.DbContext.SaveChangesAsync();
-        var handler = new UpdateBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<UpdateBadgeCommandHandler>());
+        var handler = new UpdateBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<UpdateBadgeCommandHandler>());
 
         var result = await handler.Handle(new UpdateBadgeCommand
         {
@@ -41,7 +41,7 @@ public class UpdateBadgeCommandHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_NonExistingBadge_ThrowsArgumentException()
     {
-        var handler = new UpdateBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<UpdateBadgeCommandHandler>());
+        var handler = new UpdateBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<UpdateBadgeCommandHandler>());
 
         var act = () => handler.Handle(new UpdateBadgeCommand { Id = 999 }, CancellationToken.None);
 

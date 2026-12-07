@@ -38,7 +38,7 @@ public class SearchUsersServerPostgresTests
                 AddUser(context, $"ivan_deleted_{i}", BarkFluff.Users.Domain.AccountStatus.Deleted);
             await context.SaveChangesAsync();
 
-            var handler = new SearchUsersServerQueryHandler(new UsersStorage(context), TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+            var handler = new SearchUsersServerQueryHandler(new UsersStorage(context), new BadgeStorage(context), TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
             var statuses = new[] { ProtoAccountStatus.Active, ProtoAccountStatus.Blocked };
 
             var firstPage = await handler.Handle(new SearchUsersServerQuery

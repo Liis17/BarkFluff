@@ -54,6 +54,8 @@ public class Program
             }));
 
         builder.Services.AddTransient<UsersStorage>();
+        builder.Services.AddTransient<BadgeStorage>();
+        builder.Services.AddTransient<AccountDeletionStorage>();
         builder.Services.AddTransient<DevicesStorage>();
         builder.Services.AddTransient<PrivacyStorage>();
         builder.Services.AddTransient<PersonalizationStorage>();
