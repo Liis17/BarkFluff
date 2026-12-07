@@ -793,6 +793,7 @@
     <string name="security_2fa_setup_title">设置双重验证</string>
     <string name="security_enter_code">输入验证码</string>
     <string name="security_2fa_enabled">双重验证已启用</string>
+    <string name="security_second_factor_required">请先开启应用、邮箱或 Telegram 两步验证</string>
     <string name="security_2fa_email_title">确认邮箱双重验证</string>
     <string name="security_2fa_email_message">验证码已发送到你的邮箱</string>
     <string name="security_2fa_email_enabled">邮箱双重验证已启用</string>
