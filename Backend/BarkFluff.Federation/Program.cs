@@ -76,6 +76,10 @@ public class Program
 
         builder.Services.AddScoped<FederationInternalApiHandler>();
         builder.Services.AddScoped<FederationS2SApiHandler>();
+        builder.Services.AddScoped<FetchFileHandler>();
+        builder.Services.AddScoped<GetUserProfileHandler>();
+        builder.Services.AddScoped<DeliverEventsHandler>();
+        builder.Services.AddScoped<OriginBlocklist>();
 
         builder.Services.AddScoped<SigningKeyService>();
         builder.Services.AddSingleton<WellKnownDocumentService>();
