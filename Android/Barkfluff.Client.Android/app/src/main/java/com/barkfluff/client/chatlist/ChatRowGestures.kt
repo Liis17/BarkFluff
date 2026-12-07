@@ -33,8 +33,11 @@ internal class ChatRowGestures(
     private val archiveColor by lazy {
         MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorSecondaryContainer)
     }
-    private val iconTint by lazy {
-        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorOnSurface)
+    private val deleteIconTint by lazy {
+        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorOnErrorContainer)
+    }
+    private val archiveIconTint by lazy {
+        MaterialColors.getColor(recyclerView, com.google.android.material.R.attr.colorOnSecondaryContainer)
     }
 
     private val touchListener = object : RecyclerView.OnItemTouchListener {
@@ -111,11 +114,19 @@ internal class ChatRowGestures(
         val isDelete = dX > 0f
         val left = if (isDelete) row.left.toFloat() else row.right + dX
         val right = if (isDelete) row.left + dX else row.right.toFloat()
-        revealPaint.color = if (isDelete) deleteColor else archiveColor
-        canvas.drawRect(left, row.top.toFloat(), right, row.bottom.toFloat(), revealPaint)
-
         val icon = (if (isDelete) deleteIcon else archiveIcon) ?: return
-        val centerX = (left + right) / 2f
+        val save = canvas.save()
+        canvas.clipRect(left, row.top.toFloat(), right, row.bottom.toFloat())
+        revealPaint.color = if (isDelete) deleteColor else archiveColor
+        val radius = 20f * row.resources.displayMetrics.density
+        canvas.drawRoundRect(
+            row.left.toFloat(), row.top.toFloat(), row.right.toFloat(), row.bottom.toFloat(),
+            radius, radius, revealPaint,
+        )
+
+        val inset = 32f * row.resources.displayMetrics.density
+        val centerX = if (isDelete) minOf(left + inset, (left + right) / 2f)
+            else maxOf(right - inset, (left + right) / 2f)
         val centerY = (row.top + row.bottom) / 2f
         icon.setBounds(
             (centerX - iconSizePx / 2f).toInt(),
@@ -123,8 +134,9 @@ internal class ChatRowGestures(
             (centerX + iconSizePx / 2f).toInt(),
             (centerY + iconSizePx / 2f).toInt(),
         )
-        icon.setTint(iconTint)
+        icon.setTint(if (isDelete) deleteIconTint else archiveIconTint)
         icon.draw(canvas)
+        canvas.restoreToCount(save)
     }
 
 }

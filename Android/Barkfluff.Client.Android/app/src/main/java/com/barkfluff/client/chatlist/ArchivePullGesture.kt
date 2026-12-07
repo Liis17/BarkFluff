@@ -22,16 +22,24 @@ internal class ArchivePullGesture(
     private var startHeight = 0f
     private var pulling = false
 
+    init {
+        recyclerView.addOnItemTouchListener(this)
+    }
+
     override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x
-                downY = e.y
+                downX = e.rawX
+                downY = e.rawY
                 startHeight = currentHeight()
                 pulling = false
             }
             MotionEvent.ACTION_MOVE -> if (!pulling && canPull() && !rv.canScrollVertically(-1)) {
-                pulling = startsArchivePull(e.x - downX, e.y - downY, touchSlopPx.toFloat(), startHeight)
+                pulling = startsArchivePull(e.rawX - downX, e.rawY - downY, touchSlopPx.toFloat(), startHeight)
+                if (pulling) {
+                    rv.parent?.requestDisallowInterceptTouchEvent(true)
+                    onPull(archivePullHeight(startHeight, e.rawY - downY, fullHeight()))
+                }
             }
         }
         return pulling
@@ -40,10 +48,14 @@ internal class ArchivePullGesture(
     override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
         if (!pulling) return
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> onPull(archivePullHeight(startHeight, e.y - downY, fullHeight()))
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_MOVE -> onPull(archivePullHeight(startHeight, e.rawY - downY, fullHeight()))
+            MotionEvent.ACTION_UP -> {
                 pulling = false
-                onRelease(archivePullHeight(startHeight, e.y - downY, fullHeight()))
+                onRelease(archivePullHeight(startHeight, e.rawY - downY, fullHeight()))
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pulling = false
+                onRelease(startHeight)
             }
         }
     }
