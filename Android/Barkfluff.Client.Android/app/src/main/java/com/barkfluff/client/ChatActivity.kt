@@ -5,6 +5,7 @@ import com.barkfluff.client.security.AppLockDeferredIntentHost
 
 import com.barkfluff.client.badges.PrimaryBadgeView
 import barkfluff.calls.CallsApiOuterClass
+import com.barkfluff.client.utils.applySpringOverscroll
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Activity
@@ -1835,6 +1836,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun setupMessagesRecyclerView() {
+        binding.messagesRecyclerView.applySpringOverscroll()
         val attachmentLoader = FileMediaAttachmentLoader(fileMediaGateway)
         messageAdapter = MessageAdapter(
             playback = audioPlayback,
