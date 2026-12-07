@@ -24,13 +24,16 @@ public class IdentityServerApiService : IdentityServerApi.IdentityServerApiBase
 {
     private readonly IMediator _mediator;
     private readonly MetricsCollector _metrics;
-    private readonly Services.AuthenticationService? _authentication;
+    private readonly Services.SignInScenarioService? _signIn;
 
-    public IdentityServerApiService(IMediator mediator, MetricsCollector metrics, Services.AuthenticationService? authentication = null)
+    public IdentityServerApiService(
+        IMediator mediator,
+        MetricsCollector metrics,
+        Services.SignInScenarioService? signIn = null)
     {
         _mediator = mediator;
         _metrics = metrics;
-        _authentication = authentication;
+        _signIn = signIn;
     }
 
     public override Task<ListOtpVerificationResponse> ListOtpVerificationServer(
@@ -87,7 +90,7 @@ public class IdentityServerApiService : IdentityServerApi.IdentityServerApiBase
         CreateSessionForUserServerRequest request, ServerCallContext context)
     {
         _metrics.Increment("server_session_creation_attempts");
-        if (_authentication != null) return _authentication.CreateFastAuthSession(request, context.CancellationToken);
+        if (_signIn != null) return _signIn.CreateFastAuthSession(request, context.CancellationToken);
         var command = new CreateSessionForUserServerCommand
         {
             UserId = request.UserId,

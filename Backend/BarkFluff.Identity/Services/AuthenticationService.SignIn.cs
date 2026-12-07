@@ -1,6 +1,10 @@
 using BarkFluff.Identity.Domain;
 using BarkFluff.Identity.Infrastructure;
+using BarkFluff.Identity.Persistence.Contexts;
+using BarkFluff.Identity.Persistence.Services;
 using BarkFluff.Identity.Security;
+using BarkFluff.Identity.Settings;
+using BarkFluff.GrpcServer.Tracker;
 using BarkFluff.Proto.Identity;
 using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Exceptions.Identity;
@@ -10,28 +14,48 @@ using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using OtpNet;
+using MassTransit;
 using OtpType = BarkFluff.Identity.Domain.OtpType;
 using User = BarkFluff.Proto.Users.User;
 
 namespace BarkFluff.Identity.Services;
 
-public sealed partial class AuthenticationService
+public sealed partial class SignInScenarioService(
+    AuthenticationService authentication,
+    IdentityContext db,
+    AuthenticationStore store,
+    AuthenticationSecrets secrets,
+    UsersServerApi.UsersServerApiClient users,
+    JwtService jwt,
+    PasswordsStorage passwords,
+    LoginNotificationService loginNotifications,
+    LocationClient locationClient,
+    RequestContext request,
+    IIdentityAbuseGuard guard,
+    IPublishEndpoint publishEndpoint,
+    JwtSettings jwtSettings)
 {
-    private async Task<User?> FindUser(string login, CancellationToken ct)
-    {
-        login = login?.Trim() ?? "";
-        if (string.IsNullOrEmpty(login) || login.Length > 254) throw Invalid("Login is required");
-        var query = new FindByLoginRequest();
-        if (login.Contains('@')) query.Email = login; else query.Username = login;
-        try
-        {
-            var response = await users.FindByLoginAsync(query, cancellationToken: ct);
-            return response.User?.IsBot == false ? response.User : null;
-        }
-        catch (UserNotFoundException) { return null; }
-    }
+    private DateTime Now => authentication.Now;
+    private bool EmailAvailable => authentication.EmailAvailable;
+    private bool TelegramConfigured => authentication.TelegramConfigured;
+    private Task<AuthUserProperty?> Settings(long userId, CancellationToken ct) => authentication.Settings(userId, ct);
+    private Task<AuthUserProperty> EnsureSettings(long userId, CancellationToken ct) => authentication.EnsureSettings(userId, ct);
+    private IEnumerable<OtpTypeId> AvailableFactors(AuthUserProperty? settings) => authentication.AvailableFactors(settings);
+    private OtpTypeId PreferredAvailableFactor(AuthUserProperty? settings) => authentication.PreferredAvailableFactor(settings);
+    private string DeviceId() => authentication.DeviceId();
+    private Task GuardRequest(string subject, bool sending, CancellationToken ct) => authentication.GuardRequest(subject, sending, ct);
+    private (AuthenticationChallenge Challenge, AuthChallengeReference Reference) NewChallenge(
+        AuthenticationPurpose purpose, long userId, string username, AuthUserProperty? settings) =>
+        authentication.NewChallenge(purpose, userId, username, settings);
+    private Task<AuthChallengeResponse> Describe(AuthenticationChallenge challenge, AuthChallengeReference reference, CancellationToken ct) =>
+        authentication.Describe(challenge, reference, ct);
+    private Task<string> Deliver(AuthenticationChallenge challenge, CancellationToken ct) => authentication.Deliver(challenge, ct);
+    private Task RefreshState(AuthenticationChallenge challenge, CancellationToken ct) => authentication.RefreshState(challenge, ct);
+    private static RpcException Invalid(string text) => AuthenticationService.Invalid(text);
+    private static RpcException Unavailable(string text) => AuthenticationService.Unavailable(text);
+    private static RpcException Denied() => AuthenticationService.Denied();
 
-    private async Task VerifyPassword(long userId, string login, string password, CancellationToken ct,
+    internal async Task VerifyPassword(long userId, string login, string password, CancellationToken ct,
         bool notifyFailure = false, string? username = null)
     {
         await guard.EnsureLoginAllowedAsync(login, request.TrustedIpAddress, ct);
@@ -52,12 +76,12 @@ public sealed partial class AuthenticationService
 
     public async Task<AuthChallengeResponse> BeginRegistration(BeginRegistrationRequest input, CancellationToken ct)
     {
-        ValidatePassword(input.Password);
+        AuthenticationService.ValidatePassword(input.Password);
         DeviceId();
         await GuardRequest(input.Username, true, ct);
         if (input.ConfirmationMethod is not (OtpTypeId.Email or OtpTypeId.Telegram)) throw Invalid("Choose email or Telegram");
-        if (input.ConfirmationMethod == OtpTypeId.Email && (!EmailAvailable || !ValidEmail(input.Email))) throw Invalid("A valid email is required");
-        if (input.ConfirmationMethod == OtpTypeId.Telegram && !telegram.Configured) throw Unavailable("Telegram is unavailable");
+        if (input.ConfirmationMethod == OtpTypeId.Email && (!EmailAvailable || !AuthenticationService.ValidEmail(input.Email))) throw Invalid("A valid email is required");
+        if (input.ConfirmationMethod == OtpTypeId.Telegram && !TelegramConfigured) throw Unavailable("Telegram is unavailable");
         var mode = input.LoginMode == AuthLoginMode.LoginModeUnspecified
             ? (input.ConfirmationMethod == OtpTypeId.Telegram ? AuthLoginMode.PasswordSecondFactor : AuthLoginMode.Password)
             : input.LoginMode;
@@ -82,7 +106,7 @@ public sealed partial class AuthenticationService
     {
         DeviceId();
         await GuardRequest(input.Login, true, ct);
-        var user = await FindUser(input.Login, ct);
+        var user = await authentication.FindUser(input.Login, ct);
         return await store.ForUser(user?.Id ?? 0, async () =>
         {
             var settings = user == null ? null : await Settings(user.Id, ct);
@@ -122,7 +146,7 @@ public sealed partial class AuthenticationService
         DeviceId();
         var login = input.Login?.Trim() ?? "";
         await GuardRequest(login, false, ct);
-        var user = await FindUser(login, ct);
+        var user = await authentication.FindUser(login, ct);
         if (user == null)
             return new ResolveSignInResponse { LoginMode = AuthLoginMode.LoginModeUnspecified, ErrorCode = "account_not_found" };
 
@@ -130,7 +154,7 @@ public sealed partial class AuthenticationService
         return new ResolveSignInResponse { LoginMode = AuthenticationPolicy.Mode(settings) };
     }
 
-    private async Task PrepareSignIn(AuthenticationChallenge c, AuthUserProperty? settings, OtpTypeId requestedFactor, bool recovery, CancellationToken ct)
+    internal async Task PrepareSignIn(AuthenticationChallenge c, AuthUserProperty? settings, OtpTypeId requestedFactor, bool recovery, CancellationToken ct)
     {
         c.UseRecoveryCode = recovery;
         if (c.LoginMode == AuthLoginMode.Password)
@@ -155,134 +179,62 @@ public sealed partial class AuthenticationService
         await Deliver(c, ct);
     }
 
-    public async Task<CompleteAuthChallengeResponse> Complete(CompleteAuthChallengeRequest input, CancellationToken ct)
+    internal async Task<CompleteAuthChallengeResponse> CompleteSignInOrRegistration(AuthenticationChallenge c, CancellationToken ct)
     {
-        await GuardRequest(input.Challenge?.Id ?? "", false, ct);
-        return await WithChallenge(input.Challenge!, async c =>
+        var response = new CompleteAuthChallengeResponse { State = AuthChallengeState.Completed };
+        if (c.Purpose == AuthenticationPurpose.Registration && c.State != AuthChallengeState.Completed)
         {
-            if (c.State is not (AuthChallengeState.Waiting or AuthChallengeState.Approved or AuthChallengeState.Completed))
-                return new CompleteAuthChallengeResponse { State = c.State };
-            if (c.UserId != 0) await guard.EnsureUserAllowedAsync(c.UserId, ct);
-            if (c.State == AuthChallengeState.Waiting && !await VerifyChallengeCode(c, input.Code, input.UseRecoveryCode, ct))
-                return new CompleteAuthChallengeResponse { State = c.State, ErrorCode = "invalid_code" };
-            if (c.Purpose == AuthenticationPurpose.SignIn && c.UserId == 0) throw Denied();
-
-            var response = new CompleteAuthChallengeResponse { State = AuthChallengeState.Completed };
-            if (c.Purpose == AuthenticationPurpose.Registration && c.State != AuthChallengeState.Completed)
+            if (c.Factor == OtpTypeId.Telegram && (!TelegramConfigured || !c.TelegramId.HasValue)) throw Denied();
+            if (c.TelegramId.HasValue && await db.AuthUserProperties.AnyAsync(x => x.TelegramId == c.TelegramId, ct))
+                throw Unavailable("Telegram is already linked to an account on this node");
+            var draft = await users.AddDraftUserAsync(new AddDraftUserRequest
             {
-                if (c.Factor == OtpTypeId.Telegram && (!telegram.Configured || !c.TelegramId.HasValue)) throw Denied();
-                if (c.TelegramId.HasValue && await db.AuthUserProperties.AnyAsync(x => x.TelegramId == c.TelegramId, ct))
-                    throw Unavailable("Telegram is already linked to an account on this node");
-                var draft = await users.AddDraftUserAsync(new AddDraftUserRequest
-                {
-                    Username = c.Username, FirstName = c.FirstName, LastName = c.LastName,
-                    Email = c.Email ?? "", RegistrationId = c.Id.ToString()
-                }, cancellationToken: ct);
-                c.UserId = draft.UserId;
-                var settings = await EnsureSettings(c.UserId, ct);
-                settings.LoginMode = c.LoginMode;
-                settings.PreferredFactor = (OtpType)c.Factor;
-                settings.EmailOtpEnabled = c.Factor == OtpTypeId.Email && c.LoginMode == AuthLoginMode.PasswordSecondFactor;
-                if (c.Factor == OtpTypeId.Telegram)
-                {
-                    settings.TelegramId = c.TelegramId; settings.TelegramUsername = c.TelegramUsername;
-                    settings.TelegramEnabled = true; settings.TelegramOtpEnabled = true; settings.FastAuthTelegramEnabled = true;
-                    settings.NotificationChannel = LoginNotificationChannel.Telegram;
-                }
-                await passwords.UpdateUserPasswordHash(c.UserId, c.PasswordHash!);
-                await users.ConfirmUserAsync(new ConfirmUserRequest { UserId = c.UserId }, cancellationToken: ct);
-                if (c.LoginMode != AuthLoginMode.Password) response.RecoveryCodes.AddRange(await ReplaceRecoveryCodes(c.UserId, ct));
-                c.PasswordHash = null;
-            }
-            if (c.Purpose is AuthenticationPurpose.SignIn or AuthenticationPurpose.Registration)
+                Username = c.Username, FirstName = c.FirstName, LastName = c.LastName,
+                Email = c.Email ?? "", RegistrationId = c.Id.ToString()
+            }, cancellationToken: ct);
+            c.UserId = draft.UserId;
+            var settings = await EnsureSettings(c.UserId, ct);
+            settings.LoginMode = c.LoginMode;
+            settings.PreferredFactor = (OtpType)c.Factor;
+            settings.EmailOtpEnabled = c.Factor == OtpTypeId.Email && c.LoginMode == AuthLoginMode.PasswordSecondFactor;
+            if (c.Factor == OtpTypeId.Telegram)
             {
-                var accountRestriction = await users.GetAccountRestrictionAsync(
-                    new GetAccountRestrictionRequest { UserId = c.UserId }, cancellationToken: ct);
-                if (accountRestriction.Restriction.Status != BarkFluff.Proto.Users.AccountStatus.Active)
-                {
-                    c.State = AuthChallengeState.Rejected;
-                    c.CodeHash = null;
-                    c.TelegramTokenHash = null;
-                    return new CompleteAuthChallengeResponse
-                    {
-                        State = AuthChallengeState.Rejected,
-                        ErrorCode = accountRestriction.Restriction.Status == BarkFluff.Proto.Users.AccountStatus.Blocked
-                            ? "account_blocked"
-                            : "account_pending_deletion",
-                        AccountRestriction = new IdentityAccountRestrictionInfo
-                        {
-                            Status = accountRestriction.Restriction.Status,
-                            Reason = accountRestriction.Restriction.Reason,
-                            DeletionScheduledAt = accountRestriction.Restriction.DeletionScheduledAt,
-                        },
-                    };
-                }
-
-                response.Session = await Session(c, ct);
-                await guard.ClearLoginFailuresAsync(c.Username, request.TrustedIpAddress, c.UserId, ct);
-            }
-            else if (c.Purpose == AuthenticationPurpose.TelegramBinding && c.State != AuthChallengeState.Completed)
-            {
-                if (AuthenticatedUser() != c.UserId || !telegram.Configured || !c.TelegramId.HasValue) throw Denied();
-                if (await db.AuthUserProperties.AnyAsync(x => x.TelegramId == c.TelegramId && x.UserId != c.UserId, ct))
-                    throw Unavailable("Telegram is already linked to an account on this node");
-                var settings = await EnsureSettings(c.UserId, ct);
                 settings.TelegramId = c.TelegramId; settings.TelegramUsername = c.TelegramUsername;
                 settings.TelegramEnabled = true; settings.TelegramOtpEnabled = true; settings.FastAuthTelegramEnabled = true;
-                await InvalidatePending(settings, c.Id, ct);
-                c.PolicyVersion = settings.PolicyVersion;
-                if (!await db.RecoveryCodes.AnyAsync(x => x.UserId == c.UserId && x.UsedAt == null, ct))
-                    response.RecoveryCodes.AddRange(await ReplaceRecoveryCodes(c.UserId, ct));
+                settings.NotificationChannel = LoginNotificationChannel.Telegram;
             }
-            else if (c.Purpose == AuthenticationPurpose.EmailBinding && c.State != AuthChallengeState.Completed)
-            {
-                if (AuthenticatedUser() != c.UserId) throw Denied();
-                await users.SetVerifiedEmailAsync(new SetVerifiedEmailRequest { UserId = c.UserId, Email = c.Email! }, cancellationToken: ct);
-                var settings = await EnsureSettings(c.UserId, ct);
-                await InvalidatePending(settings, c.Id, ct);
-                c.PolicyVersion = settings.PolicyVersion;
-            }
-            else if (c.Purpose is AuthenticationPurpose.Reauthentication or AuthenticationPurpose.PasswordRecovery)
-            {
-                if (c.ProofConsumed) throw Denied();
-                if (c.Purpose == AuthenticationPurpose.Reauthentication && AuthenticatedUser() != c.UserId) throw Denied();
-                response.SecurityProof = input.Challenge;
-            }
-            else if (c.Purpose == AuthenticationPurpose.FastAuth) throw Denied();
-            c.State = AuthChallengeState.Completed;
-            c.CodeHash = null; c.TelegramTokenHash = null;
-            return response;
-        }, ct);
-    }
+            await passwords.UpdateUserPasswordHash(c.UserId, c.PasswordHash!);
+            await users.ConfirmUserAsync(new ConfirmUserRequest { UserId = c.UserId }, cancellationToken: ct);
+            if (c.LoginMode != AuthLoginMode.Password)
+                response.RecoveryCodes.AddRange(await authentication.ReplaceRecoveryCodes(c.UserId, ct));
+            c.PasswordHash = null;
+        }
 
-    private async Task<bool> VerifyChallengeCode(AuthenticationChallenge c, string code, bool useRecoveryCode, CancellationToken ct)
-    {
-        var valid = false;
-        if ((useRecoveryCode || c.UseRecoveryCode) && c.UserId != 0 &&
-            c.Purpose is AuthenticationPurpose.SignIn or AuthenticationPurpose.Reauthentication)
+        var restriction = await users.GetAccountRestrictionAsync(
+            new GetAccountRestrictionRequest { UserId = c.UserId }, cancellationToken: ct);
+        if (restriction.Restriction.Status != BarkFluff.Proto.Users.AccountStatus.Active)
         {
-            var hash = secrets.Hash("recovery:" + code.Trim().Replace("-", "").ToLowerInvariant());
-            var recovery = await db.RecoveryCodes.SingleOrDefaultAsync(x => x.UserId == c.UserId && x.Hash == hash && x.UsedAt == null, ct);
-            if (recovery != null) { recovery.UsedAt = Now; valid = true; }
+            c.State = AuthChallengeState.Rejected;
+            c.CodeHash = null;
+            c.TelegramTokenHash = null;
+            return new CompleteAuthChallengeResponse
+            {
+                State = AuthChallengeState.Rejected,
+                ErrorCode = restriction.Restriction.Status == BarkFluff.Proto.Users.AccountStatus.Blocked
+                    ? "account_blocked"
+                    : "account_pending_deletion",
+                AccountRestriction = new IdentityAccountRestrictionInfo
+                {
+                    Status = restriction.Restriction.Status,
+                    Reason = restriction.Restriction.Reason,
+                    DeletionScheduledAt = restriction.Restriction.DeletionScheduledAt,
+                },
+            };
         }
-        else if (c.Factor == OtpTypeId.Authenticator && c.UserId != 0)
-        {
-            var settings = await Settings(c.UserId, ct);
-            valid = settings is { OtpEnabled: true, OtpSecret: not null } && new Totp(Base32Encoding.ToBytes(settings.OtpSecret))
-                .VerifyTotp(Now, code, out _, VerificationWindow.RfcSpecifiedNetworkDelay);
-        }
-        else if (!string.IsNullOrWhiteSpace(code) && c.CodeHash != null)
-            valid = secrets.Matches(c.CodeHash, $"{c.Id}:{code.Trim()}");
-        if (!valid)
-        {
-            c.FailedAttempts++;
-            if (c.FailedAttempts >= 5) c.State = AuthChallengeState.Rejected;
-            if (c.UserId != 0)
-                await guard.RegisterLoginFailureAsync(c.Username, request.TrustedIpAddress, c.UserId, ct);
-            return false;
-        }
-        c.State = AuthChallengeState.Approved;
-        return true;
+
+        response.Session = await Session(c, ct);
+        await guard.ClearLoginFailuresAsync(c.Username, request.TrustedIpAddress, c.UserId, ct);
+        return response;
     }
 
     private async Task<AuthResponse> Session(AuthenticationChallenge c, CancellationToken ct)
@@ -351,12 +303,4 @@ public sealed partial class AuthenticationService
             RefreshToken = new Token { Value = token.Value, ExpirationDate = Timestamp.FromDateTime(token.ExpiresAt) } };
     }
 
-    private static void ValidatePassword(string password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || System.Text.Encoding.UTF8.GetByteCount(password) > 72)
-            throw Invalid("Password must contain at least 8 characters and at most 72 UTF-8 bytes");
-    }
-
-    private static bool ValidEmail(string email) => email.Length <= 254 &&
-        System.Net.Mail.MailAddress.TryCreate(email, out var address) && address.Address == email;
 }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BarkFluff.Identity.Services;
 
-public sealed partial class AuthenticationService
+public sealed partial class SignInScenarioService
 {
     public Task<CreateSessionForUserServerResponse> CreateFastAuthSession(CreateSessionForUserServerRequest input, CancellationToken ct)
     {

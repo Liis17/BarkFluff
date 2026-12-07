@@ -14,7 +14,6 @@ using BarkFluff.Shared.Queue.Notifications;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
-using MassTransit;
 using BarkFluff.Shared.Queue.Identity;
 using OtpNet;
 
@@ -22,26 +21,27 @@ namespace BarkFluff.Identity.Services;
 
 public sealed partial class AuthenticationService(
     IdentityContext db, AuthenticationStore store, AuthenticationSecrets secrets,
-    UsersServerApi.UsersServerApiClient users, JwtService jwt, PasswordsStorage passwords,
-    NotificationQueueSender notifications, LoginNotificationService loginNotifications, LocationClient locationClient,
+    UsersServerApi.UsersServerApiClient users, PasswordsStorage passwords,
+    NotificationQueueSender notifications,
     ITelegramAuthBot bot, TelegramAuthOptions telegram,
     IConfiguration configuration, RequestContext request, UserContext currentUser,
-    IIdentityAbuseGuard guard, TimeProvider clock, IPublishEndpoint publishEndpoint, JwtSettings jwtSettings)
+    IIdentityAbuseGuard guard, TimeProvider clock)
 {
-    private DateTime Now => clock.GetUtcNow().UtcDateTime;
-    private bool EmailAvailable => configuration.GetValue("Email:Enabled", true);
+    internal DateTime Now => clock.GetUtcNow().UtcDateTime;
+    internal bool EmailAvailable => configuration.GetValue("Email:Enabled", true);
+    internal bool TelegramConfigured => telegram.Configured;
     public void RequireEmailDelivery()
     {
         if (!EmailAvailable) throw Unavailable("Email is disabled; use Telegram registration in the web app");
     }
-    private static RpcException Invalid(string text) => new(new Status(StatusCode.InvalidArgument, text));
-    private static RpcException Unavailable(string text) => new(new Status(StatusCode.FailedPrecondition, text));
-    private static RpcException Denied() => new(new Status(StatusCode.PermissionDenied, "Invalid or expired confirmation"));
+    internal static RpcException Invalid(string text) => new(new Status(StatusCode.InvalidArgument, text));
+    internal static RpcException Unavailable(string text) => new(new Status(StatusCode.FailedPrecondition, text));
+    internal static RpcException Denied() => new(new Status(StatusCode.PermissionDenied, "Invalid or expired confirmation"));
 
-    private Task<AuthUserProperty?> Settings(long userId, CancellationToken ct) =>
+    internal Task<AuthUserProperty?> Settings(long userId, CancellationToken ct) =>
         db.AuthUserProperties.SingleOrDefaultAsync(x => x.UserId == userId, ct);
 
-    private async Task<AuthUserProperty> EnsureSettings(long userId, CancellationToken ct)
+    internal async Task<AuthUserProperty> EnsureSettings(long userId, CancellationToken ct)
     {
         var settings = await Settings(userId, ct);
         if (settings != null) return settings;
@@ -50,20 +50,20 @@ public sealed partial class AuthenticationService(
         return settings;
     }
 
-    private IEnumerable<OtpTypeId> AvailableFactors(AuthUserProperty? settings) =>
+    internal IEnumerable<OtpTypeId> AvailableFactors(AuthUserProperty? settings) =>
         new[] { OtpTypeId.Authenticator, OtpTypeId.Email, OtpTypeId.Telegram }
             .Where(f => AuthenticationPolicy.FactorEnabled(settings, f) &&
                 (f != OtpTypeId.Email || EmailAvailable) &&
                 (f != OtpTypeId.Telegram || telegram.Configured));
 
-    private OtpTypeId PreferredAvailableFactor(AuthUserProperty? settings)
+    internal OtpTypeId PreferredAvailableFactor(AuthUserProperty? settings)
     {
         var preferred = (OtpTypeId)(settings?.PreferredFactor ?? BarkFluff.Identity.Domain.OtpType.Unknown);
         var available = AvailableFactors(settings).ToArray();
         return available.Contains(preferred) ? preferred : available.FirstOrDefault();
     }
 
-    private string DeviceId()
+    internal string DeviceId()
     {
         if (!Guid.TryParse(request.DeviceId, out var id) || string.IsNullOrWhiteSpace(request.DeviceName) ||
             string.IsNullOrWhiteSpace(request.OperationSystem) || string.IsNullOrWhiteSpace(request.AppName) ||
@@ -72,14 +72,14 @@ public sealed partial class AuthenticationService(
         return id.ToString();
     }
 
-    private long AuthenticatedUser()
+    internal long AuthenticatedUser()
     {
         if (currentUser.TokenType != TokenType.User || currentUser.UserId == 0 || currentUser.DeviceId != DeviceId())
             throw Denied();
         return currentUser.UserId;
     }
 
-    private async Task GuardRequest(string subject, bool sending, CancellationToken ct)
+    internal async Task GuardRequest(string subject, bool sending, CancellationToken ct)
     {
         await guard.EnsureRequestAllowedAsync(IdentityAbuseOperation.Auth, request.TrustedIpAddress, subject, sending, ct);
     }
@@ -99,7 +99,7 @@ public sealed partial class AuthenticationService(
         return result;
     }
 
-    private (AuthenticationChallenge Challenge, AuthChallengeReference Reference) NewChallenge(
+    internal (AuthenticationChallenge Challenge, AuthChallengeReference Reference) NewChallenge(
         AuthenticationPurpose purpose, long userId, string username, AuthUserProperty? settings)
     {
         var secret = AuthenticationSecrets.NewSecret();
@@ -114,7 +114,7 @@ public sealed partial class AuthenticationService(
         return (challenge, new AuthChallengeReference { Id = challenge.Id.ToString(), Secret = secret });
     }
 
-    private async Task<AuthChallengeResponse> Describe(AuthenticationChallenge challenge, AuthChallengeReference reference, CancellationToken ct)
+    internal async Task<AuthChallengeResponse> Describe(AuthenticationChallenge challenge, AuthChallengeReference reference, CancellationToken ct)
     {
         var response = new AuthChallengeResponse
         {
@@ -127,7 +127,7 @@ public sealed partial class AuthenticationService(
         return response;
     }
 
-    private async Task<AuthenticationChallenge> Load(AuthChallengeReference reference, CancellationToken ct)
+    internal async Task<AuthenticationChallenge> Load(AuthChallengeReference reference, CancellationToken ct)
     {
         if (reference == null || !Guid.TryParse(reference.Id, out var id) || reference.Secret.Length != 48) throw Denied();
         var challenge = await db.AuthenticationChallenges.SingleOrDefaultAsync(x => x.Id == id, ct);
@@ -135,7 +135,7 @@ public sealed partial class AuthenticationService(
         return challenge;
     }
 
-    private async Task<T> WithChallenge<T>(AuthChallengeReference reference, Func<AuthenticationChallenge, Task<T>> action, CancellationToken ct)
+    internal async Task<T> WithChallenge<T>(AuthChallengeReference reference, Func<AuthenticationChallenge, Task<T>> action, CancellationToken ct)
     {
         var initial = await Load(reference, ct);
         var key = initial.UserId != 0 ? initial.UserId : BitConverter.ToInt64(initial.Id.ToByteArray());
@@ -149,7 +149,7 @@ public sealed partial class AuthenticationService(
         }, ct);
     }
 
-    private async Task RefreshState(AuthenticationChallenge challenge, CancellationToken ct)
+    internal async Task RefreshState(AuthenticationChallenge challenge, CancellationToken ct)
     {
         if (challenge.State is AuthChallengeState.Waiting or AuthChallengeState.Approved or AuthChallengeState.Completed)
         {
@@ -173,7 +173,7 @@ public sealed partial class AuthenticationService(
     private string OperationText(AuthenticationChallenge c) => $"🔐 Запрос подтверждения · {telegram.NodeName}\n" +
         OperationDetailsText(c) + "\n\n⚠️ Подтверждайте только действие, которое вы начали сами.";
 
-    private async Task<string> Deliver(AuthenticationChallenge c, CancellationToken ct)
+    internal async Task<string> Deliver(AuthenticationChallenge c, CancellationToken ct)
     {
         if (c.UseRecoveryCode || c.Factor == OtpTypeId.Authenticator) return "";
         if (c.SentAt.HasValue && c.SentAt.Value.AddMinutes(1) > Now) throw new RpcException(new Status(StatusCode.ResourceExhausted, "Wait before resending"));
@@ -251,5 +251,58 @@ public sealed partial class AuthenticationService(
             response.TelegramUrl = url;
             return response;
         }, ct);
+    }
+
+    internal async Task<BarkFluff.Proto.Users.User?> FindUser(string login, CancellationToken ct)
+    {
+        login = login?.Trim() ?? "";
+        if (string.IsNullOrEmpty(login) || login.Length > 254) throw Invalid("Login is required");
+        var query = new FindByLoginRequest();
+        if (login.Contains('@')) query.Email = login; else query.Username = login;
+        try
+        {
+            var response = await users.FindByLoginAsync(query, cancellationToken: ct);
+            return response.User?.IsBot == false ? response.User : null;
+        }
+        catch (UserNotFoundException) { return null; }
+    }
+
+    internal static void ValidatePassword(string password)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || System.Text.Encoding.UTF8.GetByteCount(password) > 72)
+            throw Invalid("Password must contain at least 8 characters and at most 72 UTF-8 bytes");
+    }
+
+    internal static bool ValidEmail(string email) => email.Length <= 254 &&
+        System.Net.Mail.MailAddress.TryCreate(email, out var address) && address.Address == email;
+
+    internal async Task<bool> VerifyChallengeCode(AuthenticationChallenge c, string code, bool useRecoveryCode, CancellationToken ct)
+    {
+        var valid = false;
+        if ((useRecoveryCode || c.UseRecoveryCode) && c.UserId != 0 &&
+            c.Purpose is AuthenticationPurpose.SignIn or AuthenticationPurpose.Reauthentication)
+        {
+            var hash = secrets.Hash("recovery:" + code.Trim().Replace("-", "").ToLowerInvariant());
+            var recovery = await db.RecoveryCodes.SingleOrDefaultAsync(x => x.UserId == c.UserId && x.Hash == hash && x.UsedAt == null, ct);
+            if (recovery != null) { recovery.UsedAt = Now; valid = true; }
+        }
+        else if (c.Factor == OtpTypeId.Authenticator && c.UserId != 0)
+        {
+            var settings = await Settings(c.UserId, ct);
+            valid = settings is { OtpEnabled: true, OtpSecret: not null } && new Totp(Base32Encoding.ToBytes(settings.OtpSecret))
+                .VerifyTotp(Now, code, out _, VerificationWindow.RfcSpecifiedNetworkDelay);
+        }
+        else if (!string.IsNullOrWhiteSpace(code) && c.CodeHash != null)
+            valid = secrets.Matches(c.CodeHash, $"{c.Id}:{code.Trim()}");
+        if (!valid)
+        {
+            c.FailedAttempts++;
+            if (c.FailedAttempts >= 5) c.State = AuthChallengeState.Rejected;
+            if (c.UserId != 0)
+                await guard.RegisterLoginFailureAsync(c.Username, request.TrustedIpAddress, c.UserId, ct);
+            return false;
+        }
+        c.State = AuthChallengeState.Approved;
+        return true;
     }
 }

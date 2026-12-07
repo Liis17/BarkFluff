@@ -55,6 +55,10 @@ public class Program
         builder.Services.AddSingleton<AuthenticationSecrets>();
         builder.Services.AddScoped<AuthenticationStore>();
         builder.Services.AddScoped<AuthenticationService>();
+        builder.Services.AddScoped<SignInScenarioService>();
+        builder.Services.AddScoped<PasswordRecoveryScenarioService>();
+        builder.Services.AddScoped<OtpVerificationScenarioService>();
+        builder.Services.AddScoped<AuthenticationChallengeCompletionService>();
         builder.Services.AddScoped<LoginNotificationService>();
         // Do not use HttpClientFactory's URL logging: Telegram URLs contain the bot secret.
         builder.Services.AddSingleton<ITelegramAuthBot>(sp => new TelegramAuthBot(

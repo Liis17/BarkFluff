@@ -791,6 +791,22 @@ public class AuthenticationFlowTests
     }
 
     [Fact]
+    public async Task PasswordRecoveryProof_IsConsumedAcrossFreshContexts()
+    {
+        using var h = new Harness(emailEnabled: true);
+        await h.Register();
+        var pending = await h.Service.BeginPasswordRecovery(new BeginPasswordRecoveryRequest { Login = "newuser" }, default);
+        var verified = await h.Complete(pending, h.Emails.Last().Payload["confirmation_code"]);
+        var request = new SetRecoveredPasswordRequest { SecurityProof = verified.SecurityProof, Password = "new-password123" };
+
+        await using (var firstContext = new IdentityContext(h.Options))
+            await h.CreateService(firstContext).SetRecoveredPassword(request, default);
+
+        await using (var repeatedContext = new IdentityContext(h.Options))
+            await Assert.ThrowsAsync<RpcException>(() => h.CreateService(repeatedContext).SetRecoveredPassword(request, default));
+    }
+
+    [Fact]
     public async Task ExpiredRequest_CannotBeApprovedOrCompleted()
     {
         using var h = new Harness(); var pending = await h.Service.BeginRegistration(h.Registration(), default);
@@ -938,16 +954,45 @@ public class AuthenticationFlowTests
         Assert.True(await h.Db.AuthenticationChallenges.AnyAsync(x => x.Id == challengeId));
     }
 
+    private sealed class ScenarioTestClient(
+        AuthenticationService authentication,
+        SignInScenarioService signIn,
+        PasswordRecoveryScenarioService passwordRecovery,
+        OtpVerificationScenarioService otpVerification,
+        AuthenticationChallengeCompletionService completion)
+    {
+        public Task<AuthChallengeResponse> BeginRegistration(BeginRegistrationRequest input, CancellationToken ct) => signIn.BeginRegistration(input, ct);
+        public Task<AuthChallengeResponse> BeginSignIn(BeginSignInRequest input, CancellationToken ct) => signIn.BeginSignIn(input, ct);
+        public Task<ResolveSignInResponse> ResolveSignIn(ResolveSignInRequest input, CancellationToken ct) => signIn.ResolveSignIn(input, ct);
+        public Task<CompleteAuthChallengeResponse> Complete(CompleteAuthChallengeRequest input, CancellationToken ct) => completion.Complete(input, ct);
+        public Task<AuthChallengeResponse> BeginPasswordRecovery(BeginPasswordRecoveryRequest input, CancellationToken ct) => passwordRecovery.BeginPasswordRecovery(input, ct);
+        public Task<SetPasswordResponse> SetRecoveredPassword(SetRecoveredPasswordRequest input, CancellationToken ct) => passwordRecovery.SetRecoveredPassword(input, ct);
+        public Task<AuthChallengeResponse> BeginReauthentication(BeginReauthenticationRequest input, CancellationToken ct) => otpVerification.BeginReauthentication(input, ct);
+        public Task<T> SetupFactor<T>(AuthChallengeReference reference, OtpTypeId factor, Func<Task<T>> action, CancellationToken ct) => otpVerification.SetupFactor(reference, factor, action, ct);
+        public Task<ConfirmOtpVerificationResponse> ConfirmFactorSetup(AuthChallengeReference reference, Func<Task<ConfirmOtpVerificationResponse>> action, CancellationToken ct) => otpVerification.ConfirmFactorSetup(reference, action, ct);
+        public Task<DisableOtpVerificationResponse> DisableFactor(DisableOtpVerificationRequest input, CancellationToken ct) => otpVerification.DisableFactor(input, ct);
+        public Task<RecoveryCodesResponse> GenerateRecoveryCodes(SecurityProofRequest input, CancellationToken ct) => otpVerification.GenerateRecoveryCodes(input, ct);
+        public Task ValidateFactorRemoval(OtpTypeId factor, CancellationToken ct) => otpVerification.ValidateFactorRemoval(factor, ct);
+        public Task<CreateSessionForUserServerResponse> CreateFastAuthSession(CreateSessionForUserServerRequest input, CancellationToken ct) => signIn.CreateFastAuthSession(input, ct);
+        public Task<AuthChallengeResponse> Status(AuthChallengeReference input, CancellationToken ct) => authentication.Status(input, ct);
+        public Task<AuthChallengeResponse> Resend(AuthChallengeReference input, CancellationToken ct) => authentication.Resend(input, ct);
+        public Task ProcessTelegramUpdate(JsonElement input, CancellationToken ct) => authentication.ProcessTelegramUpdate(input, ct);
+        public Task<LoginNotificationSettingsResponse> GetLoginNotificationSettings(CancellationToken ct) => authentication.GetLoginNotificationSettings(ct);
+        public Task<LoginNotificationSettingsResponse> SetLoginNotificationChannel(SetLoginNotificationChannelRequest input, CancellationToken ct) => authentication.SetLoginNotificationChannel(input, ct);
+        public Task<SecuritySettingsResponse> GetSecuritySettings(CancellationToken ct) => authentication.GetSecuritySettings(ct);
+        public Task<SecuritySettingsResponse> UpdateSecuritySettings(UpdateSecuritySettingsRequest input, bool unlink, CancellationToken ct) => authentication.UpdateSecuritySettings(input, unlink, ct);
+    }
+
     private sealed class Harness : IDisposable
     {
         public DbContextOptions<IdentityContext> Options { get; }
         public IdentityContext Db { get; }
-        public Func<IdentityContext, AuthenticationService> CreateService { get; private set; } = null!;
-        public Func<IdentityContext, IIdentityAbuseGuard, AuthenticationService> CreateServiceWithGuard { get; private set; } = null!;
+        public Func<IdentityContext, ScenarioTestClient> CreateService { get; private set; } = null!;
+        public Func<IdentityContext, IIdentityAbuseGuard, ScenarioTestClient> CreateServiceWithGuard { get; private set; } = null!;
         public FakeClock Clock { get; } = new();
         public FakeBot Bot { get; } = new();
         public List<EmailNotification> Emails { get; } = [];
-        public AuthenticationService Service { get; }
+        public ScenarioTestClient Service { get; }
         public AddDraftUserRequest? LastDraft { get; private set; }
         public int RegisteredDevices { get; private set; }
         public int DeletedDevices { get; private set; }
@@ -1032,12 +1077,24 @@ public class AuthenticationFlowTests
             var locationClient = TestHelper.CreateLocationClient(locationAvailable);
             CreateServiceWithGuard = (context, abuseGuard) =>
             {
+                var authenticationStore = new AuthenticationStore(context);
+                var authenticationSecrets = new AuthenticationSecrets(new JwtSettings { SecretKey = "test-auth-secret" });
+                var passwordsStorage = new PasswordsStorage(context);
+                var authentication = new AuthenticationService(context, authenticationStore,
+                    authenticationSecrets, _users.Object, passwordsStorage, notificationQueue, Bot, telegramOptions,
+                    configuration, request, TestHelper.CreateUserContext(42, deviceId), abuseGuard, Clock);
                 var loginNotifications = new LoginNotificationService(new AuthPropertiesStorage(context), _users.Object,
                     notificationQueue, Bot, telegramOptions, configuration, NullLogger<LoginNotificationService>.Instance);
-                return new AuthenticationService(context, new AuthenticationStore(context),
-                    new AuthenticationSecrets(new JwtSettings { SecretKey = "test-auth-secret" }), _users.Object, TestHelper.CreateJwtService(),
-                    new PasswordsStorage(context), notificationQueue, loginNotifications, locationClient, Bot, telegramOptions, configuration,
-                    request, TestHelper.CreateUserContext(42, deviceId), abuseGuard, Clock, publish.Object, new JwtSettings());
+                var signIn = new SignInScenarioService(authentication, context, authenticationStore, authenticationSecrets,
+                    _users.Object, TestHelper.CreateJwtService(), passwordsStorage, loginNotifications, locationClient,
+                    request, abuseGuard, publish.Object, new JwtSettings());
+                var passwordRecovery = new PasswordRecoveryScenarioService(authentication, context, authenticationSecrets,
+                    _users.Object, passwordsStorage);
+                var otpVerification = new OtpVerificationScenarioService(authentication, signIn, context,
+                    authenticationStore, _users.Object);
+                var completion = new AuthenticationChallengeCompletionService(authentication, signIn, passwordRecovery,
+                    context, _users.Object, abuseGuard);
+                return new ScenarioTestClient(authentication, signIn, passwordRecovery, otpVerification, completion);
             };
             CreateService = context => CreateServiceWithGuard(context, AbuseGuard);
             Service = CreateService(Db);
