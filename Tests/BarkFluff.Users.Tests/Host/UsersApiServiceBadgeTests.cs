@@ -41,11 +41,11 @@ public class UsersApiServiceBadgeTests
         var testHelper = new TestHelper();
         var user = await testHelper.SeedUser();
         var badge = await testHelper.SeedBadge();
-        await testHelper.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 0);
+        await testHelper.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 0);
         user.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Blocked;
         await testHelper.DbContext.SaveChangesAsync();
 
-        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, testHelper.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
         var response = await handler.Handle(new GetUserBadgesQuery { UserId = user.Id }, CancellationToken.None);
 
         response.Badges.Should().BeEmpty();
@@ -60,12 +60,12 @@ public class UsersApiServiceBadgeTests
         for (var index = 0; index < 3; index++)
         {
             var badge = await testHelper.SeedBadge(name: $"Badge {index}");
-            await testHelper.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, index);
+            await testHelper.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, index);
         }
         var inactiveBadge = await testHelper.SeedBadge(name: "Inactive badge", isActive: false);
-        await testHelper.UsersStorage.AssignBadgeToUserAsync(user.Id, inactiveBadge.Id, 3);
+        await testHelper.BadgeStorage.AssignBadgeToUserAsync(user.Id, inactiveBadge.Id, 3);
 
-        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, testHelper.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
         var mediator = new Mock<IMediator>();
         mediator
             .Setup(m => m.Send(It.IsAny<GetUserBadgesQuery>(), It.IsAny<CancellationToken>()))
@@ -91,10 +91,10 @@ public class UsersApiServiceBadgeTests
         for (var index = 0; index < 3; index++)
         {
             var badge = await testHelper.SeedBadge(name: $"Badge {index}");
-            await testHelper.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, index);
+            await testHelper.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, index);
         }
 
-        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(testHelper.UsersStorage, testHelper.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
         var mediator = new Mock<IMediator>();
         mediator
             .Setup(m => m.Send(It.IsAny<GetUserBadgesQuery>(), It.IsAny<CancellationToken>()))

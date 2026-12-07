@@ -6,10 +6,10 @@ namespace BarkFluff.Users.Features.AccountRestrictions;
 
 public sealed class CompleteAccountCleanupCommandHandler : IRequestHandler<CompleteAccountCleanupCommand>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly AccountDeletionStorage _accountDeletionStorage;
 
-    public CompleteAccountCleanupCommandHandler(UsersStorage usersStorage) => _usersStorage = usersStorage;
+    public CompleteAccountCleanupCommandHandler(AccountDeletionStorage accountDeletionStorage) => _accountDeletionStorage = accountDeletionStorage;
 
     public Task Handle(CompleteAccountCleanupCommand request, CancellationToken cancellationToken) =>
-        _usersStorage.CompleteAccountCleanup(request.UserId, cancellationToken);
+        _accountDeletionStorage.CompleteAccountCleanup(request.UserId, cancellationToken);
 }

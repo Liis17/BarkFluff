@@ -11,11 +11,13 @@ namespace BarkFluff.Users.Features.SearchUsersServer;
 public class SearchUsersServerQueryHandler : IRequestHandler<SearchUsersServerQuery, SearchUsersServerResponse>
 {
     private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<SearchUsersServerQueryHandler> _logger;
 
-    public SearchUsersServerQueryHandler(UsersStorage usersStorage, ILogger<SearchUsersServerQueryHandler> logger)
+    public SearchUsersServerQueryHandler(UsersStorage usersStorage, BadgeStorage badgeStorage, ILogger<SearchUsersServerQueryHandler> logger)
     {
         _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -62,7 +64,7 @@ public class SearchUsersServerQueryHandler : IRequestHandler<SearchUsersServerQu
         }
 
         // Конвертируем и загружаем бейджи всех пользователей одним батч-запросом
-        var badgesByUser = await _usersStorage.GetBadgesForUsersAsync(users.Select(u => u.Id).ToList());
+        var badgesByUser = await _badgeStorage.GetBadgesForUsersAsync(users.Select(u => u.Id).ToList());
 
         var protoUsers = new List<User>();
         foreach (var user in users)

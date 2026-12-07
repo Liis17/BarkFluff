@@ -20,10 +20,10 @@ public class GetUserBadgesQueryHandlerTests : IAsyncDisposable
         var user = await _h.SeedUser();
         var activeBadge = await _h.SeedBadge("Active", isActive: true);
         var inactiveBadge = await _h.SeedBadge("Inactive", isActive: false);
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, activeBadge.Id, 1);
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, inactiveBadge.Id, 2);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, activeBadge.Id, 1);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, inactiveBadge.Id, 2);
 
-        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetUserBadgesQuery { UserId = user.Id }, CancellationToken.None);
 
@@ -37,11 +37,11 @@ public class GetUserBadgesQueryHandlerTests : IAsyncDisposable
         var b1 = await _h.SeedBadge("B1");
         var b2 = await _h.SeedBadge("B2");
         var b3 = await _h.SeedBadge("B3");
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, b1.Id, 1);
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, b2.Id, 2);
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, b3.Id, 3);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, b1.Id, 1);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, b2.Id, 2);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, b3.Id, 3);
 
-        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetUserBadgesQuery { UserId = user.Id, Limit = 2 }, CancellationToken.None);
 
@@ -52,7 +52,7 @@ public class GetUserBadgesQueryHandlerTests : IAsyncDisposable
     public async Task Handle_NoBadges_ReturnsEmpty()
     {
         var user = await _h.SeedUser();
-        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetUserBadgesQuery { UserId = user.Id }, CancellationToken.None);
 
@@ -64,10 +64,10 @@ public class GetUserBadgesQueryHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser();
         var badge = await _h.SeedBadge();
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
         user.AccountStatus = BarkFluff.Users.Domain.AccountStatus.PendingDeletion;
         await _h.DbContext.SaveChangesAsync();
-        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
+        var handler = new GetUserBadgesQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<GetUserBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetUserBadgesQuery { UserId = user.Id }, CancellationToken.None);
 

@@ -19,8 +19,8 @@ public class UpdateUserBadgePriorityCommandHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser();
         var badge = await _h.SeedBadge();
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 100);
-        var handler = new UpdateUserBadgePriorityCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<UpdateUserBadgePriorityCommandHandler>());
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 100);
+        var handler = new UpdateUserBadgePriorityCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<UpdateUserBadgePriorityCommandHandler>());
 
         var result = await handler.Handle(new UpdateUserBadgePriorityCommand
         {
@@ -34,7 +34,7 @@ public class UpdateUserBadgePriorityCommandHandlerTests : IAsyncDisposable
     public async Task Handle_NonExistingBadge_ThrowsArgumentException()
     {
         var user = await _h.SeedUser();
-        var handler = new UpdateUserBadgePriorityCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<UpdateUserBadgePriorityCommandHandler>());
+        var handler = new UpdateUserBadgePriorityCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<UpdateUserBadgePriorityCommandHandler>());
 
         var act = () => handler.Handle(new UpdateUserBadgePriorityCommand
         {

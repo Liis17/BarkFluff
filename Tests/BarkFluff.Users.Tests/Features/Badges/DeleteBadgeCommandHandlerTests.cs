@@ -18,7 +18,7 @@ public class DeleteBadgeCommandHandlerTests : IAsyncDisposable
     public async Task Handle_ExistingBadge_ReturnsSuccess()
     {
         var badge = await _h.SeedBadge();
-        var handler = new DeleteBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<DeleteBadgeCommandHandler>());
+        var handler = new DeleteBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<DeleteBadgeCommandHandler>());
 
         var result = await handler.Handle(new DeleteBadgeCommand { Id = badge.Id }, CancellationToken.None);
 
@@ -28,7 +28,7 @@ public class DeleteBadgeCommandHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_NonExistingBadge_ReturnsFalse()
     {
-        var handler = new DeleteBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<DeleteBadgeCommandHandler>());
+        var handler = new DeleteBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<DeleteBadgeCommandHandler>());
 
         var result = await handler.Handle(new DeleteBadgeCommand { Id = 999 }, CancellationToken.None);
 

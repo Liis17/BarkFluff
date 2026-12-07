@@ -19,8 +19,8 @@ public class RemoveUserBadgeCommandHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser();
         var badge = await _h.SeedBadge();
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
-        var handler = new RemoveUserBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<RemoveUserBadgeCommandHandler>());
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
+        var handler = new RemoveUserBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<RemoveUserBadgeCommandHandler>());
 
         var result = await handler.Handle(new RemoveUserBadgeCommand { UserId = user.Id, BadgeId = badge.Id }, CancellationToken.None);
 
@@ -31,7 +31,7 @@ public class RemoveUserBadgeCommandHandlerTests : IAsyncDisposable
     public async Task Handle_NonExistingBadge_ReturnsFalse()
     {
         var user = await _h.SeedUser();
-        var handler = new RemoveUserBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<RemoveUserBadgeCommandHandler>());
+        var handler = new RemoveUserBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<RemoveUserBadgeCommandHandler>());
 
         var result = await handler.Handle(new RemoveUserBadgeCommand { UserId = user.Id, BadgeId = 999 }, CancellationToken.None);
 
