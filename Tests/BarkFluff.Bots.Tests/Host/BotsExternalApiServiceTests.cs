@@ -70,7 +70,7 @@ public sealed class BotsExternalApiServiceTests : IDisposable
     {
         await SeedUpdatesAsync();
 
-        using var firstCancellation = new CancellationTokenSource();
+        using var firstCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var firstWriter = new TestStreamWriter(_contextCounter, firstCancellation, cancelAfterSuccessfulWrites: 1);
         await SubscribeAsync(offset: 0, firstWriter, firstCancellation.Token);
 
@@ -79,15 +79,16 @@ public sealed class BotsExternalApiServiceTests : IDisposable
         Assert.Equal([1L, 2L, 3L], afterFirstStream.UpdateIds);
         Assert.Equal(0, afterFirstStream.LastConfirmedUpdateId);
 
+        using var failedCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var failedWriter = new TestStreamWriter(_contextCounter, failOnWriteNumber: 1);
         await Assert.ThrowsAsync<IOException>(
-            () => SubscribeAsync(offset: 2, failedWriter, CancellationToken.None));
+            () => SubscribeAsync(offset: 2, failedWriter, failedCancellation.Token));
 
         var afterFailedWrite = await ReadStateAsync();
         Assert.Equal([2L, 3L], afterFailedWrite.UpdateIds);
         Assert.Equal(1, afterFailedWrite.LastConfirmedUpdateId);
 
-        using var retryCancellation = new CancellationTokenSource();
+        using var retryCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var retryWriter = new TestStreamWriter(_contextCounter, retryCancellation, cancelAfterSuccessfulWrites: 1);
         await SubscribeAsync(offset: 2, retryWriter, retryCancellation.Token);
 
@@ -96,7 +97,7 @@ public sealed class BotsExternalApiServiceTests : IDisposable
         Assert.Equal([2L, 3L], afterRetry.UpdateIds);
         Assert.Equal(1, afterRetry.LastConfirmedUpdateId);
 
-        using var finalCancellation = new CancellationTokenSource();
+        using var finalCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var finalWriter = new TestStreamWriter(_contextCounter, finalCancellation, cancelAfterSuccessfulWrites: 1);
         await SubscribeAsync(offset: 3, finalWriter, finalCancellation.Token);
 
