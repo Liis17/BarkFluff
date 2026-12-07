@@ -3,14 +3,13 @@ package com.barkfluff.client.auth
 import android.content.Intent
 import android.net.Uri
 import android.view.View
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.barkfluff.client.R
+import com.barkfluff.client.databinding.DialogAuthenticationChallengeBinding
 import com.barkfluff.client.domain.auth.AuthenticationChallengeController
 import com.barkfluff.client.domain.gateway.AuthenticationChallengeGateway
 import com.barkfluff.client.domain.model.AuthenticationChallenge
@@ -23,10 +22,7 @@ import com.barkfluff.client.domain.model.AuthenticationFactor
 import com.barkfluff.client.utils.accountRestrictionDetails
 import com.barkfluff.client.utils.accountRestrictionTitle
 import com.barkfluff.client.utils.configureImeInsets
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,66 +64,56 @@ class AuthenticationChallengeDialog(
         restartWithFactor: (suspend (AuthenticationFactor) -> Result<AuthenticationChallenge>)?,
         begin: suspend () -> Result<AuthenticationChallenge>,
     ): Result<AuthenticationCompletion> = suspendCancellableCoroutine { continuation ->
-        val padding = (24 * activity.resources.displayMetrics.density).toInt()
-        val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(padding, 0, padding, 0)
-        }
-        val status = TextView(activity).apply {
-            setTextAppearance(android.R.style.TextAppearance_Material)
-        }
-        val error = TextView(activity).apply {
-            setTextAppearance(android.R.style.TextAppearance_Material_Small)
-            setTextColor(activity.getColor(android.R.color.holo_red_dark))
-            visibility = View.GONE
-        }
-        val codeLayout = TextInputLayout(activity).apply {
-            hint = activity.getString(if (useRecoveryCode) R.string.auth_recovery_code else R.string.auth_confirmation_code)
-            visibility = View.GONE
-        }
-        val code = TextInputEditText(activity).apply {
-            setSingleLine()
-            isSaveEnabled = false
-            if (!useRecoveryCode) setAutofillHints("oneTimeCode")
-            setText(transientState?.confirmationCode.orEmpty())
-            setSelection(text?.length ?: 0)
-        }
+        val binding = DialogAuthenticationChallengeBinding.inflate(activity.layoutInflater)
+        val status = binding.challengeStatus
+        val error = binding.challengeError
+        val codeLayout = binding.challengeCodeLayout
+        val code = binding.challengeCode
+        val primary = binding.challengePrimary
+        val telegram = binding.challengeTelegram
+        val resend = binding.challengeResend
+        val switchFactor = binding.challengeSwitchFactor
+        binding.challengeTitle.text = title
+        status.setText(R.string.auth_waiting)
+        code.hint = activity.getString(
+            if (useRecoveryCode) R.string.auth_recovery_code else R.string.auth_confirmation_code,
+        )
+        if (useRecoveryCode) code.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        code.setText(transientState?.confirmationCode.orEmpty())
+        code.setSelection(code.text?.length ?: 0)
         code.doAfterTextChanged { transientState?.setConfirmationCode(it?.toString().orEmpty()) }
-        codeLayout.addView(code)
-        val telegram = MaterialButton(activity).apply {
-            text = activity.getString(R.string.auth_open_telegram)
-            visibility = View.GONE
-        }
-        val resend = MaterialButton(activity).apply {
-            text = activity.getString(R.string.auth_resend)
-            visibility = View.GONE
-        }
-        val switchFactor = MaterialButton(activity).apply {
-            text = activity.getString(R.string.auth_switch_factor)
-            visibility = View.GONE
-        }
-        content.addView(status)
-        content.addView(error)
-        content.addView(codeLayout)
-        content.addView(telegram)
-        content.addView(resend, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            topMargin = (12 * activity.resources.displayMetrics.density).toInt()
-        })
-        content.addView(switchFactor)
 
         var completed = false
         var restrictionError: AuthenticationChallengeErrorException? = null
+        var telegramUrl = ""
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(title)
-            .setView(content)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_confirm, null)
+            .setView(binding.root)
             .create()
         dialog.configureImeInsets()
-        dialog.setOnShowListener { dialog.configureImeInsets() }
+
+        fun showError(message: String) {
+            error.text = message
+            error.visibility = View.VISIBLE
+        }
+
+        fun openTelegram() {
+            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(telegramUrl))) }
+                .onFailure { showError(activity.getString(R.string.auth_telegram_unavailable)) }
+        }
+
+        /** Code entry leads with "Confirm"; a Telegram-only approval leads with "Open Telegram". */
+        fun showActions(needsCode: Boolean) {
+            val telegramFirst = !needsCode && telegramUrl.isNotBlank()
+            primary.visibility = if (needsCode || telegramFirst) View.VISIBLE else View.GONE
+            if (telegramFirst) {
+                primary.setText(R.string.auth_open_telegram)
+                primary.setIconResource(R.drawable.icon_telegram)
+            } else {
+                primary.setText(R.string.btn_confirm)
+                primary.icon = null
+            }
+            telegram.visibility = if (needsCode && telegramUrl.isNotBlank()) View.VISIBLE else View.GONE
+        }
 
         fun finish(result: Result<AuthenticationCompletion>) {
             if (completed) return
@@ -139,7 +125,7 @@ class AuthenticationChallengeDialog(
 
         suspend fun showCompletion() {
             val result = controller.complete(code.text?.toString()?.trim().orEmpty(), useRecoveryCode)
-            result.onFailure { error.text = it.message ?: activity.getString(R.string.auth_error); error.visibility = View.VISIBLE }
+            result.onFailure { showError(it.message ?: activity.getString(R.string.auth_error)) }
             result.onSuccess { completion ->
                 when {
                     completion.errorCode == AuthenticationErrorCodes.ACCOUNT_BLOCKED ||
@@ -157,33 +143,24 @@ class AuthenticationChallengeDialog(
                             completion.errorCode,
                             listOf(titleText, details).filter(String::isNotBlank).joinToString("\n\n"),
                         )
-                        dialog.setTitle(titleText)
+                        binding.challengeTitle.text = titleText
                         status.text = details
                         error.visibility = View.GONE
                         codeLayout.visibility = View.GONE
                         telegram.visibility = View.GONE
                         resend.visibility = View.GONE
                         switchFactor.visibility = View.GONE
-                        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
-                            text = activity.getString(R.string.btn_close)
+                        binding.challengeCancel.visibility = View.GONE
+                        primary.apply {
+                            setText(R.string.btn_close)
+                            icon = null
                             visibility = View.VISIBLE
                         }
                     }
-                    completion.errorCode.isNotBlank() -> {
-                        error.text = activity.getString(R.string.auth_invalid_code)
-                        error.visibility = View.VISIBLE
-                    }
+                    completion.errorCode.isNotBlank() -> showError(activity.getString(R.string.auth_invalid_code))
                     completion.state == AuthenticationChallengeState.COMPLETED -> finish(Result.success(completion))
                     else -> finish(Result.failure(IllegalStateException(activity.getString(R.string.auth_challenge_expired))))
                 }
-            }
-        }
-
-        fun showTelegram(url: String) {
-            telegram.visibility = if (url.isBlank()) View.GONE else View.VISIBLE
-            telegram.setOnClickListener {
-                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    .onFailure { error.text = activity.getString(R.string.auth_telegram_unavailable); error.visibility = View.VISIBLE }
             }
         }
 
@@ -200,10 +177,10 @@ class AuthenticationChallengeDialog(
                     AuthenticationChallengeState.APPROVED -> activity.getString(R.string.auth_challenge_approved)
                     else -> if (challenge.needsCode) activity.getString(R.string.auth_enter_code) else activity.getString(R.string.auth_waiting)
                 }
+                binding.challengeIcon.setImageResource(challenge.factor.iconRes())
                 codeLayout.visibility = if (challenge.needsCode) View.VISIBLE else View.GONE
-                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.visibility =
-                    if (challenge.needsCode) View.VISIBLE else View.GONE
-                showTelegram(challenge.telegramUrl)
+                telegramUrl = challenge.telegramUrl
+                showActions(challenge.needsCode)
                 resend.visibility = if (
                     !useRecoveryCode &&
                     challenge.factor != com.barkfluff.client.domain.model.AuthenticationFactor.AUTHENTICATOR &&
@@ -257,11 +234,15 @@ class AuthenticationChallengeDialog(
 
         dialog.setOnShowListener {
             dialog.configureImeInsets()
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                restrictionError?.let { finish(Result.failure(it)) }
-                    ?: activity.lifecycleScope.launch { showCompletion() }
+            primary.setOnClickListener {
+                when {
+                    restrictionError != null -> finish(Result.failure(restrictionError!!))
+                    codeLayout.visibility != View.VISIBLE -> openTelegram()
+                    else -> activity.lifecycleScope.launch { showCompletion() }
+                }
             }
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+            telegram.setOnClickListener { openTelegram() }
+            binding.challengeCancel.setOnClickListener {
                 restrictionError?.let {
                     finish(Result.failure(it))
                     return@setOnClickListener
@@ -278,7 +259,7 @@ class AuthenticationChallengeDialog(
                 it.isEnabled = false
                 activity.lifecycleScope.launch {
                     controller.resend().onSuccess { response -> render(response) }
-                        .onFailure { failure -> error.text = failure.message ?: activity.getString(R.string.auth_error); error.visibility = View.VISIBLE }
+                        .onFailure { failure -> showError(failure.message ?: activity.getString(R.string.auth_error)) }
                     delay(60_000)
                     if (!completed) it.isEnabled = true
                 }
@@ -292,10 +273,7 @@ class AuthenticationChallengeDialog(
                                     controller.poll { update -> render(update) }
                                 }
                             }
-                            .onFailure { failure ->
-                                error.text = failure.message ?: activity.getString(R.string.auth_error)
-                                error.visibility = View.VISIBLE
-                            }
+                            .onFailure { failure -> showError(failure.message ?: activity.getString(R.string.auth_error)) }
                     }
                 }
             }
@@ -319,6 +297,12 @@ class AuthenticationChallengeErrorException(
     val errorCode: String,
     message: String,
 ) : IllegalStateException(message)
+
+private fun AuthenticationFactor.iconRes(): Int = when (this) {
+    AuthenticationFactor.EMAIL -> R.drawable.icon_mail
+    AuthenticationFactor.TELEGRAM -> R.drawable.icon_telegram
+    AuthenticationFactor.AUTHENTICATOR, AuthenticationFactor.NONE -> R.drawable.icon_two_factor
+}
 
 private fun AuthenticationFactor.labelRes(): Int = when (this) {
     AuthenticationFactor.AUTHENTICATOR -> R.string.auth_factor_authenticator

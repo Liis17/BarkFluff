@@ -28,7 +28,11 @@ app.Use(async (context, next) =>
 });
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Без явного Cache-Control Cloudflare выставляет max-age=14400, и после деплоя браузер держит старые JS/CSS.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.MapStatusApi();
 
 app.Run();
