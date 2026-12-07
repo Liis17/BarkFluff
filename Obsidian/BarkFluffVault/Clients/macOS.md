@@ -64,7 +64,7 @@ BarkfluffApp создаёт DependencyContainer и AppCoordinator. Coordinator �
 
 ## Локализация
 
-App catalog: Mac/Barkfluff/Barkfluff/Resources/Localizable.xcstrings (sourceLanguage en, переводы ru/en/es/zh-Hans/de). BFCore catalog находится в Mac/Barkfluff/Packages/BFCore/Sources/BFCore/Resources/Localizable.xcstrings; Swift Package обрабатывает его как ресурс, поэтому внутри пакета используется Bundle.module.
+App catalog: Mac/Barkfluff/Barkfluff/Resources/Localizable.xcstrings (sourceLanguage en, переводы ru/en/es/zh-Hans/de). BFCore catalog находится в Mac/Barkfluff/Packages/BFCore/Sources/BFCore/Resources/Localizable.xcstrings; Swift Package обрабатывает его как ресурс, поэтому внутри пакета используется Bundle.module. Тесты BFCore запускаются с `swift test --package-path Mac/Barkfluff/Packages/BFCore --build-system xcode`, чтобы каталог был скомпилирован: native SwiftPM лишь копирует `.xcstrings` без переводов, доступных через Bundle.
 
 LocalizationSettings применяется через environment locale на WindowGroup и Settings. Picker сейчас предлагает system, ru, en, es, zh-Hans и de, app catalog содержит переводы для этих языков; отсутствующие переводы отдельных ключей берутся из английского source fallback. При system код языка ru/es/de/zh мапится на соответствующую Locale, остальные — на en; наличие Locale для форматирования не добавляет отсутствующий перевод текста. После logout настройка сбрасывается на system.
 
