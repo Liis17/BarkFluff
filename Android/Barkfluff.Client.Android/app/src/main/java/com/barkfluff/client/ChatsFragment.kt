@@ -48,6 +48,8 @@ import com.barkfluff.client.bft.BftProxyViewState
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.FragmentChatsBinding
+import com.barkfluff.client.databinding.PageChatListBinding
+import com.barkfluff.client.utils.applySpringOverscroll
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.domain.gateway.FileMediaGateway
@@ -555,6 +557,7 @@ class ChatsFragment : Fragment() {
             override fun onBindViewHolder(holder: ChatPageHolder, position: Int) {
                 holder.key = pageKeys[position]
                 holder.recycler.adapter = pageRecyclerAdapter(holder.key)
+                updatePageEmptyState(holder)
             }
         }
         binding.chatPager.apply {
@@ -612,15 +615,15 @@ class ChatsFragment : Fragment() {
     private fun createChatPage(parent: ViewGroup): ChatPageHolder {
         val context = parent.context
         val density = resources.displayMetrics.density
-        val recycler = RecyclerView(context).apply {
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        val page = PageChatListBinding.inflate(LayoutInflater.from(context), parent, false)
+        val recycler = page.recycler.apply {
             layoutManager = LinearLayoutManager(context)
             setRecycledViewPool(pagePool)
             clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_NEVER
+            applySpringOverscroll()
             setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (16 * density).toInt())
         }
-        val holder = ChatPageHolder(recycler)
+        val holder = ChatPageHolder(page)
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 updateHeaderCollapse(rv, dy)
@@ -647,7 +650,11 @@ class ChatsFragment : Fragment() {
             },
             currentHeight = { archiveRowPx },
             fullHeight = ::archiveRowFullPx,
-            onPull = ::setArchiveRowHeight,
+            onPull = { height ->
+                archiveAnimator?.cancel()
+                archiveAnimator = null
+                setArchiveRowHeight(height)
+            },
             onRelease = ::settleArchiveRow,
         )
         return holder
@@ -684,7 +691,7 @@ class ChatsFragment : Fragment() {
         }
         keys.forEach { key -> submitPage(key, state.pageDisplayItems[key].orEmpty()) }
         syncPagerTo(state.selectedFolderId)
-        showEmptyState(state.displayItems.isEmpty())
+        boundPageHolders().forEach(::updatePageEmptyState)
     }
 
     private fun submitPage(key: String?, items: List<ChatAdapter.ChatDisplayItem>) {
@@ -949,12 +956,15 @@ class ChatsFragment : Fragment() {
     private fun showSkeleton() {
         skeletonShown = true
         binding.loadingIndicator.visibility = View.GONE
-        binding.emptyState.visibility = View.GONE
-        boundPageHolders().forEach { holder -> holder.recycler.adapter = skeletonAdapter }
+        boundPageHolders().forEach { holder ->
+            holder.recycler.adapter = skeletonAdapter
+            updatePageEmptyState(holder)
+        }
     }
 
-    private fun showEmptyState(show: Boolean) {
-        binding.emptyState.visibility = if (show) View.VISIBLE else View.GONE
+    private fun updatePageEmptyState(holder: ChatPageHolder) {
+        holder.page.emptyState.isVisible = !skeletonShown &&
+            submittedPages[holder.key].orEmpty().none { !it.isFooter }
     }
 
     /** Ordinary cache and outbox stay scoped for a later login; only crypto state is wiped. */
@@ -1019,6 +1029,7 @@ internal fun shouldShowOutgoingMessagesButton(
 ): Boolean = isChatsOffline(networkAvailability, syncStatus) && outgoingCount > 0
 
 /** Страница ViewPager2: свой список над срезом папки, key — id папки (null — «Все»). */
-private class ChatPageHolder(val recycler: RecyclerView) : RecyclerView.ViewHolder(recycler) {
+private class ChatPageHolder(val page: PageChatListBinding) : RecyclerView.ViewHolder(page.root) {
+    val recycler get() = page.recycler
     var key: String? = null
 }

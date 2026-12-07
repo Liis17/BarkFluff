@@ -210,6 +210,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupStickerTabsSettings() {
+        binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
         binding.stickerTabsToggle.check(
             if (globalParam.stickerTabsLayout == StickerTabsLayout.SIDE) binding.stickerTabsSide.id else binding.stickerTabsBottom.id,
         )
@@ -217,6 +218,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             if (isChecked) {
                 globalParam.stickerTabsLayout =
                     if (checkedId == binding.stickerTabsSide.id) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+                binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
             }
         }
     }
