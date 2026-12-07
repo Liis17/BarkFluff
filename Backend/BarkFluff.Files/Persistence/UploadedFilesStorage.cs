@@ -99,10 +99,18 @@ public class UploadedFilesStorage
 
         if (claimed == 1)
         {
-            await _context.UploadedFiles
-                .Where(file => file.Id == reservedFileId && file.ExpiresAt < leaseExpiresAt)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(file => file.ExpiresAt, leaseExpiresAt), cancellationToken);
+            try
+            {
+                await _context.UploadedFiles
+                    .Where(file => file.Id == reservedFileId && file.ExpiresAt < leaseExpiresAt)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(file => file.ExpiresAt, leaseExpiresAt), cancellationToken);
+            }
+            catch
+            {
+                await ReleaseUploadAsync(reservedFileId, leaseToken, CancellationToken.None);
+                throw;
+            }
             return new UploadClaimResult(
                 UploadClaimOutcome.Claimed,
                 reservedFileId,

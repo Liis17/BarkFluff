@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using BarkFluff.Files.Domain;
 using BarkFluff.Files.Features.UploadFile;
 using BarkFluff.Files.Host;
@@ -9,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BarkFluff.Files.Tests.Host;
@@ -19,6 +22,7 @@ public class UploadControllerTests : IDisposable
     private readonly ServiceProvider _provider;
     private readonly Mock<IMediator> _mediator = new();
     private readonly MetricsCollector _metrics = new();
+    private readonly ReservationExtensionFailure _claimFailure = new();
 
     public UploadControllerTests()
     {
@@ -27,7 +31,7 @@ public class UploadControllerTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddDbContext<FilesContext>(options => options.UseSqlite(_connection));
+        services.AddDbContext<FilesContext>(options => options.UseSqlite(_connection).AddInterceptors(_claimFailure));
         services.AddSingleton(_mediator.Object);
         services.AddSingleton(_metrics);
         services.AddScoped<UploadedFilesStorage>();
@@ -155,6 +159,66 @@ public class UploadControllerTests : IDisposable
             Times.Exactly(2));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadFile_FailedReservationExtension_ReleasesAcquiredLeaseAndAllowsRetry(bool cancel)
+    {
+        var reservation = await ReserveAsync();
+        using var cancellation = new CancellationTokenSource();
+        _claimFailure.FailNextExtension = () =>
+        {
+            if (cancel)
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            }
+            throw new IOException("reservation extension failed");
+        };
+        using (var scope = _provider.CreateScope())
+        {
+            var controller = CreateController(scope, cancellation.Token);
+            if (cancel)
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => controller.UploadFile(reservation.FileId, CreateFile()));
+            else
+                await Assert.ThrowsAsync<IOException>(() => controller.UploadFile(reservation.FileId, CreateFile()));
+        }
+
+        Assert.True(_claimFailure.Triggered);
+        var released = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Pending, released.State);
+        Assert.Null(released.LeaseToken);
+        Assert.Null(released.LeaseExpiresAt);
+        _mediator.Verify(m => m.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mediator.Setup(m => m.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(reservation.FileId.ToString());
+        using (var scope = _provider.CreateScope())
+            Assert.IsType<OkObjectResult>(await CreateController(scope).UploadFile(reservation.FileId, CreateFile()));
+        Assert.Equal(UploadOperationState.Completed, (await ReadOperationAsync(reservation.FileId)).State);
+    }
+
+    [Fact]
+    public async Task UploadFile_OpenReadStreamFailure_ReleasesLeaseAndAllowsRetry()
+    {
+        var reservation = await ReserveAsync();
+        var file = new Mock<IFormFile>();
+        file.SetupGet(f => f.Length).Returns(3);
+        file.SetupGet(f => f.FileName).Returns("test.bin");
+        file.Setup(f => f.OpenReadStream()).Throws(new IOException("cannot open stream"));
+        using (var scope = _provider.CreateScope())
+            await Assert.ThrowsAsync<IOException>(() => CreateController(scope).UploadFile(reservation.FileId, file.Object));
+
+        var released = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Pending, released.State);
+        Assert.Null(released.LeaseToken);
+        _mediator.Verify(m => m.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mediator.Setup(m => m.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(reservation.FileId.ToString());
+        using (var scope = _provider.CreateScope())
+            Assert.IsType<OkObjectResult>(await CreateController(scope).UploadFile(reservation.FileId, CreateFile()));
+        Assert.Equal(UploadOperationState.Completed, (await ReadOperationAsync(reservation.FileId)).State);
+    }
+
     [Fact]
     public async Task GetUploadStatus_CompletedOperation_ReturnsActualFileId()
     {
@@ -223,6 +287,25 @@ public class UploadControllerTests : IDisposable
     private static FormFile CreateFile()
     {
         return new FormFile(new MemoryStream([1, 2, 3]), 0, 3, "file", "test.bin");
+    }
+
+    private sealed class ReservationExtensionFailure : DbCommandInterceptor
+    {
+        public Action? FailNextExtension { get; set; }
+        public bool Triggered { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (FailNextExtension is { } fail && command.CommandText.StartsWith("UPDATE \"UploadedFiles\"", StringComparison.Ordinal))
+            {
+                FailNextExtension = null;
+                Triggered = true;
+                fail();
+            }
+            return ValueTask.FromResult(result);
+        }
     }
 
     public void Dispose()
