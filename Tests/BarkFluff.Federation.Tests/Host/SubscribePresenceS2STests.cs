@@ -83,16 +83,13 @@ public class SubscribePresenceS2STests
             users.Object,
             messages.Object,
             onliner.Object,
-            context,
+            new OriginBlocklist(context),
             new FederationSwitch(configuration),
             registry,
             new PresenceOptions(configuration),
-            new FakeFetchFileRateLimiter(),
-            Mock.Of<FilesServerApi.FilesServerApiClient>(),
             new FakeTypingRateLimiter(),
             new TypingValidationCache(new PresenceOptions(configuration)),
             new MetricsCollector(),
-            new FakeChatCreatedQuotaLimiter(),
             NullLogger<FederationS2SApiHandler>.Instance);
 
         return new Harness(service, context, messages, users, onliner, registry);

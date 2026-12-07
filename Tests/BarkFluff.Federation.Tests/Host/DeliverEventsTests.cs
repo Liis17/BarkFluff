@@ -5,10 +5,7 @@ using BarkFluff.Federation.Services;
 using BarkFluff.Federation.Tests.Infrastructure;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Federation;
-using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
-using BarkFluff.Proto.Onliner;
-using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Exceptions.Messages;
 
 using Grpc.Core;
@@ -24,52 +21,30 @@ public class DeliverEventsTests
 {
     private const string Origin = "peer.test";
 
-    private static (FederationContext Context, FederationS2SApiHandler Service) Create(IChatCreatedQuotaLimiter? quotaLimiter = null)
+    private static (FederationContext Context, DeliverEventsHandler Handler) Create(IChatCreatedQuotaLimiter? quotaLimiter = null)
     {
         var context = TestHelpers.CreateContext();
-        var service = new FederationS2SApiHandler(
-            TestHelpers.CreateConfiguration(),
-            TestHelpers.CreateSigningKeyService(context),
-            Mock.Of<UsersServerApi.UsersServerApiClient>(),
-            Mock.Of<MessagesServerApi.MessagesServerApiClient>(),
-            Mock.Of<OnlinerServerApi.OnlinerServerApiClient>(),
+        var handler = new DeliverEventsHandler(
             context,
-            TestHelpers.CreateFederationSwitch(),
-            new IncomingPresenceRegistry(),
-            TestHelpers.CreatePresenceOptions(),
-            new FakeFetchFileRateLimiter(),
-            Mock.Of<FilesServerApi.FilesServerApiClient>(),
-            new FakeTypingRateLimiter(),
-            new TypingValidationCache(TestHelpers.CreatePresenceOptions()),
-            new MetricsCollector(),
+            Mock.Of<MessagesServerApi.MessagesServerApiClient>(),
             quotaLimiter ?? new FakeChatCreatedQuotaLimiter(),
-            NullLogger<FederationS2SApiHandler>.Instance);
-        return (context, service);
+            new MetricsCollector(),
+            NullLogger<DeliverEventsHandler>.Instance);
+        return (context, handler);
     }
 
-    private static (FederationContext Context, FederationS2SApiHandler Service, Mock<MessagesServerApi.MessagesServerApiClient> MessagesMock) CreateWithMessagesMock(
+    private static (FederationContext Context, DeliverEventsHandler Handler, Mock<MessagesServerApi.MessagesServerApiClient> MessagesMock) CreateWithMessagesMock(
         IChatCreatedQuotaLimiter? quotaLimiter = null)
     {
         var context = TestHelpers.CreateContext();
         var messagesMock = new Mock<MessagesServerApi.MessagesServerApiClient>();
-        var service = new FederationS2SApiHandler(
-            TestHelpers.CreateConfiguration(),
-            TestHelpers.CreateSigningKeyService(context),
-            Mock.Of<UsersServerApi.UsersServerApiClient>(),
-            messagesMock.Object,
-            Mock.Of<OnlinerServerApi.OnlinerServerApiClient>(),
+        var handler = new DeliverEventsHandler(
             context,
-            TestHelpers.CreateFederationSwitch(),
-            new IncomingPresenceRegistry(),
-            TestHelpers.CreatePresenceOptions(),
-            new FakeFetchFileRateLimiter(),
-            Mock.Of<FilesServerApi.FilesServerApiClient>(),
-            new FakeTypingRateLimiter(),
-            new TypingValidationCache(TestHelpers.CreatePresenceOptions()),
-            new MetricsCollector(),
+            messagesMock.Object,
             quotaLimiter ?? new FakeChatCreatedQuotaLimiter(),
-            NullLogger<FederationS2SApiHandler>.Instance);
-        return (context, service, messagesMock);
+            new MetricsCollector(),
+            NullLogger<DeliverEventsHandler>.Instance);
+        return (context, handler, messagesMock);
     }
 
     // Ключ «origin-ноды»: генерируем честную пару и сидируем публичную часть в KnownServerKeys.
@@ -126,11 +101,11 @@ public class DeliverEventsTests
         return evt;
     }
 
-    private static async Task<EventResult> DeliverOneAsync(FederationS2SApiHandler service, FederationEvent evt, string? origin = Origin)
+    private static async Task<EventResult> DeliverOneAsync(DeliverEventsHandler handler, FederationEvent evt, string? origin = Origin)
     {
         var request = new DeliverEventsRequest();
         request.Events.Add(evt);
-        var response = await service.DeliverEvents(request, TestHelpers.CreateCallContext(origin));
+        var response = await handler.DeliverEvents(request, TestHelpers.CreateCallContext(origin));
         return response.Results.Should().ContainSingle().Subject;
     }
 
@@ -276,8 +251,10 @@ public class DeliverEventsTests
         var evt = SignedNewMessage(key);
 
         var result = await DeliverOneAsync(service, evt);
+        var repeatedResult = await DeliverOneAsync(service, evt);
 
         result.Status.Should().Be(EventStatus.Ok);
+        repeatedResult.Status.Should().Be(EventStatus.AlreadyProcessed);
         (await context.ProcessedEvents.CountAsync()).Should().Be(1);
         messagesMock.Verify(c => c.ImportFederatedMessageAsync(
             It.IsAny<ImportFederatedMessageRequest>(), null, null, It.IsAny<CancellationToken>()), Times.Once);

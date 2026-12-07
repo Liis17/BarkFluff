@@ -78,6 +78,10 @@ public sealed class FederationTestHost : IAsyncDisposable
 
                     services.AddDbContext<FederationContext>(o => o.UseInMemoryDatabase(dbName));
                     services.AddScoped<FederationS2SApiHandler>();
+                    services.AddScoped<FetchFileHandler>();
+                    services.AddScoped<GetUserProfileHandler>();
+                    services.AddScoped<DeliverEventsHandler>();
+                    services.AddScoped<OriginBlocklist>();
                     services.AddScoped<SigningKeyService>();
                     services.AddSingleton<FederationSwitch>();
                     services.AddSingleton<MetricsCollector>();
