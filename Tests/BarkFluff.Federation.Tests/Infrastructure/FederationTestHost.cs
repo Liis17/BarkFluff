@@ -44,7 +44,8 @@ public sealed class FederationTestHost : IAsyncDisposable
     public static async Task<FederationTestHost> CreateAsync(
         string ownServerName = "node-a.test",
         int signatureWindowSeconds = 300,
-        bool enabled = true)
+        bool enabled = true,
+        Action<IServiceCollection>? configureServices = null)
     {
         var dbName = Guid.NewGuid().ToString();
 
@@ -123,6 +124,8 @@ public sealed class FederationTestHost : IAsyncDisposable
                     // Typing-мост (этап 4.4) — лимитер без Redis, кеш валидации in-memory.
                     services.AddSingleton<ITypingRateLimiter>(new FakeTypingRateLimiter());
                     services.AddSingleton<TypingValidationCache>();
+
+                    configureServices?.Invoke(services);
                 });
 
                 webHost.Configure(app =>
