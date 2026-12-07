@@ -121,8 +121,10 @@ dotnet test Tests/BarkFluff.Messages.Tests/BarkFluff.Messages.Tests.csproj
 
 ## Swift auth tests
 
+BFCore использует `.xcstrings`: для тестов нужен Xcode build system, который компилирует каталоги в `.strings`/`.stringsdict`. Native SwiftPM копирует каталог без компиляции, и локализованные строки возвращаются как ключи. В CI команда BFCore явно задаёт `--build-system xcode`; тот же режим следует использовать локально независимо от значения по умолчанию установленного SwiftPM.
+
 - `swift test --package-path Mac/Barkfluff/Packages/BFNetworking` — `SignInMappingTests`: Identity status/trailer, отмена Task/смена endpoint, wire enum, challenge reference и валидность токенов.
-- `swift test --package-path Mac/Barkfluff/Packages/BFCore` — `SignInFlowTests`: challenge/recovery, polling с управляемыми async boundaries, retry Complete, resend cooldown с часами, гонки QR/challenge и откат реального AuthService при отмене во время saveTokens/loadCurrentUser.
+- `swift test --package-path Mac/Barkfluff/Packages/BFCore --build-system xcode` — `SignInFlowTests`: challenge/recovery, polling с управляемыми async boundaries, retry Complete, resend cooldown с часами, гонки QR/challenge и откат реального AuthService при отмене во время saveTokens/loadCurrentUser.
 - В BFCoreTests `MacLoginViewModel.swift` — относительный symlink на production LoginViewModel; `MacLoginViewModelTests` компилирует и проверяет реальные login actions и переход в main с тестовым AppCoordinator, включая Telegram polling и потерянный Complete. Это не сборка всего приложения и не UI/snapshot тест SwiftUI LoginView. Полная macOS сборка остаётся отдельной проверкой.
 
 ## Базы данных и ограничения провайдеров

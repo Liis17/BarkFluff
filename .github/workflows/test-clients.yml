@@ -105,4 +105,5 @@ jobs:
       - name: Run BFNetworking tests
         run: swift test --package-path Mac/Barkfluff/Packages/BFNetworking
       - name: Run BFCore tests
-        run: swift test --package-path Mac/Barkfluff/Packages/BFCore
+        # BFCore uses string catalogs; native SwiftPM only copies .xcstrings.
+        run: swift test --package-path Mac/Barkfluff/Packages/BFCore --build-system xcode
