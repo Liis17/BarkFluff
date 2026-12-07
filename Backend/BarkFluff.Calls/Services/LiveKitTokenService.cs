@@ -1,3 +1,4 @@
+using BarkFluff.Calls.Domain;
 using BarkFluff.Calls.Settings;
 
 using Livekit.Server.Sdk.Dotnet;
@@ -19,6 +20,9 @@ public class LiveKitTokenService
 
     /// <summary>Публичный WSS-адрес LiveKit для клиента (дублируется в Beacon).</summary>
     public string Url => _settings.PublicUrl;
+
+    public string CreateCallToken(CallSession session, long userId)
+        => CreateRoomToken(session.RoomName, userId.ToString(), displayName: null);
 
     /// <summary>
     /// Токен на вход в комнату звонка с правом публиковать аудио/видео.

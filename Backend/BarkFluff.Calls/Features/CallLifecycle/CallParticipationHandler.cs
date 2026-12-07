@@ -79,7 +79,7 @@ public sealed class CallParticipationHandler
         return new AcceptCallResponse
         {
             LivekitUrl = _tokens.Url,
-            AccessToken = _tokens.CreateRoomToken(session.RoomName, userId.ToString(), displayName: null),
+            AccessToken = _tokens.CreateCallToken(session, userId),
             AudioQuality = _quality.GetAudio(session.Id).ToProto(),
         };
     }
@@ -108,7 +108,7 @@ public sealed class CallParticipationHandler
         return new JoinCallResponse
         {
             LivekitUrl = _tokens.Url,
-            AccessToken = _tokens.CreateRoomToken(session.RoomName, userId.ToString(), displayName: null),
+            AccessToken = _tokens.CreateCallToken(session, userId),
             AudioQuality = _quality.GetAudio(session.Id).ToProto(),
         };
     }

@@ -68,12 +68,7 @@ public class Program
                 .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase);
             return new RoomServiceClient(httpUrl, settings.ApiKey, settings.ApiSecret);
         });
-        builder.Services.AddScoped<CallAccess>();
-        builder.Services.AddScoped<CallNotifications>();
-        builder.Services.AddScoped<InitiateCallHandler>();
-        builder.Services.AddScoped<CallParticipationHandler>();
-        builder.Services.AddScoped<CallTerminationHandler>();
-        builder.Services.AddScoped<CallQueriesHandler>();
+        builder.Services.AddCallLifecycle();
         // Доставка событий звонка — через RabbitMQ fan-out (корректно при нескольких инстансах).
         builder.Services.AddScoped<ICallEventDispatcher, CallEventDispatcher>();
 
@@ -142,47 +137,7 @@ public class Program
 
         app.MapGrpcService<CallsApiService>();
 
-        // LiveKit webhooks (HTTP/1.1 на RunSettings:Http1Port) — финализация CDR и participant-события.
-        app.MapPost("/livekit/webhook", async (
-            HttpRequest request,
-            WebhookReceiver receiver,
-            CallTerminationHandler calls,
-            ILogger<Program> logger) =>
-        {
-            using var reader = new StreamReader(request.Body);
-            var body = await reader.ReadToEndAsync();
-            var authHeader = request.Headers["Authorization"].FirstOrDefault();
-
-            WebhookEvent webhookEvent;
-            try
-            {
-                webhookEvent = receiver.Receive(body, authHeader);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "LiveKit webhook: верификация подписи не прошла");
-                return Results.Unauthorized();
-            }
-
-            switch (webhookEvent.Event)
-            {
-                case "room_finished":
-                    await calls.HandleRoomFinishedAsync(webhookEvent.Room?.Name ?? string.Empty);
-                    break;
-                case "participant_joined":
-                    await calls.HandleParticipantAsync(
-                        webhookEvent.Room?.Name ?? string.Empty,
-                        webhookEvent.Participant?.Identity ?? string.Empty, joined: true);
-                    break;
-                case "participant_left":
-                    await calls.HandleParticipantAsync(
-                        webhookEvent.Room?.Name ?? string.Empty,
-                        webhookEvent.Participant?.Identity ?? string.Empty, joined: false);
-                    break;
-            }
-
-            return Results.Ok();
-        }).AllowAnonymous();
+        app.MapLiveKitWebhook();
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
         startupMetrics.SetServiceStartedUnix();

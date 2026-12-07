@@ -145,7 +145,7 @@ public sealed class InitiateCallHandler
         {
             CallId = session.Id.ToString(),
             LivekitUrl = _tokens.Url,
-            AccessToken = _tokens.CreateRoomToken(session.RoomName, callerId.ToString(), displayName: null),
+            AccessToken = _tokens.CreateCallToken(session, callerId),
             AudioQuality = _quality.GetAudio(session.Id).ToProto(),
         };
     }

@@ -1,9 +1,12 @@
 using BarkFluff.Calls.Domain;
+using BarkFluff.Calls.Persistence;
 using BarkFluff.Calls.Services;
 using BarkFluff.Proto.Calls;
 using BarkFluff.Proto.Messages;
 
 using Grpc.Core;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace BarkFluff.Calls.Tests;
 
@@ -12,7 +15,9 @@ public class CallLifecycleBehaviorTests
     [Fact]
     public async Task AcceptTwice_ActivatesSameCallAndDismissesOtherDevices()
     {
-        using var db = TestHelper.CreateContext();
+        var options = new DbContextOptionsBuilder<CallsContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        using var db = new CallsContext(options);
         var call = TestHelper.AddDirectCall(db, 1, 2, CallStatus.Ringing);
         var subscriptions = new CallEventSubscriptionsManager();
         var answeringDevice = Guid.NewGuid();
@@ -27,10 +32,14 @@ public class CallLifecycleBehaviorTests
 
         var first = await api.AcceptCall(request, TestHelper.CreateCallContext());
         var answeredAt = call.AnsweredAt;
-        await api.AcceptCall(request, TestHelper.CreateCallContext());
+        using var repeatedDb = new CallsContext(options);
+        var repeatedApi = TestHelper.CreateService(repeatedDb, 2, subscriptions, new CallQualityStore(), answeringDevice.ToString());
+        await repeatedApi.AcceptCall(request, TestHelper.CreateCallContext());
+        using var verificationDb = new CallsContext(options);
+        var persisted = await verificationDb.CallSessions.SingleAsync();
 
-        call.Status.Should().Be(CallStatus.Active);
-        call.AnsweredAt.Should().Be(answeredAt).And.NotBeNull();
+        persisted.Status.Should().Be(CallStatus.Active);
+        persisted.AnsweredAt.Should().Be(answeredAt).And.NotBeNull();
         first.LivekitUrl.Should().Be(TestHelper.LiveKitPublicUrl);
         first.AccessToken.Should().NotBeNullOrEmpty();
         answeringStream.Events.Should().BeEmpty();
@@ -43,7 +52,9 @@ public class CallLifecycleBehaviorTests
     [InlineData(true)]
     public async Task EndOrRejectTwice_PostsOnlyOneSystemMessage(bool reject)
     {
-        using var db = TestHelper.CreateContext();
+        var options = new DbContextOptionsBuilder<CallsContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        using var db = new CallsContext(options);
         var call = TestHelper.AddDirectCall(db, 1, 2, reject ? CallStatus.Ringing : CallStatus.Active);
         var messages = new Mock<MessagesServerApi.MessagesServerApiClient>();
         messages.Setup(c => c.PostCallSystemMessageAsync(
@@ -54,19 +65,21 @@ public class CallLifecycleBehaviorTests
         var subscriptions = new CallEventSubscriptionsManager();
         var stream = new CapturingStreamWriter();
         subscriptions.RegisterSubscription(1, Guid.NewGuid(), stream);
-        var api = TestHelper.CreateService(db, 2, subscriptions, new CallQualityStore(), messagesClient: messages.Object);
-
         for (var i = 0; i < 2; i++)
         {
+            using var requestDb = new CallsContext(options);
+            var api = TestHelper.CreateService(requestDb, 2, subscriptions, new CallQualityStore(), messagesClient: messages.Object);
             if (reject)
                 await api.RejectCall(new RejectCallRequest { CallId = call.Id.ToString() }, TestHelper.CreateCallContext());
             else
                 await api.EndCall(new EndCallRequest { CallId = call.Id.ToString() }, TestHelper.CreateCallContext());
         }
 
-        call.Status.Should().Be(CallStatus.Ended);
-        call.EndReason.Should().Be(reject ? CallEndReasonKind.Rejected : CallEndReasonKind.Hangup);
-        call.EndedByUserId.Should().Be(2);
+        using var verificationDb = new CallsContext(options);
+        var persisted = await verificationDb.CallSessions.SingleAsync();
+        persisted.Status.Should().Be(CallStatus.Ended);
+        persisted.EndReason.Should().Be(reject ? CallEndReasonKind.Rejected : CallEndReasonKind.Hangup);
+        persisted.EndedByUserId.Should().Be(2);
         messages.Verify(c => c.PostCallSystemMessageAsync(
             It.Is<PostCallSystemMessageRequest>(r => r.Person.CallerUserId == 1 && r.Person.CalleeUserId == 2),
             null, null, It.IsAny<CancellationToken>()), Times.Once);
