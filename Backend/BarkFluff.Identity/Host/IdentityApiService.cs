@@ -35,14 +35,31 @@ public partial class IdentityApiService : BarkFluff.Proto.Identity.IdentityApi.I
     private readonly MetricsCollector _metrics;
     private readonly RequestContext _requestContext;
     private readonly AuthenticationService? _authentication;
+    private readonly SignInScenarioService? _signIn;
+    private readonly PasswordRecoveryScenarioService? _passwordRecovery;
+    private readonly OtpVerificationScenarioService? _otpVerification;
+    private readonly AuthenticationChallengeCompletionService? _challengeCompletion;
 
-    public IdentityApiService(IMediator mediator, JwtService jwtService, MetricsCollector metrics, RequestContext requestContext, AuthenticationService? authentication = null)
+    public IdentityApiService(
+        IMediator mediator,
+        JwtService jwtService,
+        MetricsCollector metrics,
+        RequestContext requestContext,
+        AuthenticationService? authentication = null,
+        SignInScenarioService? signIn = null,
+        PasswordRecoveryScenarioService? passwordRecovery = null,
+        OtpVerificationScenarioService? otpVerification = null,
+        AuthenticationChallengeCompletionService? challengeCompletion = null)
     {
         _mediator = mediator;
         _jwtService = jwtService;
         _metrics = metrics;
         _requestContext = requestContext;
         _authentication = authentication;
+        _signIn = signIn;
+        _passwordRecovery = passwordRecovery;
+        _otpVerification = otpVerification;
+        _challengeCompletion = challengeCompletion;
     }
 
     public override async Task<AuthResponse> Auth(AuthRequest request, ServerCallContext context)
@@ -132,7 +149,7 @@ public partial class IdentityApiService : BarkFluff.Proto.Identity.IdentityApi.I
             OptType = request.OtpType,
         };
 
-        return await _authentication!.SetupFactor(request.SecurityProof, request.OtpType,
+        return await _otpVerification!.SetupFactor(request.SecurityProof, request.OtpType,
             () => _mediator.Send(command), context.CancellationToken);
     }
 
@@ -144,12 +161,12 @@ public partial class IdentityApiService : BarkFluff.Proto.Identity.IdentityApi.I
             OtpCode = request.OtpCode
         };
 
-        return _authentication!.ConfirmFactorSetup(request.SecurityProof, () => _mediator.Send(command), context.CancellationToken);
+        return _otpVerification!.ConfirmFactorSetup(request.SecurityProof, () => _mediator.Send(command), context.CancellationToken);
     }
 
     [Authorize(Policy = nameof(TokenType.User))]
     public override Task<DisableOtpVerificationResponse> DisableOtpVerification(DisableOtpVerificationRequest request, ServerCallContext context) =>
-        _authentication!.DisableFactor(request, context.CancellationToken);
+        _otpVerification!.DisableFactor(request, context.CancellationToken);
 
     [Authorize(Policy = nameof(TokenType.User))]
     public override Task<ListOtpVerificationResponse> ListOtpVerification(ListOtpVerificationRequest request, ServerCallContext context)
