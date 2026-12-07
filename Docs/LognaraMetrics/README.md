@@ -132,16 +132,16 @@
 | `call_events_subscriptions_active` | Активных подписок на события звонка | подписок | gauge | avg |  | Датчик текущего числа подписок. | BarkFluff.Calls\Host\CallsApiService.cs:68 BarkFluff.Calls\Host\CallsApiService.cs:81 BarkFluff.Calls\Program.cs:182 |
 | `call_events_subscriptions_closed` | Закрытых подписок на события звонка | подписок | delta | sum |  |  | BarkFluff.Calls\Host\CallsApiService.cs:80 |
 | `call_events_subscriptions_opened` | Открытых подписок на события звонка | подписок | delta | sum |  |  | BarkFluff.Calls\Host\CallsApiService.cs:67 |
-| `call_system_message_errors` | Ошибок системных сообщений звонка | ошибок | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:610 |
-| `calls_answered` | Отвеченных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:178 |
-| `calls_ended` | Завершённых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:289 |
-| `calls_initiated` | Начатых звонков | звонков | delta | sum |  | CallLifecycleHandler создал звонок. | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:144 |
-| `calls_initiated_direct` | Начатых личных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:145 |
-| `calls_initiated_group` | Начатых групповых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:145 |
-| `calls_joined` | Присоединений к звонку | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:219 |
-| `calls_missed` | Пропущенных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:476 |
-| `calls_rejected` | Отклонённых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:262 |
-| `calls_room_finished` | Завершённых комнат звонка (LiveKit room) | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallLifecycleHandler.cs:495 |
+| `call_system_message_errors` | Ошибок системных сообщений звонка | ошибок | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallNotifications.cs:120 |
+| `calls_answered` | Отвеченных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallParticipationHandler.cs:65 |
+| `calls_ended` | Завершённых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallTerminationHandler.cs:97 |
+| `calls_initiated` | Начатых звонков | звонков | delta | sum |  | InitiateCallHandler создал звонок. | BarkFluff.Calls\Features\CallLifecycle\InitiateCallHandler.cs:139 |
+| `calls_initiated_direct` | Начатых личных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\InitiateCallHandler.cs:140 |
+| `calls_initiated_group` | Начатых групповых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\InitiateCallHandler.cs:140 |
+| `calls_joined` | Присоединений к звонку | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallParticipationHandler.cs:105 |
+| `calls_missed` | Пропущенных звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallTerminationHandler.cs:125 |
+| `calls_rejected` | Отклонённых звонков | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallTerminationHandler.cs:72 |
+| `calls_room_finished` | Завершённых комнат звонка (LiveKit room) | звонков | delta | sum |  |  | BarkFluff.Calls\Features\CallLifecycle\CallTerminationHandler.cs:143 |
 | `chat_member_kicked` | Обработанных событий исключения из чата | событий | delta | sum |  | ChatMemberKickedConsumer. | BarkFluff.Calls\Consumers\ChatMemberKickedConsumer.cs:28 |
 | `grpc_request_duration_ms_total` | Суммарная длительность gRPC-вызовов | мс | delta | sum |  | Время обработки вызовов (в т.ч. ошибочных), мс. | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:37 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:43 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:63 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:78 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:94 |
 | `grpc_requests_errors` | Ошибок gRPC-вызовов (неожиданная ошибка) | запросов | delta | sum |  | Иное исключение (сбойный баг/инфраструктура). | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:79 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:95 |

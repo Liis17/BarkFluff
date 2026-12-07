@@ -10,17 +10,17 @@
 
 ## Жизненный цикл и медиа
 
-- `Features/CallLifecycle/CallLifecycleHandler.cs` проверяет и выполняет переходы состояния для приглашения, входа, принятия/отклонения, завершения, истории и активных звонков.
+- `Features/CallLifecycle/` разделяет сценарии: `InitiateCallHandler` начинает звонок; `CallParticipationHandler` принимает, подключает и меняет качество; `CallTerminationHandler` отклоняет и завершает звонки, обрабатывает таймаут и LiveKit webhooks; `CallQueriesHandler` читает историю и активные звонки. gRPC, sweeper и webhook вызывают соответствующий обработчик напрямую. Общие проверки прав и загрузку участников выполняет `CallAccess`, уведомления и системные сообщения — `CallNotifications`. Регистрация `AddCallLifecycle` задаёт scoped lifetime: обработчики используют один `CallsContext` в scope.
 - `CallSession` хранится в PostgreSQL. База ограничивает число активных личных звонков для участника и активных групповых звонков для чата.
 - `LiveKitTokenService` подписывает токены комнаты; управление комнатами использует серверный API LiveKit. Клиентское медиа не проходит через Calls.
 - `LiveKit:Url` — внутренний адрес (`ws://livekit:7880`) только для серверного `RoomServiceClient`. В `livekit_url` ответов Initiate/Accept/Join клиент получает `LiveKit:PublicUrl` (публичный `wss://`, тот же, что в Beacon).
-- Webhook `/livekit/webhook` завершает записи комнаты и сообщает о входе/выходе участника. Таймаут звонка обрабатывает `CallRingTimeoutSweeper`.
+- `Host/LiveKitWebhookEndpoint.cs` регистрирует webhook `/livekit/webhook`, который завершает записи комнаты и сообщает о входе/выходе участника. Таймаут звонка обрабатывает `CallRingTimeoutSweeper`.
 - События звонков идут через RabbitMQ; отдельная очередь с `InstanceId.Current` доставляет их локальным потокам устройств на каждом инстансе. При завершении Calls записывает системное сообщение через Messages.
 
-Инициирование, принятие и вход в личный звонок требуют статуса Active у собеседника. `CallLifecycleHandler` получает профиль через Users server client, настроенный для Calls, и отклоняет restricted peer через `UserUnavailableException`; проверка при Accept/Join закрывает блокировку, произошедшую после создания звонка. Групповые звонки не проверяют весь состав участников.
+Инициирование, принятие и вход в личный звонок требуют статуса Active у собеседника. `CallAccess` получает профиль через Users server client, настроенный для Calls, и отклоняет restricted peer через `UserUnavailableException`; проверка при Accept/Join закрывает блокировку, произошедшую после создания звонка. Групповые звонки не проверяют весь состав участников.
 
-Текущие ограничения `CallLifecycleHandler`: групповая история включает только звонки, инициированные текущим пользователем; `GetActiveCalls` проверяет членство, но не заполняет `participant_user_ids`. Наличие полей proto не означает их заполнение.
+Текущие ограничения `CallQueriesHandler`: групповая история включает только звонки, инициированные текущим пользователем; `GetActiveCalls` проверяет членство, но не заполняет `participant_user_ids`. Наличие полей proto не означает их заполнение.
 
-Основные файлы: `Host/CallsApiService.cs`, `Features/CallLifecycle/CallLifecycleHandler.cs`, `Services/LiveKitTokenService.cs`, `Services/CallEventDispatcher.cs`, `Consumers/CallEventDeliveryConsumer.cs`, `BackgroundServices/CallRingTimeoutSweeper.cs`, `Persistence/CallsContext.cs`.
+Основные файлы: `Host/CallsApiService.cs`, `Features/CallLifecycle/`, `Services/LiveKitTokenService.cs`, `Services/CallEventDispatcher.cs`, `Consumers/CallEventDeliveryConsumer.cs`, `BackgroundServices/CallRingTimeoutSweeper.cs`, `Persistence/CallsContext.cs`.
 
-Тесты: `Tests/BarkFluff.Calls.Tests`. Связанные сервисы: [[Backend/Messages]], [[Backend/Updates]], [[Backend/Settings]].
+Тесты: `Tests/BarkFluff.Calls.Tests`. Повторы клиентских вызовов проверяются с новыми контекстами; подписанный LiveKit webhook и реальный проход sweeper проверяются с изолированной SQLite и общей регистрацией сценариев. Связанные сервисы: [[Backend/Messages]], [[Backend/Updates]], [[Backend/Settings]].
