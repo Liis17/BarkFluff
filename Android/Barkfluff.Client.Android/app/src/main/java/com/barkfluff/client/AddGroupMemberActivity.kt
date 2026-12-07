@@ -89,6 +89,9 @@ class AddGroupMemberActivity : AppCompatActivity() {
                             setResult(RESULT_OK)
                             finish()
                         }
+                        is AddGroupMemberState.PrivacyRestricted -> if (addMemberViewModel.claimPrivacyNotice()) {
+                            Toast.makeText(this@AddGroupMemberActivity, R.string.group_privacy_restricted, Toast.LENGTH_LONG).show()
+                        }
                         is AddGroupMemberState.Uncertain -> {
                             if (addMemberViewModel.claimUncertainNotice()) {
                                 Toast.makeText(this@AddGroupMemberActivity, R.string.group_member_result_uncertain, Toast.LENGTH_LONG).show()

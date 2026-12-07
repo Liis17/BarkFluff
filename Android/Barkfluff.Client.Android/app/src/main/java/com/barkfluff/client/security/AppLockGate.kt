@@ -2,6 +2,7 @@ package com.barkfluff.client.security
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -115,8 +116,21 @@ object AppLockGate {
         controller(activity)?.onLockActivityDestroyed(activity)
     }
 
+    @Volatile
+    private var processController: AppLockController? = null
+
+    internal fun install(controller: AppLockController) {
+        processController = controller
+    }
+
+    // Активности регистрируют launcher-ы в инициализаторах полей, до attachBaseContext:
+    // applicationContext там ещё недоступен, поэтому берём контроллер процесса.
     private fun controller(context: Context): AppLockController? =
-        (context.applicationContext as? BarkFluffApplication)?.appLockController
+        if (context is ContextWrapper && context.baseContext == null) {
+            processController
+        } else {
+            (context.applicationContext as? BarkFluffApplication)?.appLockController
+        }
 
 }
 

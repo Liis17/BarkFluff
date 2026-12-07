@@ -11,6 +11,8 @@ public class EncryptedMessageConfiguration : IEntityTypeConfiguration<EncryptedM
     {
         builder.HasKey(x => x.Id);
 
+        builder.HasIndex(x => new { x.ChatId, x.ServerSequence }).IsUnique();
+
         builder.Property(x => x.Ciphertext).HasColumnType("bytea");
         builder.Property(x => x.Nonce).HasColumnType("bytea");
         builder.Property(x => x.AssociatedData).HasColumnType("bytea");

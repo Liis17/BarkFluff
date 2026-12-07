@@ -301,20 +301,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Chat privado</string>
-    <string name="private_chat_description">Cifrado basado en contraseña. El chat está disponible en todos tus dispositivos.</string>
-    <string name="secret_chat_description">Cifrado de extremo a extremo mediante Signal Protocol. Vinculado a un dispositivo del interlocutor.</string>
-    <string name="encrypted_chat_type">Tipo de chat</string>
-    <string name="encrypted_chat_type_private">Privado</string>
-    <string name="encrypted_chat_type_secret">Secreto</string>
-    <string name="encrypted_chat_peer">Interlocutor</string>
-    <string name="encrypted_chat_peer_device">Dispositivo del interlocutor</string>
-    <string name="encrypted_chat_create">Crear chat</string>
-    <string name="encrypted_chat_new_title">Nuevo chat cifrado</string>
-    <string name="hint_peer_user_id">ID de usuario</string>
-    <string name="hint_passphrase">Frase de contraseña</string>
     <string name="encrypted_chat_passphrase_helper">Mínimo 6 caracteres. Comparte la frase por un canal seguro</string>
-    <string name="encrypted_chat_initial_helper">Se enviará junto con la invitación</string>
-    <string name="hint_first_message">Primer mensaje</string>
     <string name="hint_encrypted_message">Mensaje cifrado</string>
     <string name="hint_secret_message">Mensaje secreto</string>
 
@@ -341,9 +328,6 @@
     <string name="search_users_title">Buscar usuarios</string>
     <string name="search_users_prompt_title">¿A quién buscas?</string>
     <string name="search_users_hint_long">Introduce nombre, apellido o usuario (mínimo 3 caracteres)</string>
-    <string name="search_private_hint">Buscar un usuario para un chat privado</string>
-    <string name="search_private_title">¿Quién se unirá al chat privado?</string>
-    <string name="search_private_description">Elige un usuario para iniciar un chat privado</string>
     <string name="search_too_short">Introduce al menos 3 caracteres</string>
     <string name="search_loading">Buscando usuarios…</string>
     <string name="search_error_title">No se pudo completar la búsqueda</string>
@@ -506,10 +490,13 @@
     <string name="personalization_blur_strength">Intensidad del desenfoque</string>
     <string name="personalization_dim_background">Oscurecer el fondo</string>
     <string name="personalization_folders">Carpetas</string>
-    <string name="personalization_compact_folders">Carpetas compactas</string>
-    <string name="personalization_compact_folders_subtitle">Mostrar solo el icono</string>
-    <string name="personalization_folder_tabs_no_outline">Quitar bordes de carpetas</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Mantener solo iconos y resaltado de la carpeta activa</string>
+    <string name="personalization_folder_tab_style">Estilo de pestañas de carpetas</string>
+    <string name="folder_tab_style_underline">Subrayado</string>
+    <string name="folder_tab_style_icon_above">Icono encima del nombre</string>
+    <string name="folder_tab_style_icon_only">Solo iconos</string>
+    <string name="folder_tab_style_tiles">Mosaicos</string>
+    <string name="folder_tab_style_preview_all">Todos</string>
+    <string name="folder_tab_style_preview_work">Trabajo</string>
     <string name="personalization_exclude_from_all">Ocultar chats de «Todos los chats»</string>
     <string name="personalization_exclude_from_all_subtitle">Si un chat está en una carpeta, no se mostrará en la pestaña «Todos los chats»</string>
     <string name="personalization_chat_background">Fondo de los chats</string>
@@ -688,9 +675,29 @@
     <string name="group_members_count">%1$d miembros</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">Sin stickers</string>
-    <string name="stickers_empty_subtitle">Aún no se han añadido paquetes de stickers</string>
     <string name="stickers_load_failed">No se pudieron cargar los stickers</string>
+    <string name="sticker_recent">Recientes</string>
+    <string name="sticker_add_by_link">Añadir por enlace</string>
+    <string name="sticker_link_hint">Enlace o nombre corto del paquete</string>
+    <string name="sticker_empty_title">Aún no hay stickers</string>
+    <string name="sticker_empty_hint">Toca un sticker en un chat para abrir su paquete o pega un enlace a un paquete.</string>
+    <string name="sticker_no_matches">No hay stickers</string>
+    <string name="sticker_open_pack">Abrir paquete</string>
+    <string name="sticker_add_pack">Añadir paquete</string>
+    <string name="sticker_remove_pack">Quitar paquete</string>
+    <string name="sticker_copy_link">Copiar enlace</string>
+    <string name="sticker_link_copied">Copiado</string>
+    <string name="sticker_pack_added">Paquete añadido</string>
+    <string name="sticker_pack_removed">Paquete quitado</string>
+    <string name="sticker_pack_action_failed">No se pudo cambiar el paquete</string>
+    <string name="sticker_pack_limit_exceeded">Has alcanzado el límite de paquetes de stickers añadidos</string>
+    <string name="sticker_pack_not_found">Paquete de stickers no encontrado</string>
+    <string name="sticker_pack_empty">Este paquete no tiene stickers</string>
+    <string name="sticker_pack_menu">Acciones del paquete</string>
+    <string name="sticker_search_hint">Buscar por emoji…</string>
+    <string name="sticker_tabs_title">Pestañas de paquetes de stickers</string>
+    <string name="sticker_tabs_bottom">Abajo</string>
+    <string name="sticker_tabs_side">Izquierda</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Responder</string>
@@ -835,7 +842,6 @@
     <string name="private_chat_invite_decline">Rechazar</string>
     <string name="private_chat_invite_prompt">%1$s te invita a un chat privado</string>
     <string name="cd_create_chat">Crear chat</string>
-    <string name="private_chat_password_title">Chat privado</string>
     <string name="private_chat_password_hint">Contraseña compartida</string>
     <string name="private_chat_remember_password">Guardar la contraseña en este dispositivo</string>
     <string name="private_chat_lock_description">Chat privado</string>
@@ -1093,29 +1099,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">No hay dispositivos con prekey-bundle</string>
-    <string name="encrypted_devices_load_failed">No se pudieron cargar los dispositivos: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Introduce un ID válido del interlocutor</string>
-    <string name="encrypted_passphrase_too_short">La passphrase debe tener al menos 6 caracteres</string>
     <string name="private_chat_created">Chat privado creado. Espera a que se conecte la otra persona.</string>
     <string name="private_chat_existing_opened">Chat privado existente abierto</string>
     <string name="private_chat_create_failed">No se pudo crear el chat: %1$s</string>
-    <string name="secret_initial_message_required">Introduce el primer mensaje</string>
-    <string name="secret_peer_no_devices">La otra persona no tiene dispositivos con prekey-bundle</string>
     <string name="secret_invite_sent">Invitación al chat secreto enviada. Esperando confirmación.</string>
     <string name="secret_chat_create_failed">No se pudo crear el chat secreto: %1$s</string>
     <string name="private_invite_accepted_by_peer">La otra persona aceptó el chat privado</string>
     <string name="private_invite_declined_by_peer">La otra persona rechazó el chat privado</string>
-    <string name="secret_chat_confirmed">Chat secreto confirmado</string>
-    <string name="secret_chat_declined_by_peer">La otra persona rechazó el chat secreto</string>
     <string name="private_invite_title">Invitación al chat privado</string>
     <string name="private_invite_message">El usuario %1$d te invitó a un chat privado. Introduce la passphrase compartida para descifrarlo.</string>
-    <string name="secret_invite_title">Invitación al chat secreto</string>
-    <string name="secret_invite_message">El usuario %1$d (dispositivo %2$s) quiere iniciar un chat secreto con este dispositivo.\n\nUsa Signal Double Ratchet: los mensajes solo son visibles en este dispositivo y no se guardan en el servidor.</string>
     <string name="private_chat_accepted">Chat privado aceptado</string>
     <string name="private_chat_accept_failed">No se pudo aceptar el chat: %1$s</string>
-    <string name="secret_chat_started">Chat secreto iniciado</string>
-    <string name="secret_chat_accept_failed">No se pudo aceptar: %1$s</string>
     <string name="passphrase_dialog_title">Introduce la passphrase</string>
     <string name="private_chat_accept_message">Este chat está cifrado con una contraseña compartida. Introduce la passphrase para aceptar la solicitud.</string>
     <string name="private_chat_unlock_message">Este chat está cifrado con una contraseña compartida. Introduce la passphrase para descifrar el historial.</string>
@@ -1125,11 +1119,7 @@
     <string name="private_chat_history_load_failed">No se pudo cargar el historial: %1$s</string>
     <string name="private_chat_message_send_failed">No se pudo enviar: %1$s</string>
     <string name="chat_open_failed_detail">No se pudo abrir el chat: %1$s</string>
-    <string name="private_chat_password_description">Ambos participantes necesitan la contraseña compartida para descifrar los mensajes.</string>
-    <string name="private_chat_password_too_short">La contraseña debe tener al menos 6 caracteres</string>
     <string name="private_chat_open_failed">No se pudo abrir el chat privado: %1$s</string>
-    <string name="private_chat_create_uncertain_title">Se desconoce si se creó el chat privado</string>
-    <string name="private_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
     <string name="encrypted_chat_create_uncertain_title">Se desconoce si se creó el chat</string>
     <string name="encrypted_chat_create_uncertain">La solicitud podría haber creado el chat, pero se perdió la respuesta. Comprueba tu lista de chats antes de intentarlo otra vez.</string>
 
@@ -1644,4 +1634,56 @@
     <string name="app_lock_notification_hidden">Mensaje oculto mientras la aplicación está bloqueada.</string>
     <string name="app_lock_notification_action_pending">Desbloquea la aplicación para confirmar una acción de notificación.</string>
     <string name="widget_app_locked">Desbloquea la aplicación para ver los chats.</string>
+    <string name="chat_action_failed">No se pudo completar la acción</string>
+    <string name="chat_list_action_unsupported">El servidor no admite esta acción</string>
+    <string name="chat_pin_limit">Puedes fijar hasta 10 chats</string>
+    <string name="chat_action_pin">Fijar</string>
+    <string name="chat_action_unpin">Desfijar</string>
+    <string name="chat_action_mark_read">Marcar como leído</string>
+    <string name="chat_action_mark_unread">Marcar como no leído</string>
+    <string name="chat_action_mute">Silenciar notificaciones</string>
+    <string name="chat_action_unmute">Activar notificaciones</string>
+    <string name="chat_action_archive">Archivar</string>
+    <string name="chat_action_unarchive">Desarchivar</string>
+    <string name="chat_action_delete">Eliminar chat</string>
+    <string name="chat_action_leave">Salir del grupo</string>
+    <string name="chat_delete_title">¿Eliminar chat?</string>
+    <string name="chat_delete_message">El chat se quitará de tu lista.</string>
+    <string name="chat_delete_for_both">Eliminar también para %1$s</string>
+    <string name="chat_delete_action">Eliminar</string>
+    <string name="chat_leave_title">¿Salir del grupo?</string>
+    <string name="chat_leave_message">Dejarás de recibir mensajes del grupo.</string>
+    <string name="chat_leave_action">Salir</string>
+    <string name="chat_pinned">Fijado</string>
+    <string name="archive_title">Archivo</string>
+    <string name="archive_empty">El archivo está vacío</string>
+    <string name="new_private_chat_title">Nuevo chat privado</string>
+    <string name="new_secret_chat_title">Nuevo chat secreto</string>
+    <string name="new_chat_change_user">Cambiar</string>
+    <string name="new_chat_create_private">Crear chat privado</string>
+    <string name="new_chat_create_secret">Crear chat secreto</string>
+    <string name="secret_chat_greeting_label">Saludo</string>
+    <string name="secret_chat_greeting_helper">Opcional. La otra persona lo verá en la invitación</string>
+    <string name="secret_invite_notification_text">Nueva invitación a un chat secreto</string>
+    <string name="secret_invite_incoming_plain">%1$s quiere iniciar un chat secreto contigo</string>
+    <string name="secret_invite_incoming_greeting">%1$s quiere iniciar un chat secreto contigo: «%2$s»</string>
+    <string name="secret_invite_waiting">Esperando confirmación</string>
+    <string name="secret_invite_unavailable">Esta invitación ya no está disponible</string>
+    <string name="secret_invite_reject_failed">No se pudo rechazar la invitación</string>
+    <string name="secret_invite_cancel_title">¿Cancelar la invitación?</string>
+    <string name="secret_invite_cancel_message">El chat desaparecerá aquí. El destinatario puede ver la invitación hasta que caduque y no se puede retirar.</string>
+    <string name="secret_invite_cancel_confirm">Cancelar invitación</string>
+    <string name="secret_invite_cancel_failed">No se pudo cancelar la invitación</string>
+    <string name="secret_invite_resolved_accepted">El destinatario aceptó la invitación al chat secreto</string>
+    <string name="secret_invite_resolved_declined">El destinatario rechazó la invitación al chat secreto</string>
+    <string name="secret_chat_icon_description">Chat secreto</string>
+    <string name="privacy_section_chats">Creación de chats</string>
+    <string name="privacy_group_invite_permission">Quién puede añadirme a grupos</string>
+    <string name="privacy_private_chat_permission">Quién puede iniciar un chat privado conmigo</string>
+    <string name="privacy_secret_chat_permission">Quién puede iniciar un chat secreto conmigo</string>
+    <string name="encrypted_chat_create_failed_title">No se pudo crear el chat</string>
+    <string name="private_chat_privacy_restricted">Este usuario no permite chats privados.</string>
+    <string name="secret_chat_privacy_restricted">Este usuario no permite chats secretos.</string>
+    <string name="group_privacy_restricted">Este usuario no permite que lo añadan a grupos.</string>
+    <string name="secret_chat_invite_refused">El servidor rechazó la invitación. Actualiza la aplicación o inténtalo más tarde.</string>
 </resources>

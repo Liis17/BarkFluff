@@ -88,6 +88,7 @@ public class Program
         builder.Services.AddTransient<ChatsStorage>();
         builder.Services.AddScoped<ChatCache>();
         builder.Services.AddTransient<MessagesStorage>();
+        builder.Services.AddTransient<MessageHistoryStorage>();
         builder.Services.AddTransient<PinnedMessagesStorage>();
         builder.Services.AddTransient<EncryptedMessagesStorage>();
         builder.Services.AddTransient<FederatedReadStatesStorage>();
@@ -97,6 +98,7 @@ public class Program
         builder.Services.AddSingleton<SecretMessageBuffer>();
         builder.Services.AddSingleton<PrivateChatInviteStore>();
         builder.Services.AddTransient<MessageQueueSender>();
+        builder.Services.AddTransient<ChatListStateService>();
         builder.Services.AddTransient<EncryptedMessageQueueSender>();
         builder.Services.AddTransient<SecretMessageQueueSender>();
         builder.Services.AddTransient<ReadByQueueSender>();

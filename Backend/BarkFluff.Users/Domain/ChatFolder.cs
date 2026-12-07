@@ -17,6 +17,9 @@ public class ChatFolder
 
     public string? FolderIcon { get; set; }
 
+    // Имя векторной иконки из пака Icons/ без расширения; NULL — не задана. См. ChatFolderIconKey.
+    public string? FolderIconKey { get; set; }
+
     public Guid[] ChatList { get; set; } = [];
 
     public int SortOrder { get; set; }

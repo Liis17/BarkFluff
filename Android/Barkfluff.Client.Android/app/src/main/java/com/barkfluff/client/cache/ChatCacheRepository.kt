@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.withTransaction
+import com.barkfluff.client.history.MessageHistoryStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import barkfluff.shared.Shared
@@ -291,6 +292,12 @@ data class CachedChatEntity(
     @ColumnInfo(defaultValue = "''") val remotePeerServerName: String = "",
     @ColumnInfo(defaultValue = "0") val isFederated: Boolean = false,
     @ColumnInfo(defaultValue = "0") val federatedStatusNumber: Int = 0,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val pinnedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val markedUnread: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val muted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val mutedUntil: Long = 0L,
 )
 
 @Entity(tableName = "federated_first_messages", primaryKeys = ["scopeId", "targetUuid"])
@@ -389,7 +396,8 @@ data class CachedChatFolderEntity(
     val folderName: String,
     val folderIcon: String,
     val chatIds: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    @ColumnInfo(defaultValue = "''") val folderIconKey: String = "",
 )
 
 @Entity(tableName = "cached_chat_displays", primaryKeys = ["scopeId", "chatId"])
@@ -1133,9 +1141,12 @@ interface ChatCacheDao {
         OutgoingMessageEntity::class,
         OutgoingAttachmentEntity::class,
         PendingMessageReadEntity::class,
-        PendingChatReadRangeEntity::class
+        PendingChatReadRangeEntity::class,
+        CachedHistoryChatStateEntity::class,
+        CachedHistoryChunkEntity::class,
+        CachedHistorySlotEntity::class
     ],
-    version = 12,
+    version = 15,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -1143,6 +1154,7 @@ abstract class ChatCacheDatabase : RoomDatabase() {
     abstract fun outgoingDao(): OutgoingMessageDao
     abstract fun pendingReadDao(): PendingMessageReadDao
     abstract fun pendingChatReadRangeDao(): PendingChatReadRangeDao
+    abstract fun chatHistoryDao(): ChatHistoryDao
 }
 
 class ChatCacheRepository(context: Context, private val secretChats: com.barkfluff.client.repository.SecretChatRepository? = null) : FederatedFirstMessageCache {
@@ -1171,6 +1183,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     private val _clearedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val clearedEvents = _clearedEvents.asSharedFlow()
+
+    /** Постоянная история по чанкам для аккаунта [scope]; записи внутри Room разделены по scope. */
+    fun messageHistoryStore(scope: CacheScope): MessageHistoryStore =
+        RoomMessageHistoryStore(scope.id) { database() }
 
     /**
      * Экран чата подтвердил прочтение. Сервер не рассылает ReadBy для уже прочитанных сообщений,
@@ -3152,6 +3168,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val scope = CacheScope.from(GlobalParam(appContext))
         val db = database()
         db.withTransaction {
+            val historyDao = db.chatHistoryDao()
+            historyDao.deleteAllSlots()
+            historyDao.deleteAllChunks()
+            historyDao.deleteAllStates()
             val dao = db.cacheDao()
             if (dao.legacyMessageEditVersionBackfill()?.legacyPayloadBackfillPending == true) {
                 preserveEditVersionsBeforeHistoryClear(db, dao)
@@ -3296,7 +3316,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12,
+                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             )
             .build()
     }
@@ -3524,6 +3544,12 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             remotePeerServerName = remotePeerServerName,
             isFederated = isFederated,
             federatedStatusNumber = federatedStatus.ordinal,
+            archived = archived,
+            pinned = pinned,
+            pinnedAt = pinnedAt,
+            markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
 
     private fun CachedChatEntity.toChatData(): ChatSummary {
@@ -3563,7 +3589,13 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             isFederated = isFederated,
             federatedStatus = FederatedChatStatus.values().getOrElse(federatedStatusNumber) {
                 FederatedChatStatus.UNSPECIFIED
-            }
+            },
+            archived = archived,
+            pinned = pinned,
+            pinnedAt = pinnedAt,
+            markedUnread = markedUnread,
+            muted = muted,
+            mutedUntil = mutedUntil,
         )
     }
 
@@ -3595,7 +3627,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatIds.joinToString(SEPARATOR),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     private fun CachedChatFolderEntity.toChatFolder() = ChatFolder(
@@ -3603,7 +3636,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatIds.toStringList(),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     private fun String.toLongList(): List<Long> =
@@ -3771,6 +3805,54 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                         "bindingId TEXT NOT NULL, generation INTEGER NOT NULL, deleted INTEGER NOT NULL, " +
                         "plaintext TEXT, ciphertext BLOB, nonce BLOB, " +
                         "PRIMARY KEY(scopeId, deviceId, chatId, kind))"
+                )
+            }
+        }
+
+        /** Архив, закрепление и отметка «непрочитанный» чатов, иконка папки. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinnedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN markedUnread INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chat_folders ADD COLUMN folderIconKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** Уведомления чата и срок отключения: значок заглушения и правило возврата из архива. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_chats ADD COLUMN mutedUntil INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * Только новые таблицы постоянной истории по чанкам; существующие строки и индексы не меняются.
+         * Схема совпадает с сущностями MessageHistoryCacheEntities.kt (проверяется runMigrationsAndValidate).
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_chat_states (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, " +
+                        "serverScopeId TEXT NOT NULL, lastChunkId INTEGER NOT NULL, lastChunkHash TEXT NOT NULL, " +
+                        "observedRevision INTEGER NOT NULL, highWater INTEGER NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_chunks (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, chunkId INTEGER NOT NULL, " +
+                        "firstSequence INTEGER NOT NULL, lastSequence INTEGER NOT NULL, hash TEXT NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType, chunkId))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_history_slots (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, chatType INTEGER NOT NULL, chunkId INTEGER NOT NULL, " +
+                        "sequence INTEGER NOT NULL, messageId INTEGER NOT NULL, deleted INTEGER NOT NULL, " +
+                        "payloadKind INTEGER NOT NULL, payload BLOB NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId, chatType, chunkId, sequence))"
                 )
             }
         }

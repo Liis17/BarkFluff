@@ -38,6 +38,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.webkit.MimeTypeMap
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -49,6 +50,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.lifecycleScope
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
@@ -93,6 +95,7 @@ import com.barkfluff.client.domain.model.FederatedChatStatus
 import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.grpc.MediaHttpTransport
 import com.barkfluff.client.grpc.RealtimeService
+import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.adapter.StickerPanelAdapter
@@ -110,7 +113,10 @@ import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.KeyboardHeightTracker
 import com.barkfluff.client.utils.StickerCache
+import com.barkfluff.client.stickers.StickerLinkDialog
+import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.stickers.StickerPanelController
+import com.barkfluff.client.stickers.StickerPanelTabs
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.utils.MarkdownRenderer
 import com.barkfluff.client.utils.MessageItemAnimator
@@ -174,6 +180,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private lateinit var globalParam: GlobalParam
     @Inject lateinit var realtimeService: RealtimeService
     @Inject lateinit var privateChatRepository: PrivateChatRepository
+    @Inject lateinit var messageHistoryHub: MessageHistoryHub
     @Inject lateinit var secretChatRepository: SecretChatRepository
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
     @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
@@ -204,6 +211,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var regularChatStarted: Boolean = false
     private var otherUserId: Long = 0L
     private var peerAccountStatus: AccountStatus = AccountStatus.ACTIVE
+    private var peerIsBot: Boolean = false
     private var peerStatusLookupUserId: Long = 0L
     private var currentUserId: Long = 0L
     private var supportsDrafts: Boolean = false
@@ -273,8 +281,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private var inputPanelState = InputPanelState.NONE
     private var lastKnownKeyboardHeight = 0
     private var isTransitioningToStickers = false
+    /** Раздел, к которому прокрутила лента после тапа по вкладке; подсветка не следует за лентой до ручной прокрутки. */
+    private var stickerTabScrollTarget: String? = null
     private lateinit var stickerPanelAdapter: StickerPanelAdapter
     private lateinit var stickerPanelController: StickerPanelController
+    private lateinit var stickerPanelTabs: StickerPanelTabs
 
     // Callback назад — включён только когда стикер-панель или оверлей открыты
     private lateinit var backCallback: OnBackPressedCallback
@@ -315,6 +326,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     companion object {
+        private const val STICKER_PACK_TAG = StickerPackSheet.TAG
         private const val TAG = "ChatActivity"
         private const val IMAGE_PICKER_TAG = "ImagePickerBottomSheet"
         private const val EXTRA_CHAT_ID = "chat_id"
@@ -359,6 +371,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         const val KIND_REGULAR = 0
         const val KIND_PRIVATE = 1
         const val KIND_SECRET = 2
+        private const val CHAT_MENU_MUTE = 1
+        private const val CHAT_MENU_PRIVATE_CHAT = 2
+        private const val CHAT_MENU_SECRET_CHAT = 3
 
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
@@ -617,7 +632,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.replyPreviewBar.visibility = View.GONE
         binding.editPreviewBar.visibility = View.GONE
         binding.sendButton.setOnTouchListener(null)
-        binding.sendButton.setImageResource(R.drawable.icon_send)
+        binding.sendButton.setImageResource(R.drawable.icon_send_plane)
         binding.sendButton.contentDescription = getString(R.string.cd_send)
         binding.messageEditText.hint = getString(R.string.federated_first_message_hint)
         // Room owns the first message and its operation ID, including across recreate().
@@ -1161,6 +1176,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     globalParam = globalParam,
                     chatId = chatId,
                     chatDirectoryGateway = chatDirectoryGateway,
+                    messageHistoryHub = messageHistoryHub,
                 )
                     .start(
                         inviteState,
@@ -1526,6 +1542,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             if (otherUserId != userId) return@launch
             val wasRestricted = peerAccountStatus != AccountStatus.ACTIVE
             peerAccountStatus = user.accountStatus
+            peerIsBot = user.isBot
             if (peerAccountStatus != AccountStatus.ACTIVE) {
                 applyRestrictedPeer()
             } else if (wasRestricted) {
@@ -1844,6 +1861,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
 
                 override fun isSelectionActive(): Boolean = viewModel.state.value.selection.isActive
+
+                override fun onStickerPackRequested(fileId: String): Boolean {
+                    if (viewModel.state.value.selection.isActive) return false
+                    openStickerPack(StickerPackSheet.Source.FILE, fileId)
+                    return true
+                }
 
                 override fun onCancelOutgoing(operationId: String) {
                     viewModel.dispatch(ChatIntent.CancelOutgoing(operationId))
@@ -2349,6 +2372,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 WindowInsetsControllerCompat(window, binding.chatRootLayout).show(WindowInsetsCompat.Type.ime())
             }
         }
+        // Фокус в поле ввода при открытой панели (клавиатура уже видна от поля поиска): onClick на первом
+        // тапе неактивного EditText не приходит, поэтому панель закрывает фокус, а не тап.
+        binding.messageEditText.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && inputPanelState == InputPanelState.STICKER_PANEL) {
+                hideStickerPanel()
+                inputPanelState = InputPanelState.KEYBOARD
+            }
+        }
 
         binding.clearAttachmentsButton.setOnClickListener {
             pendingPastedImages.clear()
@@ -2437,7 +2468,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.sendButton.isEnabled = !composer.isVoiceStaging && !composer.isSending && !composer.isRestoring && !composer.isRestoringAttachments
         sendButtonVoiceMode = shouldShowVoiceButton()
         binding.sendButton.setImageResource(
-            if (sendButtonVoiceMode) R.drawable.icon_voice else R.drawable.icon_send
+            if (sendButtonVoiceMode) R.drawable.icon_voice else R.drawable.icon_send_plane
         )
         binding.sendButton.contentDescription = getString(
             if (sendButtonVoiceMode) R.string.cd_record_voice else R.string.cd_send
@@ -2692,6 +2723,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     return@KeyboardHeightTracker
                 }
                 if (inputPanelState == InputPanelState.STICKER_PANEL) {
+                    // Клавиатуру открыло поле поиска панели: панель остаётся на месте.
+                    if (binding.stickerSearchInput.hasFocus()) return@KeyboardHeightTracker
                     hideStickerPanel()
                 }
                 inputPanelState = InputPanelState.KEYBOARD
@@ -2710,23 +2743,52 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun setupStickerPanel() {
         stickerPanelAdapter = StickerPanelAdapter(
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
-            onStickerClick = { sticker ->
-                sendStickerMessage(sticker)
-            },
-            onStickerLongPress = { sticker ->
-                showStickerPreview(sticker)
-            },
+            onStickerClick = ::sendStickerFromPanel,
+            onStickerLongPress = { sticker -> showStickerPreview(sticker) },
+            onSectionOpen = { packId -> openStickerPack(StickerPackSheet.Source.ID, packId) },
+            onAddByLink = ::showAddStickerByLinkDialog,
             onRetry = { stickerPanelController.retry() },
+        )
+
+        stickerPanelTabs = StickerPanelTabs(
+            body = binding.stickerPanelBody,
+            main = binding.stickerPanelMain,
+            tabsView = binding.stickerTabsRecyclerView,
+            getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
+            onTabClick = ::scrollStickerFeedToSection,
+            onAddByLink = ::showAddStickerByLinkDialog,
         )
 
         stickerPanelController = StickerPanelController(
             scope = lifecycleScope,
             gateway = stickerGateway,
-            loadCache = StickerCache::loadPanelData,
-            saveCache = StickerCache::savePanelData,
-            clearCache = StickerCache::clear,
-            render = { items -> stickerPanelAdapter.submitList(items) },
+            loadCache = StickerCache::loadPacks,
+            saveCache = StickerCache::savePacks,
+            clearCache = StickerCache::clearPacks,
+            recentStickerIds = { StickerCache.recentStickerIds(globalParam.userId) },
+            recentTitle = getString(R.string.sticker_recent),
+            render = { items ->
+                stickerPanelAdapter.submitList(items)
+                stickerPanelTabs.submit(items.filterIsInstance<StickerPanelItem.SectionHeader>())
+            },
         )
+
+        binding.stickerSearchInput.doAfterTextChanged { text ->
+            // Новый запрос перестраивает ленту: прошлая цель прокрутки больше не актуальна.
+            stickerTabScrollTarget = null
+            stickerPanelController.setQuery(text?.toString().orEmpty())
+        }
+
+        // Результат окна набора: стикер уходит в чат.
+        supportFragmentManager.setFragmentResultListener(StickerPackSheet.RESULT_KEY, this) { _, result ->
+            result.getByteArray(StickerPackSheet.RESULT_STICKER)?.let { bytes ->
+                sendStickerFromPanel(barkfluff.files.FilesApiOuterClass.StickerInfo.parseFrom(bytes))
+            }
+        }
+        // Изменение списка добавленных наборов: панель перечитывает их. Отдельный ключ, чтобы не терять сигнал при отправке стикера.
+        supportFragmentManager.setFragmentResultListener(StickerPackSheet.PACKS_CHANGED_KEY, this) { _, _ ->
+            stickerPanelController.onPacksChanged()
+        }
 
         binding.stickerPreviewOverlay.setOnClickListener {
             hideStickerPreview()
@@ -2737,7 +2799,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             override fun getSpanSize(position: Int): Int {
                 return when (stickerPanelAdapter.getItemViewType(position)) {
                     StickerPanelAdapter.VIEW_TYPE_STICKER -> 1
-                    else -> 4 // PackHeader, Loading, Empty, Error — full width
+                    else -> 4 // Заголовки разделов, пустое состояние, статусы — на всю ширину
                 }
             }
         }
@@ -2750,9 +2812,25 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     val position = parent.getChildAdapterPosition(view)
                     if (position <= 0) return
                     val item = stickerPanelAdapter.currentList.getOrNull(position) ?: return
-                    if (item is StickerPanelItem.PackHeader) {
+                    if (item is StickerPanelItem.SectionHeader) {
                         outRect.top = (15 * resources.displayMetrics.density).toInt()
                     }
+                }
+            })
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) stickerTabScrollTarget = null
+                }
+
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    val visibleSection = sectionIdAt(gridLayoutManager.findFirstVisibleItemPosition())
+                    val target = stickerTabScrollTarget
+                    if (target != null) {
+                        // Лента ещё едет к разделу, выбранному вкладкой: подсветку не трогаем.
+                        if (visibleSection != target) return
+                        stickerTabScrollTarget = null
+                    }
+                    stickerPanelTabs.setActive(visibleSection)
                 }
             })
         }
@@ -2771,6 +2849,46 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
+    }
+
+    /** Раздел ленты, которому принадлежит позиция (заголовок или стикер); для подсветки вкладок. */
+    private fun sectionIdAt(position: Int): String? {
+        if (position == RecyclerView.NO_POSITION) return null
+        val items = stickerPanelAdapter.currentList
+        for (index in minOf(position, items.lastIndex) downTo 0) {
+            when (val item = items[index]) {
+                is StickerPanelItem.SectionHeader -> return item.sectionId
+                is StickerPanelItem.Sticker -> return item.sectionId
+                else -> Unit
+            }
+        }
+        return null
+    }
+
+    private fun scrollStickerFeedToSection(sectionId: String) {
+        val index = stickerPanelAdapter.currentList.indexOfFirst {
+            it is StickerPanelItem.SectionHeader && it.sectionId == sectionId
+        }
+        if (index < 0) return
+        stickerTabScrollTarget = sectionId
+        (binding.stickerPanelRecyclerView.layoutManager as GridLayoutManager).scrollToPositionWithOffset(index, 0)
+        stickerPanelTabs.setActive(sectionId)
+    }
+
+    private fun sendStickerFromPanel(sticker: barkfluff.files.FilesApiOuterClass.StickerInfo) {
+        StickerCache.addRecentSticker(globalParam.userId, sticker.id)
+        sendStickerMessage(sticker)
+    }
+
+    private fun openStickerPack(source: StickerPackSheet.Source, value: String) {
+        if (supportFragmentManager.findFragmentByTag(STICKER_PACK_TAG) != null) return
+        StickerPackSheet.newInstance(source, value, allowSend = true).show(supportFragmentManager, STICKER_PACK_TAG)
+    }
+
+    private fun showAddStickerByLinkDialog() {
+        StickerLinkDialog.show(this) { shortName ->
+            openStickerPack(StickerPackSheet.Source.SHORT_NAME, shortName)
+        }
     }
 
     private fun showStickerPicker() {
@@ -2794,6 +2912,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         binding.stickerPanelContainer.layoutParams.height = panelHeight
         binding.stickerPanelContainer.visibility = View.VISIBLE
+        stickerPanelTabs.applyLayout(globalParam.stickerTabsLayout)
+        binding.stickerSearchInput.setText("")
+        stickerTabScrollTarget = null
         binding.stickerPanelContainer.requestLayout()
         inputPanelState = InputPanelState.STICKER_PANEL
         backCallback.isEnabled = true
@@ -4040,17 +4161,38 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     /** Контекстное меню чата (кнопка «три точки»): переключение уведомлений. */
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(M3ContextMenu.Item(
-                id = 1,
+        val items = buildList {
+            add(M3ContextMenu.Item(
+                id = CHAT_MENU_MUTE,
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
-            )),
+            ))
+            if (canStartEncryptedChat()) {
+                add(M3ContextMenu.Item(CHAT_MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
+                if (globalParam.secretChatsEnabled) {
+                    add(M3ContextMenu.Item(CHAT_MENU_SECRET_CHAT, getString(R.string.create_chat_secret), R.drawable.icon_security))
+                }
+            }
+        }
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
-            onItemSelected = { toggleChatMute() },
+            onItemSelected = { item ->
+                when (item.id) {
+                    CHAT_MENU_MUTE -> toggleChatMute()
+                    CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
+                    CHAT_MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
+                }
+            },
         )
     }
+
+    /** Только обычный личный чат: не группа, не «Избранное», не бот и не ограниченный аккаунт. */
+    private fun canStartEncryptedChat(): Boolean =
+        intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR &&
+            !isGroupChat && !isSavedMessages &&
+            NewEncryptedChatActivity.canStartWith(otherUserId, peerIsBot, peerAccountStatus == AccountStatus.ACTIVE)
 
     private fun toggleChatMute() {
         val newMuted = !viewModel.state.value.isChatMuted

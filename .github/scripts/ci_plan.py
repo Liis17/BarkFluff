@@ -103,6 +103,10 @@ SERVICES = [
 ]
 
 CLIENT_VERSION = '.github/scripts/client-version.sh'
+# Proto из Shared, которые генерирует Android/core (список sharedProtoFiles в Android/core/build.gradle.kts).
+ANDROID_PROTOS = tuple(f'Shared/BarkFluff.Proto/{name}.proto' for name in (
+    'shared', 'beacon_api', 'calls_api', 'configuration_api', 'developers_api', 'fast_auth_api', 'files_api',
+    'identity_api', 'messages_api', 'navigator_api', 'onliner_api', 'updates_api', 'users_api'))
 CLIENTS = {
     'android': ('Android/Barkfluff.Client.Android/**', 'Android/core/**', 'Android/settings.gradle.kts',
                 'Android/build.gradle.kts', 'Android/gradle.properties', 'Android/gradle/**',
@@ -110,7 +114,7 @@ CLIENTS = {
                 # Legal markdown is packaged into the APK by copyLegalDocs.
                 'Backend/Barkfluff.WebServer/html/legal/**',
                 # Shared SVG icons are converted into drawables by generateSharedIcons.
-                'Icons/**', CLIENT_VERSION),
+                'Icons/**', *ANDROID_PROTOS, CLIENT_VERSION),
     'macos': ('Mac/Barkfluff/**', 'Mac/macos-rebuild.trigger', CLIENT_VERSION),
     'winui': ('Windows/BarkFluff.Client.WinUI/**', 'Windows/BarkFluff.Client.Core/**',
               'Windows/BarkFluff.SignalShim/**',

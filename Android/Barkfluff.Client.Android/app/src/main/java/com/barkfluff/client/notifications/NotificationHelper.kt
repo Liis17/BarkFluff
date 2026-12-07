@@ -1034,6 +1034,81 @@ object NotificationHelper {
         }
     }
 
+    /**
+     * Нейтральное уведомление о входящем секретном инвайте: без имени собеседника и приветствия.
+     * Тап открывает список чатов, где приглашение принимается или отклоняется.
+     */
+    fun showSecretInviteNotification(context: Context, inviteId: String) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        if (inviteId.isBlank()) return
+        postSecretInviteNotification(
+            context,
+            notificationTag = secretInviteNotificationTag(scopeId, inviteId),
+            textRes = R.string.secret_invite_notification_text,
+            priority = NotificationCompat.PRIORITY_HIGH,
+            failureLabel = "secret invite",
+        )
+    }
+
+    /**
+     * Уведомление инициатору: собеседник принял или отклонил его группу инвайтов. Тап открывает список чатов.
+     */
+    fun showSecretInviteResolutionNotification(context: Context, inviteId: String, accepted: Boolean) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        if (inviteId.isBlank()) return
+        postSecretInviteNotification(
+            context,
+            notificationTag = "secret-invite-resolved:$scopeId:$inviteId",
+            textRes = if (accepted) R.string.secret_invite_resolved_accepted else R.string.secret_invite_resolved_declined,
+            priority = NotificationCompat.PRIORITY_DEFAULT,
+            failureLabel = "secret invite resolution",
+        )
+    }
+
+    private fun postSecretInviteNotification(
+        context: Context,
+        notificationTag: String,
+        textRes: Int,
+        priority: Int,
+        failureLabel: String,
+    ) {
+        try {
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                notificationTag.hashCode(),
+                Intent(context, MainActivity::class.java).apply {
+                    action = Intent.ACTION_VIEW
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = NotificationCompat.Builder(context, CHANNEL_CHAT_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.resources.getColor(R.color.primary, null))
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(textRes))
+                .setAutoCancel(true)
+                .setPriority(priority)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setContentIntent(contentIntent)
+            try {
+                NotificationManagerCompat.from(context).notify(notificationTag, 0, builder.build())
+            } catch (e: SecurityException) {
+                Log.w(TAG, "No notification permission", e)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show $failureLabel notification", e)
+        }
+    }
+
+    /** Убирает уведомление инвайта, если он закрыт на другом устройстве, истёк или удалён. */
+    fun cancelSecretInviteNotification(context: Context, inviteId: String) {
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        NotificationManagerCompat.from(context).cancel(secretInviteNotificationTag(scopeId, inviteId), 0)
+    }
+
+    private fun secretInviteNotificationTag(scopeId: String, inviteId: String) = "secret-invite:$scopeId:$inviteId"
+
     fun showIncomingCallNotification(
         context: Context,
         callId: String,

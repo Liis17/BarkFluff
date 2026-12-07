@@ -27,7 +27,8 @@ public class SecretMessageQueueSender
         long recipientUserId,
         Guid recipientDeviceId,
         byte[] initialEnvelope,
-        DateTime sentAt)
+        DateTime sentAt,
+        string inviteGroupId = "")
     {
         var evt = new SecretChatInviteEvent
         {
@@ -37,7 +38,8 @@ public class SecretMessageQueueSender
             RecipientUserId = recipientUserId,
             RecipientDeviceId = recipientDeviceId,
             InitialEnvelope = initialEnvelope,
-            SentAt = sentAt
+            SentAt = sentAt,
+            InviteGroupId = inviteGroupId
         };
 
         await _publishEndpoint.Publish(evt);
@@ -73,7 +75,8 @@ public class SecretMessageQueueSender
         long recipientUserId,
         Guid recipientDeviceId,
         bool accepted,
-        byte[] responseEnvelope)
+        byte[] responseEnvelope,
+        string inviteGroupId = "")
     {
         var evt = new SecretChatInviteResolutionEvent
         {
@@ -83,7 +86,32 @@ public class SecretMessageQueueSender
             RecipientUserId = recipientUserId,
             RecipientDeviceId = recipientDeviceId,
             Accepted = accepted,
-            ResponseEnvelope = responseEnvelope
+            ResponseEnvelope = responseEnvelope,
+            InviteGroupId = inviteGroupId
+        };
+
+        await _publishEndpoint.Publish(evt);
+    }
+
+    /// <summary>
+    /// Сообщает устройству получателя, что группа его инвайтов уже закрыта другим устройством.
+    /// </summary>
+    public virtual async Task SendInviteResolvedElsewhere(
+        string inviteGroupId,
+        string inviteId,
+        long recipientUserId,
+        Guid targetDeviceId,
+        Guid winnerDeviceId,
+        bool accepted)
+    {
+        var evt = new SecretChatInviteResolvedElsewhereEvent
+        {
+            InviteGroupId = inviteGroupId,
+            InviteId = inviteId,
+            RecipientUserId = recipientUserId,
+            TargetDeviceId = targetDeviceId,
+            WinnerDeviceId = winnerDeviceId,
+            Accepted = accepted
         };
 
         await _publishEndpoint.Publish(evt);

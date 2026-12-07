@@ -1,0 +1,21 @@
+# Barkfluff self-hosted node: LiveKit media server for calls.
+# Save it as livekit/livekit.yaml next to docker-compose.yml.
+# Replace LIVEKIT_API_KEY and LIVEKIT_API_SECRET with your own pair (the guide
+# has a command for it) and enter the same pair in Setup: LiveKit ApiKey / ApiSecret.
+
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50200
+  use_external_ip: true
+
+keys:
+  LIVEKIT_API_KEY: LIVEKIT_API_SECRET
+
+# Webhooks LiveKit -> Calls service (HTTP/1.1 listener on 7026).
+webhook:
+  api_key: LIVEKIT_API_KEY
+  urls:
+    - http://calls:7026/livekit/webhook

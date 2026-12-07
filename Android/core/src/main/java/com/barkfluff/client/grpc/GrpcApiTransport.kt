@@ -31,14 +31,21 @@ import com.barkfluff.client.domain.model.MessageSearchPage
 import com.barkfluff.client.domain.model.MessageSearchQuery
 import com.barkfluff.client.domain.model.MessageSearchUnavailableException
 import com.barkfluff.client.domain.model.SearchAttachmentPresence
+import com.barkfluff.client.domain.model.StickerPackErrorException
 import com.barkfluff.client.domain.model.BadgeFeatureUnavailableException
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.domain.model.toDomain
+import com.barkfluff.client.domain.model.toChatListFailure
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.google.protobuf.Timestamp
 import kotlinx.coroutines.CancellationException
 import com.barkfluff.client.security.TlsTransportFactory
 import io.grpc.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -906,6 +913,14 @@ open class GrpcApiTransport(context: Context) {
             remotePeerServerName = remoteMember?.serverName.orEmpty(),
             isFederated = chat.isFederated,
             federatedStatus = chat.federatedStatus.number,
+            archived = chat.archived,
+            pinned = chat.pinned,
+            pinnedAt = if (chat.pinned) chat.pinnedAt.seconds * 1000L + chat.pinnedAt.nanos / 1_000_000L else 0L,
+            markedUnread = chat.markedUnread,
+            muted = chat.muted,
+            mutedUntil = if (chat.muted && chat.hasMutedUntil()) {
+                chat.mutedUntil.seconds * 1000L + chat.mutedUntil.nanos / 1_000_000L
+            } else 0L,
         )
     }
 
@@ -1820,6 +1835,73 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
+    /** Архив, закрепление и отметка «непрочитанный» — ноды без RPC отвечают UNIMPLEMENTED. */
+    suspend fun setChatArchived(chatId: String, archived: Boolean): Result<Unit> =
+        messagesCall("SetChatArchived") { client ->
+            client.setChatArchived(
+                MessagesApiOuterClass.SetChatArchivedRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setArchived(archived)
+                    .build()
+            )
+        }
+
+    suspend fun setChatPinned(chatId: String, pinned: Boolean): Result<Unit> =
+        messagesCall("SetChatPinned", pinOperation = true) { client ->
+            client.setChatPinned(
+                MessagesApiOuterClass.SetChatPinnedRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setPinned(pinned)
+                    .build()
+            )
+        }
+
+    suspend fun setChatMarkedUnread(chatId: String, markedUnread: Boolean): Result<Unit> =
+        messagesCall("SetChatMarkedUnread") { client ->
+            client.setChatMarkedUnread(
+                MessagesApiOuterClass.SetChatMarkedUnreadRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setMarkedUnread(markedUnread)
+                    .build()
+            )
+        }
+
+    /** DeleteChat для личных и приватных чатов; deleteForEveryone недоступен для федеративных. */
+    suspend fun deleteChat(chatId: String, deleteForEveryone: Boolean): Result<Unit> =
+        messagesCall("DeleteChat") { client ->
+            client.deleteChat(
+                MessagesApiOuterClass.DeleteChatRequest.newBuilder()
+                    .setChatId(chatId)
+                    .setDeleteForEveryone(deleteForEveryone)
+                    .build()
+            )
+        }
+
+    suspend fun leaveChat(chatId: String): Result<Unit> =
+        messagesCall("LeaveChat") { client ->
+            client.leaveChat(
+                MessagesApiOuterClass.LeaveChatRequest.newBuilder().setChatId(chatId).build()
+            )
+        }
+
+    private suspend fun messagesCall(
+        operation: String,
+        pinOperation: Boolean = false,
+        call: suspend (MessagesApiGrpcKt.MessagesApiCoroutineStub) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = messagesClient
+            ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+        try {
+            call(client)
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка операции $operation", e)
+            Result.failure(e.toChatListFailure(pinOperation))
+        }
+    }
+
     suspend fun markChatAsReadUpTo(chatId: String, upToMessageId: Long): Result<Boolean> =
         withContext(Dispatchers.IO) {
             try {
@@ -1837,6 +1919,45 @@ open class GrpcApiTransport(context: Context) {
                 // Keep StatusRuntimeException intact so legacy fallback is limited to UNIMPLEMENTED.
                 Result.failure(e)
             }
+        }
+
+    /**
+     * Server stream истории чатов по общему Messages channel. Только явный UNIMPLEMENTED становится
+     * [MessageHistoryUnsupportedException]; permission и transport ошибки остаются как есть для backoff.
+     */
+    fun syncMessageHistory(
+        request: MessagesApiOuterClass.SyncMessageHistoryRequest,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = historyStream { client -> client.syncMessageHistory(request) }
+
+    fun validateMessageChunk(
+        request: MessagesApiOuterClass.ValidateMessageChunkRequest,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = historyStream { client -> client.validateMessageChunk(request) }
+
+    suspend fun getMessageReadStates(
+        request: MessagesApiOuterClass.GetMessageReadStatesRequest,
+    ): Result<MessagesApiOuterClass.GetMessageReadStatesResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages client not created"))
+            Result.success(client.getMessageReadStates(request))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(historyError(error))
+        }
+    }
+
+    private fun historyStream(
+        call: (MessagesApiGrpcKt.MessagesApiCoroutineStub) -> Flow<MessagesApiOuterClass.MessageHistoryFrame>,
+    ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = flow {
+        val client = messagesClient ?: throw IllegalStateException("Messages client not created")
+        emitAll(call(client))
+    }.catch { error -> throw historyError(error) }
+
+    private fun historyError(error: Throwable): Throwable =
+        if (Status.fromThrowable(error).code == Status.Code.UNIMPLEMENTED) {
+            MessageHistoryUnsupportedException("Messages history RPC is not implemented by server")
+        } else {
+            error
         }
 
     data class UploadUrlResult(
@@ -1896,6 +2017,12 @@ open class GrpcApiTransport(context: Context) {
         val remotePeerServerName: String = "",
         val isFederated: Boolean = false,
         val federatedStatus: Int = 0,
+        val archived: Boolean = false,
+        val pinned: Boolean = false,
+        val pinnedAt: Long = 0L,
+        val markedUnread: Boolean = false,
+        val muted: Boolean = false,
+        val mutedUntil: Long = 0L,
     )
 
     data class ChatPage(val chats: List<ChatData>, val totalCount: Int)
@@ -1922,7 +2049,8 @@ open class GrpcApiTransport(context: Context) {
         val folderName: String,
         val folderIcon: String,
         val chatIds: List<String>,
-        val sortOrder: Int
+        val sortOrder: Int,
+        val folderIconKey: String = "",
     )
 
     /**
@@ -1969,52 +2097,82 @@ open class GrpcApiTransport(context: Context) {
 
     // --- Стикеры ---
 
+    /** Код ошибки ноды из trailer сохраняется, чтобы окно набора отличало «не найден» от сбоя сети. */
+    private fun stickerFailure(e: Exception): Throwable =
+        if (e is StatusException) StickerPackErrorException(e.trailers?.get(ERROR_CODE_KEY), e) else e
+
     /**
-     * Получает список стикерпаков с сервера.
+     * Добавленные пользователем наборы со стикерами, недавно добавленные первыми.
+     * ListStickerPacks (все наборы ноды) клиент не вызывает.
      */
-    suspend fun listStickerPacks(offset: Int = 0, size: Int = 50): List<FilesApiOuterClass.StickerPackInfo>? = withContext(Dispatchers.IO) {
+    suspend fun listMyStickerPacks(): Result<List<FilesApiOuterClass.StickerPackContent>> = withContext(Dispatchers.IO) {
         try {
-            if (filesClient == null) {
-                Log.e(TAG, "listStickerPacks: Files клиент не создан")
-                return@withContext null
-            }
-
-            val pagination = barkfluff.shared.Shared.PageRequest.newBuilder()
-                .setOffset(offset)
-                .setSize(size)
-                .build()
-
-            val request = FilesApiOuterClass.ListStickerPacksRequest.newBuilder()
-                .setPagination(pagination)
-                .build()
-
-            val response = filesClient!!.listStickerPacks(request)
-            response.packsList
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val response = client.listMyStickerPacks(FilesApiOuterClass.ListMyStickerPacksRequest.getDefaultInstance())
+            Result.success(response.packsList)
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка загрузки стикерпаков", e)
-            null
+            Log.e(TAG, "Ошибка загрузки наборов стикеров пользователя", e)
+            Result.failure(e)
         }
     }
 
-    /**
-     * Получает стикерпак со всеми стикерами.
-     */
-    suspend fun getStickerPack(packId: String): List<FilesApiOuterClass.StickerInfo>? = withContext(Dispatchers.IO) {
+    /** Набор по id с полем is_added для текущего пользователя. */
+    suspend fun getStickerPack(packId: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
         try {
-            if (filesClient == null) {
-                Log.e(TAG, "getStickerPack: Files клиент не создан")
-                return@withContext null
-            }
-
-            val request = FilesApiOuterClass.GetStickerPackRequest.newBuilder()
-                .setPackId(packId)
-                .build()
-
-            val response = filesClient!!.getStickerPack(request)
-            response.stickersList
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackRequest.newBuilder().setPackId(packId).build()
+            Result.success(client.getStickerPack(request))
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка загрузки стикеров пака $packId", e)
-            null
+            Log.e(TAG, "Ошибка загрузки набора стикеров $packId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Набор по file_id стикера из вложения сообщения. */
+    suspend fun getStickerPackByFile(fileId: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackByFileRequest.newBuilder().setFileId(fileId).build()
+            Result.success(client.getStickerPackByFile(request))
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка загрузки набора стикеров по файлу $fileId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Набор по короткому имени из ссылки /addstickers/<short_name>. */
+    suspend fun getStickerPackByName(shortName: String): Result<FilesApiOuterClass.GetStickerPackResponse> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            val request = FilesApiOuterClass.GetStickerPackByNameRequest.newBuilder().setShortName(shortName).build()
+            Result.success(client.getStickerPackByName(request))
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка загрузки набора стикеров по имени $shortName", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Добавить набор себе. Идемпотентно на сервере. */
+    suspend fun addMyStickerPack(packId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            client.addMyStickerPack(FilesApiOuterClass.AddMyStickerPackRequest.newBuilder().setPackId(packId).build())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка добавления набора стикеров $packId", e)
+            Result.failure(stickerFailure(e))
+        }
+    }
+
+    /** Убрать набор у себя. Идемпотентно на сервере. */
+    suspend fun removeMyStickerPack(packId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val client = filesClient ?: return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
+            client.removeMyStickerPack(FilesApiOuterClass.RemoveMyStickerPackRequest.newBuilder().setPackId(packId).build())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка удаления набора стикеров $packId", e)
+            Result.failure(e)
         }
     }
 
@@ -2218,7 +2376,8 @@ open class GrpcApiTransport(context: Context) {
         folderName = folderName,
         folderIcon = folderIcon,
         chatIds = chatListList.toList(),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        folderIconKey = folderIconKey,
     )
 
     suspend fun getChatFolders(): Result<List<ChatFolder>> = withContext(Dispatchers.IO) {
@@ -2233,12 +2392,13 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
-    suspend fun createChatFolder(name: String, icon: String): Result<ChatFolder> = withContext(Dispatchers.IO) {
+    suspend fun createChatFolder(name: String, icon: String, iconKey: String = ""): Result<ChatFolder> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             val request = UsersApiOuterClass.CreateChatFolderRequest.newBuilder()
                 .setFolderName(name)
                 .setFolderIcon(icon)
+                .setFolderIconKey(iconKey)
                 .build()
             val response = client.createChatFolder(request)
             Result.success(response.folder.toDomain())
@@ -2252,7 +2412,8 @@ open class GrpcApiTransport(context: Context) {
         folderId: String,
         name: String? = null,
         icon: String? = null,
-        chatList: List<String>? = null
+        chatList: List<String>? = null,
+        iconKey: String? = null,
     ): Result<ChatFolder> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
@@ -2260,6 +2421,7 @@ open class GrpcApiTransport(context: Context) {
                 .setFolderId(folderId)
             if (name != null) builder.folderName = name
             if (icon != null) builder.folderIcon = icon
+            if (iconKey != null) builder.folderIconKey = iconKey
             if (chatList != null) {
                 builder.hasChatListUpdate = true
                 builder.addAllChatList(chatList)
@@ -2578,25 +2740,52 @@ open class GrpcApiTransport(context: Context) {
 
     // ==================== Секретные чаты (Signal Double Ratchet) ====================
 
-    data class SecretInviteSent(val inviteId: String, val expiresAtSeconds: Long)
+    data class SecretGroupInviteSent(
+        val inviteGroupId: String,
+        /** recipient device ID → invite ID для каждого устройства получателя. */
+        val invites: Map<String, String>,
+        val expiresAtSeconds: Long,
+    )
     data class SecretMessageSent(val messageId: String, val expiresAtSeconds: Long)
 
-    open suspend fun sendSecretChatInvite(
+    /** Один запрос на все устройства получателя: envelopes — пары (recipient device ID, PreKeySignalMessage). */
+    open suspend fun sendSecretChatUserInvite(
         recipientUserId: Long,
-        recipientDeviceId: String,
-        initialEnvelope: ByteArray
-    ): Result<SecretInviteSent> = withContext(Dispatchers.IO) {
+        envelopes: List<Pair<String, ByteArray>>,
+    ): Result<SecretGroupInviteSent> = withContext(Dispatchers.IO) {
         try {
             val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages клиент не создан"))
-            val request = MessagesApiOuterClass.SendSecretChatInviteRequest.newBuilder()
+            val request = MessagesApiOuterClass.SendSecretChatUserInviteRequest.newBuilder()
                 .setRecipientUserId(recipientUserId)
-                .setRecipientDeviceId(recipientDeviceId)
-                .setInitialEnvelope(com.google.protobuf.ByteString.copyFrom(initialEnvelope))
+                .addAllEnvelopes(envelopes.map { (deviceId, envelope) ->
+                    MessagesApiOuterClass.SecretChatDeviceEnvelope.newBuilder()
+                        .setRecipientDeviceId(deviceId)
+                        .setInitialEnvelope(com.google.protobuf.ByteString.copyFrom(envelope))
+                        .build()
+                })
                 .build()
-            val resp = client.sendSecretChatInvite(request)
-            Result.success(SecretInviteSent(resp.inviteId, resp.inviteExpiresAt.seconds))
+            val resp = client.sendSecretChatUserInvite(request)
+            Result.success(
+                SecretGroupInviteSent(
+                    inviteGroupId = resp.inviteGroupId,
+                    invites = resp.invitesList.associate { it.recipientDeviceId to it.inviteId },
+                    expiresAtSeconds = resp.inviteExpiresAt.seconds,
+                )
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка отправки инвайта секретного чата", e)
+            Log.e(TAG, "Ошибка отправки инвайта секретного чата на устройства пользователя", e)
+            Result.failure(e)
+        }
+    }
+
+    /** Инвайты секретных чатов, ещё ожидающие ответа на этом устройстве. */
+    open suspend fun listPendingSecretChatInvites(): Result<Set<String>> = withContext(Dispatchers.IO) {
+        try {
+            val client = messagesClient ?: return@withContext Result.failure(IllegalStateException("Messages клиент не создан"))
+            val request = MessagesApiOuterClass.ListPendingSecretChatInvitesRequest.getDefaultInstance()
+            Result.success(client.listPendingSecretChatInvites(request).inviteIdsList.toSet())
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка получения ожидающих секретных инвайтов", e)
             Result.failure(e)
         }
     }
@@ -2693,7 +2882,7 @@ open class GrpcApiTransport(context: Context) {
         }
     }
 
-    suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
+    open suspend fun listPeerDevices(userId: Long): Result<List<UsersApiOuterClass.PeerDeviceInfo>> = withContext(Dispatchers.IO) {
         try {
             val client = usersClient ?: return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             val request = UsersApiOuterClass.ListPeerDevicesRequest.newBuilder().setUserId(userId).build()

@@ -4,14 +4,18 @@ import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.graphics.Rect
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
@@ -22,10 +26,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.barkfluff.client.adapter.ChatAdapter
+import com.barkfluff.client.adapter.SecretChatListRow
+import com.barkfluff.client.adapter.SecretChatRowKind
 import com.barkfluff.client.adapter.ChatSkeletonAdapter
 import com.barkfluff.client.adapter.FolderTabsAdapter
+import com.barkfluff.client.chatlist.ArchivePullGesture
+import com.barkfluff.client.chatlist.ChatListActions
+import com.barkfluff.client.chatlist.ChatRowGestures
+import com.barkfluff.client.chatlist.FolderUnderlineDecoration
+import com.barkfluff.client.chatlist.chatUnreadBadgeCount
+import com.barkfluff.client.chatlist.CHAT_SWIPE_EDGE_FRACTION
+import com.barkfluff.client.chatlist.isArchiveRowExpanded
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
@@ -49,6 +64,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class ChatsFragment : Fragment() {
@@ -63,9 +79,21 @@ class ChatsFragment : Fragment() {
     lateinit var fileMediaGateway: FileMediaGateway
     @javax.inject.Inject
     lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
-    private lateinit var chatAdapter: ChatAdapter
+    private lateinit var chatListActions: ChatListActions
+    private val archiveLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val chatId = result.data?.getStringExtra(ArchiveActivity.EXTRA_OPEN_CHAT_ID) ?: return@registerForActivityResult
+        viewModel.chatById(chatId)?.let { onChatClicked(it) }
+    }
     private lateinit var foldersAdapter: FolderTabsAdapter
     private lateinit var skeletonAdapter: ChatSkeletonAdapter
+    private lateinit var chatPagesAdapter: RecyclerView.Adapter<ChatPageHolder>
+    /** Страницы списка по порядку ViewPager2: null — «Все», далее папки. */
+    private var pageKeys: List<String?> = listOf(null)
+    /** Адаптер чатов каждой страницы: список папки хранится отдельно, пока страница не показана. */
+    private val pageAdapters = mutableMapOf<String?, ChatAdapter>()
+    private val submittedPages = mutableMapOf<String?, List<ChatAdapter.ChatDisplayItem>>()
+    private val pagePool = RecyclerView.RecycledViewPool()
+    private var skeletonShown = true
     private var subtitleHideJob: Job? = null
     private var federatedChatOpenJob: Job? = null
     private var lastHeaderSubtitle: String? = null
@@ -78,6 +106,10 @@ class ChatsFragment : Fragment() {
     private var headerExpandedHeight = 0
     private var headerAnimator: ValueAnimator? = null
     private var searchAnimator: ValueAnimator? = null
+
+    // Строка «Архив»: высота ведёт вытягивание жестом, анимируется только доводка
+    private var archiveRowPx = 0f
+    private var archiveAnimator: ValueAnimator? = null
 
     private val foldersSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -98,6 +130,11 @@ class ChatsFragment : Fragment() {
         private const val HEADER_COLLAPSE_TRIGGER_DP = 20
         /** Минимальный шаг прокрутки, меняющий состояние шапки. */
         private const val HEADER_SCROLL_THRESHOLD_DP = 6
+        /** Полная высота строки «Архив» (совпадает с layout_height в fragment_chats.xml). */
+        private const val ARCHIVE_ROW_HEIGHT_DP = 56
+        private const val ARCHIVE_ROW_SETTLE_DURATION_MS = 240L
+        /** Предел системного жеста «назад» по вертикали на каждый край, dp: больше система не отдаст приложению. */
+        private const val SYSTEM_GESTURE_EXCLUSION_DP = 200
         const val MAIN_UNREAD_RESULT_KEY = "main_chats_unread"
         const val MAIN_UNREAD_COUNT = "count"
     }
@@ -177,42 +214,11 @@ class ChatsFragment : Fragment() {
         }
         viewLifecycleOwner.lifecycleScope.launch {
             var previousState: ChatsUiState? = null
-            var previousItems: List<ChatAdapter.ChatDisplayItem> = emptyList()
             viewModel.uiState.collect { state ->
                 val prev = previousState
 
                 val loading = !state.contentAvailable && state.syncStatus != ChatsSyncStatus.OFFLINE
-                if (loading) {
-                    showSkeleton()
-                } else if (state.displayItems != previousItems || binding.chatRecyclerView.adapter !== chatAdapter) {
-                    if (binding.chatRecyclerView.adapter !== chatAdapter) {
-                        binding.chatRecyclerView.adapter = chatAdapter
-                    }
-                    val preserveTop = previousItems.isNotEmpty() &&
-                        !binding.chatRecyclerView.canScrollVertically(-1)
-                    val hasRealChat = state.displayItems.any { !it.isFooter }
-                    chatAdapter.submitList(state.displayItems) {
-                        if (preserveTop && isAdded && _binding != null) {
-                            (binding.chatRecyclerView.layoutManager as? LinearLayoutManager)
-                                ?.scrollToPositionWithOffset(0, 0)
-                        }
-                        if (hasRealChat && isAdded && PerfTrace.markFirstChatDisplayed()) {
-                            PerfTrace.endAppToChats()
-                            requireActivity().reportFullyDrawn()
-                        }
-                    }
-                    showEmptyState(state.displayItems.isEmpty())
-                    if (initialScrollPending && state.displayItems.isNotEmpty()) {
-                        initialScrollPending = false
-                        val recyclerView = binding.chatRecyclerView
-                        recyclerView.post {
-                            if (_binding == null || recyclerView.adapter !== chatAdapter) return@post
-                            (recyclerView.layoutManager as? LinearLayoutManager)
-                                ?.scrollToPositionWithOffset(0, 0)
-                        }
-                    }
-                    previousItems = state.displayItems
-                }
+                if (loading) showSkeleton() else renderChatPages(state)
 
                 // Папки
                 if (prev?.folders != state.folders || prev?.allChats != state.allChats ||
@@ -234,6 +240,7 @@ class ChatsFragment : Fragment() {
                 binding.toolbarRetryButton.visibility =
                     if (state.syncStatus == ChatsSyncStatus.OFFLINE) View.VISIBLE else View.GONE
                 updateOfflineBanner()
+                renderArchiveRow(state)
 
                 previousState = state
             }
@@ -250,6 +257,14 @@ class ChatsFragment : Fragment() {
                         getString(R.string.chat_load_error, event.message),
                         Snackbar.LENGTH_LONG
                     ).show()
+                    is ChatsEvent.ChatActionFailed -> Snackbar.make(
+                        binding.root,
+                        getString(event.messageRes),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    is ChatsEvent.OpenSecretChat -> startActivity(
+                        ChatActivity.secretChatIntent(requireContext(), secretChatId = event.chatId)
+                    )
                 }
             }
         }
@@ -263,18 +278,19 @@ class ChatsFragment : Fragment() {
 
     private fun setupFolderTabs() {
         foldersAdapter = FolderTabsAdapter { folderId ->
-            foldersAdapter.updateSelection(folderId)
-            viewModel.selectFolder(folderId)
+            pageKeys.indexOf(folderId).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, true) }
         }
         binding.foldersRecyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = foldersAdapter
+            addItemDecoration(FolderUnderlineDecoration(this))
         }
+        binding.chatPager.registerOnPageChangeCallback(pageChangeCallback)
     }
 
     override fun onResume() {
         super.onResume()
-        // Перерендерить сегмент папок с актуальными настройками компактности
+        // Перерендерить сегмент папок с актуальным стилем вкладок
         if (_binding != null && ::foldersAdapter.isInitialized && viewModel.uiState.value.folders.isNotEmpty()) {
             renderFolderTabs()
         }
@@ -523,39 +539,275 @@ class ChatsFragment : Fragment() {
     }
 
     private fun setupChatList() {
-        chatAdapter = ChatAdapter({ chat ->
-            onChatClicked(chat)
-        }) { fileId ->
-            Log.d(TAG, "setupChatList: Requesting URL for fileId=$fileId")
-            val result = fileMediaGateway.downloadUrl(fileId)
-            if (result.isSuccess) {
-                val url = result.getOrNull()
-                Log.d(TAG, "setupChatList: Got URL for fileId=$fileId")
-                url
-            } else {
-                Log.e(TAG, "setupChatList: Failed to get URL for fileId=$fileId, error=${result.exceptionOrNull()?.message}")
-                null
+        chatListActions = ChatListActions(requireContext(), childFragmentManager, viewLifecycleOwner, viewModel)
+        skeletonAdapter = ChatSkeletonAdapter()
+        chatPagesAdapter = object : RecyclerView.Adapter<ChatPageHolder>() {
+            init {
+                setHasStableIds(true)
+            }
+
+            override fun getItemCount(): Int = pageKeys.size
+
+            override fun getItemId(position: Int): Long = pageKeys[position]?.let { it.hashCode().toLong() + 1L } ?: 0L
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatPageHolder = createChatPage(parent)
+
+            override fun onBindViewHolder(holder: ChatPageHolder, position: Int) {
+                holder.key = pageKeys[position]
+                holder.recycler.adapter = pageRecyclerAdapter(holder.key)
             }
         }
-
-        chatAdapter.currentUserId = globalParam.userId
-        skeletonAdapter = ChatSkeletonAdapter()
-
-        binding.chatRecyclerView.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = skeletonAdapter
-            setHasFixedSize(false)
-            addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                    updateHeaderCollapse(recyclerView, dy)
-                    if (dy <= 0 || viewModel.uiState.value.isLoadingNextPage) return
-                    val state = viewModel.uiState.value
-                    if (state.allChats.size >= state.totalChatsCount) return
-                    val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                    if (layoutManager.findLastVisibleItemPosition() >= chatAdapter.itemCount - 6) viewModel.loadNextPage()
-                }
-            })
+        binding.chatPager.apply {
+            offscreenPageLimit = 1
+            adapter = chatPagesAdapter
         }
+        binding.chatPager.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> excludeRowSwipeEdges(view) }
+        binding.archiveRow.setOnClickListener {
+            archiveLauncher.launch(Intent(requireContext(), ArchiveActivity::class.java))
+        }
+    }
+
+    /** Адаптер строк страницы: скелетон, пока список грузится, иначе чаты папки. */
+    private fun pageRecyclerAdapter(key: String?): RecyclerView.Adapter<*> =
+        if (skeletonShown) skeletonAdapter else pageAdapters.getOrPut(key) { createChatAdapter() }
+
+    private fun createChatAdapter(): ChatAdapter = ChatAdapter({ chat ->
+        onChatClicked(chat)
+    }, { fileId ->
+        Log.d(TAG, "setupChatList: Requesting URL for fileId=$fileId")
+        val result = fileMediaGateway.downloadUrl(fileId)
+        if (result.isSuccess) {
+            val url = result.getOrNull()
+            Log.d(TAG, "setupChatList: Got URL for fileId=$fileId")
+            url
+        } else {
+            Log.e(TAG, "setupChatList: Failed to get URL for fileId=$fileId, error=${result.exceptionOrNull()?.message}")
+            null
+        }
+    }, onChatLongClick = { chat -> chatListActions.showMenu(chat) },
+        onSecretRowClick = ::onSecretRowClicked,
+        onSecretAccept = viewModel::acceptSecretInvite,
+        onSecretReject = viewModel::rejectSecretInvite,
+        onSecretCancel = ::confirmCancelSecretInvite,
+    ).apply {
+        currentUserId = globalParam.userId
+    }
+
+    /** Принятый секретный чат открывается; приглашения и ожидающие чаты действий по строке не имеют. */
+    private fun onSecretRowClicked(row: SecretChatListRow) {
+        if (row.kind != SecretChatRowKind.ACCEPTED) return
+        startActivity(ChatActivity.secretChatIntent(requireContext(), secretChatId = row.chatId))
+    }
+
+    private fun confirmCancelSecretInvite(row: SecretChatListRow) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.secret_invite_cancel_title)
+            .setMessage(R.string.secret_invite_cancel_message)
+            .setPositiveButton(R.string.secret_invite_cancel_confirm) { _, _ -> viewModel.cancelOutgoingSecretChat(row) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /** Страница: свой RecyclerView, общий пул строк, жесты строки и вытягивание архива у верха «Все». */
+    private fun createChatPage(parent: ViewGroup): ChatPageHolder {
+        val context = parent.context
+        val density = resources.displayMetrics.density
+        val recycler = RecyclerView(context).apply {
+            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutManager = LinearLayoutManager(context)
+            setRecycledViewPool(pagePool)
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (16 * density).toInt())
+        }
+        val holder = ChatPageHolder(recycler)
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                updateHeaderCollapse(rv, dy)
+                if (dy != 0) hideArchiveRow()
+                if (dy <= 0 || viewModel.uiState.value.isLoadingNextPage) return
+                val state = viewModel.uiState.value
+                if (state.allChats.size >= state.totalChatsCount) return
+                val layoutManager = rv.layoutManager as? LinearLayoutManager ?: return
+                val itemCount = rv.adapter?.itemCount ?: return
+                if (layoutManager.findLastVisibleItemPosition() >= itemCount - 6) viewModel.loadNextPage()
+            }
+        })
+        ChatRowGestures(
+            recyclerView = recycler,
+            chatAt = { position -> chatAtPosition(recycler, position) },
+            isChatListStateSupported = { viewModel.chatListStateSupported },
+            onSwipeAction = { chat, action -> chatListActions.onSwipe(chat, action) },
+        )
+        ArchivePullGesture(
+            recyclerView = recycler,
+            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop,
+            canPull = {
+                holder.key == null && viewModel.uiState.value.let { it.selectedFolderId == null && it.archivedCount > 0 }
+            },
+            currentHeight = { archiveRowPx },
+            fullHeight = ::archiveRowFullPx,
+            onPull = ::setArchiveRowHeight,
+            onRelease = ::settleArchiveRow,
+        )
+        return holder
+    }
+
+    /** Страницы, которые ViewPager2 сейчас создал: текущая и соседняя. */
+    private fun boundPageHolders(): List<ChatPageHolder> {
+        val inner = binding.chatPager.getChildAt(0) as? RecyclerView ?: return emptyList()
+        return (0 until inner.childCount).mapNotNull { index ->
+            inner.getChildViewHolder(inner.getChildAt(index)) as? ChatPageHolder
+        }
+    }
+
+    /** Чат под позицией адаптера страницы; заглушка загрузки и спейсер жестам не доступны. */
+    private fun chatAtPosition(recycler: RecyclerView, position: Int): ChatSummary? {
+        val adapter = recycler.adapter as? ChatAdapter ?: return null
+        if (position !in 0 until adapter.itemCount) return null
+        val item = adapter.displayItemAt(position)
+        return if (item.isFooter || item.secret != null) null else item.chatData
+    }
+
+    /** Страницы и списки из состояния ViewModel. Загрузка уже показана скелетоном, поэтому тут её нет. */
+    private fun renderChatPages(state: ChatsUiState) {
+        val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        if (keys != pageKeys) {
+            pageKeys = keys
+            pageAdapters.keys.retainAll(keys.toSet())
+            submittedPages.keys.retainAll(keys.toSet())
+            chatPagesAdapter.notifyDataSetChanged()
+        }
+        if (skeletonShown) {
+            skeletonShown = false
+            boundPageHolders().forEach { holder -> holder.recycler.adapter = pageRecyclerAdapter(holder.key) }
+        }
+        keys.forEach { key -> submitPage(key, state.pageDisplayItems[key].orEmpty()) }
+        syncPagerTo(state.selectedFolderId)
+        showEmptyState(state.displayItems.isEmpty())
+    }
+
+    private fun submitPage(key: String?, items: List<ChatAdapter.ChatDisplayItem>) {
+        if (submittedPages[key] == items) return
+        submittedPages[key] = items
+        val adapter = pageAdapters.getOrPut(key) { createChatAdapter() }
+        val isCurrent = key == viewModel.uiState.value.selectedFolderId
+        val recycler = boundPageHolders().firstOrNull { it.key == key }?.recycler
+        val preserveTop = recycler != null && !recycler.canScrollVertically(-1)
+        val hasRealChat = items.any { !it.isFooter }
+        adapter.submitList(items) {
+            if (preserveTop && isAdded && _binding != null) {
+                (recycler?.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+            }
+            if (isCurrent && hasRealChat && isAdded && PerfTrace.markFirstChatDisplayed()) {
+                PerfTrace.endAppToChats()
+                requireActivity().reportFullyDrawn()
+            }
+        }
+        if (isCurrent && initialScrollPending && items.isNotEmpty() && recycler != null) {
+            initialScrollPending = false
+            recycler.post {
+                if (_binding == null || recycler.adapter !== adapter) return@post
+                (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+            }
+        }
+    }
+
+    /** Выбранная во ViewModel папка — текущая страница. Во время жеста страницу не трогаем. */
+    private fun syncPagerTo(folderId: String?) {
+        val pager = binding.chatPager
+        val target = pageKeys.indexOf(folderId).coerceAtLeast(0)
+        if (pager.scrollState == ViewPager2.SCROLL_STATE_IDLE && pager.currentItem != target) {
+            pager.setCurrentItem(target, false)
+        }
+    }
+
+    private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            if (_binding == null) return
+            foldersAdapter.setIndicatorPosition(position + positionOffset)
+            val nearest = if (positionOffset > 0.5f) position + 1 else position
+            if (nearest in pageKeys.indices) foldersAdapter.updateSelection(pageKeys[nearest])
+            // Полоса рисуется по вкладкам текущей и следующей страницы: они должны оставаться на экране.
+            val next = if (positionOffset > 0f) position + 1 else position
+            if (next in pageKeys.indices) revealFolderTabs(position, next)
+            // Полоса перерисовывается без перекладки: invalidateItemDecorations() запускает layout на каждом кадре.
+            binding.foldersRecyclerView.invalidate()
+            if (positionOffsetPixels != 0) hideArchiveRow()
+        }
+
+        override fun onPageSelected(position: Int) {
+            if (_binding == null) return
+            viewModel.selectFolder(pageKeys.getOrNull(position))
+            revealFolderTabs(position, position)
+        }
+    }
+
+    /**
+     * Прокручивает полосу вкладок, если вкладки [lo]…[hi] не видны целиком. Левая вкладка ставится к краю,
+     * правая идёт за ней: при листании вперёд обе остаются на экране, а не только частично видимая.
+     */
+    private fun revealFolderTabs(lo: Int, hi: Int) {
+        val layoutManager = binding.foldersRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        val firstFull = layoutManager.findFirstCompletelyVisibleItemPosition()
+        val lastFull = layoutManager.findLastCompletelyVisibleItemPosition()
+        if (lo >= firstFull && hi <= lastFull) return
+        layoutManager.scrollToPositionWithOffset(minOf(lo, hi), 0)
+    }
+
+    /** Полосы у краёв, где свайпается строка, не отдаём системному жесту «назад» (верхние до 200dp списка). */
+    private fun excludeRowSwipeEdges(view: View) {
+        val height = minOf(view.height, (SYSTEM_GESTURE_EXCLUSION_DP * resources.displayMetrics.density).toInt())
+        val edge = (view.width * CHAT_SWIPE_EDGE_FRACTION).toInt()
+        ViewCompat.setSystemGestureExclusionRects(
+            view,
+            listOf(Rect(0, 0, edge, height), Rect(view.width - edge, 0, view.width, height)),
+        )
+    }
+
+    private fun archiveRowFullPx(): Float = ARCHIVE_ROW_HEIGHT_DP * resources.displayMetrics.density
+
+    private fun setArchiveRowHeight(heightPx: Float) {
+        archiveRowPx = heightPx
+        if (_binding == null) return
+        binding.archiveRow.updateLayoutParams { height = heightPx.roundToInt() }
+        binding.archiveRow.visibility = if (heightPx > 0f) View.VISIBLE else View.GONE
+    }
+
+    /** Отпускание: строка остаётся открытой, если вытянута больше чем наполовину, иначе прячется. */
+    private fun settleArchiveRow(heightPx: Float) {
+        val full = archiveRowFullPx()
+        animateArchiveRow(if (isArchiveRowExpanded(heightPx, full)) full else 0f)
+    }
+
+    private fun animateArchiveRow(targetPx: Float) {
+        archiveAnimator?.cancel()
+        archiveAnimator = ValueAnimator.ofFloat(archiveRowPx, targetPx).apply {
+            duration = ARCHIVE_ROW_SETTLE_DURATION_MS
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { animator -> setArchiveRowHeight(animator.animatedValue as Float) }
+            start()
+        }
+    }
+
+    /** Прячет строку без анимации: прокрутка списка, переход в папку или нет архивных чатов. */
+    private fun hideArchiveRow() {
+        // Прокрутка вызывает это на каждом кадре: без вытянутой строки и анимации выходим, не трогая layout.
+        if (archiveRowPx <= 0f && archiveAnimator == null) return
+        archiveAnimator?.cancel()
+        archiveAnimator = null
+        setArchiveRowHeight(0f)
+    }
+
+    private fun renderArchiveRow(state: ChatsUiState) {
+        if (_binding == null) return
+        binding.archiveUnread.apply {
+            isVisible = state.archivedUnreadCount > 0
+            text = state.archivedUnreadCount.toString()
+        }
+        // Строка есть только в «Все» и только при архивных чатах.
+        val onAllPage = state.selectedFolderId == null && state.archivedCount > 0
+        if (!onAllPage) hideArchiveRow()
     }
 
     private fun renderFolderTabs() {
@@ -568,6 +820,7 @@ class ChatsFragment : Fragment() {
 
         val allChatsItem = FolderTabsAdapter.Item(
             id = null,
+            iconKey = "",
             icon = "",
             name = getString(R.string.all_chats),
             unreadCount = computeAllChatsUnread(state)
@@ -575,6 +828,7 @@ class ChatsFragment : Fragment() {
         val folderItems = state.folders.map { folder ->
             FolderTabsAdapter.Item(
                 id = folder.folderId,
+                iconKey = folder.folderIconKey,
                 icon = folder.folderIcon,
                 name = folder.folderName,
                 unreadCount = computeFolderUnread(state, folder.chatIds)
@@ -582,10 +836,13 @@ class ChatsFragment : Fragment() {
         }
         foldersAdapter.submit(
             newItems = listOf(allChatsItem) + folderItems,
-            compact = globalParam.compactFolders,
-            noOutline = globalParam.folderTabsNoOutline,
+            style = globalParam.folderTabStyle,
             selected = state.selectedFolderId
         )
+        if (binding.chatPager.scrollState == ViewPager2.SCROLL_STATE_IDLE) {
+            foldersAdapter.setIndicatorPosition(pageKeys.indexOf(state.selectedFolderId).coerceAtLeast(0).toFloat())
+        }
+        binding.foldersRecyclerView.invalidate()
     }
 
     /** Множество id чатов, входящих хотя бы в одну пользовательскую папку. */
@@ -601,7 +858,7 @@ class ChatsFragment : Fragment() {
         val ids = folderChatIds.toSet()
         var sum = 0
         for (chat in state.allChats) {
-            if (chat.id in ids) sum += chat.countUnread.toInt()
+            if (!chat.archived && chat.id in ids) sum += chatUnreadBadgeCount(chat).toInt()
         }
         return sum
     }
@@ -612,8 +869,8 @@ class ChatsFragment : Fragment() {
         val inFolders = if (exclude) chatsInUserFolders(state) else emptySet()
         var sum = 0
         for (chat in state.allChats) {
-            if (exclude && chat.id in inFolders) continue
-            sum += chat.countUnread.toInt()
+            if (chat.archived || (exclude && chat.id in inFolders)) continue
+            sum += chatUnreadBadgeCount(chat).toInt()
         }
         return sum
     }
@@ -628,14 +885,17 @@ class ChatsFragment : Fragment() {
     }
 
     fun scrollToTop() {
-        if (_binding != null) binding.chatRecyclerView.smoothScrollToPosition(0)
+        if (_binding == null) return
+        val selected = viewModel.uiState.value.selectedFolderId
+        boundPageHolders().firstOrNull { it.key == selected }?.recycler?.smoothScrollToPosition(0)
     }
 
     private fun onChatClicked(chat: ChatSummary) {
         federatedChatOpenJob?.cancel()
+        viewModel.onChatOpened(chat.id)
         PerfTrace.beginChatOpen()
         // Находим display item для получения дополнительной информации
-        val displayItem = chatAdapter.currentList.find { !it.isFooter && it.chatData.id == chat.id }
+        val displayItem = viewModel.uiState.value.displayItems.find { !it.isFooter && it.chatData.id == chat.id }
 
         if (chat.chatType == barkfluff.shared.Shared.ChatType.CHAT_TYPE_PRIVATE) {
             startActivity(ChatActivity.privateChatIntent(
@@ -687,17 +947,14 @@ class ChatsFragment : Fragment() {
     }
 
     private fun showSkeleton() {
+        skeletonShown = true
         binding.loadingIndicator.visibility = View.GONE
         binding.emptyState.visibility = View.GONE
-        binding.chatRecyclerView.visibility = View.VISIBLE
-        if (::skeletonAdapter.isInitialized && binding.chatRecyclerView.adapter !== skeletonAdapter) {
-            binding.chatRecyclerView.adapter = skeletonAdapter
-        }
+        boundPageHolders().forEach { holder -> holder.recycler.adapter = skeletonAdapter }
     }
 
     private fun showEmptyState(show: Boolean) {
         binding.emptyState.visibility = if (show) View.VISIBLE else View.GONE
-        binding.chatRecyclerView.visibility = if (show) View.GONE else View.VISIBLE
     }
 
     /** Ordinary cache and outbox stay scoped for a later login; only crypto state is wiped. */
@@ -740,6 +997,12 @@ class ChatsFragment : Fragment() {
         headerAnimator = null
         searchAnimator?.cancel()
         searchAnimator = null
+        archiveAnimator?.cancel()
+        archiveAnimator = null
+        pageAdapters.clear()
+        submittedPages.clear()
+        pageKeys = listOf(null)
+        skeletonShown = true
         _binding = null
     }
 }
@@ -754,3 +1017,8 @@ internal fun shouldShowOutgoingMessagesButton(
     syncStatus: ChatsSyncStatus?,
     outgoingCount: Int,
 ): Boolean = isChatsOffline(networkAvailability, syncStatus) && outgoingCount > 0
+
+/** Страница ViewPager2: свой список над срезом папки, key — id папки (null — «Все»). */
+private class ChatPageHolder(val recycler: RecyclerView) : RecyclerView.ViewHolder(recycler) {
+    var key: String? = null
+}

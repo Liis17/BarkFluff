@@ -19,7 +19,7 @@
 | [[Backend/GrpcServer]] | Общая backend-инфраструктура, XAuth, health и метрики | [[Backend/GrpcServer-ProjectMap|Карта]] |
 | [[Backend/Identity]] | JWT, challenge auth, OTP и сессии | [[Backend/Identity-Metrics|Метрики]], [[Backend/Identity-ProjectMap|Карта]] |
 | [[Backend/Users]] | Профили, устройства, недавние профили, prekeys и папки чатов | [[Backend/Users-ChatFolders-ClientGuide|ChatFolders-ClientGuide]], [[Backend/Users-Metrics|Метрики]], [[Backend/Users-ProjectMap|Карта]] |
-| [[Backend/Messages]] | Чаты, сообщения, поиск и federation operations | [[Backend/Messages-Metrics|Метрики]], [[Backend/Messages-PinnedMessages-ClientGuide|PinnedMessages-ClientGuide]], [[Backend/Messages-ProjectMap|Карта]] |
+| [[Backend/Messages]] | Чаты, сообщения, поиск и federation operations | [[Backend/Messages-Metrics|Метрики]], [[Backend/Messages-PinnedMessages-ClientGuide|PinnedMessages-ClientGuide]], [[Backend/Messages-ProjectMap|Карта]], [[Backend/Messages-ChunkHistory-ClientGuide|Чанки истории]], [[Backend/Messages-ChatListState-ClientGuide|ChatListState-ClientGuide]] |
 | [[Backend/Files]] | S3, upload/download, превью и стикеры | [[Backend/Files-ProjectMap|Карта]] |
 | [[Backend/Updates]] | Потоки событий и push-routing | [[Backend/Updates-Metrics|Метрики]], [[Backend/Updates-ProjectMap|Карта]] |
 | [[Backend/Onliner]] | Presence и typing/recording | [[Backend/Onliner-Metrics|Метрики]], [[Backend/Onliner-ProjectMap|Карта]] |
@@ -53,19 +53,21 @@
 | Компонент | Назначение | Дополнительные заметки |
 |-----------|------------|------------------------|
 | [[Clients/DesignDocument]] | Продуктовый UI/UX ориентир из dd.md | — |
-| [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]] |
+| [[Clients/Android]] | V1 UI, gateways, SQLCipher drafts/outbox и TLS | [[Clients/Android-FileIndex|Исходники]], [[Clients/Android-ProjectMap|Карта]], [[Clients/Android-ChunkHistory|История по чанкам]] |
 | [[Clients/Windows-WPF]] | Legacy WPF клиент | [[Clients/Windows-WPF-ProjectMap|Карта]] |
-| [[Clients/Windows-WPF-V2]] | WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
-| [[Clients/Windows-WinUI]] | WinUI 3 клиент | — |
+| [[Clients/Windows-WPF-V2]] | Устаревший WPF V2, MVVM/DI и SQLite | [[Clients/Windows-WPF-V2-ProjectMap|Карта]] |
+| [[Clients/Windows-WinUI]] | Актуальный Windows-клиент на WinUI 3 | — |
 | [[Clients/Windows-WebApiCore]] | Общий Windows транспорт/менеджеры | [[Clients/Windows-WebApiCore-ProjectMap|Карта]] |
 | [[Clients/Windows-UpdaterCLI]] | Отдельный legacy инсталлятор/апдейтер | — |
-| [[Clients/Linux-Qt]] | Qt 6/C++ клиент | — |
+| [[Clients/Linux-Qt]] | Отменённый Qt 6/C++ клиент | — |
 | [[Clients/macOS]] | SwiftUI клиент и общие Swift-пакеты | [[Clients/macOS-ProjectMap|Карта]] |
 | [[Clients/iOS]] | SwiftUI мобильный клиент | [[Clients/iOS-ProjectMap|Карта]] |
 | [[Clients/Developers-Web]] | React/Vite портал разработчиков | — |
-| [[Clients/Web]] | Vanilla-JS браузерный мессенджер | [[Clients/Web-Network-Reliability|Сеть]] |
+| [[Clients/Web]] | Vanilla-JS браузерный мессенджер | [[Clients/Web-Network-Reliability|Сеть]], [[Clients/Web-ChunkHistory|Чанки и локальная история]] |
 
 [Проект протокола вложений в приватных чатах и тестовые векторы](../../Docs/private-chat-attachments.md). Поддержка в клиентах пока отсутствует.
+
+[Паритет функций клиентов](../../Docs/client-feature-parity.md) — матрица функций по клиентам и бэклог отставаний.
 
 ## Tools
 

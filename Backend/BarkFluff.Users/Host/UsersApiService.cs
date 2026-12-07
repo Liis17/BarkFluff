@@ -418,6 +418,7 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
         {
             FolderName = request.FolderName,
             FolderIcon = request.FolderIcon,
+            FolderIconKey = request.FolderIconKey,
         };
         return _mediator.Send(command);
     }
@@ -433,6 +434,8 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
             FolderIcon = request.HasFolderIcon ? request.FolderIcon : null,
             UpdateChatList = request.HasChatListUpdate,
             ChatList = request.HasChatListUpdate ? ParseChatGuids(request.ChatList) : null,
+            UpdateIconKey = request.HasFolderIconKey,
+            FolderIconKey = request.HasFolderIconKey ? request.FolderIconKey : null,
         };
         return _mediator.Send(command);
     }

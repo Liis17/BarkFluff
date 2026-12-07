@@ -36,6 +36,10 @@ service UpdatesApi {
   // без данных: клиент перечитывает папки через UsersApi.GetChatFolders.
   rpc SubscribeChatFoldersChanged(SubscribeChatFoldersChangedRequest) returns (stream ChatFoldersChangedEvent);
 
+  // Подписаться на изменения архива, закрепления и отметки «непрочитанный» своих чатов
+  // (на любом устройстве). Событие несёт сохранённое состояние чата после изменения.
+  rpc SubscribeChatListStateChanged(SubscribeChatListStateChangedRequest) returns (stream ChatListStateChangedEvent);
+
   // -- Приватные чаты (user-scoped: получают все устройства пользователя) -----
 
   // Новые сообщения в приватных чатах (шифротекст; расшифровка только клиентом со знанием passphrase)
@@ -103,6 +107,16 @@ message ChatHiddenEvent {
 message SubscribeChatFoldersChangedRequest { }
 
 message ChatFoldersChangedEvent { }
+
+message SubscribeChatListStateChangedRequest { }
+
+message ChatListStateChangedEvent {
+  string chat_id = 1;                         // Идентификатор чата
+  bool archived = 2;                          // Чат в архиве
+  bool pinned = 3;                            // Чат закреплён
+  google.protobuf.Timestamp pinned_at = 4;    // Момент закрепления (пусто, если pinned=false)
+  bool marked_unread = 5;                     // Отметка «непрочитанный»
+}
 
 message NewMessageEvent {
   barkfluff.shared.Message message = 1; //Отправленное сообщение
@@ -199,6 +213,7 @@ message SecretChatInviteEvent {
   bytes initial_envelope = 4;              // PreKeySignalMessage от отправителя (opaque)
   google.protobuf.Timestamp invited_at = 5; // Когда отправлен инвайт
   google.protobuf.Timestamp expires_at = 6; // Когда инвайт удалится из буфера (24ч)
+  string invite_group_id = 7;              // Группа инвайтов на все устройства получателя (пусто для одиночного инвайта)
 }
 
 message SecretChatInviteResolutionEvent {
@@ -207,6 +222,10 @@ message SecretChatInviteResolutionEvent {
   string recipient_device_id = 3;  // Устройство получателя
   bool accepted = 4;               // true = принят, false = отклонён
   bytes response_envelope = 5;     // Опциональный ответный SignalMessage от получателя (если он включил его в Accept)
+  string invite_group_id = 6;      // Группа инвайтов (пусто для одиночного инвайта)
+  // true — событие для другого устройства получателя: группа закрыта на устройстве recipient_device_id,
+  // локальное входящее приглашение invite_id нужно удалить. false — событие для устройства-инициатора.
+  bool resolved_elsewhere = 7;
 }
 
 message NewSecretMessageEvent {

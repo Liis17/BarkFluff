@@ -33,19 +33,20 @@ class FolderEditViewModel @Inject constructor(
     private var resultClaimed = false
     private var noticeClaimed = false
 
-    fun save(folderId: String?, name: String, icon: String, chatIds: List<String>) {
+    /** [iconKey] — векторная иконка из пака; [icon] — emoji-фолбэк для старых клиентов. */
+    fun save(folderId: String?, name: String, icon: String, chatIds: List<String>, iconKey: String = "") {
         if (_state.value != FolderEditOperationState.Idle && _state.value != FolderEditOperationState.Failed) return
         val knownFolderId = folderId ?: savedStateHandle.get<String>(KEY_CREATED_FOLDER_ID)
         _state.value = FolderEditOperationState.Saving
         savedStateHandle[KEY_OPERATION] = if (knownFolderId == null) OP_CREATE else OP_UPDATE
         viewModelScope.launch {
             if (knownFolderId != null) {
-                updateKnownFolder(knownFolderId, name, icon, chatIds)
+                updateKnownFolder(knownFolderId, name, icon, chatIds, iconKey)
                 return@launch
             }
 
             val createResult = try {
-                chatFolderGateway.create(name, icon)
+                chatFolderGateway.create(name, icon, iconKey)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -58,7 +59,7 @@ class FolderEditViewModel @Inject constructor(
                         completeSave()
                     } else {
                         savedStateHandle[KEY_OPERATION] = OP_UPDATE
-                        updateKnownFolder(created.folderId, name, icon, chatIds)
+                        updateKnownFolder(created.folderId, name, icon, chatIds, iconKey)
                     }
                 },
                 onFailure = {
@@ -108,9 +109,15 @@ class FolderEditViewModel @Inject constructor(
         return _state.value
     }
 
-    private suspend fun updateKnownFolder(folderId: String, name: String, icon: String, chatIds: List<String>) {
+    private suspend fun updateKnownFolder(
+        folderId: String,
+        name: String,
+        icon: String,
+        chatIds: List<String>,
+        iconKey: String,
+    ) {
         val updateResult = try {
-            chatFolderGateway.update(folderId, name, icon, chatIds)
+            chatFolderGateway.update(folderId, name, icon, chatIds, iconKey)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

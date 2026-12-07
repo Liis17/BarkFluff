@@ -23,4 +23,13 @@ public class Privacy
     // Запретить входящие федеративные DM (этап 2.5, docs/rearch/05-chat-replication.md). Действует
     // только на СОЗДАНИЕ новых fed-чатов — существующие продолжают получать сообщения.
     public bool DenyFederatedDm { get; set; } = false;
+
+    // Кто может добавлять пользователя в групповые чаты (CreateGroupChat, AddUser). FRIENDS трактуется как NONE.
+    public ProfileFieldVisibility GroupInvitePermission { get; set; } = ProfileFieldVisibility.All;
+
+    // Кто может создавать с пользователем приватный чат (CreatePrivateChat).
+    public ProfileFieldVisibility PrivateChatPermission { get; set; } = ProfileFieldVisibility.All;
+
+    // Кто может отправлять пользователю приглашения в секретный чат (SendSecretChatInvite, SendSecretChatUserInvite).
+    public ProfileFieldVisibility SecretChatPermission { get; set; } = ProfileFieldVisibility.All;
 }

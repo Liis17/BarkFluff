@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -62,52 +67,137 @@ public struct Barkfluff_Navigator_ServerColor: Sendable {
   public init() {}
 }
 
-public struct Barkfluff_Navigator_ServerInfo: Sendable {
+public struct Barkfluff_Navigator_ServerInfo: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Имя сервера
-  public var name: String = String()
+  public var name: String {
+    get {_storage._name}
+    set {_uniqueStorage()._name = newValue}
+  }
 
   /// Описание
-  public var description_p: String = String()
+  public var description_p: String {
+    get {_storage._description_p}
+    set {_uniqueStorage()._description_p = newValue}
+  }
 
   /// Количество пользователей
-  public var accountsCount: Int64 = 0
+  public var accountsCount: Int64 {
+    get {_storage._accountsCount}
+    set {_uniqueStorage()._accountsCount = newValue}
+  }
 
   /// Адрес маяка
   public var beaconUri: Barkfluff_Navigator_ServiceEndpoint {
-    get {_beaconUri ?? Barkfluff_Navigator_ServiceEndpoint()}
-    set {_beaconUri = newValue}
+    get {_storage._beaconUri ?? Barkfluff_Navigator_ServiceEndpoint()}
+    set {_uniqueStorage()._beaconUri = newValue}
   }
   /// Returns true if `beaconUri` has been explicitly set.
-  public var hasBeaconUri: Bool {self._beaconUri != nil}
+  public var hasBeaconUri: Bool {_storage._beaconUri != nil}
   /// Clears the value of `beaconUri`. Subsequent reads from it will return its default value.
-  public mutating func clearBeaconUri() {self._beaconUri = nil}
+  public mutating func clearBeaconUri() {_uniqueStorage()._beaconUri = nil}
 
   /// Публичное имя сервера
-  public var serverPublicName: String = String()
+  public var serverPublicName: String {
+    get {_storage._serverPublicName}
+    set {_uniqueStorage()._serverPublicName = newValue}
+  }
 
   /// Локация сервера
-  public var location: String = String()
+  public var location: String {
+    get {_storage._location}
+    set {_uniqueStorage()._location = newValue}
+  }
 
   /// Цвета сервера
   public var color: Barkfluff_Navigator_ServerColor {
-    get {_color ?? Barkfluff_Navigator_ServerColor()}
-    set {_color = newValue}
+    get {_storage._color ?? Barkfluff_Navigator_ServerColor()}
+    set {_uniqueStorage()._color = newValue}
   }
   /// Returns true if `color` has been explicitly set.
-  public var hasColor: Bool {self._color != nil}
+  public var hasColor: Bool {_storage._color != nil}
   /// Clears the value of `color`. Subsequent reads from it will return its default value.
-  public mutating func clearColor() {self._color = nil}
+  public mutating func clearColor() {_uniqueStorage()._color = nil}
+
+  /// DNS-домен ноды (глобальное имя в федерации)
+  public var serverName: String {
+    get {_storage._serverName}
+    set {_uniqueStorage()._serverName = newValue}
+  }
+
+  /// публичный S2S-адрес
+  public var federationEndpoint: String {
+    get {_storage._federationEndpoint}
+    set {_uniqueStorage()._federationEndpoint = newValue}
+  }
+
+  public var signingKeys: [Barkfluff_Navigator_NavigatorSigningKey] {
+    get {_storage._signingKeys}
+    set {_uniqueStorage()._signingKeys = newValue}
+  }
+
+  /// SPKI-отпечатки TLS-серта (для self-signed)
+  public var tlsSpkiSha256: [String] {
+    get {_storage._tlsSpkiSha256}
+    set {_uniqueStorage()._tlsSpkiSha256 = newValue}
+  }
+
+  public var federationProtocolVersions: [Int32] {
+    get {_storage._federationProtocolVersions}
+    set {_uniqueStorage()._federationProtocolVersions = newValue}
+  }
+
+  /// gRPC-Web шлюз ноды для браузера ('https://gw.node.example'); пусто = веб-клиент не поддерживается
+  public var webEndpoint: String {
+    get {_storage._webEndpoint}
+    set {_uniqueStorage()._webEndpoint = newValue}
+  }
+
+  /// отдельный origin файлового HTTP в обход CDN ('https://files2.node.example'); пусто = файлы только по адресу Files
+  public var filesMediaEndpoint: String {
+    get {_storage._filesMediaEndpoint}
+    set {_uniqueStorage()._filesMediaEndpoint = newValue}
+  }
+
+  /// страница статуса ноды ('https://status.node.example'); пусто = ссылка не показывается
+  public var statusEndpoint: String {
+    get {_storage._statusEndpoint}
+    set {_uniqueStorage()._statusEndpoint = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _beaconUri: Barkfluff_Navigator_ServiceEndpoint? = nil
-  fileprivate var _color: Barkfluff_Navigator_ServerColor? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public struct Barkfluff_Navigator_NavigatorSigningKey: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var keyID: String = String()
+
+  public var publicKey: Data = Data()
+
+  public var expiredAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiredAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiredAt = newValue}
+  }
+  /// Returns true if `expiredAt` has been explicitly set.
+  public var hasExpiredAt: Bool {self._expiredAt != nil}
+  /// Clears the value of `expiredAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiredAt() {self._expiredAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiredAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public struct Barkfluff_Navigator_ServiceEndpoint: Sendable {
@@ -157,6 +247,41 @@ public struct Barkfluff_Navigator_RegisterServerResponse: Sendable {
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+}
+
+public struct Barkfluff_Navigator_GetServerByNameRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var serverName: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Navigator_GetServerByNameResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var found: Bool = false
+
+  public var server: Barkfluff_Navigator_ServerInfo {
+    get {_server ?? Barkfluff_Navigator_ServerInfo()}
+    set {_server = newValue}
+  }
+  /// Returns true if `server` has been explicitly set.
+  public var hasServer: Bool {self._server != nil}
+  /// Clears the value of `server`. Subsequent reads from it will return its default value.
+  public mutating func clearServer() {self._server = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _server: Barkfluff_Navigator_ServerInfo? = nil
 }
 
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
@@ -254,7 +379,175 @@ extension Barkfluff_Navigator_ServerColor: SwiftProtobuf.Message, SwiftProtobuf.
 
 extension Barkfluff_Navigator_ServerInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ServerInfo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}description\0\u{3}accounts_count\0\u{3}beacon_uri\0\u{3}server_public_name\0\u{1}location\0\u{1}color\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}description\0\u{3}accounts_count\0\u{3}beacon_uri\0\u{3}server_public_name\0\u{1}location\0\u{1}color\0\u{3}server_name\0\u{3}federation_endpoint\0\u{3}signing_keys\0\u{3}tls_spki_sha256\0\u{3}federation_protocol_versions\0\u{3}web_endpoint\0\u{3}files_media_endpoint\0\u{3}status_endpoint\0")
+
+  fileprivate class _StorageClass {
+    var _name: String = String()
+    var _description_p: String = String()
+    var _accountsCount: Int64 = 0
+    var _beaconUri: Barkfluff_Navigator_ServiceEndpoint? = nil
+    var _serverPublicName: String = String()
+    var _location: String = String()
+    var _color: Barkfluff_Navigator_ServerColor? = nil
+    var _serverName: String = String()
+    var _federationEndpoint: String = String()
+    var _signingKeys: [Barkfluff_Navigator_NavigatorSigningKey] = []
+    var _tlsSpkiSha256: [String] = []
+    var _federationProtocolVersions: [Int32] = []
+    var _webEndpoint: String = String()
+    var _filesMediaEndpoint: String = String()
+    var _statusEndpoint: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _name = source._name
+      _description_p = source._description_p
+      _accountsCount = source._accountsCount
+      _beaconUri = source._beaconUri
+      _serverPublicName = source._serverPublicName
+      _location = source._location
+      _color = source._color
+      _serverName = source._serverName
+      _federationEndpoint = source._federationEndpoint
+      _signingKeys = source._signingKeys
+      _tlsSpkiSha256 = source._tlsSpkiSha256
+      _federationProtocolVersions = source._federationProtocolVersions
+      _webEndpoint = source._webEndpoint
+      _filesMediaEndpoint = source._filesMediaEndpoint
+      _statusEndpoint = source._statusEndpoint
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._description_p) }()
+        case 3: try { try decoder.decodeSingularInt64Field(value: &_storage._accountsCount) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._beaconUri) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._serverPublicName) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._location) }()
+        case 7: try { try decoder.decodeSingularMessageField(value: &_storage._color) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._serverName) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._federationEndpoint) }()
+        case 10: try { try decoder.decodeRepeatedMessageField(value: &_storage._signingKeys) }()
+        case 11: try { try decoder.decodeRepeatedStringField(value: &_storage._tlsSpkiSha256) }()
+        case 12: try { try decoder.decodeRepeatedInt32Field(value: &_storage._federationProtocolVersions) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._webEndpoint) }()
+        case 14: try { try decoder.decodeSingularStringField(value: &_storage._filesMediaEndpoint) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._statusEndpoint) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._name.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 1)
+      }
+      if !_storage._description_p.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._description_p, fieldNumber: 2)
+      }
+      if _storage._accountsCount != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._accountsCount, fieldNumber: 3)
+      }
+      try { if let v = _storage._beaconUri {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if !_storage._serverPublicName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._serverPublicName, fieldNumber: 5)
+      }
+      if !_storage._location.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._location, fieldNumber: 6)
+      }
+      try { if let v = _storage._color {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+      } }()
+      if !_storage._serverName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._serverName, fieldNumber: 8)
+      }
+      if !_storage._federationEndpoint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._federationEndpoint, fieldNumber: 9)
+      }
+      if !_storage._signingKeys.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._signingKeys, fieldNumber: 10)
+      }
+      if !_storage._tlsSpkiSha256.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._tlsSpkiSha256, fieldNumber: 11)
+      }
+      if !_storage._federationProtocolVersions.isEmpty {
+        try visitor.visitPackedInt32Field(value: _storage._federationProtocolVersions, fieldNumber: 12)
+      }
+      if !_storage._webEndpoint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._webEndpoint, fieldNumber: 13)
+      }
+      if !_storage._filesMediaEndpoint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._filesMediaEndpoint, fieldNumber: 14)
+      }
+      if !_storage._statusEndpoint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._statusEndpoint, fieldNumber: 15)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Navigator_ServerInfo, rhs: Barkfluff_Navigator_ServerInfo) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._description_p != rhs_storage._description_p {return false}
+        if _storage._accountsCount != rhs_storage._accountsCount {return false}
+        if _storage._beaconUri != rhs_storage._beaconUri {return false}
+        if _storage._serverPublicName != rhs_storage._serverPublicName {return false}
+        if _storage._location != rhs_storage._location {return false}
+        if _storage._color != rhs_storage._color {return false}
+        if _storage._serverName != rhs_storage._serverName {return false}
+        if _storage._federationEndpoint != rhs_storage._federationEndpoint {return false}
+        if _storage._signingKeys != rhs_storage._signingKeys {return false}
+        if _storage._tlsSpkiSha256 != rhs_storage._tlsSpkiSha256 {return false}
+        if _storage._federationProtocolVersions != rhs_storage._federationProtocolVersions {return false}
+        if _storage._webEndpoint != rhs_storage._webEndpoint {return false}
+        if _storage._filesMediaEndpoint != rhs_storage._filesMediaEndpoint {return false}
+        if _storage._statusEndpoint != rhs_storage._statusEndpoint {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Navigator_NavigatorSigningKey: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".NavigatorSigningKey"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}key_id\0\u{3}public_key\0\u{3}expired_at\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -262,13 +555,9 @@ extension Barkfluff_Navigator_ServerInfo: SwiftProtobuf.Message, SwiftProtobuf._
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
-      case 3: try { try decoder.decodeSingularInt64Field(value: &self.accountsCount) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._beaconUri) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.serverPublicName) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.location) }()
-      case 7: try { try decoder.decodeSingularMessageField(value: &self._color) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.keyID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.publicKey) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._expiredAt) }()
       default: break
       }
     }
@@ -279,38 +568,22 @@ extension Barkfluff_Navigator_ServerInfo: SwiftProtobuf.Message, SwiftProtobuf._
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
     // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.name.isEmpty {
-      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    if !self.keyID.isEmpty {
+      try visitor.visitSingularStringField(value: self.keyID, fieldNumber: 1)
     }
-    if !self.description_p.isEmpty {
-      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 2)
+    if !self.publicKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.publicKey, fieldNumber: 2)
     }
-    if self.accountsCount != 0 {
-      try visitor.visitSingularInt64Field(value: self.accountsCount, fieldNumber: 3)
-    }
-    try { if let v = self._beaconUri {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    if !self.serverPublicName.isEmpty {
-      try visitor.visitSingularStringField(value: self.serverPublicName, fieldNumber: 5)
-    }
-    if !self.location.isEmpty {
-      try visitor.visitSingularStringField(value: self.location, fieldNumber: 6)
-    }
-    try { if let v = self._color {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    try { if let v = self._expiredAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Barkfluff_Navigator_ServerInfo, rhs: Barkfluff_Navigator_ServerInfo) -> Bool {
-    if lhs.name != rhs.name {return false}
-    if lhs.description_p != rhs.description_p {return false}
-    if lhs.accountsCount != rhs.accountsCount {return false}
-    if lhs._beaconUri != rhs._beaconUri {return false}
-    if lhs.serverPublicName != rhs.serverPublicName {return false}
-    if lhs.location != rhs.location {return false}
-    if lhs._color != rhs._color {return false}
+  public static func ==(lhs: Barkfluff_Navigator_NavigatorSigningKey, rhs: Barkfluff_Navigator_NavigatorSigningKey) -> Bool {
+    if lhs.keyID != rhs.keyID {return false}
+    if lhs.publicKey != rhs.publicKey {return false}
+    if lhs._expiredAt != rhs._expiredAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -399,6 +672,75 @@ extension Barkfluff_Navigator_RegisterServerResponse: SwiftProtobuf.Message, Swi
   }
 
   public static func ==(lhs: Barkfluff_Navigator_RegisterServerResponse, rhs: Barkfluff_Navigator_RegisterServerResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Navigator_GetServerByNameRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetServerByNameRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}server_name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.serverName) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.serverName.isEmpty {
+      try visitor.visitSingularStringField(value: self.serverName, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Navigator_GetServerByNameRequest, rhs: Barkfluff_Navigator_GetServerByNameRequest) -> Bool {
+    if lhs.serverName != rhs.serverName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Navigator_GetServerByNameResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetServerByNameResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}found\0\u{1}server\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.found) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._server) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.found != false {
+      try visitor.visitSingularBoolField(value: self.found, fieldNumber: 1)
+    }
+    try { if let v = self._server {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Navigator_GetServerByNameResponse, rhs: Barkfluff_Navigator_GetServerByNameResponse) -> Bool {
+    if lhs.found != rhs.found {return false}
+    if lhs._server != rhs._server {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -317,6 +317,55 @@ public class MessageOutboxDispatcherTests
         ids.Should().NotContain(expiredId).And.Contain([currentId, deadLetterId]);
     }
 
+    [Fact]
+    public async Task DispatchOnceAsync_ChatListStateRow_PublishesStoredStateAndMarksDelivered()
+    {
+        var published = new List<ChatListStateChangedEvent>();
+        var publisher = new Mock<IPublishEndpoint>();
+        publisher.Setup(endpoint => endpoint.Publish(
+                It.IsAny<ChatListStateChangedEvent>(),
+                It.IsAny<IPipe<PublishContext<ChatListStateChangedEvent>>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<ChatListStateChangedEvent, IPipe<PublishContext<ChatListStateChangedEvent>>, CancellationToken>(
+                (message, _, _) => published.Add(message))
+            .Returns(Task.CompletedTask);
+        await using var provider = CreateProvider(publisher.Object);
+        var state = new ChatListStateChangedEvent
+        {
+            UserId = 7,
+            ChatId = Guid.NewGuid(),
+            Archived = true,
+            Pinned = true,
+            PinnedAt = DateTime.UtcNow,
+            MarkedUnread = true,
+        };
+        long rowId;
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<MessagesContext>();
+            var now = DateTime.UtcNow;
+            var row = new MessageOutboxEntry
+            {
+                EventId = Guid.NewGuid(),
+                MessageId = 0,
+                EventKind = MessageOutboxEventKind.ChatListStateChanged,
+                Payload = JsonSerializer.SerializeToUtf8Bytes(state),
+                CreatedAt = now,
+                NextAttemptAt = now,
+            };
+            context.MessageOutbox.Add(row);
+            await context.SaveChangesAsync();
+            rowId = row.Id;
+        }
+
+        await CreateDispatcher(provider).DispatchOnceAsync(CancellationToken.None);
+
+        published.Should().ContainSingle().Which.Should().BeEquivalentTo(state);
+        await using var verification = provider.CreateAsyncScope();
+        (await verification.ServiceProvider.GetRequiredService<MessagesContext>().MessageOutbox
+            .SingleAsync(entry => entry.Id == rowId)).Status.Should().Be(MessageOutboxStatus.Delivered);
+    }
+
     private static ServiceProvider CreateProvider(IPublishEndpoint publishEndpoint)
     {
         var databaseName = Guid.NewGuid().ToString();

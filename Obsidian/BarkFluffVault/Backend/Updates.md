@@ -2,16 +2,19 @@
 
 Updates преобразует RabbitMQ domain events в gRPC-потоки для пользователей и устройств. Состояние сообщений он не хранит и не ведёт журнал повторного воспроизведения; после reconnect клиент догружает состояние через сервисы-владельцы. Пути к коду ниже указаны относительно `Backend/BarkFluff.Updates/`; `Shared/` и `Tests/` — от корня репозитория.
 
+Для persistent chunk cache источником snapshot/continuation служит Messages `SyncMessageHistory` с follow revision invalidations; он закрывает sync/subscribe gap без replay Updates. Chunk-клиенты используют Updates для уведомлений/read state и refresh hints, а контент принимают с revision reconciliation. После cache reload/reconnect исторические прочтения видимого окна восстанавливаются одним Messages GetMessageReadStates batch до 100 ID; новые Updates read receipts объединяются с ответом без регрессии. Read state не входит в chunk hash/revision. См. [[Messages-ChunkHistory-ClientGuide]].
+
 ## Потоки событий
 
-`Shared/BarkFluff.Proto/updates_api.proto` объявляет 18 подписок:
+`Shared/BarkFluff.Proto/updates_api.proto` объявляет 19 подписок:
 
 - Обычные чаты: новое сообщение, read, edit/delete, pin/unpin, unpin-all и hide.
+- Состояние чата в списке: `SubscribeChatListStateChanged` рассылает архив, закрепление, pinned_at и отметку «непрочитанный» одного чата всем устройствам пользователя, включая инициатора. Событие несёт полное состояние; клиентский контракт — [[Backend/Messages-ChatListState-ClientGuide]].
 - Папки чатов: пустой сигнал `ChatFoldersChangedEvent` по событию Users `ChatFoldersChanged`; клиент перечитывает папки через Users.
 - Личные чаты: encrypted message/edit/delete/read и invite/resolution.
-- Секретные чаты: invite/resolution и доставка encrypted envelope.
+- Секретные чаты: invite/resolution, доставка encrypted envelope и закрытие группы инвайта на другом устройстве получателя (`resolved_elsewhere` приходит в `SubscribeSecretChatResolutions`).
 
-Обычные и private-потоки имеют user scope; secret-потоки — device scope. XAuth определяет пользователя/устройство. Поля событий и фильтры задаются proto и соответствующими `Features/Subscribe*/Handlers/`.
+Обычные и private-потоки имеют user scope; secret-потоки — device scope. Закрытие группы инвайта (`SecretChatInviteResolvedElsewhereEvent`) маршрутизируется на `TargetDeviceId` через отдельную fan-out очередь `secret-chat-invite-resolved-elsewhere-updates-{InstanceId}`, а не на устройство-инициатор. XAuth определяет пользователя/устройство. Поля событий и фильтры задаются proto и соответствующими `Features/Subscribe*/Handlers/`.
 
 ## Доставка
 

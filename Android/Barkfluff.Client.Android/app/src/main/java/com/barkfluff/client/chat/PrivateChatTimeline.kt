@@ -8,8 +8,53 @@ import com.barkfluff.client.repository.PrivateChatRepository
 internal class PrivateChatTimeline(private val chatId: String) {
     private val messagesById = linkedMapOf<Long, PrivateChatRepository.DecryptedPrivateMessage>()
     private val deletedMessageIds = mutableSetOf<Long>()
+    /** ID окна истории из чанков; null — окна нет и строки ведут кеш и серверные страницы. */
+    private var windowIds: Set<Long>? = null
+    /** Отправленные сообщения поверх окна, которых окно ещё не содержит. */
+    private val overlayIds = linkedSetOf<Long>()
+
+    val isWindowShown: Boolean get() = windowIds != null
 
     fun upsert(message: PrivateChatRepository.DecryptedPrivateMessage) = upsertAll(listOf(message))
+
+    /** Отправленное сообщение поверх окна. Если окно уже содержит его ID, окно остаётся авторитетным. */
+    fun upsertOverlay(message: PrivateChatRepository.DecryptedPrivateMessage) {
+        val ids = windowIds ?: return upsert(message)
+        if (message.raw.id in ids) return
+        upsert(message)
+        if (message.raw.id in messagesById) overlayIds += message.raw.id
+    }
+
+    fun isOverlay(messageId: Long): Boolean = messageId in overlayIds
+
+    /**
+     * Окно истории из чанков становится строками экрана: прежние строки кеша и серверных страниц заменяются.
+     * Оверлей отправленного сохраняется, пока окно не содержит его ID. [windowSlotIds] — ID всех слотов окна,
+     * включая tombstones: удалённое сообщение снимает свой оверлей, хотя строкой не показывается.
+     */
+    fun replaceWindow(
+        windowRows: List<PrivateChatRepository.DecryptedPrivateMessage>,
+        windowSlotIds: Set<Long> = emptySet(),
+    ) {
+        val rows = windowRows.filter { it.raw.chatId == chatId && it.raw.id > 0L && !it.raw.isDeleted }
+        val ids = rows.mapTo(linkedSetOf()) { it.raw.id }
+        val overlayRows = overlayIds.mapNotNull(messagesById::get)
+            .filterNot { it.raw.id in ids || it.raw.id in windowSlotIds }
+        messagesById.clear()
+        rows.forEach { messagesById[it.raw.id] = it }
+        overlayIds.clear()
+        overlayRows.forEach {
+            messagesById[it.raw.id] = it
+            overlayIds += it.raw.id
+        }
+        windowIds = ids + windowSlotIds
+    }
+
+    /** Окно закрыто (ошибка или неподдерживаемая история): строки остаются обычными, оверлей перестаёт отличаться. */
+    fun endWindow() {
+        windowIds = null
+        overlayIds.clear()
+    }
 
     fun upsertAll(messages: Iterable<PrivateChatRepository.DecryptedPrivateMessage>) {
         messages.forEach { incoming ->
@@ -45,6 +90,7 @@ internal class PrivateChatTimeline(private val chatId: String) {
         if (messageId <= 0L) return
         deletedMessageIds += messageId
         messagesById.remove(messageId)
+        overlayIds -= messageId
     }
 
     fun message(messageId: Long): PrivateChatRepository.DecryptedPrivateMessage? = messagesById[messageId]
@@ -65,6 +111,8 @@ internal class PrivateChatTimeline(private val chatId: String) {
     fun clear() {
         messagesById.clear()
         deletedMessageIds.clear()
+        overlayIds.clear()
+        windowIds = null
     }
 
     private companion object {

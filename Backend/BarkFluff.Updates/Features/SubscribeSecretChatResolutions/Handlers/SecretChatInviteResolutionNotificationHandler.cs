@@ -46,7 +46,8 @@ public class SecretChatInviteResolutionNotificationHandler : INotificationHandle
             RecipientUserId = notification.RecipientUserId,
             RecipientDeviceId = notification.RecipientDeviceId.ToString(),
             Accepted = notification.Accepted,
-            ResponseEnvelope = ByteString.CopyFrom(notification.ResponseEnvelope)
+            ResponseEnvelope = ByteString.CopyFrom(notification.ResponseEnvelope),
+            InviteGroupId = notification.InviteGroupId
         };
 
         await StreamBroadcast.SendAsync(

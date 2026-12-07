@@ -6,13 +6,15 @@
 
 Обычные события содержат chat/user IDs и сериализованный `barkfluff.shared.Message` там, где нужен полный снимок. `NewMessageEvent.EventId` — стабильный ID события для корреляции at-least-once доставки. `MessageReadEvent.NewReadBy` — полный снимок прочитавших, `NewReaders` — новые читатели. `ChatHiddenEvent.ContentWiped` сообщает клиентам, нужно ли очистить локальную историю; `ChatMemberKickedEvent` адресует исключённого участника.
 
+`ChatListStateChangedEvent` (UserId, ChatId и сохранённое состояние: архив, закрепление с `PinnedAt`, отметка «непрочитанный») публикует Messages после изменения состояния списка. Событие несёт состояние, а не дельту, поэтому повторная доставка безопасна. Updates рассылает его на все устройства пользователя.
+
 Push-контракты:
 - `PushNotificationEvent` несёт preview и данные чата; payload privacy policy задаётся consumers [[Backend/CloudMessaging]].
 - В `DismissPushEvent` положительный `MessageId` задаёт прочитанную границу, а 0 сохраняет legacy-отзыв push для всего чата.
 - Пустой `AdminBroadcastNotificationEvent.TargetDeviceIds` означает рассылку на все устройства с FCM-токеном; непустой список ограничивает аудиторию.
 - `IncomingCallPushEvent` и `CallDismissPushEvent` запускают звонковый push и его отмену.
 
-Private-chat события (`NewEncryptedMessageEvent`, edit/delete, invite/resolution, `PrivateMessagesReadEvent`) доставляются пользователям; message bytes — сериализованный `EncryptedMessage`. Secret-chat invite/resolution/message события содержат opaque envelope и адресованы конкретным device IDs. Серверный стрим secret-событий device-scoped; envelope не интерпретируется Updates/CloudMessaging, а push не включает ciphertext. См. [[Backend/Updates]] и [[Backend/CloudMessaging]].
+Private-chat события (`NewEncryptedMessageEvent`, edit/delete, invite/resolution, `PrivateMessagesReadEvent`) доставляются пользователям; message bytes — сериализованный `EncryptedMessage`. Secret-chat invite/resolution/message события содержат opaque envelope и адресованы конкретным device IDs. `SecretChatInviteEvent` и `SecretChatInviteResolutionEvent` несут `InviteGroupId` (пусто для одиночного инвайта). `SecretChatInviteResolvedElsewhereEvent` адресован `TargetDeviceId` и сообщает, что группу закрыло устройство `WinnerDeviceId`. Серверный стрим secret-событий device-scoped; envelope не интерпретируется Updates/CloudMessaging, а push не включает ciphertext. См. [[Backend/Updates]] и [[Backend/CloudMessaging]].
 
 ## Federation и присутствие
 

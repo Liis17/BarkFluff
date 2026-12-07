@@ -531,6 +531,7 @@
             .then(function (resp) {
                 if (!resp || !resp.message) throw new Error('send_invalid_response');
                 var msg = resp.message;
+                if (BF.history && BF.history.enabled(0)) BF.history.invalidate(entry.chatId, 0, msg.historyRevision);
                 reconcilePendingUpload(entry.chatId, msg, entry);
                 var chats = deps.getChats();
                 var chatIdx = chats.findIndex(function (chat) {

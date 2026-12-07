@@ -13,6 +13,7 @@ import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.MessageRowProjector
 import com.barkfluff.client.adapter.MessageType
 import com.barkfluff.client.adapter.ReadStatus
+import com.barkfluff.client.chat.ChunkChatHistory
 import com.barkfluff.client.chat.ConfirmedMessageTimeline
 import com.barkfluff.client.chat.MessageNavigator
 import com.barkfluff.client.chat.findOutgoingEchoMatch
@@ -22,6 +23,8 @@ import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.chat.RegularChatSession
 import com.barkfluff.client.chat.messageChronologicalOrder
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatReadRejected
@@ -38,6 +41,11 @@ import com.barkfluff.client.domain.gateway.PresenceGateway
 import com.barkfluff.client.domain.gateway.RealtimeGateway
 import com.barkfluff.client.domain.model.PinErrorException
 import com.barkfluff.client.domain.model.FederatedChatStatus
+import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistoryTargetMissingException
+import com.barkfluff.client.history.HistoryWindowSnapshot
+import com.barkfluff.client.history.MessageHistoryHub
+import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.send.OutgoingMessageSnapshot
 import com.barkfluff.client.send.AttachmentSpec
@@ -347,6 +355,7 @@ class ChatViewModel @Inject constructor(
     private val chatDraftRepository: ChatDraftRepository,
     private val composerAttachmentStore: ComposerAttachmentStore,
     private val outgoingMessageQueue: OutgoingMessageQueue,
+    private val messageHistoryHub: MessageHistoryHub,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -358,6 +367,8 @@ class ChatViewModel @Inject constructor(
         private const val KEY_SELECTED_MESSAGE_IDS = "selected_message_ids"
         private const val KEY_CHAT_ID = "chat_id"
         private const val KEY_TARGET_MESSAGE = "target_message_id"
+        /** Синхронизация истории по чанкам не должна держать открытие экрана дольше этого срока. */
+        private const val CHUNK_SYNC_TIMEOUT_MS = 15_000L
     }
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -386,6 +397,13 @@ class ChatViewModel @Inject constructor(
         }
     }
     private val presenceSession by lazy { ChatPresenceSession(realtimeGateway, viewModelScope) }
+
+    // История по чанкам: null или unsupported — экран работает прежним путём целиком.
+    private val chunkHistoryLock = Mutex()
+    private var chunkHistory: ChunkChatHistory? = null
+    private var chunkHistoryUnsupported = false
+    private var chunkWindow: HistoryWindowSnapshot<Shared.Message>? = null
+    private val chunkReplyPreviews = mutableMapOf<Long, Shared.ReplyInfo>()
 
     private fun emitEffect(effect: ChatEffect) {
         effectChannel.trySend(effect)
@@ -795,8 +813,192 @@ class ChatViewModel @Inject constructor(
     // Загрузка сообщений и пагинация
     // ═══════════════════════════════════════════════════════════════
 
+    // ═══════════════════════════════════════════════════════════════
+    // История по чанкам (обычный чат)
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Подключает историю по чанкам один раз. Без сессии аккаунта или при unsupported экран остаётся на legacy-пути. */
+    private suspend fun ensureChunkHistory(): ChunkChatHistory? = chunkHistoryLock.withLock {
+        if (chunkHistoryUnsupported) return@withLock null
+        chunkHistory?.let { return@withLock it }
+        val scope = cacheScope ?: return@withLock null
+        val session = messageHistoryHub.sessionFor(scope) ?: return@withLock null
+        ChunkChatHistory(session, chatId, messageGateway).also { history ->
+            chunkHistory = history
+            viewModelScope.launch { history.committed.collect { onChunkHistoryCommitted() } }
+        }
+    }
+
+    /** История по чанкам подключена и не отключена (unsupported). Окно при этом может быть ещё не показано. */
+    private fun chunkHistoryEnabled(): Boolean = chunkHistory != null && !chunkHistoryUnsupported
+
+    /** Окно показано из чанков: события и синхронизация идут через хаб, а не через legacy-список. */
+    private fun chunkHistoryActive(): Boolean = chunkHistoryEnabled() && chunkWindow != null
+
+    /** Показывает окно и запускает догрузку прочтений и превью ответов для него. */
+    private fun showChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
+        applyChunkWindow(snapshot)
+        viewModelScope.launch { refreshChunkExtras() }
+    }
+
+    private fun applyChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
+        chunkWindow = snapshot
+        applyChunkWindowRows(snapshot)
+    }
+
+    /** Строки окна: прочтения и превью из памяти; tombstone показывается как системная строка «сообщение удалено». */
+    private fun applyChunkWindowRows(snapshot: HistoryWindowSnapshot<Shared.Message>) {
+        val history = chunkHistory ?: return
+        val messages = history.withKnownReads(snapshot.messages).map { message ->
+            val preview = chunkReplyPreviews[message.id]
+            val withPreview = if (preview != null && message.replyToMessageId > 0L && !message.hasReplyTo()) {
+                message.toBuilder().setReplyTo(preview).build()
+            } else {
+                message
+            }
+            if (withPreview.isDeleted) deletedRow(withPreview) else withPreview
+        }
+        displayMessages(messages)
+        reconcileSelection(messages.map { it.id }.toSet())
+        val sorted = messages.sortedWith(messageChronologicalOrder)
+        firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
+        lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
+        recoveryCursor.recordHistory(sorted)
+        hasMoreMessagesUp = snapshot.hasOlder
+        hasMoreMessagesDown = snapshot.hasNewer
+        isAnchoredTimeline = snapshot.hasNewer
+        if (snapshot.window.highWater == 0L) {
+            _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(hasConfirmedEmptyHistory = true))
+        }
+    }
+
+    private fun deletedRow(message: Shared.Message): Shared.Message = message.toBuilder()
+        .setType(Shared.MessageContentType.SYSTEM)
+        .setContent(Shared.MessageContent.newBuilder().setText(appContext.getString(R.string.message_deleted)))
+        .build()
+
+    /** Прочтения окна и превью ответов догружаются после показа; изменение перерисовывает то же окно. */
+    private suspend fun refreshChunkExtras() {
+        val history = chunkHistory ?: return
+        val window = chunkWindow ?: return
+        val readsChanged = try {
+            history.refreshReads(window.messages.map { it.id })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            handleChunkFailure(error, dropWindow = false)
+            false
+        }
+        // Ошибка оставляет прежние превью: пустой результат не должен стирать цитаты окна.
+        val previews = try {
+            history.replyPreviewsFor(window.messages)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            handleChunkFailure(error, dropWindow = false)
+            null
+        }
+        val previewsChanged = previews != null && chunkReplyPreviews.replaceChunkReplyPreviews(previews)
+        if ((readsChanged || previewsChanged) && chunkWindow === window) applyChunkWindowRows(window)
+        if (chunkHistoryUnsupported) loadMessages()
+    }
+
+    /** Коммит чата в кеше (синхронизация, ревалидация, очистка): окно перечитывается, позиция сохраняется. */
+    private fun onChunkHistoryCommitted() {
+        // Превью не сбрасываются здесь: окно перерисуется с прежними цитатами, а refreshChunkExtras
+        // заменит их свежими (оригинал удалён → без текста; см. HistoryReplyPreviews по ревизии).
+        if (!chunkHistoryActive() || messageNavigator.pending != null) return
+        viewModelScope.launch {
+            val history = chunkHistory ?: return@launch
+            val version = timelineLoadVersion
+            history.refresh().fold(
+                onSuccess = { snapshot -> if (version == timelineLoadVersion) showChunkWindow(snapshot) },
+                onFailure = { error -> handleChunkFailure(error) },
+            )
+            if (chunkHistoryUnsupported) loadMessages()
+        }
+    }
+
+    /** Unsupported отключает историю по чанкам на весь экран; прочие ошибки только сообщают вызывающему, что нужен legacy-путь. */
+    private fun handleChunkFailure(error: Throwable, dropWindow: Boolean = true) {
+        val unsupported = error is MessageHistoryUnsupportedException
+        if (dropWindow || unsupported) chunkWindow = null
+        if (unsupported) {
+            chunkHistoryUnsupported = true
+            chunkHistory = null
+        } else {
+            Log.w(TAG, "История по чанкам недоступна для этого запроса", error)
+        }
+    }
+
+    /**
+     * Загрузка окна по чанкам. false — запрос должен пойти прежним путём (нет кеша, ошибка или unsupported).
+     * Офлайн работаем только с кешем, онлайн ожидаем синхронизацию с таймаутом.
+     */
+    private suspend fun loadChunkWindow(version: Long, target: MessageTarget?): Boolean {
+        val history = chunkHistory?.takeIf { chunkHistoryEnabled() } ?: return false
+        val online = hasNetwork
+        val outcome: Result<HistoryWindowSnapshot<Shared.Message>>? = when {
+            target != null -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) {
+                history.jumpTo(target.messageId, requireSync = online)
+            }
+            !online -> history.cached()?.let { Result.success(it) }
+            firstUnreadMessageId > 0L -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.jumpTo(firstUnreadMessageId) }
+            else -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.open() }
+        }
+        // Таймаут: показанное окно остаётся, иначе запрос уходит на legacy-путь.
+        if (outcome == null) return chunkWindow != null
+        if (version != timelineLoadVersion) return true
+        return outcome.fold(
+            onSuccess = { snapshot ->
+                showChunkWindow(snapshot)
+                true
+            },
+            onFailure = { error ->
+                if (error is HistoryTargetMissingException && target != null) {
+                    failMessageNavigation(target, MessageTargetMissingException())
+                    true
+                } else {
+                    handleChunkFailure(error)
+                    false
+                }
+            },
+        )
+    }
+
+    /** Синхронизация после переподключения или фокуса: окно перечитывается, позиция пользователя сохраняется. */
+    private suspend fun resyncChunkWindow(): Boolean {
+        val history = chunkHistory?.takeIf { chunkHistoryEnabled() } ?: return false
+        val version = timelineLoadVersion
+        return history.resync().fold(
+            onSuccess = { snapshot ->
+                if (version == timelineLoadVersion) showChunkWindow(snapshot)
+                true
+            },
+            onFailure = { error ->
+                handleChunkFailure(error)
+                false
+            },
+        )
+    }
+
     private suspend fun loadCachedMessages(version: Long) {
         val scope = cacheScope ?: return
+        if (chunkHistoryEnabled()) {
+            val cached = try {
+                chunkHistory?.cached()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not read cached chunk history", error)
+                null
+            }
+            if (cached != null && version == timelineLoadVersion) {
+                showChunkWindow(cached)
+                setLoading(false)
+                return
+            }
+        }
         val messages = try {
             regularChatSession.cached(scope, chatId, PAGE_SIZE)
         } catch (cancelled: CancellationException) {
@@ -824,6 +1026,7 @@ class ChatViewModel @Inject constructor(
         setLoading(true)
 
         initialLoadJob = viewModelScope.launch {
+            ensureChunkHistory()
             if (messageNavigator.pending == null) loadCachedMessages(version)
             if (version != timelineLoadVersion) return@launch
             if (targetFromLocalCache && messageNavigator.pending != null) {
@@ -901,6 +1104,7 @@ class ChatViewModel @Inject constructor(
         setLoading(true)
         loadMessagesJob = viewModelScope.launch {
             try {
+                if (chunkHistoryEnabled() && loadChunkWindow(version, target)) return@launch
                 if (!hasNetwork && target == null) {
                     if (lastVisibleMessageId == 0L) loadCachedMessages(version)
                     return@launch
@@ -1004,6 +1208,21 @@ class ChatViewModel @Inject constructor(
     fun loadMessagesUp() {
         if (isLoadingMessages || !hasMoreMessagesUp || messageNavigator.pending != null) return
         val version = timelineLoadVersion
+        // Пока окно по чанкам не показано, легаси-пагинация не должна дописывать свои строки.
+        if (chunkHistoryActive()) {
+            val history = chunkHistory ?: return
+            setLoading(true)
+            loadMessagesJob = viewModelScope.launch {
+                try {
+                    history.loadOlder().onSuccess { snapshot -> if (version == timelineLoadVersion) showChunkWindow(snapshot) }
+                        .onFailure { handleChunkFailure(it) }
+                    if (chunkHistoryUnsupported) loadMessages()
+                } finally {
+                    if (version == timelineLoadVersion) setLoading(false)
+                }
+            }
+            return
+        }
 
         setLoading(true)
         Log.d(TAG, "Loading messages up from $firstVisibleMessageId")
@@ -1038,6 +1257,20 @@ class ChatViewModel @Inject constructor(
     fun loadMessagesDown() {
         if (isLoadingMessages || !hasMoreMessagesDown || messageNavigator.pending != null) return
         val version = timelineLoadVersion
+        if (chunkHistoryActive()) {
+            val history = chunkHistory ?: return
+            setLoading(true)
+            loadMessagesJob = viewModelScope.launch {
+                try {
+                    history.loadNewer().onSuccess { snapshot -> if (version == timelineLoadVersion) showChunkWindow(snapshot) }
+                        .onFailure { handleChunkFailure(it) }
+                    if (chunkHistoryUnsupported) loadMessages()
+                } finally {
+                    if (version == timelineLoadVersion) setLoading(false)
+                }
+            }
+            return
+        }
         val tailVersion = messageNavigator.liveTailVersion
         val historyCursor = recoveryCursor.messageId
         val fillingRecoveryGap = !isAnchoredTimeline && historyCursor > 0L && historyCursor != lastVisibleMessageId
@@ -1154,6 +1387,7 @@ class ChatViewModel @Inject constructor(
                     if (!hasNetwork) continue
                     waitForTimelineLoad()
 
+                    if (chunkHistoryActive() && resyncChunkWindow()) continue
                     val version = timelineLoadVersion
                     val tailVersion = messageNavigator.liveTailVersion
                     val afterMessageId = cursorBeforeWait.takeIf { it > 0L } ?: recoveryCursor.messageId
@@ -1739,6 +1973,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             realtimeGateway.newMessages.collect { event ->
                 if (event.chatId == chatId) {
+                    // В режиме чанков контент приходит только от пересверки: событие лишь инвалидирует кеш в MessageHistoryHub.
+                    if (chunkHistoryActive()) return@collect
                     val msg = event.message
                     addNewMessage(msg)
                 }
@@ -1749,6 +1985,7 @@ class ChatViewModel @Inject constructor(
             realtimeGateway.messagesRead.collect { event ->
                 if (event.chatId == chatId) {
                     updateMessageReadStatus(event.messageId, event.newReadByList)
+                    chunkHistory?.takeIf { chunkHistoryActive() }?.applyLiveRead(event.messageId, event.newReadByList)
                     cacheScope?.let { scope ->
                         chatCacheRepository.updateReadBy(scope, chatId, event.messageId, event.newReadByList)
                     }
@@ -1759,6 +1996,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             realtimeGateway.messageEdited.collect { event ->
                 if (event.chatId.equals(chatId, ignoreCase = true)) {
+                    if (chunkHistoryActive()) return@collect
                     applyEditedMessage(event.message)
                 }
             }
@@ -1767,6 +2005,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             realtimeGateway.messageDeleted.collect { event ->
                 if (event.chatId.equals(chatId, ignoreCase = true)) {
+                    if (chunkHistoryActive()) return@collect
                     removeMessageById(event.messageId)
                 }
             }
@@ -1884,7 +2123,12 @@ class ChatViewModel @Inject constructor(
                     .forEach { sent ->
                         val scope = cacheScope ?: return@forEach
                         viewModelScope.launch {
-                            chatCacheRepository.cachedMessage(scope, chatId, sent.serverMessageId)?.let(::addNewMessage)
+                            // В режиме чанков отправленное сообщение появится после пересверки, а не из кеша списка.
+                            if (chunkHistoryActive()) {
+                                messageHistoryHub.invalidate(HistoryChatKey(chatId, Shared.ChatType.CHAT_TYPE_REGULAR))
+                            } else {
+                                chatCacheRepository.cachedMessage(scope, chatId, sent.serverMessageId)?.let(::addNewMessage)
+                            }
                         }
                     }
             }
@@ -2265,6 +2509,7 @@ class ChatViewModel @Inject constructor(
      * Вызывается из Activity параллельно с плавным скроллом (UX-тайминг остаётся в Activity).
      */
     suspend fun refreshLatestMessages(): Boolean {
+        if (chunkHistoryActive()) return resyncChunkWindow()
         if (isLoadingMessages || messageNavigator.pending != null) return false
         val version = timelineLoadVersion
         val serverLastMessageId = messageGateway.chatInfo(chatId).getOrNull()?.lastMessageId ?: 0L
