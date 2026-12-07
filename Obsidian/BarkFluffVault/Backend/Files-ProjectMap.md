@@ -1,18 +1,19 @@
 # BarkFluff.Files — карта проекта
 
-Сервис выдачи upload-capability, приёма файлов по HTTP и хранения метаданных в PostgreSQL с объектами в S3. Основные контракты — `Shared/BarkFluff.Proto/files_api.proto` и HTTP endpoints из `Host/FilesController.cs`.
+Сервис выдачи upload-capability, приёма файлов по HTTP и хранения метаданных в PostgreSQL с объектами в S3. Основные контракты — `Shared/BarkFluff.Proto/files_api.proto` и HTTP endpoints из `Host/UploadController.cs` и `Host/FilesController.cs`.
 Пути `Program.cs`, `Host/`, `Features/`, `Persistence/` и другие пути сервиса ниже отсчитываются от `Backend/BarkFluff.Files/`; `Shared/` и `Tests/` — от корня репозитория.
 
 ## Границы и точки входа
 
-- `Program.cs` настраивает gRPC, XAuth, EF Core, MassTransit, S3 и `FilesController`.
+- `Program.cs` настраивает gRPC, XAuth, EF Core, MassTransit, S3 и HTTP-контроллеры.
 - `Host/FilesApiService.cs` — пользовательские RPC (`TokenType.User`). `Host/FilesServerApiService.cs` — межсервисные и административные RPC (`TokenType.Service`).
-- `Host/FilesController.cs` — `POST /upload/{uploadId}`, upload status и `GET /download/{fileId}`. Federated temp-capability downloads завершаются здесь через `Features/DownloadFile/FederatedDownloadService.cs`.
+- `Host/UploadController.cs` принимает `POST /upload/{uploadId}` и upload-status запросы, преобразует результаты в HTTP-ответы. Lease orchestration выполняет `Features/UploadFile/UploadFileOperation.cs`.
+- `Host/FilesController.cs` обслуживает `GET /download/{fileId}`; federated temp-capability downloads завершаются здесь через `Features/DownloadFile/FederatedDownloadService.cs`.
 
 ## Основные сценарии
 
 - `Features/GetUploadUrl` резервирует upload ID и возвращает capability URL. `client_operation_id` даёт идемпотентное резервирование для повторов.
-- `Features/UploadFile` принимает reservation, определяет тип по magic bytes, вычисляет SHA-256, обрабатывает изображения/видео, дедуплицирует и сохраняет объект вместе с метаданными.
+- `Features/UploadFile/UploadFileOperation.cs` получает lease, вызывает обработку, завершает операцию или снимает lease при ошибке/отмене. `UploadFileCommandHandler` определяет тип по magic bytes, вычисляет SHA-256, обрабатывает изображения/видео, дедуплицирует и сохраняет объект вместе с метаданными.
 - `Features/GetTempDownloadUrl` выдаёт временные ссылки по найденным локальным file IDs, без проверки доступа пользователя к локальному объекту. Для federated attachments проверяет членство через Messages и использует сохранённый metadata snapshot; скачивание проксируется через Federation.
 - `Features/FetchFileStream` отдаёт файл chunks-only ноде-партнёру после отдельной проверки доступа Messages.
 - `Features/UploadAvatarServer`, `UploadPosterServer`, `UploadBadgeImage`, `UploadFileServer` обслуживают межсервисные загрузки. Sticker pack/sticker features предоставляют CRUD и чтение стикеров.
