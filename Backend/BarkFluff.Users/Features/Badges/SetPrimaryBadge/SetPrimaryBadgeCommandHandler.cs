@@ -10,7 +10,7 @@ using MediatR;
 namespace BarkFluff.Users.Features.Badges.SetPrimaryBadge;
 
 public sealed class SetPrimaryBadgeCommandHandler(
-    UsersStorage usersStorage,
+    BadgeStorage badgeStorage,
     UserContext userContext,
     ILogger<SetPrimaryBadgeCommandHandler> logger)
     : IRequestHandler<SetPrimaryBadgeCommand, SetPrimaryBadgeResponse>
@@ -27,7 +27,7 @@ public sealed class SetPrimaryBadgeCommandHandler(
             request.BadgeId,
             userContext.UserId);
 
-        var primaryBadge = await usersStorage.SetPrimaryBadgeAsync(
+        var primaryBadge = await badgeStorage.SetPrimaryBadgeAsync(
             userContext.UserId,
             request.BadgeId,
             cancellationToken);

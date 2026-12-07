@@ -20,6 +20,7 @@ public class TestHelper
 
     public UsersContext DbContext { get; }
     public UsersStorage UsersStorage { get; }
+    public BadgeStorage BadgeStorage { get; }
     public DevicesStorage DevicesStorage { get; }
     public PrivacyStorage PrivacyStorage { get; }
     public PersonalizationStorage PersonalizationStorage { get; }
@@ -40,6 +41,7 @@ public class TestHelper
 
         DbContext = new UsersContext(options);
         UsersStorage = new UsersStorage(DbContext);
+        BadgeStorage = new BadgeStorage(DbContext);
         DevicesStorage = new DevicesStorage(DbContext);
         PrivacyStorage = new PrivacyStorage(DbContext);
         PersonalizationStorage = new PersonalizationStorage(DbContext);

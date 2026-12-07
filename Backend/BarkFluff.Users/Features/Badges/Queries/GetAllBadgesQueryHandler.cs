@@ -8,12 +8,12 @@ namespace BarkFluff.Users.Features.Badges.Queries;
 
 public class GetAllBadgesQueryHandler : IRequestHandler<GetAllBadgesQuery, GetAllBadgesResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<GetAllBadgesQueryHandler> _logger;
 
-    public GetAllBadgesQueryHandler(UsersStorage usersStorage, ILogger<GetAllBadgesQueryHandler> logger)
+    public GetAllBadgesQueryHandler(BadgeStorage badgeStorage, ILogger<GetAllBadgesQueryHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -24,7 +24,7 @@ public class GetAllBadgesQueryHandler : IRequestHandler<GetAllBadgesQuery, GetAl
             request.IncludeInactive
         );
 
-        var badges = await _usersStorage.GetAllBadgesAsync(request.IncludeInactive);
+        var badges = await _badgeStorage.GetAllBadgesAsync(request.IncludeInactive);
 
         _logger.LogInformation(
             "Получено {BadgeCount} бейджей (IncludeInactive: {IncludeInactive})",

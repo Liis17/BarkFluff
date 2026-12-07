@@ -8,12 +8,12 @@ namespace BarkFluff.Users.Features.Badges.AssignUserBadge;
 
 public class AssignUserBadgeCommandHandler : IRequestHandler<AssignUserBadgeCommand, AssignUserBadgeResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<AssignUserBadgeCommandHandler> _logger;
 
-    public AssignUserBadgeCommandHandler(UsersStorage usersStorage, ILogger<AssignUserBadgeCommandHandler> logger)
+    public AssignUserBadgeCommandHandler(BadgeStorage badgeStorage, ILogger<AssignUserBadgeCommandHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -27,7 +27,7 @@ public class AssignUserBadgeCommandHandler : IRequestHandler<AssignUserBadgeComm
         );
 
         var priority = request.Priority ?? 1000;
-        var userBadge = await _usersStorage.AssignBadgeToUserAsync(request.UserId, request.BadgeId, priority);
+        var userBadge = await _badgeStorage.AssignBadgeToUserAsync(request.UserId, request.BadgeId, priority);
 
         _logger.LogInformation(
             "Бейдж {BadgeId} успешно назначен пользователю {UserId}",

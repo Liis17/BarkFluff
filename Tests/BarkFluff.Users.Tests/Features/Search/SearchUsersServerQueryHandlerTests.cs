@@ -11,7 +11,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_SizeZero_ReturnsEmptyResponse()
     {
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = "", Offset = 0, Size = 0 }, CancellationToken.None);
 
@@ -22,7 +22,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_SizeOver50_CapsAt50()
     {
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var query = new SearchUsersServerQuery { Query = "", Offset = 0, Size = 100 };
         await handler.Handle(query, CancellationToken.None);
@@ -35,7 +35,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     {
         var user1 = await _h.SeedUser(username: "alpha");
         var user2 = await _h.SeedUser(username: "beta");
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = "", Offset = 0, Size = 10 }, CancellationToken.None);
 
@@ -46,7 +46,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     public async Task Handle_QueryAsUserId_ReturnsMatchingUser()
     {
         var user = await _h.SeedUser(username: "specific");
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = user.Id.ToString(), Offset = 0, Size = 10 }, CancellationToken.None);
 
@@ -57,7 +57,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     public async Task Handle_QueryAsDraftUserId_ReturnsEmpty()
     {
         var user = await _h.SeedUser(username: "draft", isDraft: true);
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = user.Id.ToString(), Offset = 0, Size = 10 }, CancellationToken.None);
 
@@ -69,7 +69,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     {
         var human = await _h.SeedUser(username: "human");
         await _h.SeedUser(username: "testbot", isBot: true);
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = "", Offset = 0, Size = 10 }, CancellationToken.None);
 
@@ -82,7 +82,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     public async Task Handle_QueryAsBotId_ReturnsEmpty()
     {
         var bot = await _h.SeedUser(username: "testbot", isBot: true);
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = bot.Id.ToString(), Offset = 0, Size = 10 }, CancellationToken.None);
 
@@ -95,9 +95,9 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser(username: "badged");
         var badge = await _h.SeedBadge();
-        await _h.UsersStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(user.Id, badge.Id, 1);
 
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = "", Offset = 0, Size = 50 }, CancellationToken.None);
 
@@ -111,13 +111,13 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
     {
         var blocked = await _h.SeedUser(username: "blockeduser", firstName: "Private");
         var badge = await _h.SeedBadge();
-        await _h.UsersStorage.AssignBadgeToUserAsync(blocked.Id, badge.Id, 0);
+        await _h.BadgeStorage.AssignBadgeToUserAsync(blocked.Id, badge.Id, 0);
         blocked.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Blocked;
         blocked.RestrictionReason = "abuse";
         blocked.RestrictedAt = DateTime.UtcNow;
         await _h.DbContext.SaveChangesAsync();
         await _h.SeedUser(username: "activeuser");
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery
         {
@@ -153,7 +153,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
             deleted.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Deleted;
         }
         await _h.DbContext.SaveChangesAsync();
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
         var statuses = new[] { BarkFluff.Proto.Users.AccountStatus.Active, BarkFluff.Proto.Users.AccountStatus.Blocked };
 
         var firstPage = await handler.Handle(new SearchUsersServerQuery
@@ -182,7 +182,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
         deleted.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Deleted;
         await _h.SeedUser(username: "active");
         await _h.DbContext.SaveChangesAsync();
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery
         {
@@ -202,7 +202,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
         var deleted = await _h.SeedUser(username: "deleted");
         deleted.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Deleted;
         await _h.DbContext.SaveChangesAsync();
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery
         {
@@ -223,7 +223,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
         var deleted = await _h.SeedUser(username: "deleted");
         deleted.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Deleted;
         await _h.DbContext.SaveChangesAsync();
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery
         {
@@ -243,7 +243,7 @@ public class SearchUsersServerQueryHandlerTests : IAsyncDisposable
         var deleted = await _h.SeedUser(username: "deleted");
         deleted.AccountStatus = BarkFluff.Users.Domain.AccountStatus.Deleted;
         await _h.DbContext.SaveChangesAsync();
-        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
+        var handler = new SearchUsersServerQueryHandler(_h.UsersStorage, _h.BadgeStorage, TestHelper.CreateLogger<SearchUsersServerQueryHandler>());
 
         var result = await handler.Handle(new SearchUsersServerQuery { Query = deleted.Id.ToString(), Offset = 0, Size = 10 }, CancellationToken.None);
 
