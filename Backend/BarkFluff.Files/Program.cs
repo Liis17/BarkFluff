@@ -52,6 +52,7 @@ public class Program
         builder.Services.AddControllers();
 
         builder.Services.AddScoped<UploadedFilesStorage>();
+        builder.Services.AddScoped<Features.UploadFile.UploadFileOperation>();
         builder.Services.AddScoped<TempFilesStorage>();
         builder.Services.AddScoped<FileHashesStorage>();
         builder.Services.AddScoped<BadgeImagesStorage>();

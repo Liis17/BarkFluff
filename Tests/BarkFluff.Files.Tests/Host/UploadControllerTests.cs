@@ -7,43 +7,78 @@ using MediatR;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BarkFluff.Files.Tests.Host;
 
-public class UploadControllerTests
+public class UploadControllerTests : IDisposable
 {
-    private readonly TestHelper _helper = new();
+    private readonly SqliteConnection _connection;
+    private readonly ServiceProvider _provider;
     private readonly Mock<IMediator> _mediator = new();
     private readonly MetricsCollector _metrics = new();
 
+    public UploadControllerTests()
+    {
+        _connection = new SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<FilesContext>(options => options.UseSqlite(_connection));
+        services.AddSingleton(_mediator.Object);
+        services.AddSingleton(_metrics);
+        services.AddScoped<UploadedFilesStorage>();
+        services.AddScoped<UploadFileOperation>();
+        services.AddScoped<UploadController>();
+        _provider = services.BuildServiceProvider();
+
+        using var scope = _provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<FilesContext>().Database.EnsureCreated();
+    }
+
     [Fact]
-    public async Task UploadFile_CompletedOperation_ReturnsResultWithoutProcessingAgain()
+    public async Task UploadFile_RepeatedUpload_ReturnsExistingResultWithoutProcessingAgain()
     {
         var reservation = await ReserveAsync();
-        var claim = await _helper.UploadedFilesStorage.ClaimUploadAsync(
-            reservation.FileId, DateTime.UtcNow, TimeSpan.FromMinutes(30), CancellationToken.None);
         var resultFileId = Guid.NewGuid();
-        await _helper.UploadedFilesStorage.CompleteUploadAsync(
-            reservation.FileId, claim.LeaseToken!.Value, resultFileId, CancellationToken.None);
+        _mediator
+            .Setup(mediator => mediator.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resultFileId.ToString());
 
-        var controller = CreateController();
-        var result = await controller.UploadFile(reservation.FileId, CreateFile());
+        using (var firstScope = _provider.CreateScope())
+        {
+            var firstResult = await CreateController(firstScope).UploadFile(reservation.FileId, CreateFile());
+            var firstOk = Assert.IsType<OkObjectResult>(firstResult);
+            Assert.Equal(resultFileId, Assert.IsType<UploadFileResponse>(firstOk.Value).FileId);
+        }
 
-        var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(resultFileId, Assert.IsType<UploadFileResponse>(ok.Value).FileId);
+        using (var retryScope = _provider.CreateScope())
+        {
+            var result = await CreateController(retryScope).UploadFile(reservation.FileId, CreateFile());
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            Assert.Equal(resultFileId, Assert.IsType<UploadFileResponse>(ok.Value).FileId);
+        }
+
+        var operation = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Completed, operation.State);
+        Assert.Equal(resultFileId, operation.ResultFileId);
         _mediator.Verify(
             mediator => mediator.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+            Times.Once);
     }
 
     [Fact]
     public async Task UploadFile_ProcessingOperation_ReturnsConflictAndRetryAfter()
     {
         var reservation = await ReserveAsync();
-        await _helper.UploadedFilesStorage.ClaimUploadAsync(
-            reservation.FileId, DateTime.UtcNow, TimeSpan.FromMinutes(30), CancellationToken.None);
+        await ClaimAsync(reservation.FileId);
 
-        var controller = CreateController();
+        using var scope = _provider.CreateScope();
+        var controller = CreateController(scope);
         var result = await controller.UploadFile(reservation.FileId, CreateFile());
 
         var conflict = Assert.IsType<ObjectResult>(result);
@@ -55,32 +90,81 @@ public class UploadControllerTests
     }
 
     [Fact]
-    public async Task UploadFile_FailedProcessing_ReleasesLease()
+    public async Task UploadFile_FailedProcessing_ReleasesLeaseInFreshScope()
     {
         var reservation = await ReserveAsync();
         _mediator
             .Setup(mediator => mediator.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new OperationCanceledException());
+            .ThrowsAsync(new InvalidOperationException("upload failed"));
 
-        await Assert.ThrowsAsync<OperationCanceledException>(
-            () => CreateController().UploadFile(reservation.FileId, CreateFile()));
+        using (var scope = _provider.CreateScope())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => CreateController(scope).UploadFile(reservation.FileId, CreateFile()));
+        }
 
-        var operation = await _helper.UploadedFilesStorage.GetUploadOperationAsync(reservation.FileId);
-        Assert.Equal(UploadOperationState.Pending, operation!.State);
+        var operation = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Pending, operation.State);
         Assert.Null(operation.LeaseToken);
+    }
+
+    [Fact]
+    public async Task UploadFile_CancellationReleasesLeaseAndRetryCompletesInFreshScopes()
+    {
+        var reservation = await ReserveAsync();
+        var cancellation = new CancellationTokenSource();
+        var resultFileId = Guid.NewGuid();
+        var firstAttempt = true;
+        _mediator
+            .Setup(mediator => mediator.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()))
+            .Returns((UploadFileCommand _, CancellationToken token) =>
+            {
+                if (firstAttempt)
+                {
+                    firstAttempt = false;
+                    cancellation.Cancel();
+                    return Task.FromCanceled<string>(token);
+                }
+
+                return Task.FromResult(resultFileId.ToString());
+            });
+
+        using (var scope = _provider.CreateScope())
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => CreateController(scope, cancellation.Token).UploadFile(reservation.FileId, CreateFile()));
+        }
+
+        var released = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Pending, released.State);
+        Assert.Null(released.LeaseToken);
+
+        using (var scope = _provider.CreateScope())
+        {
+            var result = await CreateController(scope).UploadFile(reservation.FileId, CreateFile());
+            var ok = Assert.IsType<OkObjectResult>(result);
+            Assert.Equal(resultFileId, Assert.IsType<UploadFileResponse>(ok.Value).FileId);
+        }
+
+        var completed = await ReadOperationAsync(reservation.FileId);
+        Assert.Equal(UploadOperationState.Completed, completed.State);
+        Assert.Equal(resultFileId, completed.ResultFileId);
+        Assert.Null(completed.LeaseToken);
+        _mediator.Verify(
+            mediator => mediator.Send(It.IsAny<UploadFileCommand>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     [Fact]
     public async Task GetUploadStatus_CompletedOperation_ReturnsActualFileId()
     {
         var reservation = await ReserveAsync();
-        var claim = await _helper.UploadedFilesStorage.ClaimUploadAsync(
-            reservation.FileId, DateTime.UtcNow, TimeSpan.FromMinutes(30), CancellationToken.None);
+        var lease = await ClaimAsync(reservation.FileId);
         var resultFileId = Guid.NewGuid();
-        await _helper.UploadedFilesStorage.CompleteUploadAsync(
-            reservation.FileId, claim.LeaseToken!.Value, resultFileId, CancellationToken.None);
+        await CompleteAsync(reservation.FileId, lease, resultFileId);
 
-        var result = await CreateController().GetUploadStatus(reservation.FileId);
+        using var scope = _provider.CreateScope();
+        var result = await CreateController(scope).GetUploadStatus(reservation.FileId);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var status = Assert.IsType<UploadStatusResponse>(ok.Value);
@@ -89,9 +173,10 @@ public class UploadControllerTests
         Assert.Equal(0, status.RetryAfterSeconds);
     }
 
-    private Task<UploadReservation> ReserveAsync()
+    private async Task<UploadReservation> ReserveAsync()
     {
-        return _helper.UploadedFilesStorage.ReserveUploadAsync(
+        using var scope = _provider.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<UploadedFilesStorage>().ReserveUploadAsync(
             42,
             Guid.NewGuid(),
             UploadFileType.MessageAttachmentDocument,
@@ -100,16 +185,37 @@ public class UploadControllerTests
             CancellationToken.None);
     }
 
-    private UploadController CreateController()
+    private async Task<Guid> ClaimAsync(Guid uploadId)
     {
-        return new UploadController(
-            _mediator.Object,
-            _helper.UploadedFilesStorage,
-            _metrics)
+        using var scope = _provider.CreateScope();
+        var claim = await scope.ServiceProvider.GetRequiredService<UploadedFilesStorage>().ClaimUploadAsync(
+            uploadId, DateTime.UtcNow, TimeSpan.FromMinutes(30), CancellationToken.None);
+        Assert.Equal(UploadClaimOutcome.Claimed, claim.Outcome);
+        return claim.LeaseToken!.Value;
+    }
+
+    private async Task CompleteAsync(Guid uploadId, Guid leaseToken, Guid resultFileId)
+    {
+        using var scope = _provider.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<UploadedFilesStorage>().CompleteUploadAsync(
+            uploadId, leaseToken, resultFileId, CancellationToken.None);
+    }
+
+    private async Task<UploadOperation> ReadOperationAsync(Guid uploadId)
+    {
+        using var scope = _provider.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<FilesContext>().UploadOperations
+            .AsNoTracking()
+            .SingleAsync(operation => operation.ReservedFileId == uploadId);
+    }
+
+    private static UploadController CreateController(IServiceScope scope, CancellationToken cancellationToken = default)
+    {
+        return new UploadController(scope.ServiceProvider.GetRequiredService<UploadFileOperation>())
         {
             ControllerContext = new ControllerContext
             {
-                HttpContext = new DefaultHttpContext(),
+                HttpContext = new DefaultHttpContext { RequestAborted = cancellationToken },
             },
         };
     }
@@ -117,5 +223,11 @@ public class UploadControllerTests
     private static FormFile CreateFile()
     {
         return new FormFile(new MemoryStream([1, 2, 3]), 0, 3, "file", "test.bin");
+    }
+
+    public void Dispose()
+    {
+        _provider.Dispose();
+        _connection.Dispose();
     }
 }

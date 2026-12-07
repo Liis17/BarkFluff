@@ -299,7 +299,7 @@
 | `fed_download_size_exceeded` | Превышений лимита размера федеративного файла | файлов | delta | sum |  |  | BarkFluff.Files\Features\DownloadFile\FederatedDownloadService.cs:135 |
 | `fed_download_total` | Итоги федеративных скачиваний файлов |  | delta | sum | result | Итоги: ok, aborted, origin_unavailable, denied. | BarkFluff.Files\Features\DownloadFile\FederatedDownloadService.cs:156-210 |
 | `fed_downloads` | Федеративных скачиваний успешно | файлов | delta | sum |  |  | BarkFluff.Files\Features\DownloadFile\FederatedDownloadService.cs:165 |
-| `file_traffic_bytes_total` | Суммарный трафик файлов | байт | delta | sum |  | Все отданные/принятые файловые байты. | BarkFluff.Files\Host\FilesController.cs:151 BarkFluff.Files\Host\UploadController.cs:72 |
+| `file_traffic_bytes_total` | Суммарный трафик файлов | байт | delta | sum |  | Все отданные/принятые файловые байты. | BarkFluff.Files\Host\FilesController.cs:151 BarkFluff.Files\Features\UploadFile\UploadFileOperation.cs:59 |
 | `files_download_errors` | Ошибок скачивания файлов | ошибок | delta | sum |  |  | BarkFluff.Files\Host\FilesController.cs:135 BarkFluff.Files\Host\FilesController.cs:140 |
 | `files_downloaded` | Скачанных файлов | файлов | delta | sum |  | HTTP контроллер отдал файл. | BarkFluff.Files\Host\FilesController.cs:149 |
 | `files_last_upload_buffering_ms` | Буферизация последней загрузки | мс | gauge | avg |  | Сегмент буферизации потока, мс. | BarkFluff.Files\Features\UploadFile\UploadFileCommandHandler.cs:491 |
@@ -307,13 +307,13 @@
 | `files_last_upload_processing_ms` | Обработка последней загрузки | мс | gauge | avg |  | Сегмент обработки/изображения, мс. | BarkFluff.Files\Features\UploadFile\UploadFileCommandHandler.cs:491 |
 | `files_last_upload_s3_ms` | Запись в S3 последней загрузки | мс | gauge | avg |  | Сегмент upload в S3, мс. | BarkFluff.Files\Features\UploadFile\UploadFileCommandHandler.cs:491 |
 | `files_last_upload_total_ms` | Длительность последней загрузки | мс | gauge | avg |  | Датчик: прошедшая загрузка полностью, мс (avg на дашборде). | BarkFluff.Files\Features\UploadFile\UploadFileCommandHandler.cs:491 |
-| `files_upload_errors` | Ошибок загрузки файлов | ошибок | delta | sum |  |  | BarkFluff.Files\Host\UploadController.cs:77 |
-| `files_uploaded` | Загруженных файлов | файлов | delta | sum |  | Успешные загрузки. | BarkFluff.Files\Host\UploadController.cs:70 |
+| `files_upload_errors` | Ошибок загрузки файлов | ошибок | delta | sum |  |  | BarkFluff.Files\Features\UploadFile\UploadFileOperation.cs:70 |
+| `files_uploaded` | Загруженных файлов | файлов | delta | sum |  | Успешные загрузки. | BarkFluff.Files\Features\UploadFile\UploadFileOperation.cs:57 |
 | `grpc_request_duration_ms_total` | Суммарная длительность gRPC-вызовов | мс | delta | sum |  | Время обработки вызовов (в т.ч. ошибочных), мс. | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:37 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:43 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:63 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:78 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:94 |
 | `grpc_requests_errors` | Ошибок gRPC-вызовов (неожиданная ошибка) | запросов | delta | sum |  | Иное исключение (сбойный баг/инфраструктура). | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:79 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:95 |
 | `grpc_requests_failed` | Неудачных gRPC-вызовов (бизнес-ошибка) | запросов | delta | sum |  | BaseGrpcException - осмысленный доменный отказ. | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:44 BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:64 |
 | `grpc_requests_total` | Обработанных gRPC-вызовов | запросов | delta | sum |  | Входящий unary-вызов до обработки, общий интерсептор ServerExceptionInterceptor. | BarkFluff.GrpcServer\ServerExceptionInterceptor.cs:30 |
-| `upload_bytes_total` | Принято байт загрузок | байт | delta | sum |  |  | BarkFluff.Files\Host\UploadController.cs:71 |
+| `upload_bytes_total` | Принято байт загрузок | байт | delta | sum |  |  | BarkFluff.Files\Features\UploadFile\UploadFileOperation.cs:58 |
 
 ### BarkFluff.Identity
 
