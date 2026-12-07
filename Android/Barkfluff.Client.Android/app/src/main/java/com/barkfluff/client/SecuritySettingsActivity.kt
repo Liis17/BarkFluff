@@ -191,13 +191,8 @@ class SecuritySettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.btn_confirm) { _, _ ->
                 confirmOtpEnrollment(codeInput.second, proof, AuthenticationFactor.AUTHENTICATOR)
             }
-            .setNegativeButton(R.string.btn_cancel) { _, _ ->
-                restoreSwitch(AuthenticationFactor.AUTHENTICATOR, false)
-            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
-            }
-        .setOnCancelListener {
-            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
-        }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> abandonSecurityAction() }
+            .setOnCancelListener { abandonSecurityAction() }
             .showImeAware()
     }
 
@@ -214,13 +209,8 @@ class SecuritySettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.btn_confirm) { _, _ ->
                 confirmOtpEnrollment(codeInput.second, proof, AuthenticationFactor.EMAIL)
             }
-            .setNegativeButton(R.string.btn_cancel) { _, _ ->
-                restoreSwitch(AuthenticationFactor.EMAIL, false)
-                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
-            }
-            .setOnCancelListener {
-                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
-            }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> abandonSecurityAction() }
+            .setOnCancelListener { abandonSecurityAction() }
             .showImeAware()
     }
 
@@ -293,7 +283,15 @@ class SecuritySettingsActivity : AppCompatActivity() {
                 modes.indexOf(settings.loginMode),
             ) { dialog, position ->
                 dialog.dismiss()
-                withSecurityProof(PendingSecurityAction(ACTION_LOGIN_POLICY, modes[position].name))
+                val mode = modes[position]
+                if (mode == settings.loginMode) return@setSingleChoiceItems
+                if (mode == AuthenticationLoginMode.PASSWORD_SECOND_FACTOR &&
+                    AuthenticationSecurityPolicy.secondFactor(settings) == null
+                ) {
+                    Toast.makeText(this, R.string.security_second_factor_required, Toast.LENGTH_LONG).show()
+                    return@setSingleChoiceItems
+                }
+                withSecurityProof(PendingSecurityAction(ACTION_LOGIN_POLICY, mode.name))
             }
             .show()
     }
@@ -342,10 +340,8 @@ class SecuritySettingsActivity : AppCompatActivity() {
                     resumeSecurityAction()
                 }
             }
-            .setNegativeButton(R.string.btn_cancel) { _, _ -> authenticationChallengeViewModel.clearPendingSecurityAction() }
-            .setOnCancelListener {
-                if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
-            }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> abandonSecurityAction() }
+            .setOnCancelListener { abandonSecurityAction() }
             .showImeAware()
     }
 
@@ -391,6 +387,7 @@ class SecuritySettingsActivity : AppCompatActivity() {
                         val proof = completion.securityProof
                         if (proof == null) {
                             authenticationChallengeViewModel.clearPendingSecurityAction()
+                            renderCachedSettings()
                             showFailure(IllegalStateException(getString(R.string.auth_error)))
                         } else {
                             authenticationChallengeViewModel.securityProof = proof
@@ -398,9 +395,10 @@ class SecuritySettingsActivity : AppCompatActivity() {
                         }
                     }.onFailure {
                         if (it is java.util.concurrent.CancellationException) {
-                            if (!isChangingConfigurations) authenticationChallengeViewModel.clearPendingSecurityAction()
+                            abandonSecurityAction()
                         } else {
                             authenticationChallengeViewModel.clearPendingSecurityAction()
+                            renderCachedSettings()
                             showFailure(it)
                         }
                     }
@@ -450,7 +448,7 @@ class SecuritySettingsActivity : AppCompatActivity() {
                 authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
                 authenticationChallengeGateway.updateSecuritySettings(
                     proof,
-                    AuthenticationSecurityPolicy.update(settings, telegramOtpEnabled = action.flag),
+                    AuthenticationSecurityPolicy.telegramOtp(settings, action.flag),
                 ).onSuccess {
                     authenticationChallengeViewModel.clearPendingSecurityAction()
                     renderSecuritySettings(it)
@@ -483,8 +481,12 @@ class SecuritySettingsActivity : AppCompatActivity() {
             ACTION_LOGIN_POLICY -> {
                 val mode = runCatching { AuthenticationLoginMode.valueOf(action.argument) }.getOrNull()
                     ?: return clearAndReportUnknown()
-                val factor = if (mode == AuthenticationLoginMode.TELEGRAM_LOGIN) AuthenticationFactor.TELEGRAM
-                    else settings.preferredFactor
+                val factor = when (mode) {
+                    AuthenticationLoginMode.TELEGRAM_LOGIN -> AuthenticationFactor.TELEGRAM
+                    AuthenticationLoginMode.PASSWORD_SECOND_FACTOR -> AuthenticationSecurityPolicy.secondFactor(settings)
+                        ?: return clearAndReportSecondFactorMissing()
+                    AuthenticationLoginMode.PASSWORD -> settings.preferredFactor
+                }
                 authenticationChallengeViewModel.securityFlowStage = STAGE_DISPATCHING
                 authenticationChallengeGateway.updateSecuritySettings(
                     proof,
@@ -556,6 +558,22 @@ class SecuritySettingsActivity : AppCompatActivity() {
     }
 
     private fun clearAndReportUnknown() = showUnknownSecurityAction()
+
+    private fun clearAndReportSecondFactorMissing() {
+        authenticationChallengeViewModel.clearPendingSecurityAction()
+        Toast.makeText(this, R.string.security_second_factor_required, Toast.LENGTH_LONG).show()
+    }
+
+    /** User backed out of a security step: drop it and put toggles back to the server state. */
+    private fun abandonSecurityAction() {
+        if (isChangingConfigurations) return
+        authenticationChallengeViewModel.clearPendingSecurityAction()
+        renderCachedSettings()
+    }
+
+    private fun renderCachedSettings() {
+        securitySettings?.let(::renderSecuritySettings)
+    }
 
     private fun restoreSwitch(factor: AuthenticationFactor, value: Boolean) {
         isUpdatingSwitch = true
