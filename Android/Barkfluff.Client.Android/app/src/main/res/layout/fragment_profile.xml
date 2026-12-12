@@ -34,6 +34,7 @@
         app:layout_constraintTop_toBottomOf="@id/appBarLayout">
 
         <LinearLayout
+            android:id="@+id/profileContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -120,6 +121,26 @@
 
             </LinearLayout>
 
+            <androidx.appcompat.widget.SearchView
+                android:id="@+id/settingsSearch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_chats_search_field"
+                app:iconifiedByDefault="false"
+                app:queryBackground="@null"
+                app:queryHint="@string/chat_search_hint" />
+
+            <TextView
+                android:id="@+id/settingsEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="24dp"
+                android:text="@string/search_nothing_found"
+                android:visibility="gone" />
+
             <!-- Аккаунт -->
             <TextView
                 android:layout_width="wrap_content"
@@ -142,7 +163,8 @@
                     android:id="@+id/itemAccount"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Top">
@@ -190,7 +212,8 @@
                     android:id="@+id/itemBadges"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -238,7 +261,8 @@
                     android:id="@+id/itemSecurity"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -287,7 +311,8 @@
                     android:id="@+id/itemPrivacy"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -336,7 +361,8 @@
                     android:id="@+id/itemDevices"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Bottom">
@@ -401,7 +427,8 @@
                     android:id="@+id/itemPersonalization"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Top">
@@ -450,7 +477,8 @@
                     android:id="@+id/itemWidgets"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -499,7 +527,8 @@
                     android:id="@+id/itemChatFolders"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Bottom">
@@ -564,7 +593,8 @@
                     android:id="@+id/itemNotifications"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Top">
@@ -613,7 +643,8 @@
                     android:id="@+id/itemLanguage"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -669,7 +700,8 @@
                     android:id="@+id/itemStorage"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
@@ -779,7 +811,8 @@
                     android:id="@+id/itemUpdate"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Bottom">
@@ -851,7 +884,8 @@
                     android:id="@+id/itemAbout"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Top">
@@ -899,7 +933,8 @@
                     android:id="@+id/itemTesting"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Bottom">
@@ -946,7 +981,8 @@
                 android:id="@+id/buttonLogout"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
-                android:layout_height="58dp"
+                android:layout_height="wrap_content"
+                android:minHeight="58dp"
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginEnd="16dp"
