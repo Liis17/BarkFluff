@@ -201,7 +201,7 @@
                         android:maxLines="1"
                         android:textColor="?attr/colorOnSurface"
                         android:textFontWeight="600"
-                        android:textSize="22sp"
+                        android:textSize="20sp"
                         tools:text="Имя пользователя" />
 
                     <ImageView
@@ -249,8 +249,8 @@
 
             <ImageButton
                 android:id="@+id/btnAudioCall"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_audio_call"
                 android:padding="11dp"
@@ -259,8 +259,8 @@
 
             <ImageButton
                 android:id="@+id/btnMore"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_more_menu"
                 android:padding="11dp"
@@ -315,8 +315,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionCopy"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_copy_text"
             android:padding="11dp"
@@ -325,8 +325,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionForward"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_forward"
             android:padding="11dp"
@@ -335,8 +335,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionDelete"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_delete"
             android:padding="11dp"
@@ -441,8 +441,8 @@
 
             <ImageButton
                 android:id="@+id/pinnedListButton"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -479,7 +479,7 @@
         android:contentDescription="@string/cd_scroll_down"
         android:visibility="gone"
         android:elevation="6dp"
-        app:fabSize="mini"
+        app:fabCustomSize="48dp"
         app:srcCompat="@drawable/icon_arrow_down"
         app:layout_constraintBottom_toTopOf="@id/replyPreviewBar"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -759,7 +759,7 @@
             android:hint="@string/chat_message_hint"
             android:importantForAutofill="no"
             android:inputType="textMultiLine|textCapSentences"
-            android:minHeight="44dp"
+            android:minHeight="48dp"
             android:maxLines="8"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
