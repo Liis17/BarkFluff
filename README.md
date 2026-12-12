@@ -1,96 +1,29 @@
-[English](README.md) · [Русский](.readme/lang/ru/README.md)
-
-<p align="center">
-  <img src="Windows/BarkFluff.Client.WPF/Resources/Images/barkfluff_logo.png" width="112" alt="logo">
-</p>
-
+<p align="center"><img src="Android/Barkfluff.Client.Android/app/src/nightly/res/drawable-nodpi/ic_launcher_artwork_nightly.png" width="88" alt="BarkFluff"></p>
 <h1 align="center">BarkFluff</h1>
+<p align="center">A federated messenger built with .NET, gRPC, and native and web clients.</p>
 
-<p align="center">
-  <strong>A self-hosted messaging platform engineered for real-time, distributed systems.</strong>
-</p>
+**Download** · [Windows](https://storage.barkfluff.com/get/barkfluffwindows/release) · [Android](https://storage.barkfluff.com/get/barkfluffkotlin/release) · [macOS](https://storage.barkfluff.com/get/barkfluffmacos/release)
 
-<p align="center">
-  <a href="#download">Download</a> ·
-  <a href="#what-is-inside">Platform</a> ·
-  <a href="#clients">Clients</a> ·
-  <a href="Obsidian/BarkFluffVault/Index.md">Project notes</a>
-</p>
+BarkFluff supports direct and group chats, calls, bots, and file sharing. Each deployment is an independent **node** with its own users and data. Federation lets people on different nodes exchange direct messages and attachments.
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Liis17/BarkFluff?style=flat-square&color=8A2BE2" alt="MIT License"></a>
-  <a href="https://github.com/Liis17/BarkFluff/actions/workflows/ci.yml"><img src="https://github.com/Liis17/BarkFluff/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
-</p>
+## Inside the monorepo
 
----
+| Area | Source |
+| --- | --- |
+| Client apps | [Android](Android/) · [Windows](Windows/BarkFluff.Client.WinUI/) · [macOS](Mac/) · [iOS](iOS/) · [Web](Backend/BarkFluff.Web/) |
+| Server | [.NET 10 services](Backend/) · [Shared libraries](Shared/) |
+| API | [Protobuf contracts](Shared/BarkFluff.Proto/) · [Bot API](Obsidian/BarkFluffVault/Backend/Bots.md) |
+| Deployment | [Docker Compose](Docker/) · [Builder for Windows](Tools/BarkFluff.Builder/) |
+| Verification | [Test projects](Tests/) · [Testing guide](Obsidian/BarkFluffVault/Testing.md) |
 
-BarkFluff pairs native clients with a gRPC-first .NET backend. Clients discover their service endpoints through Beacon, receive live changes through streaming updates, and communicate with independent services that can evolve and scale without turning the product into a distributed tangle.
+## How a message travels
 
-<p align="center">
-  <img src="https://github.com/Liis17/BarkFluff/blob/24d7752ec5c73a6af81454be208918f64befbde0/assets/2026-08/27f65b3197f8476984ba83043fd2d9c8.png" width="920">
-</p>
+1. **Connect.** The client gets the node’s service addresses from [Beacon](Obsidian/BarkFluffVault/Backend/Beacon.md).
+2. **Send.** [Messages](Obsidian/BarkFluffVault/Backend/Messages.md) stores the message. For a direct chat across nodes, [Federation](Obsidian/BarkFluffVault/Backend/Federation.md) handles delivery to the other node.
+3. **Receive.** [Updates](Obsidian/BarkFluffVault/Backend/Updates.md) streams events to connected clients over gRPC.
 
-## Download
+## Run your own node
 
-[Download for Windows](https://storage.barkfluff.com/get/barkfluffwindows/release) · [Download for Android](https://storage.barkfluff.com/get/barkfluffkotlin/release) · [Download for macOS](https://storage.barkfluff.com/get/barkfluffmacos/release)
+Generate a configuration with [Builder](Obsidian/BarkFluffVault/Tools/Builder.md) on Windows, then follow the generated `NEXT_STEPS.md` to deploy the node with Docker Compose.
 
-<p align="center">
-  <sub>Windows, Android, and macOS release builds. Other clients are available from source below.</sub>
-</p>
-
-## What is inside
-
-**One entry point.** Beacon lets clients discover a node's service endpoints; Settings stores the services' runtime configuration.
-
-**Independent product services.** Identity, profiles, messaging, files, presence, calls, bots, federation, and more run as focused .NET services, with CQRS and MediatR where they fit.
-
-**Real-time by default.** The Updates service uses persistent gRPC streams for live product events, while RabbitMQ carries asynchronous work between services.
-
-**Built to operate.** PostgreSQL stores state, Redis serves hot data, MinIO handles objects, and Docker runs the stack. Native and web clients are built with Kotlin, WinUI, SwiftUI, Qt, and web technologies.
-
-Read the [project architecture notes](Obsidian/BarkFluffVault/Architecture.md) for ports, authentication, event delivery, and service conventions.
-
-## Clients
-
-- **Android** — Kotlin and gRPC-OkHttp · [project notes](Obsidian/BarkFluffVault/Clients/Android.md)
-- **Windows** — WinUI 3 and .NET · [project notes](Obsidian/BarkFluffVault/Clients/Windows-WinUI.md) · WPF client (legacy)
-- **macOS** — SwiftUI and gRPC-Swift · [project notes](Obsidian/BarkFluffVault/Clients/macOS.md)
-- **iOS** — SwiftUI and gRPC-Swift · [project notes](Obsidian/BarkFluffVault/Clients/iOS.md)
-- **Linux** — Qt 6, C++20, and gRPC · [project notes](Obsidian/BarkFluffVault/Clients/Linux-Qt.md)
-- **Web** — gRPC-Web and a vanilla-JS SPA · [project notes](Obsidian/BarkFluffVault/Clients/Web.md)
-
-## Explore the repository
-
-> ### 🧩 Platform
-> [`Backend/`](Backend) contains the .NET microservices and web hosts. [`Shared/`](Shared) holds protobuf contracts and common .NET libraries.
-
-> ### 📱 Clients
-> [`Android/`](Android), [`Windows/`](Windows), [`Mac/`](Mac), [`iOS/`](iOS), and [`Linux/`](Linux) contain the native applications. [`Frontend/`](Frontend) contains the developer portal frontend.
-
-> ### ⚙️ Infrastructure
-> [`Docker/`](Docker) contains local platform and infrastructure stacks. [`Tests/`](Tests) contains automated and load tests.
-
-> ### 📖 Documentation
-> [Project knowledge base](Obsidian/BarkFluffVault/Index.md) contains architecture, component, and testing notes.
-
-## Project status
-
-> ### 🚧 Actively developed
-> BarkFluff is under active development. The Android client is built from the `app-v1` module; Jetpack Compose is used for selected screens alongside Views/XML.
-
-> ### ✅ Build health
-> Workflow status is shown above. Open [GitHub Actions](https://github.com/Liis17/BarkFluff/actions) for the full matrix.
-
-## Reference & documentation
-
-> ### 🛠️ Run and operate
-> [Architecture and deployment](Obsidian/BarkFluffVault/Architecture.md) · [Settings](Obsidian/BarkFluffVault/Backend/Settings.md) · [Initial setup UI](Obsidian/BarkFluffVault/Backend/Setup.md) · [Testing](Obsidian/BarkFluffVault/Testing.md)
-
-> ### 🤖 Integrate a bot
-> [Bot API and service notes](Obsidian/BarkFluffVault/Backend/Bots.md) — capabilities, authentication, and REST endpoints for external bots.
-
-> ### 📚 Learn the system
-> [Project knowledge base](Obsidian/BarkFluffVault/Index.md)
-
-> ### ⚖️ License
-> [MIT License](LICENSE)
+[Architecture](Obsidian/BarkFluffVault/Architecture.md) · [Project notes](Obsidian/BarkFluffVault/Index.md) · [MIT License](LICENSE)
