@@ -1145,6 +1145,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             isGroupChat = false,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            textSizeSp = globalParam.chatTextSizeSp,
             allowOfflineActions = false,
         )
         messageAdapter = e2eAdapter
@@ -1836,6 +1837,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             autoDownloadViews = AttachmentAutoDownloadViews(attachmentLoader, this, autoDownloadSettings, autoDownloadNetwork),
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            textSizeSp = globalParam.chatTextSizeSp,
             eventSink = object : MessageRowEventSink {
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
                     showMessageActionMenu(bubble, item)
@@ -4393,6 +4395,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (::messageAdapter.isInitialized) {
             messageAdapter.messageCornerRadiusDp = globalParam.chatMessageCornerRadius
             messageAdapter.stickerSizeDp = globalParam.chatStickerSizeDp
+            messageAdapter.textSizeSp = globalParam.chatTextSizeSp
+            binding.messageEditText.textSize = globalParam.chatTextSizeSp.toFloat()
             // notifyItemRangeChanged вместо notifyDataSetChanged: содержимое перерисовывается
             // так же, но структура списка остаётся валидной — сохраняются пул холдеров,
             // позиция скролла и анимации.

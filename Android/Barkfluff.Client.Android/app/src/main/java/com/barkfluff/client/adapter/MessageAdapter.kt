@@ -77,6 +77,7 @@ class MessageAdapter(
     private val eventSink: MessageRowEventSink? = null,
     private val autoDownloadViews: AttachmentAutoDownloadViews? = null,
     private val allowOfflineActions: Boolean = true,
+    var textSizeSp: Int = 17,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     private val audioPlaybackController = AudioPlaybackController(playback)
@@ -604,6 +605,7 @@ class MessageAdapter(
 
         fun bind(item: MessageItem, group: GroupPosition) {
             renderedWaitingForNetwork = item.isWaitingForNetwork
+            binding.messageTextView.textSize = textSizeSp.toFloat()
             applyGroupSpacing(binding.root, group)
             // Индикатор выделения уже попадает в существующий отступ слева — сдвигать нечего.
             bindSelectionIndicator(binding.root, binding.selectionIndicator, contentColumn = null, item)
@@ -848,6 +850,7 @@ class MessageAdapter(
         }
 
         fun bind(item: MessageItem, group: GroupPosition) {
+            binding.messageTextView.textSize = textSizeSp.toFloat()
             applyGroupSpacing(binding.root, group)
             // У входящих своего отступа под индикатор нет — в режиме выделения сдвигаем
             // весь контент вправо, освобождая место индикатору у левого края.
