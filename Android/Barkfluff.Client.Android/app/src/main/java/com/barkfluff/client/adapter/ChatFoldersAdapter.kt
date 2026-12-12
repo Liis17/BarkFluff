@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
+import com.barkfluff.client.chatlist.bindFolderIcon
 import com.barkfluff.client.databinding.ItemChatFolderBinding
 import com.barkfluff.client.domain.model.ChatFolder
 
@@ -33,7 +34,7 @@ class ChatFoldersAdapter(
 
     inner class VH(private val binding: ItemChatFolderBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(folder: ChatFolder, isLast: Boolean) {
-            binding.folderIcon.text = folder.folderIcon.ifBlank { "📁" }
+            bindFolderIcon(binding.folderIconImage, binding.folderIcon, folder.folderIconKey, folder.folderIcon)
             binding.folderName.text = folder.folderName
             val count = folder.chatIds.size
             binding.folderCount.text = when {

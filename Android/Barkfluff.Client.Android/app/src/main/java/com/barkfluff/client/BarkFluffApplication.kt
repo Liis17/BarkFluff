@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.window.embedding.RuleController
 import barkfluff.calls.CallsApiOuterClass
 import com.barkfluff.client.calls.CallEventsService
 import com.barkfluff.client.bft.BftProxyManager
@@ -24,10 +25,14 @@ import com.barkfluff.client.crypto.BarkFluffSignalStore
 import com.barkfluff.client.crypto.CryptoStoreScope
 import com.barkfluff.client.crypto.E2EBootstrap
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.drafts.ChatDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.editor.MediaEditCache
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
+import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.GrpcClientRegistry
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.notifications.NotificationHelper
@@ -36,14 +41,20 @@ import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
+import com.barkfluff.client.security.AppLockController
+import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
+import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaStore
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.LocaleManager
 import com.barkfluff.client.utils.ServerInfoRefreshResult
 import com.barkfluff.client.utils.StickerCache
 import com.barkfluff.client.utils.refreshServerInfoFromBeacon
 import com.barkfluff.client.widget.WidgetRefreshWorker
+import com.barkfluff.client.widget.WidgetUpdater
 import com.google.android.material.color.DynamicColors
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -53,12 +64,16 @@ import androidx.work.WorkManager
 import dagger.hilt.android.HiltAndroidApp
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -74,9 +89,13 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var chatCacheRepository: ChatCacheRepository
 
+    @Inject lateinit var messageHistoryHub: MessageHistoryHub
+
     @Inject lateinit var chatRepository: ChatRepository
 
     @Inject lateinit var chatDraftRepository: ChatDraftRepository
+
+    @Inject lateinit var federatedFirstMessageDraftRepository: FederatedFirstMessageDraftRepository
 
     @Inject lateinit var outgoingMessageQueue: OutgoingMessageQueue
 
@@ -92,10 +111,15 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var secretChatRepository: SecretChatRepository
 
+    @Inject lateinit var grpcApiTransport: GrpcApiTransport
+
     @Inject lateinit var callRepository: CallRepository
 
     @Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     lateinit var audioMiniPlayerHost: com.barkfluff.client.audio.AudioMiniPlayerHost
+        private set
+
+    internal lateinit var appLockController: AppLockController
         private set
 
     @Inject lateinit var callEventsService: CallEventsService
@@ -104,11 +128,14 @@ class BarkFluffApplication : Application() {
 
     @Inject lateinit var serverDiscoveryGateway: ServerDiscoveryGateway
 
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var callEventsUiJob: Job? = null
     private var secretChatEventsJob: Job? = null
     private lateinit var connectivityManager: ConnectivityManager
     private var defaultNetwork: Network? = null
+    private val _networkAvailability = MutableStateFlow(NetworkAvailability.NONE)
+    val networkAvailability = _networkAvailability.asStateFlow()
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (defaultNetwork != network) {
@@ -118,12 +145,21 @@ class BarkFluffApplication : Application() {
             autoDownloadNetworkState.available(network)
             realtimeService.onDefaultNetworkChanged(network)
             applicationScope.launch(Dispatchers.IO) {
-                chatDraftRepository.flushAll()
-                outgoingMessageQueue.retryAfterNetworkReturn()
+                try {
+                    chatDraftRepository.flushAll()
+                    outgoingMessageQueue.retryAfterNetworkReturn()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w("BarkFluffApplication", "Could not resume pending work after network change", error)
+                }
             }
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (defaultNetwork == network) {
+                _networkAvailability.value = NetworkAvailability.from(capabilities)
+            }
             autoDownloadNetworkState.capabilities(
                 network,
                 wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
@@ -135,6 +171,7 @@ class BarkFluffApplication : Application() {
             autoDownloadNetworkState.lost(network)
             if (defaultNetwork == network) {
                 defaultNetwork = null
+                _networkAvailability.value = NetworkAvailability.NONE
                 if (bftProxyManager.isEnabled) bftProxyManager.onNetworkChanged()
             }
         }
@@ -168,6 +205,8 @@ class BarkFluffApplication : Application() {
         Trace.beginSection(PerfTrace.APPLICATION_ON_CREATE)
         try {
             super.onCreate()
+            MediaEditCache.initialize(this)
+            RuleController.getInstance(this).setRules(RuleController.parseRules(this, R.xml.chat_split_rules))
             onApplicationCreate()
         } finally {
             Trace.endSection()
@@ -175,6 +214,10 @@ class BarkFluffApplication : Application() {
     }
 
     private fun onApplicationCreate() {
+        appLockController = AppLockController(this)
+        AppLockGate.install(appLockController)
+        appLockController.initialize()
+        registerActivityLifecycleCallbacks(appLockController)
         applicationScope.launch(Dispatchers.IO) {
             try {
                 prekeyManager.retryPendingCleanup()
@@ -185,6 +228,7 @@ class BarkFluffApplication : Application() {
             }
         }
         System.loadLibrary("sqlcipher")
+        messageHistoryHub.start()
         // Применяем выбранный язык приложения до создания UI.
         // Для "system" сбрасывается override → используется системная локаль.
         LocaleManager.apply(GlobalParam(this).appLanguage)
@@ -195,8 +239,18 @@ class BarkFluffApplication : Application() {
         audioMiniPlayerHost = com.barkfluff.client.audio.AudioMiniPlayerHost(audioPlayback)
         registerActivityLifecycleCallbacks(audioMiniPlayerHost)
         NotificationHelper.createChannels(this)
+        appLockController.addLockStateListener { locked ->
+            NotificationHelper.onAppLockStateChanged(applicationContext, locked)
+            applicationScope.launch(Dispatchers.IO) {
+                WidgetUpdater.refreshAllWidgets(applicationContext)
+            }
+        }
+        NotificationHelper.onAppLockStateChanged(this, appLockController.isContentLocked())
         CallTelecomManager.registerPhoneAccount(this)
         connectivityManager = getSystemService(ConnectivityManager::class.java)
+        _networkAvailability.value = connectivityManager.activeNetwork?.let {
+            NetworkAvailability.from(connectivityManager.getNetworkCapabilities(it))
+        } ?: NetworkAvailability.NONE
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
 
         // E2E-инфраструктура (приватные + секретные чаты) приходит из Hilt (AppModule).
@@ -204,8 +258,11 @@ class BarkFluffApplication : Application() {
         // Инициализируем персистентный кэш URL файлов
         AvatarLoader.initializeCache(this)
 
-        // Инициализируем кэш медиафайлов
-        FileCache.init(this)
+        // Медиа кеши и offline saves используют одну область endpoint+user.
+        val mediaScope = { CacheScope.from(GlobalParam(applicationContext))?.id }
+        OfflineMediaStore.init(this, mediaScope)
+        FileCache.init(this, mediaScope)
+        OfflineMediaShareFile.initialize(this)
 
         // Инициализируем кэш стикеров
         StickerCache.init(this)
@@ -229,6 +286,7 @@ class BarkFluffApplication : Application() {
                     if (globalParam.userId > 0 && !globalParam.accessToken.isNullOrBlank() && globalParam.secretChatsEnabled) {
                         E2EBootstrap.ensurePrekeyBundleRegistered(applicationContext)
                         secretChatRepository.retryPendingOperations()
+                        reconcileSecretChatInvites()
                     }
                 }
                 startCallEventsUiBridge()
@@ -237,6 +295,7 @@ class BarkFluffApplication : Application() {
 
             override fun onStop(owner: LifecycleOwner) {
                 cameFromBackground = true
+                appLockController.onProcessStopped()
                 realtimeService.pause()
                 bftProxyManager.setPersistentNetworkDemand(false)
                 stopCallEventsUiBridge()
@@ -322,19 +381,79 @@ class BarkFluffApplication : Application() {
         if (secretChatEventsJob?.isActive == true) return
         secretChatEventsJob = applicationScope.launch {
             launch(Dispatchers.IO) {
-                realtimeService.scopedSecretChatResolutions.collect { scoped ->
-                    try {
-                        val globalParam = GlobalParam(this@BarkFluffApplication)
-                        if (!globalParam.secretChatsEnabled) return@collect
-                        if (CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return@collect
-                        secretChatRepository.markInviteResolution(scoped.event.inviteId, scoped.event.accepted)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        android.util.Log.w("BarkFluffApplication", "Secret invite resolution could not be saved", e)
-                    }
-                }
+                realtimeService.scopedSecretChatInvites.collect { scoped -> handleSecretChatInvite(scoped) }
             }
+            launch(Dispatchers.IO) {
+                realtimeService.scopedSecretChatResolutions.collect { scoped -> handleSecretChatResolution(scoped) }
+            }
+            launch(Dispatchers.IO) {
+                // The first value is the connection at start; onStart already reconciles, so only reconnects count.
+                realtimeService.messagesConnectionEpoch.drop(1).collect { reconcileSecretChatInvites() }
+            }
+        }
+    }
+
+    private suspend fun handleSecretChatInvite(scoped: RealtimeService.ScopedSecretChatInvite) {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return
+        try {
+            val invite = scoped.event
+            secretChatRepository.receiveIncomingInvite(
+                inviteId = invite.inviteId,
+                inviteGroupId = invite.inviteGroupId,
+                senderUserId = invite.senderUserId,
+                senderDeviceId = invite.senderDeviceId,
+                initialEnvelope = invite.initialEnvelope.toByteArray(),
+                serverExpiresAtSeconds = invite.expiresAt.seconds,
+            ).onSuccess { received ->
+                if (received?.isNew == true) NotificationHelper.showSecretInviteNotification(this, invite.inviteId)
+            }.onFailure {
+                android.util.Log.w("BarkFluffApplication", "Secret invite could not be stored: ${it::class.java.simpleName}")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite could not be stored", e)
+        }
+    }
+
+    private suspend fun handleSecretChatResolution(scoped: RealtimeService.ScopedSecretChatResolution) {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || CryptoStoreScope.from(globalParam)?.scopeId != scoped.scopeId) return
+        try {
+            val event = scoped.event
+            if (event.resolvedElsewhere) {
+                secretChatRepository.markInvitedElsewhere(event.inviteId)
+                NotificationHelper.cancelSecretInviteNotification(this, event.inviteId)
+            } else if (secretChatRepository.markInviteResolution(event.inviteId, event.accepted, event.recipientDeviceId)) {
+                // Only a pending outgoing chat that actually changed is announced to the initiator.
+                NotificationHelper.showSecretInviteResolutionNotification(this, event.inviteId, event.accepted)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite resolution could not be saved", e)
+        }
+    }
+
+    /**
+     * Сверяет локальные входящие инвайты с сервером: закрытые на другом устройстве и истёкшие удаляются
+     * вместе с уведомлениями. Без ответа сервера удаляются только истёкшие.
+     */
+    private suspend fun reconcileSecretChatInvites() {
+        val globalParam = GlobalParam(this)
+        if (!globalParam.secretChatsEnabled || globalParam.userId <= 0 || globalParam.accessToken.isNullOrBlank()) return
+        try {
+            // Snapshot before the request: an invite that arrives while the list is in flight is not closed by it.
+            val knownBeforeListing = secretChatRepository.incomingInviteIds()
+            val serverPending = grpcApiTransport.listPendingSecretChatInvites().getOrNull()
+            secretChatRepository.reconcileIncomingInvites(serverPending, knownBeforeListing).forEach {
+                NotificationHelper.cancelSecretInviteNotification(this, it)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BarkFluffApplication", "Secret invite reconcile failed", e)
         }
     }
 

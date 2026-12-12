@@ -12,15 +12,16 @@ import BFCore
 struct OnlineStatusText: View {
     let status: OnlineStatus
     @Environment(\.locale) private var locale
+    @AppStorage(LastSeenFormat.preferenceKey) private var lastSeenFormat: LastSeenFormat = .relative
 
     var body: some View {
         switch status {
         case .online:
-            Text(status.displayText(in: locale))
+            Text(status.displayText(in: locale, lastSeenFormat: lastSeenFormat))
                 .font(.caption)
                 .foregroundStyle(.green)
         case .offline:
-            Text(status.displayText(in: locale))
+            Text(status.displayText(in: locale, lastSeenFormat: lastSeenFormat))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .unknown:

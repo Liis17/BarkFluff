@@ -93,6 +93,8 @@ SERVICES = [
     service('onliner', 'Backend/BarkFluff.Onliner'),
     service('settings', 'Backend/BarkFluff.Settings'),
     service('setup', 'Backend/BarkFluff.Setup'),
+    # Standalone-сервис: без Lognara-агента и без BACKEND_COMMON, как BFT Proxy; зависит только от NodeSubdomains.
+    service('status', 'Backend/BarkFluff.Status', common=('global.json', '.dockerignore')),
     service('updates', 'Backend/BarkFluff.Updates'),
     service('users', 'Backend/BarkFluff.Users'),
     # The Docker build bundles every .proto for the browser client.
@@ -101,14 +103,21 @@ SERVICES = [
 ]
 
 CLIENT_VERSION = '.github/scripts/client-version.sh'
+# Proto из Shared, которые генерирует Android/core (список sharedProtoFiles в Android/core/build.gradle.kts).
+ANDROID_PROTOS = tuple(f'Shared/BarkFluff.Proto/{name}.proto' for name in (
+    'shared', 'beacon_api', 'calls_api', 'configuration_api', 'developers_api', 'fast_auth_api', 'files_api',
+    'identity_api', 'messages_api', 'navigator_api', 'onliner_api', 'updates_api', 'users_api'))
 CLIENTS = {
     'android': ('Android/Barkfluff.Client.Android/**', 'Android/core/**', 'Android/settings.gradle.kts',
                 'Android/build.gradle.kts', 'Android/gradle.properties', 'Android/gradle/**',
                 'Android/gradlew', 'Android/gradlew.bat', 'Android/tools/**', 'Android/android-rebuild.trigger',
                 # Legal markdown is packaged into the APK by copyLegalDocs.
-                'Backend/Barkfluff.WebServer/html/legal/**', CLIENT_VERSION),
+                'Backend/Barkfluff.WebServer/html/legal/**',
+                # Shared SVG icons are converted into drawables by generateSharedIcons.
+                'Icons/**', *ANDROID_PROTOS, CLIENT_VERSION),
     'macos': ('Mac/Barkfluff/**', 'Mac/macos-rebuild.trigger', CLIENT_VERSION),
     'winui': ('Windows/BarkFluff.Client.WinUI/**', 'Windows/BarkFluff.Client.Core/**',
+              'Windows/BarkFluff.SignalShim/**',
               'Windows/BarkFluff.WebApi.Core/**', 'Windows/BarkFluff.ClientV2.WPF/**',
               *project_patterns('Windows/BarkFluff.Client.WinUI/BarkFluff.Client.WinUI.csproj'),
               'global.json', 'Windows/client-rebuild.trigger', CLIENT_VERSION),

@@ -172,6 +172,37 @@ def check_ui_xml(res_dir: Path) -> list[str]:
     return errors
 
 
+def check_activity_configuration(manifest_file: Path) -> list[str]:
+    try:
+        root = ET.parse(manifest_file).getroot()
+    except ET.ParseError as error:
+        return [f"{manifest_file}: invalid XML: {error}"]
+
+    app = root.find("application")
+    if app is None:
+        return [f"{manifest_file}: missing application element"]
+
+    # Activities use Android's normal configuration recreation so every screen
+    # can follow the current window shape and orientation.
+    android_screen_orientation = f"{{{ANDROID_NS}}}screenOrientation"
+    android_config_changes = f"{{{ANDROID_NS}}}configChanges"
+    supported_values = {"unspecified", "behind", "sensor", "fullSensor", "user", "fullUser"}
+    errors: list[str] = []
+    for activity in app.findall("activity"):
+        name = activity.get(f"{{{ANDROID_NS}}}name", "<unnamed>")
+        orientation = activity.get(android_screen_orientation)
+        if orientation is not None and orientation not in supported_values:
+            errors.append(
+                f"{manifest_file}: {name} pins screen orientation to {orientation!r}"
+            )
+        config_changes = activity.get(android_config_changes)
+        if config_changes is not None:
+            errors.append(
+                f"{manifest_file}: {name} intercepts configuration changes: {config_changes}"
+            )
+    return errors
+
+
 def strip_comments(source: str) -> str:
     result: list[str] = []
     index = 0
@@ -278,8 +309,10 @@ def main() -> int:
     project_root = Path(__file__).resolve().parents[1]
     res_dir = project_root / "Barkfluff.Client.Android" / "app" / "src" / "main" / "res"
     source_root = project_root / "Barkfluff.Client.Android" / "app" / "src" / "main" / "java"
+    manifest_file = project_root / "Barkfluff.Client.Android" / "app" / "src" / "main" / "AndroidManifest.xml"
 
     errors: list[str] = []
+    errors.extend(check_activity_configuration(manifest_file))
     errors.extend(check_resources(res_dir))
     errors.extend(check_ui_xml(res_dir))
     if not args.skip_kotlin:

@@ -33,6 +33,9 @@ class PrTestSelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assert_suites([path], [suite])
 
+    def test_winui_call_room_tests_select_script_suite(self):
+        self.assert_suites(['Windows/BarkFluff.Client.WinUI/tools/CallRoom.test.cjs'], ['windows', 'scripts'])
+
     def test_builder_tool_changes_select_backend_and_builder_suites(self):
         self.assert_suites(['Tools/BarkFluff.Builder/BuilderModel.cs'], ['backend', 'builder'])
         self.assert_suites(['Tests/BarkFluff.Builder.Tests/BuilderTests.cs'], ['backend', 'builder'])
@@ -45,14 +48,24 @@ class PrTestSelectionTests(unittest.TestCase):
     def test_mixed_changes_combine_platforms(self):
         self.assert_suites(['Android/core/Example.kt', 'Mac/Barkfluff/Example.swift'], ['android', 'macos'])
 
+    def test_status_service_selects_status_suite_and_its_backend_tests(self):
+        self.assert_suites(['Backend/BarkFluff.Status/Program.cs'], ['backend', 'status'])
+        self.assert_suites(['Tests/BarkFluff.Status.Tests/ReadinessClassifierTests.cs'], ['backend', 'status'])
+        self.assert_suites(['Docker/nightly/status/nginx/templates/default.conf.template'], ['status'])
+
+    def test_status_compose_change_does_not_run_all_backend_tests(self):
+        suites, projects = select(['Docker/nightly/status/smoke/verify.py'])
+        self.assertEqual({name for name, enabled in suites.items() if enabled}, {'status'})
+        self.assertIsNone(projects)
+
     def test_selector_changes_run_every_suite(self):
         for path in ['.github/workflows/ci.yml', '.github/scripts/ci_plan.py', '.github/scripts/pr_tests.py']:
             with self.subTest(path=path):
                 self.assertEqual(select([path]), (dict.fromkeys(SUITES, True), None))
 
     def test_shared_code_selects_only_its_consumers(self):
-        # Android and macOS keep their own .proto copies; only Windows clients build from Shared.
-        self.assert_suites(['Shared/BarkFluff.Proto/messages_api.proto'], ['backend', 'windows', 'frontend'])
+        # Android builds its client protos from Shared; macOS keeps generated Swift in BFProto.
+        self.assert_suites(['Shared/BarkFluff.Proto/messages_api.proto'], ['backend', 'windows', 'android', 'frontend'])
         self.assert_suites(['Shared/BarkFluff.Shared.Auth/Example.cs'], ['backend', 'windows'])
         self.assert_suites(['Shared/BarkFluff.Shared.Queue/Example.cs'], ['backend'])
         self.assert_suites(['Shared/BarkFluff.Bft/Example.cs'], ['backend'])
@@ -97,7 +110,7 @@ class PrTestSelectionTests(unittest.TestCase):
                 self.assert_suites([path], ['backend', 'android'])
 
     def test_dotnet_sdk_change_runs_backend_and_windows(self):
-        self.assert_suites(['global.json'], ['backend', 'windows', 'builder'])
+        self.assert_suites(['global.json'], ['backend', 'windows', 'builder', 'status'])
 
     def test_ci_helper_change_checks_scripts(self):
         self.assert_suites(['.github/scripts/client-version.sh'], ['scripts'])
@@ -161,7 +174,7 @@ class PrTestSelectionTests(unittest.TestCase):
             values = dict(line.split('=', 1) for line in output.read_text().splitlines())
             self.assertEqual(json.loads(values['platforms']), ['android'])
             self.assertEqual(json.loads(values['selected']), {'backend': False, 'clients': True, 'scripts': False,
-                                                         'frontend': False, 'builder': False})
+                                                         'frontend': False, 'builder': False, 'status': False})
 
 
 if __name__ == '__main__':

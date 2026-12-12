@@ -2,6 +2,7 @@ package com.barkfluff.client.adapter
 
 import java.io.File
 import android.view.View
+import com.barkfluff.client.utils.AttachmentOpenFile
 
 /** UI event boundary for a rendered row; the adapter never performs navigation or domain work. */
 interface MessageRowEventSink {
@@ -12,6 +13,9 @@ interface MessageRowEventSink {
     fun onCancelOutgoing(operationId: String) {}
     fun senderInfo(senderId: Long): Pair<String?, String?>? = null
     fun onAttachmentAction(action: MessageAttachmentAction) {}
+
+    /** Клик по стикеру в ленте: true — открыто окно набора, false — обычное действие с сообщением. */
+    fun onStickerPackRequested(fileId: String): Boolean = false
 }
 
 /**
@@ -30,13 +34,14 @@ sealed interface MessageAttachmentAction {
     data class OpenVideo(
         val fileId: String,
         val fileName: String,
-        val cachedPath: String?,
+        val openFile: AttachmentOpenFile?,
     ) : MessageAttachmentAction
 
     data class OpenDocument(
         val fileId: String,
         val fileName: String,
         val cachedFile: File,
+        val openFile: AttachmentOpenFile,
         val previewUrl: String,
     ) : MessageAttachmentAction
 
@@ -45,5 +50,11 @@ sealed interface MessageAttachmentAction {
         val cachedFile: File,
     ) : MessageAttachmentAction
 
+    data class SaveOffline(val attachments: List<OfflineAttachment>) : MessageAttachmentAction
+
+    data class RemoveOffline(val fileIds: List<String>) : MessageAttachmentAction
+
     data class ToastRes(val resId: Int, val formatArg: String? = null) : MessageAttachmentAction
 }
+
+data class OfflineAttachment(val fileId: String, val fileName: String)

@@ -1,5 +1,8 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockDeferredIntentHost
+
 import android.annotation.SuppressLint
 import android.Manifest
 import android.animation.ValueAnimator
@@ -13,7 +16,6 @@ import android.transition.Fade
 import android.transition.TransitionManager
 import android.transition.TransitionSet
 import android.util.Log
-import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
@@ -22,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.data.GlobalParam
@@ -29,6 +32,7 @@ import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityMainBinding
 import com.barkfluff.client.deeplink.DeepLinkCommand
 import com.barkfluff.client.deeplink.DeepLinkHandler
+import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.cache.CacheScope
@@ -40,7 +44,6 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.shape.ShapeAppearanceModel
 import dagger.hilt.android.AndroidEntryPoint
 import io.grpc.Metadata
 import io.grpc.Status
@@ -50,7 +53,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private lateinit var binding: ActivityMainBinding
     @javax.inject.Inject lateinit var clientRegistry: GrpcClientRegistry
@@ -61,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingNotificationRoute: NotificationRoute? = null
     private var notificationRouteJob: kotlinx.coroutines.Job? = null
 
-    private val notificationPermissionLauncher = registerForActivityResult(
+    private val notificationPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) requestFullScreenIntentPermission()
@@ -72,7 +75,6 @@ class MainActivity : AppCompatActivity() {
     private var currentTabIndex = TAB_CHATS
     private var chatUnreadCount = 0
     private var profileUpdateAvailable = false
-    private var fabCornerRadiusDp = FLOATING_FAB_CORNER_RADIUS_DP
 
     companion object {
         private const val TAB_CHATS = 0
@@ -87,9 +89,6 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_ROUTE_DATA = "notification_route_data"
         private const val KEY_ROUTE_NOTIFICATION = "notification_route_is_notification"
         private const val KEY_ROUTE_PRIVATE_INVITE = "notification_route_private_invite"
-        private const val BOTTOM_NAV_WIDE_ITEM_WIDTH_DP = 72
-        private const val FLOATING_FAB_CORNER_RADIUS_DP = 22
-        private const val FLOATING_FAB_PRESSED_CORNER_RADIUS_DP = 32
 
     }
 
@@ -106,8 +105,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
 
+        // Контент рисуется под системными полосами и на Android 14 и ниже: иначе там виден фон окна,
+        // который отличается от фона списка чатов. Отступы задаёт fitsSystemWindows у mainRoot.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -139,7 +146,12 @@ class MainActivity : AppCompatActivity() {
                 isPrivateInvite = savedInstanceState.getBoolean(KEY_ROUTE_PRIVATE_INVITE),
             )
         }
-        if (restoredRoute != null) {
+        val deferredLockEntry = intent.getBooleanExtra(AppLockGate.EXTRA_DEFERRED_ENTRY, false)
+        if (deferredLockEntry) {
+            notificationRouteJob?.cancel()
+            pendingNotificationRoute = null
+            handleChatIntent(intent)
+        } else if (restoredRoute != null) {
             clearConsumedRouteIntent()
             pendingNotificationRoute = restoredRoute
             notificationRouteJob = lifecycleScope.launch { navigateNotificationRoute(restoredRoute) }
@@ -148,7 +160,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             clearConsumedRouteIntent()
         }
-        handlePendingDeepLink()
         checkForUpdates()
         registerPrekeyBundleIfNeeded()
         startRealtimeAfterLogin()
@@ -177,17 +188,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        if (AppLockGate.deferNewIntent(this, intent)) return
         super.onNewIntent(intent)
         setIntent(intent)
         handleChatIntent(intent)
     }
 
+    override fun dispatchDeferredAppLockIntent(intent: Intent) = onNewIntent(intent)
+
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
+        // Покрывает холодный старт и живую activity: DeepLinkActivity кладёт ссылку в pendingDeepLink
+        // и запускает SplashActivity, который возвращает пользователя в уже открытый MainActivity.
+        handlePendingDeepLink()
         if (::binding.isInitialized) {
             applyBottomNavigationVisibility()
             if (!isPhoneFloatingNavigation()) {
-                compactifyBottomNav()
                 binding.bottomNavigation.selectedItemId = tabIndexToMenuId(currentTabIndex)
             }
             updateCreateChatFabVisibility()
@@ -209,6 +226,8 @@ class MainActivity : AppCompatActivity() {
             showNotificationRouteError()
             return
         }
+
+        if (target != null) NotificationHelper.onNotificationOpened(this, target)
 
         val route = if (target != null) {
             NotificationRoute(
@@ -253,7 +272,8 @@ class MainActivity : AppCompatActivity() {
             pendingNotificationRoute = null
             return
         }
-        if (clientRegistry.messagesClient == null || clientRegistry.usersClient == null) {
+        val hasNetwork = (application as BarkFluffApplication).networkAvailability.value != NetworkAvailability.NONE
+        if (hasNetwork && (clientRegistry.messagesClient == null || clientRegistry.usersClient == null)) {
             val globalParam = GlobalParam(this)
             val isExpired = System.currentTimeMillis() + 5 * 60 * 1000L >= globalParam.accessTokenExpiration
             if (globalParam.accessToken == null || isExpired) {
@@ -278,9 +298,16 @@ class MainActivity : AppCompatActivity() {
         }
         if (route.isNotification) {
             val scope = CacheScope(route.scopeId ?: return)
-            val cached = chatCacheRepository.readChatList(scope)?.chats?.firstOrNull { it.id == route.chatId }
+            val cached = try {
+                chatCacheRepository.readChatList(scope)?.chats?.firstOrNull { it.id == route.chatId }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("MainActivity", "Could not read cached notification chat", error)
+                null
+            }
             val freshResult = try {
-                chatDirectoryGateway.chat(route.chatId)
+                if (hasNetwork) chatDirectoryGateway.chat(route.chatId) else null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -291,8 +318,8 @@ class MainActivity : AppCompatActivity() {
                 showNotificationRouteError()
                 return
             }
-            val freshChat = freshResult.getOrNull()
-            val permanentFailure = freshResult.exceptionOrNull()?.isPermanentNotificationChatFailure() == true
+            val freshChat = freshResult?.getOrNull()
+            val permanentFailure = freshResult?.exceptionOrNull()?.isPermanentNotificationChatFailure() == true
             val cachedRegular = cached?.takeIf {
                 it.chatType == barkfluff.shared.Shared.ChatType.CHAT_TYPE_REGULAR
             }
@@ -394,9 +421,16 @@ class MainActivity : AppCompatActivity() {
         val pendingLink = app.pendingDeepLink ?: return
         app.pendingDeepLink = null
 
-        val command = DeepLinkHandler.parse(pendingLink)
-        if (command is DeepLinkCommand.OpenUserChat) {
-            resolveDeepLinkUser(command.username)
+        when (val command = DeepLinkHandler.parse(pendingLink)) {
+            is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
+            is DeepLinkCommand.OpenStickerPack -> {
+                if (supportFragmentManager.findFragmentByTag(StickerPackSheet.TAG) == null) {
+                    StickerPackSheet
+                        .newInstance(StickerPackSheet.Source.SHORT_NAME, command.shortName, allowSend = false)
+                        .show(supportFragmentManager, StickerPackSheet.TAG)
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -443,6 +477,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (AppLockGate.isDeferredCreate(this)) return
         outState.putInt(KEY_CURRENT_TAB, currentTabIndex)
         pendingNotificationRoute?.let { route ->
             outState.putString(KEY_ROUTE_SCOPE, route.scopeId)
@@ -463,9 +498,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         applyBottomNavigationVisibility()
-
-        // Убираем внутренние минимальные ширины item'ов, чтобы панель была компактной
-        compactifyBottomNav()
 
         binding.bottomNavigation.selectedItemId = tabIndexToMenuId(currentTabIndex)
         binding.bottomNavigation.setOnItemSelectedListener { item ->
@@ -498,17 +530,8 @@ class MainActivity : AppCompatActivity() {
             when (result.getString(CreateChatBottomSheet.RESULT_TYPE)) {
                 CreateChatBottomSheet.TYPE_REGULAR -> startActivity(Intent(this, SearchActivity::class.java))
                 CreateChatBottomSheet.TYPE_GROUP -> startActivity(Intent(this, CreateGroupChatActivity::class.java))
-                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(
-                    Intent(this, SearchActivity::class.java)
-                        .putExtra(SearchActivity.EXTRA_MODE, SearchActivity.MODE_PRIVATE)
-                )
-                CreateChatBottomSheet.TYPE_SECRET -> startActivity(
-                    Intent(this, CreateEncryptedChatActivity::class.java)
-                        .putExtra(
-                            CreateEncryptedChatActivity.EXTRA_INITIAL_TYPE,
-                            CreateEncryptedChatActivity.INITIAL_TYPE_SECRET
-                        )
-                )
+                CreateChatBottomSheet.TYPE_PRIVATE -> startActivity(Intent(this, NewPrivateChatActivity::class.java))
+                CreateChatBottomSheet.TYPE_SECRET -> startActivity(Intent(this, NewSecretChatActivity::class.java))
             }
         }
 
@@ -521,16 +544,6 @@ class MainActivity : AppCompatActivity() {
                 )
                     .show(supportFragmentManager, CreateChatBottomSheet.TAG)
             }
-        }
-        binding.createChatFab.setOnTouchListener { _, event ->
-            if (isPhoneFloatingNavigation()) {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> animateFloatingFabCornerRadius(FLOATING_FAB_PRESSED_CORNER_RADIUS_DP)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        animateFloatingFabCornerRadius(FLOATING_FAB_CORNER_RADIUS_DP)
-                }
-            }
-            false
         }
         updateCreateChatFabVisibility()
     }
@@ -574,19 +587,6 @@ class MainActivity : AppCompatActivity() {
         if (globalParam.mainTabCallsVisible) tabs.add(TAB_CALLS)
         tabs.add(TAB_PROFILE)
         return tabs
-    }
-
-    private fun compactifyBottomNav() {
-        val menuView = binding.bottomNavigation.getChildAt(0) as? android.view.ViewGroup ?: return
-        val density = resources.displayMetrics.density
-        val itemWidthDp = BOTTOM_NAV_WIDE_ITEM_WIDTH_DP
-        val itemWidthPx = (itemWidthDp * density).toInt()
-        for (i in 0 until menuView.childCount) {
-            val item = menuView.getChildAt(i)
-            val params = item.layoutParams
-            params.width = itemWidthPx
-            item.layoutParams = params
-        }
     }
 
     private fun switchTab(newTabIndex: Int) {
@@ -711,21 +711,21 @@ class MainActivity : AppCompatActivity() {
             button = findViewById(R.id.chatNavButton),
             tabIndex = TAB_CHATS,
             label = getString(R.string.nav_chats),
-            iconRes = if (currentTabIndex == TAB_CHATS) R.drawable.ic_chat_bubble_filled else R.drawable.ic_chat_bubble,
+            iconRes = R.drawable.icon_messages,
             selected = currentTabIndex == TAB_CHATS
         )
         renderFloatingTab(
             button = findViewById(R.id.callsNavButton),
             tabIndex = TAB_CALLS,
             label = getString(R.string.nav_calls),
-            iconRes = R.drawable.ic_phone,
+            iconRes = R.drawable.icon_calls,
             selected = currentTabIndex == TAB_CALLS
         )
         renderFloatingTab(
             button = findViewById(R.id.profileNavButton),
             tabIndex = TAB_PROFILE,
             label = getString(R.string.nav_profile),
-            iconRes = R.drawable.ic_account,
+            iconRes = R.drawable.icon_personal,
             selected = currentTabIndex == TAB_PROFILE
         )
 
@@ -767,21 +767,6 @@ class MainActivity : AppCompatActivity() {
             TAB_CHATS -> getString(R.string.cd_chats_with_unread, chatUnreadCount)
             TAB_PROFILE -> getString(R.string.cd_profile)
             else -> label
-        }
-    }
-
-    private fun animateFloatingFabCornerRadius(targetRadiusDp: Int) {
-        if (!ValueAnimator.areAnimatorsEnabled() || fabCornerRadiusDp == targetRadiusDp) return
-        ValueAnimator.ofInt(fabCornerRadiusDp, targetRadiusDp).apply {
-            duration = 120L
-            addUpdateListener { animator ->
-                val radiusDp = animator.animatedValue as Int
-                fabCornerRadiusDp = radiusDp
-                binding.createChatFab.shapeAppearanceModel = ShapeAppearanceModel.builder()
-                    .setAllCornerSizes(dpToPx(radiusDp).toFloat())
-                    .build()
-            }
-            start()
         }
     }
 

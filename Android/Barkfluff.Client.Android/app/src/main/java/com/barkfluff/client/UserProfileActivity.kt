@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -53,6 +55,7 @@ import com.barkfluff.client.domain.model.splitUserBadges
 import coil.load
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.OnlineTimeFormatter
 import com.barkfluff.client.utils.accountStatusLabel
@@ -65,6 +68,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -95,6 +99,7 @@ class UserProfileActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userBadgeRepository: UserBadgeRepository
 
     @javax.inject.Inject lateinit var userDirectoryGateway: com.barkfluff.client.domain.gateway.UserDirectoryGateway
+    @javax.inject.Inject lateinit var applicationScope: CoroutineScope
 
     private val isOwnProfile: Boolean
         get() = !isGroupChat && otherUserId > 0 && otherUserId == globalParam.userId
@@ -106,12 +111,14 @@ class UserProfileActivity : AppCompatActivity() {
     private var chatAvatarFileId: String? = null
     private var isChatMuted: Boolean = false
     private var profileRestricted: Boolean = false
+    private var peerIsBot: Boolean = false
     private lateinit var badgeIconAdapter: BadgeIconAdapter
     private var primaryBadge: UserBadgeInfo? = null
 
     private enum class Tab { MEDIA, FILES, VOICE }
 
     companion object {
+        private const val STATE_ATTACHMENT_TAB = "profile_attachment_tab"
         private const val TAG = "UserProfileActivity"
         private const val PROFILE_BADGE_VIEWER_TAG = "profile-badge-viewer"
         private const val EXTRA_CHAT_ID = "chat_id"
@@ -121,6 +128,8 @@ class UserProfileActivity : AppCompatActivity() {
         private const val EXTRA_CHAT_AVATAR_FILE_ID = "chat_avatar_file_id"
         private const val MENU_TOGGLE_MUTE = 1
         private const val MENU_CHAT_BACKGROUND = 2
+        private const val MENU_PRIVATE_CHAT = 3
+        private const val MENU_SECRET_CHAT = 4
 
         fun createIntent(
             context: Context,
@@ -141,7 +150,12 @@ class UserProfileActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityUserProfileBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.applyImeInsetsToBottomPadding()
@@ -154,6 +168,10 @@ class UserProfileActivity : AppCompatActivity() {
         chatTitle = intent.getStringExtra(EXTRA_CHAT_TITLE) ?: ""
         chatAvatarFileId = intent.getStringExtra(EXTRA_CHAT_AVATAR_FILE_ID)
 
+        if (savedInstanceState == null && !isGroupChat && otherUserId > 0L && !isOwnProfile) {
+            applicationScope.launch(Dispatchers.IO) { userDirectoryGateway.addRecentProfile(otherUserId) }
+        }
+
         binding.backButton.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
         setupInfoCard()
@@ -161,19 +179,24 @@ class UserProfileActivity : AppCompatActivity() {
         setupAvatarExpansion()
         setupActions()
         setupAttachmentsRecycler()
-        setupTabs()
+        setupTabs(savedInstanceState)
         loadProfileData()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ATTACHMENT_TAB, selectedAttachmentTab.name)
+        super.onSaveInstanceState(outState)
     }
 
     // ── Инфо-карта ────────────────────────────────────────────────────────────
 
     private fun setupInfoCard() {
-        binding.rowUsername.bind(R.drawable.ic_person, R.string.profile_username_label)
-        binding.rowStatus.bind(R.drawable.ic_history, R.string.profile_status_label)
-        binding.rowBio.bind(R.drawable.ic_info, R.string.profile_bio_label)
-        binding.rowUserId.bind(R.drawable.ic_badge, R.string.profile_user_id_label)
-        binding.rowChatId.bind(R.drawable.ic_forum, R.string.profile_chat_id_label)
-        binding.rowRegistration.bind(R.drawable.ic_calendar_month, R.string.profile_registration_label)
+        binding.rowUsername.bind(R.drawable.icon_personal, R.string.profile_username_label)
+        binding.rowStatus.bind(R.drawable.icon_history, R.string.profile_status_label)
+        binding.rowBio.bind(R.drawable.icon_info, R.string.profile_bio_label)
+        binding.rowUserId.bind(R.drawable.icon_badge, R.string.profile_user_id_label)
+        binding.rowChatId.bind(R.drawable.icon_forum, R.string.profile_chat_id_label)
+        binding.rowRegistration.bind(R.drawable.icon_events, R.string.profile_registration_label)
 
         val showIds = globalParam.showIdsInProfile
         val showUserId = showIds && !isGroupChat && otherUserId > 0L
@@ -287,6 +310,10 @@ class UserProfileActivity : AppCompatActivity() {
 
     private fun setupAvatarExpansion() {
         onBackPressedDispatcher.addCallback(this, avatarCollapseOnBack)
+        binding.profileAvatarFrame.setOnClickListener {
+            if (isAvatarExpandable()) animateAvatarExpansion(1f)
+        }
+        updateAvatarAction()
         binding.profileHeader.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyAvatarMorph() }
         // AvatarLoader changes GONE to VISIBLE after loading. That changes the photo's
         // own bounds without changing the header bounds, so refresh its translation too.
@@ -320,6 +347,15 @@ class UserProfileActivity : AppCompatActivity() {
     private fun isAvatarExpandable(): Boolean =
         binding.profileAvatarImageView.visibility == View.VISIBLE && binding.profileAvatarImageView.drawable != null
 
+    private fun updateAvatarAction() {
+        val canExpand = avatarExpansion == 0f && isAvatarExpandable()
+        binding.profileAvatarFrame.apply {
+            isClickable = canExpand
+            isFocusable = canExpand
+            contentDescription = if (canExpand) getString(R.string.profile_expand_avatar) else null
+        }
+    }
+
     /** Насколько вытянуть шапку, чтобы её низ совпал с низом квадратного фото. */
     private fun computeAvatarStretchMax(): Float {
         val header = binding.profileHeader
@@ -330,13 +366,17 @@ class UserProfileActivity : AppCompatActivity() {
     private fun animateAvatarExpansion(target: Float) {
         avatarExpansionAnimator?.cancel()
         if (avatarStretchMax <= 0f) avatarStretchMax = computeAvatarStretchMax()
+        avatarPullStartedExpanded = target == 1f
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            setAvatarExpansion(target)
+            return
+        }
         avatarExpansionAnimator = ValueAnimator.ofFloat(avatarExpansion, target).apply {
             duration = 260L
             interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { setAvatarExpansion(it.animatedValue as Float) }
             start()
         }
-        avatarPullStartedExpanded = target == 1f
     }
 
     private fun setAvatarExpansion(value: Float) {
@@ -355,6 +395,7 @@ class UserProfileActivity : AppCompatActivity() {
     private fun applyAvatarMorph() {
         val photo = binding.profileAvatarImageView
         val frame = binding.profileAvatarFrame
+        updateAvatarAction()
         val width = binding.profileHeader.width.toFloat()
         if (width <= 0f || frame.width <= 0) return
         updateProfileNameMaxWidth(width.toInt())
@@ -438,7 +479,7 @@ class UserProfileActivity : AppCompatActivity() {
             binding.actionCallButton.visibility = View.GONE
             binding.moreButton.visibility = View.GONE
             binding.actionMessageButton.setText(R.string.saved_messages_title)
-            binding.actionMessageButton.setIconResource(R.drawable.ic_saved_messages)
+            binding.actionMessageButton.setIconResource(R.drawable.icon_favorites)
             binding.actionMessageButton.setOnClickListener { openSavedMessages() }
             return
         }
@@ -458,29 +499,45 @@ class UserProfileActivity : AppCompatActivity() {
 
     /** Меню «три точки»: уведомления чата и фон чата. */
     private fun showProfileMenu(anchor: View) {
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(
+        val items = buildList {
+            add(
                 M3ContextMenu.Item(
                     id = MENU_TOGGLE_MUTE,
                     title = getString(if (isChatMuted) R.string.chat_menu_unmute else R.string.chat_menu_mute),
-                    icon = if (isChatMuted) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
+                    icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
                 ),
+            )
+            add(
                 M3ContextMenu.Item(
                     id = MENU_CHAT_BACKGROUND,
                     title = getString(R.string.profile_chat_background),
-                    icon = R.drawable.ic_photo_library,
+                    icon = R.drawable.icon_image,
                 ),
-            ),
+            )
+            if (canStartEncryptedChat()) {
+                add(M3ContextMenu.Item(MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
+                if (globalParam.secretChatsEnabled) {
+                    add(M3ContextMenu.Item(MENU_SECRET_CHAT, getString(R.string.create_chat_secret), R.drawable.icon_security))
+                }
+            }
+        }
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
             onItemSelected = { item ->
                 when (item.id) {
                     MENU_TOGGLE_MUTE -> toggleChatMute()
                     MENU_CHAT_BACKGROUND -> showChatBackgroundDialog()
+                    MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
+                    MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }
             },
         )
     }
+
+    private fun canStartEncryptedChat(): Boolean =
+        !isGroupChat && !isOwnProfile && NewEncryptedChatActivity.canStartWith(otherUserId, peerIsBot, !profileRestricted)
 
     private fun showChatBackgroundDialog() {
         lifecycleScope.launch {
@@ -660,7 +717,7 @@ class UserProfileActivity : AppCompatActivity() {
                 }
             },
             getFileUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
-            onAttachmentClick = { attachmentInfo ->
+            onAttachmentClick = attachmentClick@{ attachmentInfo ->
                 val att = attachmentInfo.attachment
                 when (att.type) {
                     barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
@@ -682,38 +739,41 @@ class UserProfileActivity : AppCompatActivity() {
                         )
                     }
                     barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> {
-                        val cachedPath = FileCache.getFile(att.fileId)?.absolutePath
                         startActivity(
                             MediaViewerActivity.createIntent(
                                 this,
                                 att.fileId,
                                 att.fileName.ifBlank { getString(R.string.attachment_video) },
-                                cachedPath
+                                com.barkfluff.client.utils.AttachmentOpenFile.capture(att.fileId)
                             )
                         )
                     }
                     else -> {
+                        val scopeId = FileCache.currentScopeId() ?: return@attachmentClick
+                        val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@attachmentClick
                         lifecycleScope.launch {
                             try {
                                 val file = withContext(Dispatchers.IO) {
-                                    FileCache.getFile(att.fileId)
+                                    FileCache.getFile(att.fileId, scopeId)
                                         ?: fileMediaGateway.download(att.fileId)
                                 }
                                 if (file != null) {
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                                        this@UserProfileActivity,
-                                        "${packageName}.fileprovider",
-                                        file
+                                    val shareFile = OfflineMediaShareFile.providerFile(
+                                        this@UserProfileActivity, file, att.fileId, att.fileName, scopeId, sessionToken,
                                     )
-                                    val mimeType = getMimeType(att.fileName) ?: "*/*"
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(uri, mimeType)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    OfflineMediaShareFile.withCurrent(this@UserProfileActivity, shareFile) { uri ->
+                                        val mimeType = getMimeType(att.fileName) ?: "*/*"
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                                     }
-                                    startActivity(Intent.createChooser(intent, getString(R.string.open_with)))
                                 } else {
                                     Toast.makeText(this@UserProfileActivity, R.string.profile_download_failed, Toast.LENGTH_SHORT).show()
                                 }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error opening file", e)
                                 Toast.makeText(this@UserProfileActivity, R.string.profile_file_open_error, Toast.LENGTH_SHORT).show()
@@ -734,7 +794,7 @@ class UserProfileActivity : AppCompatActivity() {
 
     // ── Табы вложений ─────────────────────────────────────────────────────────
 
-    private fun setupTabs() {
+    private fun setupTabs(savedInstanceState: Bundle?) {
         if (chatId.isBlank()) {
             binding.attachmentsTitle.visibility = View.GONE
             binding.attachmentTabs.visibility = View.GONE
@@ -744,7 +804,10 @@ class UserProfileActivity : AppCompatActivity() {
         binding.tabMedia.setOnClickListener { selectTab(Tab.MEDIA) }
         binding.tabFiles.setOnClickListener { selectTab(Tab.FILES) }
         binding.tabVoice.setOnClickListener { selectTab(Tab.VOICE) }
-        selectTab(Tab.MEDIA)
+        val restoredTab = savedInstanceState?.getString(STATE_ATTACHMENT_TAB)?.let {
+            runCatching { Tab.valueOf(it) }.getOrNull()
+        } ?: Tab.MEDIA
+        selectTab(restoredTab)
     }
 
     private fun selectTab(tab: Tab) {
@@ -935,6 +998,7 @@ class UserProfileActivity : AppCompatActivity() {
                 if (userResult.isSuccess) {
                     val user = userResult.getOrNull()!!
                     profileRestricted = user.accountStatus != AccountStatus.ACTIVE
+                    peerIsBot = user.isBot
                     val displayName = if (profileRestricted) {
                         accountStatusLabel(user.accountStatus)
                     } else {
@@ -1108,6 +1172,10 @@ class UserProfileActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (AppLockGate.isDeferredCreate(this)) {
+            super.onDestroy()
+            return
+        }
         binding.mediaAttachmentsRecyclerView.adapter = null
         binding.filesAttachmentsRecyclerView.adapter = null
         binding.voiceAttachmentsRecyclerView.adapter = null

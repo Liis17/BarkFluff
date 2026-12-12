@@ -34,21 +34,23 @@ public class MessageOutboxDispatcher : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly MetricsCollector _metrics;
     private readonly ILogger<MessageOutboxDispatcher> _logger;
+    private readonly MessageOutboxWakeSignal? _wakeSignal;
 
     public MessageOutboxDispatcher(
         IServiceScopeFactory scopeFactory,
         MetricsCollector metrics,
-        ILogger<MessageOutboxDispatcher> logger)
+        ILogger<MessageOutboxDispatcher> logger,
+        MessageOutboxWakeSignal? wakeSignal = null)
     {
         _scopeFactory = scopeFactory;
         _metrics = metrics;
         _logger = logger;
+        _wakeSignal = wakeSignal;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(LoopInterval);
-        do
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
@@ -63,8 +65,18 @@ public class MessageOutboxDispatcher : BackgroundService
                 _logger.LogError(exception, "Ошибка диспетчера outbox Messages");
                 _metrics.Increment("message_outbox_dispatch_errors");
             }
+            try
+            {
+                if (_wakeSignal is null)
+                    await Task.Delay(LoopInterval, stoppingToken);
+                else
+                    await _wakeSignal.WaitForWakeOrTimeoutAsync(LoopInterval, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
     public async Task DispatchOnceAsync(CancellationToken cancellationToken)
@@ -107,11 +119,23 @@ public class MessageOutboxDispatcher : BackgroundService
                         ?? throw new JsonException("Пустой payload outbox");
                     await sender.PublishReadOutbox(queueEvent, entry.EventId, cancellationToken);
                 }
+                else if (entry.EventKind == MessageOutboxEventKind.ChatListStateChanged)
+                {
+                    var queueEvent = JsonSerializer.Deserialize<ChatListStateChangedEvent>(entry.Payload)
+                        ?? throw new JsonException("Пустой payload outbox");
+                    await sender.PublishChatListStateOutbox(queueEvent, entry.EventId, cancellationToken);
+                }
                 else
                 {
                     throw new JsonException($"Неизвестный вид outbox event: {entry.EventKind}");
                 }
 
+                _metrics.ObserveDurationMilliseconds(
+                    $"message_outbox_{MetricKind(entry.EventKind)}_commit_to_rabbit_ms",
+                    Math.Max(0, (long)(DateTime.UtcNow - entry.CreatedAt).TotalMilliseconds));
+                _logger.LogDebug(
+                    "Message outbox event published. EventId={EventId}, EventKind={EventKind}",
+                    entry.EventId, entry.EventKind);
                 entry.Status = MessageOutboxStatus.Delivered;
                 entry.LastError = null;
                 _metrics.Increment("message_outbox_delivered");
@@ -227,6 +251,7 @@ public class MessageOutboxDispatcher : BackgroundService
     {
         MessageOutboxEventKind.NewMessage => "new_message",
         MessageOutboxEventKind.ReadBy => "read_by",
+        MessageOutboxEventKind.ChatListStateChanged => "chat_list_state",
         _ => $"unknown_{(int)kind}",
     };
 }

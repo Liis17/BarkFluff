@@ -1,0 +1,108 @@
+# Barkfluff self-hosted node: first-run stack (release images).
+# Kit: https://barkfluff.com/selfhosted
+# Starts PostgreSQL, Settings in setup mode and Setup UI on 127.0.0.1:${SETUP_PORT}.
+# Keep this file next to docker-compose.yml and .env in one directory:
+# the main stack then sees the same pgdata volume with the saved settings.
+# Before the first start create secrets/setup_token (see the guide).
+
+services:
+  setup:
+    image: docker.barkfluff.com/barkfluff-setup:latest
+    container_name: barkfluff-setup
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SETUP_PORT:-7032}:7032"
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      SETUP_PORT: "7032"
+      SETTINGS_URL: "http://settings:7003"
+      SETUP_SECRET_FILE: "/run/secrets/setup_token"
+    secrets:
+      - setup_token
+    networks:
+      - barkfluff-network
+    depends_on:
+      settings:
+        condition: service_started
+
+  settings:
+    image: docker.barkfluff.com/barkfluff-settings:latest
+    container_name: settings
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      SETTINGS_HOST: postgres
+      SETTINGS_DBPORT: "5432"
+      SETTINGS_DATABASE: "${SETTINGS_DATABASE:-settings}"
+      SETTINGS_USERNAME: "${POSTGRES_USER}"
+      SETTINGS_PASSWORD: "${POSTGRES_PASSWORD}"
+      SETTINGS_PORT: "7003"
+      SETTINGS_SETUP_MODE: "true"
+      SETTINGS_SETUP_SECRET_FILE: "/run/secrets/setup_token"
+    secrets:
+      - setup_token
+    networks:
+      - barkfluff-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
+
+  # Same container, data directory and volume as in docker-compose.yml.
+  postgres:
+    image: postgres:18
+    container_name: postgres_barkfluff
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB: "${POSTGRES_DB:-postgres}"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - barkfluff-network
+
+  postgres-bootstrap:
+    image: postgres:18
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for database in "$${SETTINGS_DATABASE:-settings}" identity users messages files onliner calls bots federation developers; do
+          echo "Ensuring PostgreSQL database exists: $$database"
+          exists="$$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'" -d postgres)"
+          if [ "$$exists" != "1" ]; then
+            createdb --maintenance-db=postgres "$$database"
+          fi
+        done
+    environment:
+      PGHOST: "postgres"
+      PGPORT: "5432"
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      SETTINGS_DATABASE: "${SETTINGS_DATABASE:-settings}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - barkfluff-network
+
+secrets:
+  setup_token:
+    file: ./secrets/setup_token
+
+networks:
+  barkfluff-network:
+    driver: bridge
+
+volumes:
+  pgdata:

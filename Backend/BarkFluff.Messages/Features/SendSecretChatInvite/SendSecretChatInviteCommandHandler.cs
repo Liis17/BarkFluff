@@ -64,6 +64,9 @@ public class SendSecretChatInviteCommandHandler : IRequestHandler<SendSecretChat
         UserAccountStatusGuard.EnsureActive(await _userAccountStatusCache.GetStatusAsync(
             request.RecipientUserId, _usersClient, cancellationToken));
 
+        await PrivacyPermissionGuard.EnsureAllowedAsync(
+            _usersClient, _userContext.UserId, request.RecipientUserId, settings => settings.SecretChatPermission, cancellationToken);
+
         var (inviteId, expiresAt) = await _buffer.EnqueueInviteAsync(
             _userContext.UserId,
             senderDeviceId,

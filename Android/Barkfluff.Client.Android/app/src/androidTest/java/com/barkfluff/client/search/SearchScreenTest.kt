@@ -123,7 +123,6 @@ class SearchScreenTest {
         composeRule.setContent {
             BarkFluffSearchTheme {
                 SearchScreen(
-                    isPrivateMode = false,
                     uiState = state,
                     isActionInProgress = false,
                     onQueryChanged = onQueryChanged,
@@ -132,6 +131,7 @@ class SearchScreenTest {
                     onClear = onClear,
                     onBack = onBack,
                     onUserClick = onUserClick,
+                    onRecentUserLongClick = {},
                     getAvatarUrl = { null }
                 )
             }

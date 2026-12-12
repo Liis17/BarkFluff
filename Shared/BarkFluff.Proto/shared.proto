@@ -41,6 +41,11 @@ message Message {
   ReplyInfo reply_to = 12; // Заполнено => сообщение является ответом. Резолвится сервером при выдаче
 
   string client_operation_id = 13; // UUID клиентской операции отправителя; пусто у старых сообщений
+
+  int64 server_sequence = 14; // Node-local position in this chat's stored history
+  int64 history_revision = 15; // Content revision, independent of read receipts
+  bool is_deleted = 16; // Tombstone; content is absent
+  int64 reply_to_message_id = 17; // Stable reference; chunk history never embeds a live preview
 }
 
 // Превью цитируемого сообщения для reply. В отличие от ForwardedMessageAttachment это НЕ снапшот:
@@ -202,6 +207,9 @@ message EncryptedMessage {
   google.protobuf.Timestamp edited_at = 10; // Дата последнего редактирования
 
   bool is_deleted = 11; // Soft-delete: true => сообщение скрыто, ciphertext очищен
+
+  int64 server_sequence = 12;
+  int64 history_revision = 13;
 }
 
 // Конверт секретного сообщения (Signal Double Ratchet).

@@ -45,6 +45,7 @@ public class ListServersQueryHandler : IRequestHandler<ListServersQuery, ListSer
                         AccountsCount = 0,
                         WebEndpoint = server.WebEndpoint ?? string.Empty,
                         FilesMediaEndpoint = server.FilesMediaEndpoint ?? string.Empty,
+                        StatusEndpoint = server.StatusEndpoint ?? string.Empty,
                         BeaconUri = new ServiceEndpoint()
                         {
                             Host = server.BeaconHost, Port = server.BeaconPort

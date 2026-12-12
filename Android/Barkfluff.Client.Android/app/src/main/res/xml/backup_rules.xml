@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="bft_proxy_secure_prefs.xml" />
+    <exclude domain="sharedpref" path="barkfluff_app_lock_secure_prefs.xml" />
+    <exclude domain="sharedpref" path="barkfluff_app_lock_settings.xml" />
 </full-backup-content>

@@ -31,11 +31,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint("notifications-email-handler", e =>
                 {
@@ -48,6 +44,7 @@ public class Program
         builder.Services.AddTransient<HtmlEmailTemplateParser>();
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
         app.UseRouting();

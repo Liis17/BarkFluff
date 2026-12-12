@@ -1,6 +1,7 @@
 package com.barkfluff.client.adapter
 
 import java.io.File
+import com.barkfluff.client.utils.AttachmentOpenFile
 
 /**
  * I/O boundary for message attachments. A row may ask for a URL or a cached copy, but it never
@@ -11,8 +12,11 @@ interface AttachmentLoader {
     suspend fun download(fileId: String, onProgress: (Int) -> Unit = {}): File?
     suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit = {}): File?
     fun cached(fileId: String): File?
+    fun openable(fileId: String): AttachmentOpenFile? = null
     fun hasCached(fileId: String): Boolean
+    fun hasOrdinaryCached(fileId: String): Boolean = hasCached(fileId) && !isOfflineSaved(fileId)
     fun deleteCached(fileId: String)
+    fun isOfflineSaved(fileId: String): Boolean = false
 }
 
 class CallbackAttachmentLoader(
@@ -29,7 +33,9 @@ class CallbackAttachmentLoader(
         autoDownloadProvider(fileId, maxBytes, onProgress)
     override fun cached(fileId: String): File? = cachedProvider(fileId)
     override fun hasCached(fileId: String): Boolean = cached(fileId) != null
+    override fun hasOrdinaryCached(fileId: String): Boolean = cached(fileId) != null
     override fun deleteCached(fileId: String) = deleteProvider(fileId)
+    override fun isOfflineSaved(fileId: String): Boolean = false
 }
 
 object EmptyAttachmentLoader : AttachmentLoader {
@@ -38,5 +44,7 @@ object EmptyAttachmentLoader : AttachmentLoader {
     override suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit): File? = null
     override fun cached(fileId: String): File? = null
     override fun hasCached(fileId: String): Boolean = false
+    override fun hasOrdinaryCached(fileId: String): Boolean = false
     override fun deleteCached(fileId: String) = Unit
+    override fun isOfflineSaved(fileId: String): Boolean = false
 }

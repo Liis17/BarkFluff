@@ -38,6 +38,7 @@ public class SecretChatInviteResolutionConsumer : IConsumer<SecretChatInviteReso
             msg.RecipientUserId,
             msg.RecipientDeviceId,
             msg.Accepted,
-            msg.ResponseEnvelope));
+            msg.ResponseEnvelope,
+            msg.InviteGroupId));
     }
 }

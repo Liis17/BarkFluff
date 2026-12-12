@@ -5,6 +5,7 @@
   "scripts": {
     "build:app": "node build-app.js",
     "build:shell-version": "node build-shell-version.js",
+    "test:service-worker-push": "node test-service-worker-push.js",
     "vendor:jsqr": "esbuild node_modules/jsqr/dist/jsQR.js --minify --target=es2017 --outfile=../wwwroot/js/vendor/jsqr.min.js --banner:js=\"/*! jsQR 1.4.0 | Apache-2.0 | https://github.com/cozmo/jsQR */\" --log-level=warning",
     "test:chat-background-refresh": "node test-chat-background-refresh.js",
     "test:markdown-preview": "node test-markdown-preview.js",
@@ -18,6 +19,7 @@
     "test:drafts": "node test-drafts.js",
     "test:files-upload": "node test-files-upload.js",
     "test:pending-sends": "node test-pending-sends.js",
+    "test:pending-files": "node test-pending-files.js",
     "test:sticker-picker": "node test-sticker-picker.js",
     "test:chat-list": "node test-chat-list.js",
     "test:chat-list-time": "node test-chat-list-time.js",
@@ -27,6 +29,9 @@
     "test:composer": "node test-composer.js",
     "test:attention": "node test-attention.js",
     "test:deep-link": "node test-deep-link.js",
+    "test:api-chat-search": "node test-api-chat-search.js",
+    "test:mobile-navigation": "node test-mobile-navigation.js",
+    "test:main-chat-state": "node test-main-chat-state.js",
     "test:search": "node test-search.js",
     "test:chat-media": "node test-chat-media.js",
     "test:chat-calls": "node test-chat-calls.js",
@@ -35,6 +40,7 @@
     "test:fast-auth-link": "node test-fast-auth-link.js",
     "test:chat-background": "node test-chat-background.js",
     "test:profile": "node test-profile.js",
+    "test:user-badges": "node test-user-badges.js",
     "test:forward": "node test-forward.js",
     "test:connection": "node test-connection.js",
     "test:presence": "node test-presence.js",
@@ -43,8 +49,9 @@
     "test:send-queue": "node test-send-queue.js",
     "test:media-viewer": "node test-media-viewer.js",
     "format": "prettier --write ../wwwroot/js/app/**/*.js *.js",
-    "format:check": "prettier --check --config prettier.config.cjs ../wwwroot/js/app/app-loader.js ../wwwroot/js/app/media-viewer.js ../wwwroot/js/app/group-info.js ../wwwroot/js/app/private-chat-ui.js ../wwwroot/js/app/sticker-picker.js ../wwwroot/js/app/chat-list.js ../wwwroot/js/app/composer.js ../wwwroot/js/app/feed.js ../wwwroot/js/app/message-menu.js ../wwwroot/js/app/mark-read.js ../wwwroot/js/app/attention.js ../wwwroot/js/app/deep-link.js ../wwwroot/js/app/search.js ../wwwroot/js/app/chat-media.js ../wwwroot/js/app/chat-calls.js ../wwwroot/js/app/call-history.js ../wwwroot/js/app/fast-auth-link.js ../wwwroot/js/app/chat-background.js ../wwwroot/js/app/profile.js ../wwwroot/js/app/forward.js ../wwwroot/js/app/connection.js ../wwwroot/js/app/presence.js ../wwwroot/js/app/message-events.js ../wwwroot/js/app/send-queue.js app-bundle-entry.js build-app.js",
-    "lint": "cd .. && scripts/node_modules/.bin/eslint --config scripts/eslint.config.cjs wwwroot/js/app/**/*.js scripts/build-app.js scripts/build-shell-version.js scripts/app-bundle-entry.js"
+    "format:check": "prettier --check --config prettier.config.cjs ../wwwroot/js/app/app-loader.js ../wwwroot/js/app/media-viewer.js ../wwwroot/js/app/group-info.js ../wwwroot/js/app/private-chat-ui.js ../wwwroot/js/app/sticker-picker.js ../wwwroot/js/app/chat-list.js ../wwwroot/js/app/composer.js ../wwwroot/js/app/feed.js ../wwwroot/js/app/message-menu.js ../wwwroot/js/app/mark-read.js ../wwwroot/js/app/attention.js ../wwwroot/js/app/deep-link.js ../wwwroot/js/app/search.js ../wwwroot/js/app/chat-media.js ../wwwroot/js/app/chat-calls.js ../wwwroot/js/app/call-history.js ../wwwroot/js/app/fast-auth-link.js ../wwwroot/js/app/chat-background.js ../wwwroot/js/app/profile.js ../wwwroot/js/app/user-badges.js ../wwwroot/js/app/forward.js ../wwwroot/js/app/connection.js ../wwwroot/js/app/presence.js ../wwwroot/js/app/message-events.js ../wwwroot/js/app/send-queue.js ../wwwroot/js/app/pending-files.js ../wwwroot/js/app/mobile-navigation.js app-bundle-entry.js build-app.js test-api-chat-search.js test-mobile-navigation.js test-main-chat-state.js ../wwwroot/js/app/history-cache.js ../wwwroot/js/app/history.js test-history-cache.js test-history.js test-history-api.js",
+    "lint": "cd .. && scripts/node_modules/.bin/eslint --config scripts/eslint.config.cjs wwwroot/js/app/**/*.js scripts/build-app.js scripts/build-shell-version.js scripts/app-bundle-entry.js",
+    "test:history": "node test-history-cache.js && node test-history.js && node test-history-api.js"
   },
   "dependencies": {
     "esbuild": "0.24.0",
@@ -56,6 +63,7 @@
   },
   "devDependencies": {
     "eslint": "10.8.1",
+    "fake-indexeddb": "6.2.4",
     "globals": "17.10.0",
     "prettier": "3.9.6"
   }

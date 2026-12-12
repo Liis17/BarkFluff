@@ -136,7 +136,7 @@ Vault: `Obsidian/BarkFluffVault/` — актуальное описание ус
 - Backend: проверь затронутые `Host`, `Features`, `Domain`, `Services`, `Infrastructure`, `Persistence`, MediatR-обработчики, межсервисные gRPC-клиенты и MassTransit consumers изменённого кода.
 - Общая инфраструктура: при изменениях в `Shared/` и `Backend/BarkFluff.GrpcServer/` проверь зависимые сервисы и клиенты.
 - Контракты: при изменении `.proto` в `Shared/BarkFluff.Proto/`, общих DTO, событий в `Shared/BarkFluff.Shared.Queue/`, HTTP API, схем БД и конфигурации проверь производителей и потребителей, включая версии, которые используют клиенты.
-- Клиенты: учитывай Android, Windows (WPF и WinUI), macOS, iOS, Linux Qt и веб-клиенты там, где их затрагивает изменение. Меняй только затронутые платформы и явно указывай, что не проверено.
+- Клиенты: учитывай Android, Windows (WinUI; WPF-клиенты устарели), macOS, iOS и веб-клиенты (Linux Qt отменён) там, где их затрагивает изменение. Меняй только затронутые платформы и явно указывай, что не проверено.
 - Совместимость: не ломай существующие контракты и сохранённые данные без явной необходимости.
 - Обратные операции: если добавлена возможность создать, включить или подключить, проверь, нужны ли удаление, отключение и восстановление.
 
@@ -215,6 +215,27 @@ Vault: `Obsidian/BarkFluffVault/` — актуальное описание ус
 - Не передавай крупные объекты через gRPC, gRPC streaming и HTTP без необходимости; не блокируй асинхронный код синхронным ожиданием.
 - В UI избегай ненужных перерисовок, постоянных анимаций и полной переработки списков при небольших изменениях.
 - Не оптимизируй без доказанной причины: сначала установи проблему.
+
+<!-- anti-slop_md:start -->
+## anti-slop_md
+
+When designing or changing UI, do not:
+
+- Use Inter.
+- Use Instrument Serif.
+- Use Geist.
+- Use monospace fonts.
+- Use em dashes in UI copy.
+- Add pills.
+- Add borders to most elements.
+- Add animations.
+- Create complex line art.
+- Add tiny text below UI components.
+- Use font weights other than Regular and Bold.
+- Use more than four font sizes.
+- Use more than two colors and three shades.
+- Use dividers.
+<!-- anti-slop_md:end -->
 
 <!-- behavior:start -->
 ## Поведенческие правила

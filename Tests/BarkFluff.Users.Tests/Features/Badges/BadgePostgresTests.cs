@@ -35,7 +35,7 @@ public class BadgePostgresTests
         {
             await start.Task;
             await using var context = database.CreateContext();
-            await new UsersStorage(context).SetPrimaryBadgeAsync(userId, badgeId);
+            await new BadgeStorage(context).SetPrimaryBadgeAsync(userId, badgeId);
         }
     }
 
@@ -65,7 +65,7 @@ public class BadgePostgresTests
         await SelectAsync(database, seeded.UserId, seeded.FirstBadgeId);
 
         await using var context = database.CreateContext();
-        var exception = await FluentActions.Awaiting(() => new UsersStorage(context)
+        var exception = await FluentActions.Awaiting(() => new BadgeStorage(context)
                 .SetPrimaryBadgeAsync(seeded.UserId, 999999))
             .Should().ThrowAsync<BadgeException>();
         exception.Which.StatusCode.Should().Be(Grpc.Core.StatusCode.NotFound);
@@ -82,7 +82,7 @@ public class BadgePostgresTests
 
         await using (var updateContext = database.CreateContext())
         {
-            var storage = new UsersStorage(updateContext);
+            var storage = new BadgeStorage(updateContext);
             var badge = await updateContext.Badges.SingleAsync(item => item.Id == seeded.FirstBadgeId);
             await storage.UpdateBadgeAsync(badge.Id, badge.Name, badge.Description ?? string.Empty, badge.ImageUrl, false, badge.MiniImageUrl);
             await storage.UpdateBadgeAsync(badge.Id, badge.Name, badge.Description ?? string.Empty, badge.ImageUrl, true, badge.MiniImageUrl);
@@ -90,7 +90,7 @@ public class BadgePostgresTests
 
         await AssertOnlyPrimaryAsync(database, seeded.UserId, null);
         await using var context = database.CreateContext();
-        var exception = await FluentActions.Awaiting(() => new UsersStorage(context)
+        var exception = await FluentActions.Awaiting(() => new BadgeStorage(context)
                 .SetPrimaryBadgeAsync(seeded.UserId, seeded.InactiveBadgeId))
             .Should().ThrowAsync<BadgeException>();
         exception.Which.StatusCode.Should().Be(Grpc.Core.StatusCode.NotFound);
@@ -146,14 +146,14 @@ public class BadgePostgresTests
 
         await using (var context = database.CreateContext())
         {
-            (await new UsersStorage(context).RemoveBadgeFromUserAsync(seeded.UserId, seeded.FirstBadgeId)).Should().BeTrue();
+            (await new BadgeStorage(context).RemoveBadgeFromUserAsync(seeded.UserId, seeded.FirstBadgeId)).Should().BeTrue();
         }
         await AssertOnlyPrimaryAsync(database, seeded.UserId, null);
 
         await SelectAsync(database, seeded.UserId, seeded.SecondBadgeId);
         await using (var context = database.CreateContext())
         {
-            (await new UsersStorage(context).DeleteBadgeAsync(seeded.SecondBadgeId)).Should().BeTrue();
+            (await new BadgeStorage(context).DeleteBadgeAsync(seeded.SecondBadgeId)).Should().BeTrue();
         }
         await AssertOnlyPrimaryAsync(database, seeded.UserId, null);
     }
@@ -205,7 +205,7 @@ public class BadgePostgresTests
     private static async Task<UserBadge?> SelectAsync(BadgeDatabase database, long userId, int badgeId)
     {
         await using var context = database.CreateContext();
-        return await new UsersStorage(context).SetPrimaryBadgeAsync(userId, badgeId);
+        return await new BadgeStorage(context).SetPrimaryBadgeAsync(userId, badgeId);
     }
 
     private static async Task AssertOnlyPrimaryAsync(BadgeDatabase database, long userId, int? expectedBadgeId)

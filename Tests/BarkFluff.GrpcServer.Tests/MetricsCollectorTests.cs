@@ -81,4 +81,18 @@ public class MetricsCollectorTests
             ["upload_s3_ms"] = 11
         });
     }
+
+    [Fact]
+    public void ObserveDurationMilliseconds_ExportsBoundedWindowP50AndP95Gauges()
+    {
+        var collector = new MetricsCollector();
+        foreach (var sample in new long[] { 1, 2, 10, 10, 100 })
+            collector.ObserveDurationMilliseconds("push_send_ms", sample);
+
+        var gauges = collector.TakeBufferedSnapshot().Gauges;
+
+        gauges["push_send_ms_p50"].Should().Be(15);
+        gauges["push_send_ms_p95"].Should().Be(127);
+        collector.TakeBufferedSnapshot().Gauges.Should().BeEmpty();
+    }
 }

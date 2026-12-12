@@ -11,9 +11,9 @@ BarkFluff — распределённый мессенджер: каталог 
 | Backend/Shared | .NET 10, ASP.NET Core/gRPC, MediatR, MassTransit/RabbitMQ, PostgreSQL/EF Core, Redis, MinIO; проекты `Backend/`, `Shared/` |
 | SDK | `global.json`: 10.0.401, `rollForward: disable`, prerelease запрещён |
 | Android | Kotlin 2.2.20, AGP 8.9.1, gRPC-OkHttp 1.60.0, ViewBinding и Compose; `Android/gradle/libs.versions.toml`, `Android/core/build.gradle.kts` |
-| Windows | Legacy WPF, WPF V2 и WinUI 3; отдельный транспорт WebApi.Core; [[Clients/Windows-WPF]], [[Clients/Windows-WPF-V2]], [[Clients/Windows-WinUI]] |
+| Windows | Актуальный клиент — WinUI 3; legacy WPF и WPF V2 устарели; отдельный транспорт WebApi.Core; [[Clients/Windows-WPF]], [[Clients/Windows-WPF-V2]], [[Clients/Windows-WinUI]] |
 | Apple | Swift/SwiftUI и общий BFCore; [[Clients/macOS]], [[Clients/iOS]] |
-| Linux | Qt 6/C++20, CMake, gRPC; [[Clients/Linux-Qt]] |
+| Linux | Отменён; Qt 6/C++20, CMake, gRPC; [[Clients/Linux-Qt]] |
 | Web | Vanilla-JS SPA и gRPC-Web gateway; портал разработчиков — отдельный React/Vite проект; [[Clients/Web]], [[Clients/Developers-Web]] |
 
 `Backend/BarkFluff.GrpcServer/` — библиотека общих startup, auth, tracing, metrics и health механизмов, а не самостоятельный хост. Доменные сервисы используют `Features/`/MediatR handlers, `Host/`, `Persistence/`, `Infrastructure/` и `Services/` по потребности; структура не является обязательной для всех проектов.
@@ -44,7 +44,7 @@ BarkFluff — распределённый мессенджер: каталог 
 | [[Backend/AdminPanel]] | HTTP 51888 | Управление, Seq/health, Docker и SSH-мост |
 | [[Backend/WebServer]] | HTTP 64641 fallback | Публичный сайт/HTTP; `WEBSERVER_PORT` переопределяет порт |
 | [[Backend/ClientStorage]] | `CLIENTSTORAGE_PORT` | Дистрибутивы клиентов; URL listener задаёт compose |
-| [[Backend/CloudMessaging]] | ASP.NET listener из RunSettings | Firebase worker; HTTP routes/health не зарегистрированы |
+| [[Backend/CloudMessaging]] | ASP.NET listener из RunSettings | Firebase worker; `/health/live` и `/health/ready` |
 
 Внешние TLS/subdomain маршруты задаёт [[Backend/Nginx]]; его адреса не равны внутренним портам сервисов.
 
@@ -55,7 +55,7 @@ BarkFluff — распределённый мессенджер: каталог 
 3. Настраиваемые через Settings хосты вызывают `LoadConfiguration(ServiceId.Xxx)`. Wire-имя `ConfigurationApi` сохранено для совместимости; `ServiceId` маршрутизирует запрос, а не хранится как универсальная запись настроек. Общие `GlobalSettings` перекрываются сервисными значениями по полному IConfiguration-пути. Детали и границы поддержки — [[Backend/Settings]].
 4. Нативный клиент выбирает ноду через Navigator, получает service endpoints через Beacon и создаёт отдельные каналы. Межсервисные вызовы — прямой gRPC с Service JWT; асинхронные события — RabbitMQ.
 
-Типовые общие регистрации: `SetRunningAddress`, `AddBarkFluffSerilog`, `AddBarkFluffMetrics`, `AddBarkFluffGrpc`; `AddXAuth`/`UseXAuth` нужны только использующим XAuth хостам. Reflection в gRPC хостах ограничен `IsDevelopment()`. Конкретную последовательность смотри в `Program.cs`, не копируй универсальный startup во все проекты.
+Типовые общие регистрации: `SetRunningAddress`, `AddBarkFluffSerilog`, `AddBarkFluffMetrics`, `AddBarkFluffGrpc` для server pipeline и `AddBarkFluffServiceInterceptors` для совпадающих исходящих клиентов. `ConfigureBarkFluffRabbitMqHost` сохраняет общую настройку vhost `/`, а `SetServiceStartedUnix` устанавливает startup gauge. `AddXAuth`/`UseXAuth` нужны только использующим XAuth хостам. Reflection в gRPC хостах ограничен `IsDevelopment()`. Конкретную последовательность смотри в `Program.cs`, не копируй универсальный startup во все проекты.
 
 ## Авторизация и границы доверия
 
@@ -89,17 +89,21 @@ AdminPanel (`users.block`/`users.delete`, SecurityAdmin + Owner, причина 
 
 ## Наблюдаемость и health
 
-Общие HTTP-хосты, зарегистрировавшие `AddBarkFluffHealth`/`MapHealthEndpoints`, имеют анонимные `/ping` (`pong`), `/health/live` и `/health/ready`. Liveness проверяет процесс/listener. Readiness — кэш фоновых проверок зарегистрированных EF/RabbitMQ/Redis/S3 contributors с циклом 15 секунд; `degraded` означает частичный отказ, 503 выдаётся при `down`. Детали состояний и подключения — [[Backend/GrpcServer]]. Это не единый механизм абсолютно всех проектов: AdminPanel использует собственные health endpoints, CloudMessaging мониторится как worker.
+Общие HTTP-хосты, зарегистрировавшие `AddBarkFluffHealth`/`MapHealthEndpoints`, имеют анонимные `/ping` (`pong`), `/health/live` и `/health/ready`. Liveness проверяет процесс/listener. Readiness — кэш фоновых проверок зарегистрированных EF/RabbitMQ/Redis/S3 contributors с циклом 15 секунд; `degraded` означает частичный отказ, 503 выдаётся при `down`. Детали состояний и подключения — [[Backend/GrpcServer]]. Это не единый механизм абсолютно всех проектов: AdminPanel использует собственные health endpoints.
 
 В Node gateway `/ping/{service}` направляется на внутренний `/ping`. Navigator health использует `NavigatorService:HealthHost`, поскольку публичный host может быть gRPC-only; значение задаёт конфигурация окружения.
 
 `AddBarkFluffSerilog` подключает независимые sinks Console, Seq и Lognara. Root-level flags `ConsoleOutput=true`, `SeqEnable=true`, `LognaraEnable=false` хранятся в соответствующих service `ServiceId`; глобального наследования logging flags нет, а хосты с локальным стартом используют локальные значения. В каждом .NET-контейнере можно запустить отдельный HTTP-only Lognara agent. Middleware охватывает HTTP и все формы gRPC; listener включает штатную передачу W3C-контекста .NET/MassTransit без exporter. Outbox Messages/Federation сохраняет parent context отдельно от payload и восстанавливает его на каждой попытке. Форматы, конфигурация и lifecycle агента — [[Backend/GrpcServer]], эксплуатация — `Docs/Logging.md`. Собственные логи [[Backend/AdminPanel]] используют общий logger, но поиск/сжатие логов и кеш метрик панели остаются Seq-интеграцией; для Lognara-only используется Dock. `MetricsCollector` накапливает counters/gauges; `MetricsReporterService` сбрасывает буферизованные изменения в ServiceMetrics не чаще раза в 10 секунд, без пустых idle snapshots. Это не Prometheus endpoint. Auto-MediatR метрики подключаются по сервису, а не подразумеваются для всех handlers; реестры — компонентные `*-Metrics` заметки.
 
+## Плавное обновление
+
+Панель ([[Backend/AdminPanel]]) ставит новую версию сервиса рядом с прежней и останавливает прежнюю только после готовности `/health/ready` и паузы, в которую nginx обновляет DNS-адрес. Для этого 15 сервисов в Compose и Builder объявлены без `container_name` и с `stop_grace_period` 45 с. Стартовый гейт GrpcServer не открывает порт до готовности зависимостей ([[Backend/GrpcServer]]), а nginx ([[Backend/Nginx]]) резолвит сервисы через Docker DNS с TTL 5 с. Режим не применяется к Settings и к сервисам с публикацией портов на хосте (режим Host). Миграции EF должны оставаться обратно совместимыми на время работы двух версий; кодом это не проверяется.
+
 ## Клиентские границы
 
 Android разделяет typed domain gateways, RPC registry, token refresh и media TLS. Regular chat имеет единый state/effect/intent контракт; SQLCipher Room v5 и private staging обеспечивают durable drafts/outbox. Secret-chat handshake заблокирован отсутствующими Kyber-полями сервера; наличие scaffold не означает работающий клиентский E2E. Подробности — [[Clients/Android]].
 
-Apple-клиенты разделяют BFCore и SwiftUI UI; iOS adaptive navigation определяется доступным пространством, локализация — текущей environment locale. WPF использует ResourceDictionary/DynamicResource. Точные locale, secure-storage и platform ограничения описываются в клиентских заметках, а не дублируются здесь. Общие SVG находятся в `Icons/`; способы включения в приложения зависят от платформы.
+Apple-клиенты разделяют BFCore и SwiftUI UI; iOS adaptive navigation определяется доступным пространством, локализация — текущей environment locale. WPF использует ResourceDictionary/DynamicResource. Точные locale, secure-storage и platform ограничения описываются в клиентских заметках, а не дублируются здесь. Общие SVG находятся в `Icons/`; способы включения в приложения зависят от платформы: Web и AdminPanel подключают файлы через csproj, Android при сборке генерирует из них vector drawable `icon_*`.
 
 ## BFT Proxy маршрут
 
@@ -111,7 +115,7 @@ LiveKit WebSocket/WebRTC и медиа звонков идут напрямую 
 
 ## Развёртывание и CI
 
-Канонический регистр каталога — `Docker/`. В репозитории deployment-конфиги находятся в `Docker/nightly/` и `Docker/setup/`; каталогов `Docker/dev/` и `Docker/master/` нет. CI публикует образы для каналов `dev`, `nightly`, `master` с суффиксами `-dev`, `-nightly`, без суффикса соответственно. Persistent host directories рядом с compose (`admindata/`, `data/`, `backups/`) не хранятся в Git. Конкретные mount/сети проверяй в compose; не меняй имена контейнеров только из-за image suffix. BFT Proxy использует отдельные compose Exit/Relay в `Docker/nightly/bft-proxy/`, не входит в compose ноды и выкатывается владельцем вручную после публикации образа; см. [[Backend/BftProxy]].
+Канонический регистр каталога — `Docker/`. В репозитории deployment-конфиги находятся в `Docker/nightly/` и `Docker/setup/`; каталогов `Docker/dev/` и `Docker/master/` нет. CI публикует образы для каналов `dev`, `nightly`, `master` с суффиксами `-dev`, `-nightly`, без суффикса соответственно. Persistent host directories рядом с compose (`admindata/`, `data/`, `backups/`) не хранятся в Git. Конкретные mount/сети проверяй в compose; не меняй имена контейнеров только из-за image suffix. BFT Proxy использует отдельные compose Exit/Relay в `Docker/nightly/bft-proxy/`, не входит в compose ноды и выкатывается владельцем вручную после публикации образа; см. [[Backend/BftProxy]]. Страница статуса ноды — отдельный compose в `Docker/nightly/status/` с TLS-фронтом и SQLite-томом; образ `barkfluff-status` публикуется через тот же `SERVICES`, а PR-проверка status-docker запускает HTTPS-smoke из `Docker/nightly/status/smoke/`; см. [[Backend/Status]].
 
 Конфигурацию отдельной self-hosted ноды из deployment-шаблонов генерирует [[Tools/Builder|BarkFluff Builder]]. Он пишет только принадлежащие ему compose, `.env`, setup, nginx и связанные файлы; каталоги постоянных данных не принадлежат генератору.
 

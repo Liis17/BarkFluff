@@ -58,7 +58,7 @@
 | Settings | Один экземпляр (по решению). Технически stateless на PostgreSQL |
 | ClientStorage | Один экземпляр. Локальная SQLite + локальный файловый кэш (`LocalFileCache`) + 2 воркера |
 | AdminPanel | Один экземпляр. LiteDB (файловая БД) + in-memory job/pending-dicts + singleton Telegram-бот |
-| Beacon | Один экземпляр. `ServerRegistrationService` регистрирует сервер в Navigator |
+| Beacon | Один экземпляр в штатной работе; на время плавного обновления работают два, и оба периодически отправляют `RegisterServer` в Navigator. `ServerRegistrationService` регистрирует сервер в Navigator |
 | WebServer | Один экземпляр. In-memory `VersionStore` + `VersionPollingService` + singleton Telegram-бот |
 
 ## Сквозной блокер: отзыв сессий (TokenRevocation) — РЕШЁН

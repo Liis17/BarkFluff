@@ -26,10 +26,22 @@
     var messagesInner;
     var inputBar;
     var loadingMessages;
+    var feedSkeleton;
     var messageInput;
     var sendButton;
     var scrollToBottomButton;
     var peerIsRestricted = false;
+    var focusTarget = null;
+
+    function findChat(chatId) {
+        return (
+            deps.getChats().find(function (item) {
+                return String(item.id) === String(chatId);
+            }) ||
+            (deps.getChatMetadata && deps.getChatMetadata(chatId)) ||
+            null
+        );
+    }
 
     function $(selector) {
         return document.querySelector(selector);
@@ -117,7 +129,9 @@
         return {
             id: encryptedMessage.id,
             senderId: encryptedMessage.senderId,
-            readBy: [],
+            readBy: encryptedMessage.readBy || [],
+            serverSequence: encryptedMessage.serverSequence,
+            historyRevision: encryptedMessage.historyRevision,
             sentAt: encryptedMessage.sentAt,
             type: 1,
             isEdited: encryptedMessage.isEdited,
@@ -143,7 +157,10 @@
         );
     }
 
-    function open(chat) {
+    function open(chat, focusMessageId) {
+        focusTarget = focusMessageId || chat.firstUnreadMessageId || null;
+        if (BF.feed.reset) BF.feed.reset();
+        if (deps.updateChatMetadata) chat = deps.updateChatMetadata(chat) || chat;
         peerIsRestricted = false;
         if (deps.setChatReadOnly) deps.setChatReadOnly(null);
         deps.stopTypingSend(true);
@@ -152,7 +169,7 @@
         deps.setCurrentChatId(chat.id);
         deps.updateOpenChatUrl(chat.id);
         if (BF.personalization) BF.personalization.applyForChat(chat.id);
-        deps.setCurrentChatInfo(null);
+        deps.setCurrentChatInfo(chat);
         deps.setCurrentChatType(1);
         deps.setCurrentChatPeerIsBot(false);
         BF.realtime.unsubscribeTyping();
@@ -166,6 +183,7 @@
         chatHeader.classList.add('visible');
         messagesArea.parentElement.classList.add('visible');
         messagesArea.classList.add('visible');
+        feedSkeleton.clear();
         messagesInner.innerHTML = '';
         inputBar.classList.remove('visible');
         inputBar.classList.add('private-chat');
@@ -184,9 +202,11 @@
                     if (deps.setChatReadOnly) deps.setChatReadOnly(peer);
                     if (peerIsRestricted) {
                         var name = BF.utils.restrictedUserName(peer);
-                        chatHeaderName.textContent = '\u{1F512} ' + name;
+                        chatHeaderName.replaceChildren(BF.icons.element('private'), ' ' + name);
                         chatHeaderAvatar.replaceChildren();
                         chatHeaderAvatar.textContent = name[0] || '?';
+                    } else {
+                        chatHeaderName.appendChild(BF.userBadges.createSlot(privatePeer.userId));
                     }
                     deps.setChatTabContext(
                         peerIsRestricted ? BF.utils.restrictedUserName(peer) : deps.chatTabTitle(peer),
@@ -198,7 +218,10 @@
                 .catch(function () {});
         }
 
-        chatHeaderName.textContent = '\u{1F512} ' + (chat.title || BF.i18n.t('newchat.mode.private'));
+        chatHeaderName.replaceChildren(
+            BF.icons.element('private'),
+            ' ' + (chat.title || BF.i18n.t('newchat.mode.private'))
+        );
         if (chat.picture) chatHeaderAvatar.innerHTML = '<img src="' + deps.escapeHtml(chat.picture) + '" alt="">';
         else chatHeaderAvatar.textContent = (chat.title || '?')[0].toUpperCase();
         chatHeaderStatus.hidden = false;
@@ -207,6 +230,7 @@
 
         if (chat.countUnread > 0) {
             chat.countUnread = 0;
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             deps.updateTitleBadge();
         }
         deps.renderChatList();
@@ -276,6 +300,7 @@
                     var updated = response && response.chat ? response.chat : chat;
                     updated.privateInviteState = 1;
                     updated.countUnread = 0;
+                    if (deps.updateChatMetadata) updated = deps.updateChatMetadata(updated) || updated;
                     if (index >= 0) chats[index] = updated;
                     deps.renderChatList();
                     if (deps.getCurrentChatId() === chat.id) loadMessages(updated);
@@ -291,14 +316,20 @@
         BF.api
             .rejectPrivateChat(chat.id)
             .then(function () {
-                var chats = deps.getChats();
-                var index = chats.findIndex(function (item) {
-                    return item.id === chat.id;
-                });
-                if (index >= 0) chats.splice(index, 1);
+                if (deps.removeChatMetadata) deps.removeChatMetadata(chat.id);
+                else {
+                    var chats = deps.getChats();
+                    var index = chats.findIndex(function (item) {
+                        return item.id === chat.id;
+                    });
+                    if (index >= 0) chats.splice(index, 1);
+                }
                 deps.renderChatList();
                 deps.updateTitleBadge();
-                if (deps.getCurrentChatId() === chat.id) close();
+                if (deps.getCurrentChatId() === chat.id) {
+                    if (deps.closeCurrentChat) deps.closeCurrentChat();
+                    else close();
+                }
             })
             .catch(function (error) {
                 console.error('[privateChat] rejectPrivateChat failed', error);
@@ -311,6 +342,7 @@
         deps.setCurrentChatId(null);
         deps.setCurrentChatType(0);
         deps.setMessages([]);
+        feedSkeleton.clear();
         messagesInner.innerHTML = '';
         chatHeader.classList.remove('visible');
         messagesArea.classList.remove('visible');
@@ -323,19 +355,32 @@
     function loadMessages(chat) {
         var chatId = chat.id;
         messagesInner.innerHTML = '';
-        loadingMessages.classList.add('visible');
-        return BF.api
-            .listPrivateMessages(chatId, 0, 50, 0)
+        feedSkeleton.schedule(function () {
+            return chatId === deps.getCurrentChatId();
+        });
+        var historyMode = BF.history && BF.history.enabled(1);
+        var request = historyMode
+            ? BF.feed.loadPage(chatId, focusTarget || 0, 30, 10)
+            : BF.api.listPrivateMessages(chatId, 0, 50, 0);
+        return request
             .then(function (data) {
                 if (chatId !== deps.getCurrentChatId()) return;
-                return decryptBatch(chatId, data && data.messages).then(function (mapped) {
+                if (BF.feed.adoptWindow) BF.feed.adoptWindow(data);
+                var decrypted = historyMode
+                    ? Promise.resolve(data.messages)
+                    : decryptBatch(chatId, data && data.messages);
+                return decrypted.then(function (mapped) {
                     if (chatId !== deps.getCurrentChatId()) return;
                     mapped.sort(function (left, right) {
-                        return left.id - right.id;
+                        return (left.serverSequence || left.id) - (right.serverSequence || right.id);
                     });
                     deps.setMessages(mapped);
                     inputBar.classList.add('visible');
-                    deps.renderMessages().then(deps.scrollToBottom);
+                    deps.renderMessages().then(function () {
+                        if (focusTarget && BF.feed.scrollToMessage) BF.feed.scrollToMessage(focusTarget);
+                        else deps.scrollToBottom();
+                        if (BF.feed.restoreHistoryReads) BF.feed.restoreHistoryReads();
+                    });
                     var last = mapped.length ? mapped[mapped.length - 1].id : 0;
                     if (last) BF.api.markPrivateMessagesAsRead(chatId, last).catch(function () {});
                 });
@@ -345,16 +390,14 @@
                 return false;
             })
             .finally(function () {
-                loadingMessages.classList.remove('visible');
+                if (chatId === deps.getCurrentChatId()) feedSkeleton.clear();
             });
     }
 
     function reload() {
         var chatId = deps.getCurrentChatId();
         if (deps.getCurrentChatType() !== 1 || !chatId) return Promise.resolve(true);
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (chat && chat.privateInviteState === 1 && BF.privateChat.hasKey(chat.id)) {
             return loadMessages(chat).then(function (result) {
                 return result !== false;
@@ -383,6 +426,8 @@
                 sendButton.disabled = false;
                 messageInput.focus();
                 if (response && response.message) {
+                    if (BF.history && BF.history.enabled(1))
+                        BF.history.invalidate(sentChatId, 1, response.message.historyRevision);
                     var message = toUiMessage(sentChatId, response.message, text);
                     BF.sound.play('tick');
                     var messages = deps.getMessages();
@@ -393,7 +438,7 @@
                         })
                     ) {
                         messages.push(message);
-                        deps.appendMessageToView(message).then(deps.scrollToBottom);
+                        deps.appendMessageToView(message, null, { animate: true }).then(deps.scrollToBottom);
                     }
                     var chats = deps.getChats();
                     var chatIndex = chats.findIndex(function (item) {
@@ -402,9 +447,16 @@
                     if (chatIndex >= 0) {
                         var chat = chats[chatIndex];
                         chat.lastActivityAt = message.sentAt || Date.now();
+                        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
                         chats.splice(chatIndex, 1);
                         chats.unshift(chat);
                         deps.renderChatList();
+                    } else {
+                        var resolved = findChat(sentChatId);
+                        if (resolved) {
+                            resolved.lastActivityAt = message.sentAt || Date.now();
+                            if (deps.updateChatMetadata) deps.updateChatMetadata(resolved);
+                        }
                     }
                 }
             })
@@ -419,18 +471,19 @@
 
     function handleMessage(chatId, encryptedMessage) {
         var chats = deps.getChats();
-        var chat = chats.find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (chat) {
             chat.lastActivityAt = encryptedMessage.sentAt || Date.now();
             if (chatId !== deps.getCurrentChatId() && encryptedMessage.senderId !== deps.getMyUserId()) {
                 chat.countUnread = (chat.countUnread || 0) + 1;
             }
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             var index = chats.indexOf(chat);
-            chats.splice(index, 1);
-            chats.unshift(chat);
-            deps.renderChatList();
+            if (index >= 0) {
+                chats.splice(index, 1);
+                chats.unshift(chat);
+                deps.renderChatList();
+            }
         } else {
             deps.loadChats(true);
         }
@@ -447,6 +500,10 @@
             });
         }
 
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1, encryptedMessage.historyRevision);
+            return;
+        }
         if (chatId !== deps.getCurrentChatId()) return;
         if (encryptedMessage.isDeleted) return;
         if (!BF.privateChat.hasKey(chatId)) return;
@@ -469,7 +526,7 @@
             var message = toUiMessage(chatId, encryptedMessage, text);
             var isAtBottom = messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight < 300;
             currentMessages.push(message);
-            deps.appendMessageToView(message).then(function () {
+            deps.appendMessageToView(message, null, { animate: true }).then(function () {
                 if (isAtBottom) deps.scrollToBottom();
                 else if (scrollToBottomButton) scrollToBottomButton.classList.add('visible');
             });
@@ -488,16 +545,24 @@
 
     // События ниже приходят at-least-once: обработчики идемпотентны.
     function handleDelete(chatId, messageId) {
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1);
+            return;
+        }
         // ID шифрованных сообщений — отдельная последовательность, поэтому общий
         // BF.messageEvents.applyDelete (composer, pinned, lastMessage обычных чатов) не подходит.
         if (chatId !== deps.getCurrentChatId()) return;
         var index = findLoadedIndex(messageId);
         if (index < 0) return;
         deps.getMessages().splice(index, 1);
-        deps.renderMessages();
+        BF.feed.removeMessage(messageId);
     }
 
     function handleEdit(chatId, encryptedMessage) {
+        if (BF.history && BF.history.enabled(1)) {
+            BF.history.invalidate(chatId, 1, encryptedMessage.historyRevision);
+            return;
+        }
         if (encryptedMessage.isDeleted) {
             handleDelete(chatId, encryptedMessage.id);
             return;
@@ -507,27 +572,30 @@
             if (chatId !== deps.getCurrentChatId()) return;
             var index = findLoadedIndex(encryptedMessage.id);
             if (index < 0) return;
-            deps.getMessages()[index] = toUiMessage(chatId, encryptedMessage, text);
-            deps.renderMessages();
+            var updated = toUiMessage(chatId, encryptedMessage, text);
+            deps.getMessages()[index] = updated;
+            var oldEl = BF.feed.findGroup(updated.id);
+            if (!oldEl) return;
+            BF.feed.buildElement(updated).then(function (newEl) {
+                newEl.dataset.date = oldEl.dataset.date;
+                BF.feed.replaceElement(oldEl, newEl, { flash: true });
+            });
         });
     }
 
     function handleRead(chatId, userId) {
         // Прочтения собеседника веб не отображает; учитываем только свои с других устройств.
         if (userId !== deps.getMyUserId()) return;
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (!chat || !chat.countUnread) return;
         chat.countUnread = 0;
+        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
         deps.renderChatList();
         deps.updateTitleBadge();
     }
 
     function handleInviteResolution(chatId, accepted) {
-        var chat = deps.getChats().find(function (item) {
-            return item.id === chatId;
-        });
+        var chat = findChat(chatId);
         if (!chat) {
             deps.loadChats(true);
             return;
@@ -535,6 +603,7 @@
         var state = accepted ? 1 : 2;
         if (chat.privateInviteState === state) return;
         chat.privateInviteState = state;
+        if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
         deps.renderChatList();
         if (chatId === deps.getCurrentChatId()) open(chat);
     }
@@ -557,6 +626,7 @@
         messagesInner = $('#messagesInner');
         inputBar = $('#inputBar');
         loadingMessages = $('#loadingMessages');
+        feedSkeleton = BF.utils.createFeedSkeleton(messagesInner);
         messageInput = $('#messageInput');
         sendButton = $('#sendBtn');
         scrollToBottomButton = $('#scrollToBottomBtn');
@@ -580,6 +650,7 @@
             handleDelete(data.chatId, data.messageId);
         });
         BF.realtime.on('private_messages_read', function (data) {
+            if (BF.history) BF.history.privateReceipt(data.chatId, data.userId, data.lastReadMessageId);
             handleRead(data.chatId, data.userId);
         });
         BF.realtime.on('private_chat_invite', function () {

@@ -1,4 +1,5 @@
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
@@ -23,10 +24,12 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
     private readonly ChatDraftsStorage _chatDraftsStorage;
     private readonly UsersServerApi.UsersServerApiClient _usersServerApiClient;
     private readonly FilesServerApi.FilesServerApiClient _filesServerApiClient;
+    private readonly ChatListStateService _chatListState;
     private readonly ILogger<ListChatsCommandHandler> _logger;
 
     public ListChatsCommandHandler(UserContext userContext, ChatsStorage chatsStorage, IDistributedCache cache,
         ChatCache chatCache, ChatDraftsStorage chatDraftsStorage, UsersServerApi.UsersServerApiClient usersServerApiClient, FilesServerApi.FilesServerApiClient filesServerApiClient,
+        ChatListStateService chatListState,
         ILogger<ListChatsCommandHandler> logger)
     {
         _userContext = userContext;
@@ -35,6 +38,7 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
         _chatDraftsStorage = chatDraftsStorage;
         _usersServerApiClient = usersServerApiClient;
         _filesServerApiClient = filesServerApiClient;
+        _chatListState = chatListState;
         _logger = logger;
     }
 
@@ -64,29 +68,31 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             chat.HasDraft = draftChatIdSet.Contains(chat.Id);
         }
 
-        // Имена/аватары личных чатов берём из Redis-кэша; недостающие добираем
-        // ОДНИМ батч-запросом в Users (ListByIds) вместо GetById на каждый чат (N+1).
+        // Для каждого прямого чата проверяем текущий профиль в Users, чтобы старые
+        // имена и аватары из Redis не обходили маскирование ограниченных аккаунтов.
         var missing = new List<(Chat Chat, long MemberId)>();
+        var missingFederated = new List<(Chat Chat, Guid PeerUuid, string? ServerName)>();
 
         foreach (var chat in chats.Where(x => !x.IsGroupChat))
         {
-            var chatName = await _chatCache.GetChatName(chat.Id, _userContext.UserId);
-
-            if (chatName is null)
+            if (chat.IsFederated)
             {
-                var memberId = chat.Members![0].UserId == _userContext.UserId
-                    ? chat.Members[1].UserId
-                    : chat.Members[0].UserId;
-
-                // fed-DM с remote-собеседником (UserId = NULL) — Users.ListByIds не разрешит,
-                // профиль remote-стороны тянут отдельно (Фаза 5). Кеш-мисс оставляем пустым.
-                if (memberId is { } peerId)
-                    missing.Add((chat, peerId));
+                var remotePeer = chat.Members?.FirstOrDefault(member => member.UserId is null && member.UserUuid.HasValue);
+                if (remotePeer?.UserUuid is { } peerUuid)
+                {
+                    missingFederated.Add((chat, peerUuid, remotePeer.ServerName));
+                }
+                else
+                    SetUnavailablePeer(chat);
             }
             else
             {
-                chat.Title = chatName;
-                chat.Picture = await _chatCache.GetChatImage(chat.Id, _userContext.UserId);
+                var peerId = chat.Members?.FirstOrDefault(member =>
+                    member.UserId.HasValue && member.UserId != _userContext.UserId)?.UserId;
+                if (peerId.HasValue)
+                    missing.Add((chat, peerId.Value));
+                else
+                    SetUnavailablePeer(chat);
             }
         }
 
@@ -97,21 +103,61 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             _logger.LogDebug("Батч-загрузка {Count} пользователей для личных чатов", memberIds.Count);
 
             var usersResponse = await _usersServerApiClient.ListByIdsAsync(
-                new ListByIdsRequest { Ids = { memberIds } });
+                new ListByIdsRequest { Ids = { memberIds } },
+                cancellationToken: cancellationToken);
             var usersById = usersResponse.Users.ToDictionary(u => u.Id);
 
             foreach (var (chat, memberId) in missing)
             {
-                if (!usersById.TryGetValue(memberId, out var user))
+                if (!usersById.TryGetValue(memberId, out var user)
+                    || user.AccountStatus != AccountStatus.Active)
+                    SetUnavailablePeer(chat);
+                else
                 {
-                    continue;
+                    var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                    chat.Title = fullName.Length > 0
+                        ? fullName
+                        : string.IsNullOrWhiteSpace(user.Username) ? "Пользователь недоступен" : $"@{user.Username}";
+                    chat.Picture = user.ProfilePicture;
                 }
 
-                chat.Title = $"{user.FirstName} {user.LastName}";
-                chat.Picture = user.ProfilePicture;
+                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture ?? string.Empty);
+                await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title ?? "Пользователь недоступен");
+            }
+        }
 
-                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture);
-                await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title);
+        if (missingFederated.Count > 0)
+        {
+            var peerUuids = missingFederated.Select(item => item.PeerUuid.ToString()).Distinct().ToList();
+            var usersByUuid = new Dictionary<Guid, BarkFluff.Proto.Users.UserProfileByUuid>();
+            try
+            {
+                var usersResponse = await _usersServerApiClient.GetUsersByUuidAsync(
+                    new GetUsersByUuidRequest { Uuids = { peerUuids } },
+                    cancellationToken: cancellationToken);
+                usersByUuid = usersResponse.Users
+                    .Where(user => user.Found && Guid.TryParse(user.Uuid, out _))
+                    .ToDictionary(user => Guid.Parse(user.Uuid));
+            }
+            catch (RpcException ex)
+            {
+                _logger.LogWarning(ex, "Не удалось получить профили участников федеративных чатов");
+            }
+
+            foreach (var (chat, peerUuid, serverName) in missingFederated)
+            {
+                usersByUuid.TryGetValue(peerUuid, out var user);
+                var isAvailable = user is { IsDeactivated: false };
+                var title = isAvailable ? $"{user!.FirstName} {user.LastName}".Trim() : string.Empty;
+                if (isAvailable && string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(user!.Username))
+                    title = $"@{user.Username}";
+                if (string.IsNullOrWhiteSpace(title))
+                    title = string.IsNullOrWhiteSpace(serverName) ? peerUuid.ToString() : $"{peerUuid}@{serverName}";
+
+                chat.Title = title;
+                chat.Picture = string.Empty;
+                await _chatCache.SetChatName(chat.Id, _userContext.UserId, title);
+                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, string.Empty);
             }
         }
 
@@ -153,45 +199,38 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
             chats.Count
         );
 
-        var grpcChats = chats.Select(x => x.ToGrpc(filesInfoMap)).ToList();
-
-        // Отмечаем чаты, у которых пользователь отключил уведомления (per-chat mute).
-        if (grpcChats.Count > 0)
+        // Mute-статусы нужны до сборки ответа: от них зависит признак архива.
+        var muted = await ChatListStateService.GetMutedChatsAsync(
+            _usersServerApiClient, _userContext.UserId, chats.Select(x => x.Id).ToList(), cancellationToken);
+        if (!muted.Known)
         {
-            try
-            {
-                var mutedResponse = await _usersServerApiClient.GetMutedChatIdsAsync(
-                    new GetMutedChatIdsRequest
-                    {
-                        UserId = _userContext.UserId,
-                        ChatIds = { grpcChats.Select(c => c.Id) }
-                    },
-                    cancellationToken: cancellationToken);
-
-                if (mutedResponse.MutedChatIds.Count > 0)
-                {
-                    var mutedSet = mutedResponse.MutedChatIds.ToHashSet();
-                    foreach (var grpcChat in grpcChats)
-                    {
-                        if (mutedSet.Contains(grpcChat.Id))
-                        {
-                            grpcChat.Muted = true;
-                        }
-                    }
-                }
-            }
-            catch (RpcException ex) when (ex.StatusCode is
-                StatusCode.Unavailable or
-                StatusCode.DeadlineExceeded or
-                StatusCode.ResourceExhausted)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Не удалось получить mute-статусы для пользователя {UserId}; список чатов возвращён с Muted=false",
-                    _userContext.UserId);
-            }
+            _logger.LogWarning(
+                "Не удалось получить mute-статусы для пользователя {UserId}; список чатов возвращён с Muted=false",
+                _userContext.UserId);
         }
 
+        ChatListStateService.ApplyArchived(chats, muted.Muted);
+        if (muted.Known)
+        {
+            // ArchivedAt сбрасываем только при известных mute-статусах, иначе заглушённый чат мог бы выйти из архива.
+            await _chatListState.ReturnFromArchiveAsync(chats, _userContext.UserId, muted.Muted, cancellationToken);
+        }
+
+        var grpcChats = chats
+            .Select(x =>
+            {
+                var grpcChat = x.ToGrpc(filesInfoMap);
+                grpcChat.Muted = muted.Muted.Contains(x.Id);
+                return grpcChat;
+            })
+            .ToList();
+
         return new ListChatsResponse { Chats = { grpcChats }, TotalCount = totalCount };
+    }
+
+    private static void SetUnavailablePeer(Chat chat)
+    {
+        chat.Title = "Пользователь недоступен";
+        chat.Picture = string.Empty;
     }
 }

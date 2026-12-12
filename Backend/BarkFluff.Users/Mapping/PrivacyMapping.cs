@@ -15,6 +15,9 @@ public static class PrivacyMapping
             SearchVisible = domain.SearchVisible,
             OnlineVisibility = (ProfileFieldVisibility)(int)domain.OnlineVisibility,
             DenyFederatedDm = domain.DenyFederatedDm,
+            GroupInvitePermission = (ProfileFieldVisibility)(int)domain.GroupInvitePermission,
+            PrivateChatPermission = (ProfileFieldVisibility)(int)domain.PrivateChatPermission,
+            SecretChatPermission = (ProfileFieldVisibility)(int)domain.SecretChatPermission,
         };
     }
 
@@ -29,6 +32,9 @@ public static class PrivacyMapping
             SearchVisible = grpc.SearchVisible,
             OnlineVisibility = (Domain.ProfileFieldVisibility)(int)grpc.OnlineVisibility,
             DenyFederatedDm = grpc.DenyFederatedDm,
+            GroupInvitePermission = (Domain.ProfileFieldVisibility)(int)grpc.GroupInvitePermission,
+            PrivateChatPermission = (Domain.ProfileFieldVisibility)(int)grpc.PrivateChatPermission,
+            SecretChatPermission = (Domain.ProfileFieldVisibility)(int)grpc.SecretChatPermission,
         };
     }
 }

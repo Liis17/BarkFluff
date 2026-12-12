@@ -59,7 +59,7 @@ public class ResolveFederatedUserQueryHandler : IRequestHandler<ResolveFederated
 
             _metrics.Increment("federated_resolves.local");
             return ToResponse(local.Uuid, local.Username, ownServerName ?? string.Empty,
-                local.FirstName, local.LastName, local.Bio, local.ProfilePicture);
+                local.FirstName, local.LastName, local.Bio, local.ProfilePicture, local.Id);
         }
 
         // Federation:Enabled сейчас имеет ServiceId=15 — Users этот ключ не видит через LoadConfiguration.
@@ -90,13 +90,13 @@ public class ResolveFederatedUserQueryHandler : IRequestHandler<ResolveFederated
         {
             // Federation не реализовала RPC (например, старая версия сервиса) — не ретраим.
             _metrics.Increment("federated_resolves.unavailable");
-            return new ResolveFederatedUserResponse();
+            throw;
         }
         catch (RpcException)
         {
-            // Сетевая ошибка / пир недоступен — клиенту честный found=false, не валить запрос.
+            // Сохранить транспортный статус, чтобы клиент отличал временную ошибку от not-found.
             _metrics.Increment("federated_resolves.error");
-            return new ResolveFederatedUserResponse();
+            throw;
         }
 
         if (!federationResponse.Found || federationResponse.Profile is null)
@@ -144,7 +144,8 @@ public class ResolveFederatedUserQueryHandler : IRequestHandler<ResolveFederated
         string? firstName,
         string? lastName,
         string? bio,
-        string? avatarFileId)
+        string? avatarFileId,
+        long localUserId = 0)
     {
         return new ResolveFederatedUserResponse
         {
@@ -156,6 +157,7 @@ public class ResolveFederatedUserQueryHandler : IRequestHandler<ResolveFederated
             LastName = lastName ?? string.Empty,
             Bio = bio ?? string.Empty,
             AvatarUrl = avatarFileId ?? string.Empty,
+            LocalUserId = localUserId,
         };
     }
 }

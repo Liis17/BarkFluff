@@ -57,6 +57,7 @@ object WidgetRenderer {
         config: WidgetConfig,
         chats: List<ChatSummary>,
         loggedIn: Boolean,
+        appLocked: Boolean = false,
         fileMediaGateway: FileMediaGateway,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_pinned_chats)
@@ -69,6 +70,14 @@ object WidgetRenderer {
         // Контейнер строк — собираем заново через addView (одинаковые id внутри одного RemoteViews
         // адресуются только по первому вхождению, поэтому include + общий root не подходит).
         views.removeAllViews(R.id.widgetRowsContainer)
+
+        if (appLocked) {
+            views.setTextViewText(R.id.widgetTitle, context.getString(R.string.app_lock_screen_title))
+            views.setViewVisibility(R.id.widgetEmptyText, View.VISIBLE)
+            views.setTextViewText(R.id.widgetEmptyText, context.getString(R.string.widget_app_locked))
+            views.setOnClickPendingIntent(R.id.widgetRoot, openAppPendingIntent(context, appWidgetId))
+            return views
+        }
 
         if (!loggedIn) {
             views.setViewVisibility(R.id.widgetEmptyText, View.VISIBLE)

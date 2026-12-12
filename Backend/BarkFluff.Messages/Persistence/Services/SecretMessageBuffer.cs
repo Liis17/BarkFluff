@@ -18,6 +18,7 @@ public class SecretMessageBuffer
     private const string MessageIndexPrefix = "secret_msgs";    // secret_msgs:{deviceId}  (Redis SET)
     private const string InviteKeyPrefix = "secret_invite";     // secret_invite:{deviceId}:{inviteId}
     private const string InviteIndexPrefix = "secret_invites";  // secret_invites:{deviceId} (Redis SET)
+    private const string InviteGroupKeyPrefix = "secret_invite_group"; // secret_invite_group:{groupId}
 
     private readonly IConnectionMultiplexer _redis;
     private readonly ILogger<SecretMessageBuffer> _logger;
@@ -34,6 +35,7 @@ public class SecretMessageBuffer
     private static string MessageIndex(Guid deviceId) => $"{MessageIndexPrefix}:{deviceId}";
     private static string InviteKey(Guid deviceId, string inviteId) => $"{InviteKeyPrefix}:{deviceId}:{inviteId}";
     private static string InviteIndex(Guid deviceId) => $"{InviteIndexPrefix}:{deviceId}";
+    private static string InviteGroupKey(string groupId) => $"{InviteGroupKeyPrefix}:{groupId}";
 
     public TimeSpan Ttl => DefaultTtl;
 
@@ -179,7 +181,17 @@ public class SecretMessageBuffer
     }
 
     /// <summary>
+    /// Прочитать инвайт без удаления. Возвращает запись либо null если истёк или уже обработан.
+    /// </summary>
+    public virtual async Task<SecretInviteRecord?> PeekInviteAsync(Guid recipientDeviceId, string inviteId)
+    {
+        var value = await Db.StringGetAsync(InviteKey(recipientDeviceId, inviteId));
+        return value.IsNullOrEmpty ? null : DeserializeInvite(value, inviteId);
+    }
+
+    /// <summary>
     /// Получить и удалить инвайт по (recipientDeviceId, inviteId). Возвращает запись либо null если истёк.
+    /// Из параллельных вызовов запись получает только тот, чей DEL удалил ключ.
     /// </summary>
     public virtual async Task<SecretInviteRecord?> ConsumeInviteAsync(Guid recipientDeviceId, string inviteId)
     {
@@ -197,6 +209,11 @@ public class SecretMessageBuffer
         batch.Execute();
         await Task.WhenAll(deleteTask, unindexTask);
 
+        return await deleteTask ? DeserializeInvite(value, inviteId) : null;
+    }
+
+    private SecretInviteRecord? DeserializeInvite(RedisValue value, string inviteId)
+    {
         try
         {
             return JsonSerializer.Deserialize<SecretInviteRecord>((byte[])value!);
@@ -251,5 +268,114 @@ public class SecretMessageBuffer
         }
 
         return records.OrderBy(r => r.SentAt).ToList();
+    }
+
+    /// <summary>
+    /// Кладёт группу инвайтов: по одному инвайту на каждое устройство получателя и запись группы.
+    /// Все записи пишутся одной транзакцией; группа живёт столько же, сколько её инвайты.
+    /// </summary>
+    public virtual async Task<(SecretInviteGroupRecord Group, DateTime ExpiresAt)> EnqueueInviteGroupAsync(
+        long senderUserId,
+        Guid senderDeviceId,
+        long recipientUserId,
+        IReadOnlyList<(Guid RecipientDeviceId, byte[] InitialEnvelope)> devices)
+    {
+        var groupId = Guid.NewGuid().ToString();
+        var sentAt = DateTime.UtcNow;
+        var group = new SecretInviteGroupRecord
+        {
+            GroupId = groupId,
+            SenderUserId = senderUserId,
+            SenderDeviceId = senderDeviceId,
+            RecipientUserId = recipientUserId,
+            SentAt = sentAt,
+        };
+
+        var transaction = Db.CreateTransaction();
+        var tasks = new List<Task>();
+
+        foreach (var (recipientDeviceId, initialEnvelope) in devices)
+        {
+            var inviteId = Guid.NewGuid().ToString();
+            group.Members.Add(new SecretInviteGroupMember { RecipientDeviceId = recipientDeviceId, InviteId = inviteId });
+
+            var record = new SecretInviteRecord
+            {
+                InviteId = inviteId,
+                InviteGroupId = groupId,
+                SenderUserId = senderUserId,
+                SenderDeviceId = senderDeviceId,
+                RecipientUserId = recipientUserId,
+                RecipientDeviceId = recipientDeviceId,
+                InitialEnvelope = initialEnvelope,
+                SentAt = sentAt,
+            };
+
+            tasks.Add(transaction.StringSetAsync(InviteKey(recipientDeviceId, inviteId), JsonSerializer.SerializeToUtf8Bytes(record), DefaultTtl));
+            tasks.Add(transaction.SetAddAsync(InviteIndex(recipientDeviceId), inviteId));
+            tasks.Add(transaction.KeyExpireAsync(InviteIndex(recipientDeviceId), DefaultTtl + TimeSpan.FromMinutes(5)));
+        }
+
+        tasks.Add(transaction.StringSetAsync(InviteGroupKey(groupId), JsonSerializer.SerializeToUtf8Bytes(group), DefaultTtl));
+        await transaction.ExecuteAsync();
+        await Task.WhenAll(tasks);
+
+        _logger.LogDebug(
+            "Группа инвайтов {GroupId} секретного чата от {SenderUserId}/{SenderDeviceId} к {RecipientUserId}: устройств {DeviceCount}",
+            groupId, senderUserId, senderDeviceId, recipientUserId, group.Members.Count);
+
+        return (group, sentAt.Add(DefaultTtl));
+    }
+
+    /// <summary>
+    /// Читает группу инвайтов без изменения. Возвращает null, если группа уже закрыта или истекла.
+    /// </summary>
+    public virtual async Task<SecretInviteGroupRecord?> GetInviteGroupAsync(string groupId)
+    {
+        var value = await Db.StringGetAsync(InviteGroupKey(groupId));
+        if (value.IsNullOrEmpty)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<SecretInviteGroupRecord>((byte[])value!);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Не удалось десериализовать группу инвайтов {GroupId}", groupId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Закрывает группу: DEL атомарен, поэтому true получает только первое устройство, ответившее на любой инвайт группы.
+    /// </summary>
+    public virtual Task<bool> TryClaimInviteGroupAsync(string groupId)
+    {
+        return Db.KeyDeleteAsync(InviteGroupKey(groupId));
+    }
+
+    /// <summary>
+    /// Удаляет инвайты указанных устройств из буфера (ключ и запись в индексе).
+    /// </summary>
+    public virtual async Task RemoveInvitesAsync(IReadOnlyList<SecretInviteGroupMember> members)
+    {
+        if (members.Count == 0)
+        {
+            return;
+        }
+
+        var batch = Db.CreateBatch();
+        var tasks = new List<Task>(members.Count * 2);
+        foreach (var member in members)
+        {
+            tasks.Add(batch.KeyDeleteAsync(InviteKey(member.RecipientDeviceId, member.InviteId)));
+            tasks.Add(batch.SetRemoveAsync(InviteIndex(member.RecipientDeviceId), member.InviteId));
+        }
+
+        batch.Execute();
+        await Task.WhenAll(tasks);
     }
 }

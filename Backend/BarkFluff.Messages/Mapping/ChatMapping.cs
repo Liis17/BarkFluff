@@ -15,7 +15,7 @@ public static class ChatMapping
 
     public static Chat ToGrpc(this Domain.Chat chat, Dictionary<string, UploadFileInfo>? filesInfoMap)
     {
-        return new Chat
+        var grpc = new Chat
         {
             Id = chat.Id.ToString(),
             CountUnread = chat.CountUnread,
@@ -34,7 +34,24 @@ public static class ChatMapping
             PrivateInviteState = (BarkFluff.Proto.Shared.PrivateChatInviteState)chat.PrivateInviteState,
             PrivateInviterUserId = chat.PrivateInviterUserId ?? 0,
             HasDraft = chat.HasDraft,
+            Archived = chat.Archived,
+            Pinned = chat.MemberPinnedAt is not null,
+            MarkedUnread = chat.MemberMarkedUnread,
             IsFederated = chat.IsFederated,
+            FederatedStatus = !chat.IsFederated
+                ? (FederatedChatStatus)0
+                : chat.FederatedStatus switch
+                {
+                    Domain.FederatedStatus.Active => (FederatedChatStatus)1,
+                    Domain.FederatedStatus.Rejected => (FederatedChatStatus)2,
+                    _ => (FederatedChatStatus)0,
+                },
         };
+
+        // PinnedAt у protobuf-сообщения не задаётся null: поле заполняется только для закреплённого чата.
+        if (chat.MemberPinnedAt is { } pinnedAt)
+            grpc.PinnedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(pinnedAt, DateTimeKind.Utc));
+
+        return grpc;
     }
 }

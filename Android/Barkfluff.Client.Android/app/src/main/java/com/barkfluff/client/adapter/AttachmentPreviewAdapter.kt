@@ -8,7 +8,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.messages.MessagesApiOuterClass
 import barkfluff.shared.Shared
-import coil.load
 import coil.dispose
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemAttachmentFileBinding
@@ -17,11 +16,11 @@ import com.barkfluff.client.databinding.ItemProfileVoiceBinding
 import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.voice.VoicePlaybackSpeed
 import com.barkfluff.client.utils.FileMediaUrl
-import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.ImageLoadHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +133,7 @@ class AttachmentPreviewAdapter(
             val attachment = item.attachment
             val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
             binding.previewImageView.visibility = View.VISIBLE
-            binding.previewImageView.setImageResource(R.drawable.ic_image_placeholder)
+            binding.previewImageView.setImageResource(R.drawable.icon_image)
             binding.fileIconContainer.visibility = View.GONE
             binding.videoIndicator.visibility = if (isVideo) View.VISIBLE else View.GONE
             binding.galleryDownloadIcon.visibility = View.VISIBLE
@@ -143,15 +142,11 @@ class AttachmentPreviewAdapter(
 
             if (attachment.type == Shared.MessageAttachmentType.STICKER) {
                 binding.galleryDownloadIcon.visibility = View.GONE
-                viewOperations.launch(binding.previewImageView) {
-                    val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
-                    val url = directUrl.ifBlank {
-                        withContext(Dispatchers.IO) { getFileUrl(attachment.previewFileId.ifBlank { attachment.fileId }) }.orEmpty()
-                    }
-                    if (url.isNotBlank()) {
-                        binding.previewImageView.load(url, AvatarLoader.getImageLoader(binding.root.context))
-                    }
-                }
+                val stickerId = attachment.previewFileId.ifBlank { attachment.fileId }
+                val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
+                ImageLoadHelper.loadByFileId(binding.previewImageView, stickerId, getUrlCallback = {
+                    directUrl.ifBlank { getFileUrl(stickerId) }.orEmpty()
+                })
             } else {
                 viewOperations.launch(binding.previewImageView) {
                     if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
@@ -281,9 +276,9 @@ class AttachmentPreviewAdapter(
                 binding.playButton.isEnabled = !downloading
                 binding.playIcon.visibility = if (downloading) View.INVISIBLE else View.VISIBLE
                 binding.playIcon.setImageResource(when {
-                    playing -> R.drawable.ic_pause
-                    active || cached -> R.drawable.ic_play_arrow
-                    else -> R.drawable.ic_download
+                    playing -> R.drawable.icon_pause
+                    active || cached -> R.drawable.icon_play
+                    else -> R.drawable.icon_download
                 })
                 binding.playButton.contentDescription = context.getString(when {
                     playing -> R.string.cd_pause
@@ -343,7 +338,7 @@ class AttachmentPreviewAdapter(
                             return@launch
                         }
                         loadWaveform(file)
-                        val sender = if (item.senderId == GlobalParam(context).userId) context.getString(R.string.voice_sender_you)
+                        val sender = if (isLocalSender(item.senderId, GlobalParam(context).userId)) context.getString(R.string.voice_sender_you)
                             else withTimeoutOrNull(1_000L) { resolveSender(item.senderId) }.orEmpty()
                                 .ifBlank { context.getString(R.string.group_member_id, item.senderId) }
                         playback.play(AudioTrack(fileId, playbackChatId, playbackChatTitle, sender, item.messageId, voice,

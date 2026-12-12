@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -11,6 +13,19 @@ import com.barkfluff.client.domain.gateway.UserSettingsGateway
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+
+/**
+ * Запрос UpdatePrivacySettings. Optional-права попадают в запрос только если изменились относительно [base]:
+ * иначе устаревший клиент перезаписал бы значение, которое уже поменяло другое устройство.
+ */
+internal fun privacyUpdateRequest(
+    base: UsersApiOuterClass.PrivacySettings,
+    updated: UsersApiOuterClass.PrivacySettings,
+): UsersApiOuterClass.PrivacySettings = updated.toBuilder().apply {
+    if (updated.groupInvitePermission == base.groupInvitePermission) clearGroupInvitePermission()
+    if (updated.privateChatPermission == base.privateChatPermission) clearPrivateChatPermission()
+    if (updated.secretChatPermission == base.secretChatPermission) clearSecretChatPermission()
+}.build()
 
 @AndroidEntryPoint
 class PrivacySettingsActivity : AppCompatActivity() {
@@ -26,7 +41,12 @@ class PrivacySettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPrivacySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -34,11 +54,16 @@ class PrivacySettingsActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
+        binding.itemAppLock.setOnClickListener {
+            startActivity(android.content.Intent(this, AppLockSettingsActivity::class.java))
+        }
+
         setupClickListeners()
     }
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         loadPrivacySettings()
     }
 
@@ -69,6 +94,9 @@ class PrivacySettingsActivity : AppCompatActivity() {
         binding.tvBioVisibilityValue.text = visibilityLabel(settings.bioVisibility)
         binding.tvEmailVisibilityValue.text = visibilityLabel(settings.emailVisibility)
         binding.tvOnlineVisibilityValue.text = visibilityLabel(settings.onlineVisibility)
+        binding.tvGroupInvitePermissionValue.text = visibilityLabel(settings.groupInvitePermission)
+        binding.tvPrivateChatPermissionValue.text = visibilityLabel(settings.privateChatPermission)
+        binding.tvSecretChatPermissionValue.text = visibilityLabel(settings.secretChatPermission)
 
         isUpdatingSwitch = false
     }
@@ -111,6 +139,27 @@ class PrivacySettingsActivity : AppCompatActivity() {
                 saveSettings { it.toBuilder().setOnlineVisibility(selected).build() }
             }
         }
+
+        binding.itemGroupInvitePermission.setOnClickListener {
+            showVisibilityDialog(getString(R.string.privacy_group_invite_permission), currentSettings?.groupInvitePermission) { selected ->
+                binding.tvGroupInvitePermissionValue.text = visibilityLabel(selected)
+                saveSettings { it.toBuilder().setGroupInvitePermission(selected).build() }
+            }
+        }
+
+        binding.itemPrivateChatPermission.setOnClickListener {
+            showVisibilityDialog(getString(R.string.privacy_private_chat_permission), currentSettings?.privateChatPermission) { selected ->
+                binding.tvPrivateChatPermissionValue.text = visibilityLabel(selected)
+                saveSettings { it.toBuilder().setPrivateChatPermission(selected).build() }
+            }
+        }
+
+        binding.itemSecretChatPermission.setOnClickListener {
+            showVisibilityDialog(getString(R.string.privacy_secret_chat_permission), currentSettings?.secretChatPermission) { selected ->
+                binding.tvSecretChatPermissionValue.text = visibilityLabel(selected)
+                saveSettings { it.toBuilder().setSecretChatPermission(selected).build() }
+            }
+        }
     }
 
     private fun showVisibilityDialog(
@@ -142,7 +191,7 @@ class PrivacySettingsActivity : AppCompatActivity() {
         currentSettings = updated
 
         lifecycleScope.launch {
-            val result = userSettingsGateway.updatePrivacySettings(updated)
+            val result = userSettingsGateway.updatePrivacySettings(privacyUpdateRequest(base, updated))
             if (result.isFailure) {
                 Log.e(TAG, "Ошибка сохранения настроек приватности", result.exceptionOrNull())
                 Toast.makeText(

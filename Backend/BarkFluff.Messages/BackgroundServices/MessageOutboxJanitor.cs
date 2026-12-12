@@ -1,5 +1,6 @@
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Persistence;
+using BarkFluff.Messages.Persistence.Services;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -7,7 +8,7 @@ namespace BarkFluff.Messages.BackgroundServices;
 
 public class MessageOutboxJanitor : BackgroundService
 {
-    private static readonly TimeSpan LoopInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan LoopInterval = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DeliveredTtl = TimeSpan.FromDays(7);
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -45,6 +46,8 @@ public class MessageOutboxJanitor : BackgroundService
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<MessagesContext>();
+        var pushCleanup = await scope.ServiceProvider.GetRequiredService<MessagesStorage>()
+            .CleanupReliableChatPushAsync(DateTime.UtcNow, cancellationToken);
         var cutoff = DateTime.UtcNow - DeliveredTtl;
 
         int deleted;
@@ -64,8 +67,13 @@ public class MessageOutboxJanitor : BackgroundService
             deleted = expired.Count;
         }
 
-        if (deleted > 0)
-            _logger.LogInformation("Outbox Messages: удалено delivered={Delivered}", deleted);
+        if (deleted > 0 || pushCleanup.ExpiredRecipients > 0 || pushCleanup.ReleasedPayloads > 0 || pushCleanup.DeletedKeys > 0)
+            _logger.LogInformation(
+                "Messages janitor: удалено delivered={Delivered}, push expired={ExpiredRecipients}, payloads released={ReleasedPayloads}, dedupe keys deleted={DeletedKeys}",
+                deleted,
+                pushCleanup.ExpiredRecipients,
+                pushCleanup.ReleasedPayloads,
+                pushCleanup.DeletedKeys);
         return deleted;
     }
 }

@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Exceptions.Messages;
@@ -14,17 +15,20 @@ public class MarkPrivateMessagesAsReadCommandHandler : IRequestHandler<MarkPriva
     private readonly EncryptedMessagesStorage _messagesStorage;
     private readonly EncryptedMessageQueueSender _queueSender;
     private readonly UserContext _userContext;
+    private readonly ChatListStateService _chatListState;
 
     public MarkPrivateMessagesAsReadCommandHandler(
         ChatsStorage chatsStorage,
         EncryptedMessagesStorage messagesStorage,
         EncryptedMessageQueueSender queueSender,
-        UserContext userContext)
+        UserContext userContext,
+        ChatListStateService chatListState)
     {
         _chatsStorage = chatsStorage;
         _messagesStorage = messagesStorage;
         _queueSender = queueSender;
         _userContext = userContext;
+        _chatListState = chatListState;
     }
 
     public async Task Handle(MarkPrivateMessagesAsReadCommand request, CancellationToken cancellationToken)
@@ -49,6 +53,8 @@ public class MarkPrivateMessagesAsReadCommandHandler : IRequestHandler<MarkPriva
         {
             throw new NoAccessToChatException();
         }
+
+        await _chatListState.ClearMarkedUnreadAsync(_userContext.UserId, [request.ChatId], cancellationToken);
 
         var lastReadId = await _messagesStorage.MarkReadThroughAsync(
             request.ChatId,

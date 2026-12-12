@@ -129,7 +129,10 @@ public class KickUserCommandHandler : IRequestHandler<KickUserCommand>
 
         _logger.LogDebug("Отправка системного сообщения об исключении пользователя");
 
-        await _messageQueueSender.SendMessage(kickSystemMessage, request.ChatId, chatInfo.Members!.LocalUserIds());
+        var pushAudience = chatInfo.Members!.LocalUserIds();
+        if (!pushAudience.Contains(kickedUserId))
+            pushAudience.Add(kickedUserId);
+        await _messageQueueSender.SendMessage(kickSystemMessage, request.ChatId, pushAudience);
 
         _metrics.Increment("users_kicked");
 

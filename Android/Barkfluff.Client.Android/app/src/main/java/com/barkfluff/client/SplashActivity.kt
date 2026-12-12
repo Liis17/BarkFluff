@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
@@ -17,6 +18,9 @@ import com.barkfluff.client.grpc.grpcErrorCode
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.utils.FirebaseTokenHelper
 import com.barkfluff.client.utils.LogoutHelper
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.matchesStoredMediaSession
 import com.barkfluff.client.utils.SessionGate
 import com.barkfluff.client.utils.gateTokenValidity
 import com.barkfluff.client.utils.accountRestrictionSessionMessage
@@ -200,6 +204,10 @@ class SplashActivity : AppCompatActivity() {
      * Загружает данные пользователя и переходит в чаты
      */
     private suspend fun loadUserDataAndNavigateToChats() {
+        val expectedUserId = globalParam.userId
+        val expectedScopeId = CacheScope.from(globalParam)?.id
+        val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
+        var validatedScopeId: String? = null
         try {
             // Создаем клиенты для загрузки данных
             val identityAddress = globalParam.socketIdentity
@@ -245,11 +253,21 @@ class SplashActivity : AppCompatActivity() {
                 if (userDataResult.isSuccess) {
                     val userData = userDataResult.getOrNull()
                     if (userData != null) {
-                        globalParam.userId = userData.userId
-                        globalParam.userName = userData.username
-                        globalParam.firstName = userData.firstName
-                        globalParam.lastName = userData.lastName
-                        globalParam.description = userData.bio
+                        val currentScopeId = CacheScope.from(globalParam)?.id
+                        if (matchesStoredMediaSession(
+                                expectedScopeId,
+                                currentScopeId,
+                                expectedUserId,
+                                userData.userId,
+                            )
+                        ) {
+                            globalParam.userId = userData.userId
+                            globalParam.userName = userData.username
+                            globalParam.firstName = userData.firstName
+                            globalParam.lastName = userData.lastName
+                            globalParam.description = userData.bio
+                            validatedScopeId = expectedScopeId
+                        }
                     }
                 }
                 // Настройки фонов не входят в публичный профиль: забираем отдельным RPC при запуске.
@@ -269,6 +287,7 @@ class SplashActivity : AppCompatActivity() {
                 true
             }
             if (!shouldContinue) return
+            validatedScopeId?.let { MediaSessionGate.activate(it, mediaActivationAttempt) }
             // Отправляем актуальный FCM-токен на сервер (уже залогинен — не пересоздаём)
             try {
                 FirebaseTokenHelper.getTokenAndSendToServer(this, userProfileGateway)

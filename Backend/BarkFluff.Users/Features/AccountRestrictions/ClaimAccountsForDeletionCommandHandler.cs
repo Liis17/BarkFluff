@@ -8,18 +8,18 @@ namespace BarkFluff.Users.Features.AccountRestrictions;
 
 public sealed class ClaimAccountsForDeletionCommandHandler : IRequestHandler<ClaimAccountsForDeletionCommand, ClaimAccountsForDeletionResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly AccountDeletionStorage _accountDeletionStorage;
     private readonly UserInfoQueueSender _userInfoQueueSender;
 
-    public ClaimAccountsForDeletionCommandHandler(UsersStorage usersStorage, UserInfoQueueSender userInfoQueueSender)
+    public ClaimAccountsForDeletionCommandHandler(AccountDeletionStorage accountDeletionStorage, UserInfoQueueSender userInfoQueueSender)
     {
-        _usersStorage = usersStorage;
+        _accountDeletionStorage = accountDeletionStorage;
         _userInfoQueueSender = userInfoQueueSender;
     }
 
     public async Task<ClaimAccountsForDeletionResponse> Handle(ClaimAccountsForDeletionCommand request, CancellationToken cancellationToken)
     {
-        var userIds = await _usersStorage.ClaimAccountsForDeletion(request.Limit, cancellationToken);
+        var userIds = await _accountDeletionStorage.ClaimAccountsForDeletion(request.Limit, cancellationToken);
         foreach (var userId in userIds)
         {
             await _userInfoQueueSender.NameChangedEvent(userId, "Удалённый пользователь", string.Empty);

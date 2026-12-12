@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -15,7 +17,12 @@ class LanguageSettingsActivity : AppCompatActivity() {
     private lateinit var globalParam: GlobalParam
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityLanguageSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -54,6 +61,7 @@ class LanguageSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         NotificationHelper.createChannels(this)
         MediaSendNotification.ensureChannel(this)
     }

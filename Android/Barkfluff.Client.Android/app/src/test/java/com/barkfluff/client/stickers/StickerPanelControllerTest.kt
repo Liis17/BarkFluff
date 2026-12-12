@@ -1,11 +1,14 @@
 package com.barkfluff.client.stickers
 
+import barkfluff.files.FilesApiOuterClass.GetStickerPackResponse
 import barkfluff.files.FilesApiOuterClass.StickerInfo
+import barkfluff.files.FilesApiOuterClass.StickerPackContent
 import barkfluff.files.FilesApiOuterClass.StickerPackInfo
 import com.barkfluff.client.adapter.StickerPanelItem
 import com.barkfluff.client.domain.gateway.StickerGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -19,325 +22,292 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StickerPanelControllerTest {
+
     @Test
-    fun listFailureShowsErrorAndAnOpenRetriesUntilAuthoritativeEmpty() = runTest {
-        var requestCount = 0
-        val gateway = FakeStickerGateway(
-            packsHandler = {
-                requestCount++
-                if (requestCount == 1) Result.failure(IllegalStateException("offline"))
-                else Result.success(emptyList())
-            }
-        )
+    fun failedLoadShowsErrorAndOpenRetriesUntilServerAnswers() = runTest {
+        var calls = 0
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            calls++
+            if (calls == 1) Result.failure(IllegalStateException("offline"))
+            else Result.success(listOf(content("pack-a", "sticker-a")))
+        })
         val rendered = mutableListOf<List<StickerPanelItem>>()
-        var clearCount = 0
-        val controller = controller(
-            scope = this,
-            gateway = gateway,
-            rendered = rendered,
-            clearCache = { clearCount++ },
-        )
+        val controller = controller(this, gateway, rendered = rendered)
 
         controller.open()
-        assertEquals(listOf(StickerPanelItem.Loading), rendered.last())
+        runCurrent()
+        assertEquals(listOf(StickerPanelItem.Loading), rendered.first())
         advanceUntilIdle()
-
         assertEquals(listOf(StickerPanelItem.Error), rendered.last())
         assertFalse(controller.loaded)
-        assertEquals(0, clearCount)
 
         controller.open()
-        assertEquals(listOf(StickerPanelItem.Loading), rendered.last())
         advanceUntilIdle()
 
-        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
+        assertEquals(listOf(header("pack-a", "sticker-a"), stickerItem("sticker-a", "pack-a")), rendered.last())
         assertTrue(controller.loaded)
-        assertEquals(2, gateway.packsCalls)
-        assertEquals(1, clearCount)
+        assertEquals(2, gateway.myPacksCalls)
     }
 
     @Test
-    fun packFailureKeepsCachedSnapshotAndDoesNotSavePartialData() = runTest {
-        val oldSnapshot = listOf(header("old"))
-        var cache: List<StickerPanelItem> = oldSnapshot
-        val gateway = FakeStickerGateway(
-            packsHandler = { Result.success(listOf(pack("first"), pack("second"))) },
-            stickerPackHandler = { packId ->
-                if (packId == "first") Result.success(listOf(sticker("partial", packId)))
-                else Result.failure(IllegalStateException("offline"))
-            },
-        )
+    fun openShowsCachedPacksThenReplacesThemWithServerAnswer() = runTest {
+        val cached = listOf(section("old", "old-sticker"))
+        var cache: List<StickerPackSection>? = cached
+        val saved = mutableListOf<List<StickerPackSection>>()
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            Result.success(listOf(content("fresh", "fresh-sticker")))
+        })
         val rendered = mutableListOf<List<StickerPanelItem>>()
-        val saved = mutableListOf<List<StickerPanelItem>>()
         val controller = controller(
-            scope = this,
-            gateway = gateway,
+            this, gateway,
             cached = { cache },
             saveCache = { cache = it; saved += it },
             rendered = rendered,
         )
 
         controller.open()
-        assertEquals(oldSnapshot, rendered.last())
+        runCurrent()
+        assertEquals(listOf(header("old", "old-sticker"), stickerItem("old-sticker", "old")), rendered.first())
         advanceUntilIdle()
 
-        assertEquals(oldSnapshot + StickerPanelItem.Error, rendered.last())
-        assertEquals(oldSnapshot, cache)
-        assertTrue(saved.isEmpty())
-        assertEquals(listOf("first", "second"), gateway.stickerPackIds)
+        assertEquals(listOf(header("fresh", "fresh-sticker"), stickerItem("fresh-sticker", "fresh")), rendered.last())
+        assertEquals(1, saved.size)
+        assertEquals("fresh", cache!!.single().packId)
     }
 
     @Test
-    fun completeSuccessPublishesAndCachesOnlyContentRows() = runTest {
-        val gateway = FakeStickerGateway(
-            packsHandler = { Result.success(listOf(pack("pack-a"), pack("pack-b"))) },
-            stickerPackHandler = { packId ->
-                Result.success(if (packId == "pack-a") listOf(sticker("sticker-a", packId)) else emptyList())
-            },
-        )
-        val rendered = mutableListOf<List<StickerPanelItem>>()
-        val saved = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(
-            scope = this,
-            gateway = gateway,
-            saveCache = { saved += it },
-            rendered = rendered,
-        )
-
-        controller.open()
-        advanceUntilIdle()
-
-        val expected = listOf(header("pack-a"), stickerItem("sticker-a", "pack-a"), header("pack-b"))
-        assertEquals(expected, rendered.last())
-        assertEquals(listOf(expected), saved)
-        assertTrue(controller.loaded)
-    }
-
-    @Test
-    fun successfulEmptyPacksClearCacheAndAreNotFetchedAgain() = runTest {
-        var cache: List<StickerPanelItem>? = listOf(header("old"))
-        var clearCount = 0
-        val gateway = FakeStickerGateway(packsHandler = { Result.success(emptyList()) })
+    fun failedRefreshKeepsCachedPacksAndDoesNotOverwriteCache() = runTest {
+        val cached = listOf(section("old", "old-sticker"))
+        val saved = mutableListOf<List<StickerPackSection>>()
+        val gateway = FakeStickerGateway(myPacksHandler = { Result.failure(IllegalStateException("offline")) })
         val rendered = mutableListOf<List<StickerPanelItem>>()
         val controller = controller(
-            scope = this,
-            gateway = gateway,
-            cached = { cache },
-            clearCache = { clearCount++; cache = null },
-            rendered = rendered,
-        )
-
-        controller.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
-        assertEquals(null, cache)
-        assertTrue(controller.loaded)
-        controller.open()
-        advanceUntilIdle()
-
-        assertEquals(1, gateway.packsCalls)
-        assertEquals(1, clearCount)
-        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
-    }
-
-    @Test
-    fun cachedContentIsShownImmediatelyAndListFailureKeepsErrorWithoutAutoReload() = runTest {
-        val cached = listOf(header("cached"))
-        val gateway = FakeStickerGateway(
-            packsHandler = { Result.failure(IllegalStateException("offline")) }
-        )
-        val rendered = mutableListOf<List<StickerPanelItem>>()
-        val saved = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(
-            scope = this,
-            gateway = gateway,
+            this, gateway,
             cached = { cached },
             saveCache = { saved += it },
             rendered = rendered,
         )
 
         controller.open()
-        assertEquals(cached, rendered.last())
         advanceUntilIdle()
 
-        assertEquals(cached + StickerPanelItem.Error, rendered.last())
-        assertEquals(0, saved.size)
-        controller.open()
-        advanceUntilIdle()
-
-        assertEquals(1, gateway.packsCalls)
-        assertEquals(cached + StickerPanelItem.Error, rendered.last())
+        assertEquals(
+            listOf(header("old", "old-sticker"), stickerItem("old-sticker", "old"), StickerPanelItem.Error),
+            rendered.last(),
+        )
+        assertTrue(saved.isEmpty())
+        assertFalse(controller.loaded)
     }
 
     @Test
-    fun retryReplacesErrorWithLoadingAndCanRecover() = runTest {
-        var requestCount = 0
-        val gateway = FakeStickerGateway(
-            packsHandler = {
-                requestCount++
-                if (requestCount == 1) Result.failure(IllegalStateException("offline"))
-                else Result.success(listOf(pack("recovered")))
-            },
-            stickerPackHandler = { Result.success(listOf(sticker("ok", it))) },
-        )
+    fun successfulEmptyListClearsCacheAndShowsEmptyState() = runTest {
+        var clearCount = 0
+        val gateway = FakeStickerGateway(myPacksHandler = { Result.success(emptyList()) })
         val rendered = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(scope = this, gateway = gateway, rendered = rendered)
+        val controller = controller(
+            this, gateway,
+            cached = { listOf(section("old", "old-sticker")) },
+            clearCache = { clearCount++ },
+            rendered = rendered,
+        )
+
+        controller.open()
+        advanceUntilIdle()
+
+        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
+        assertEquals(1, clearCount)
+        assertTrue(controller.loaded)
+    }
+
+    @Test
+    fun duplicateOpenWhileRequestIsActiveDoesNotStartAnotherRequest() = runTest {
+        val response = CompletableDeferred<Result<List<StickerPackContent>>>()
+        val gateway = FakeStickerGateway(myPacksHandler = { response.await() })
+        val controller = controller(this, gateway, rendered = mutableListOf())
+
+        controller.open()
+        controller.open()
+        controller.retry()
+        runCurrent()
+        assertEquals(1, gateway.myPacksCalls)
+
+        response.complete(Result.success(emptyList()))
+        advanceUntilIdle()
+        assertEquals(1, gateway.myPacksCalls)
+    }
+
+    @Test
+    fun packsChangedDuringRequestRequestsOneMoreRefresh() = runTest {
+        val response = CompletableDeferred<Result<List<StickerPackContent>>>()
+        val gateway = FakeStickerGateway(myPacksHandler = { response.await() })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(this, gateway, rendered = rendered)
+
+        controller.open()
+        controller.onPacksChanged()
+        runCurrent()
+        assertEquals(1, gateway.myPacksCalls)
+
+        response.complete(Result.success(emptyList()))
+        advanceUntilIdle()
+        assertEquals(2, gateway.myPacksCalls)
+    }
+
+    @Test
+    fun reopenAfterLoadRefreshesThePanel() = runTest {
+        var calls = 0
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            calls++
+            Result.success(listOf(content("pack-$calls", "sticker-$calls")))
+        })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(this, gateway, rendered = rendered)
+
+        controller.open()
+        advanceUntilIdle()
+        controller.open()
+        advanceUntilIdle()
+
+        assertEquals(2, gateway.myPacksCalls)
+        assertEquals(listOf(header("pack-2", "sticker-2"), stickerItem("sticker-2", "pack-2")), rendered.last())
+    }
+
+    @Test
+    fun recentStickersLeadTheFeedAndSkipStickersOfRemovedPacks() = runTest {
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            Result.success(listOf(content("pack-a", "s1", "s2")))
+        })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(
+            this, gateway,
+            recent = { listOf("s2", "removed") },
+            rendered = rendered,
+        )
+
+        controller.open()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                StickerPanelItem.SectionHeader(
+                    sectionId = StickerPanelLayout.RECENT_SECTION_ID,
+                    title = RECENT_TITLE,
+                    packId = null,
+                    stickerCount = 1,
+                    coverFileId = "file-s2",
+                ),
+                stickerItem("s2", "pack-a", sectionId = StickerPanelLayout.RECENT_SECTION_ID),
+                header("pack-a", "s1", count = 2),
+                stickerItem("s1", "pack-a"),
+                stickerItem("s2", "pack-a"),
+            ),
+            rendered.last(),
+        )
+    }
+
+    @Test
+    fun searchByEmojiFiltersSectionsAndReportsNoMatches() = runTest {
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            Result.success(
+                listOf(
+                    StickerPackContent.newBuilder()
+                        .setPack(StickerPackInfo.newBuilder().setId("pack-a").setName("pack-a"))
+                        .addStickers(stickerInfo("smile", "pack-a", emoji = "😀"))
+                        .addStickers(stickerInfo("cat", "pack-a", emoji = "🐱"))
+                        .build(),
+                    StickerPackContent.newBuilder()
+                        .setPack(StickerPackInfo.newBuilder().setId("pack-b").setName("pack-b"))
+                        .addStickers(stickerInfo("dog", "pack-b", emoji = "🐶"))
+                        .build(),
+                )
+            )
+        })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(this, gateway, rendered = rendered)
+        controller.open()
+        advanceUntilIdle()
+
+        controller.setQuery("🐱")
+        assertEquals(
+            listOf(
+                StickerPanelItem.SectionHeader("pack-a", "pack-a", "pack-a", 1, "file-cat"),
+                StickerPanelItem.Sticker(stickerInfo("cat", "pack-a", emoji = "🐱"), "pack-a"),
+            ),
+            rendered.last(),
+        )
+
+        controller.setQuery("🦄")
+        assertEquals(listOf(StickerPanelItem.NoMatches), rendered.last())
+        assertEquals(1, gateway.myPacksCalls)
+    }
+
+    @Test
+    fun cancellationIsNotShownAsErrorOrCached() = runTest {
+        val thrownRendered = mutableListOf<List<StickerPanelItem>>()
+        val thrown = controller(
+            this,
+            FakeStickerGateway(myPacksHandler = { throw CancellationException("cancelled") }),
+            rendered = thrownRendered,
+        )
+        thrown.open()
+        advanceUntilIdle()
+        assertEquals(listOf(StickerPanelItem.Loading), thrownRendered.last())
+
+        val lateSaved = mutableListOf<List<StickerPackSection>>()
+        val late = controller(
+            this,
+            FakeStickerGateway(myPacksHandler = {
+                currentCoroutineContext().job.cancel()
+                Result.success(listOf(content("late", "late-sticker")))
+            }),
+            saveCache = { lateSaved += it },
+            rendered = mutableListOf(),
+        )
+        late.open()
+        advanceUntilIdle()
+        assertTrue(lateSaved.isEmpty())
+        assertFalse(late.loaded)
+    }
+
+    @Test
+    fun packsChangedWithoutActiveRequestRefreshesOnce() = runTest {
+        val gateway = FakeStickerGateway(myPacksHandler = { Result.success(emptyList()) })
+        val controller = controller(this, gateway, rendered = mutableListOf())
+
+        controller.onPacksChanged()
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.myPacksCalls)
+    }
+
+    @Test
+    fun retryAfterErrorStartsOneNewRequest() = runTest {
+        var calls = 0
+        val gateway = FakeStickerGateway(myPacksHandler = {
+            calls++
+            if (calls == 1) Result.failure(IllegalStateException("offline")) else Result.success(emptyList())
+        })
+        val rendered = mutableListOf<List<StickerPanelItem>>()
+        val controller = controller(this, gateway, rendered = rendered)
 
         controller.open()
         advanceUntilIdle()
         assertEquals(listOf(StickerPanelItem.Error), rendered.last())
 
         controller.retry()
-        assertEquals(listOf(StickerPanelItem.Loading), rendered.last())
         advanceUntilIdle()
 
-        assertEquals(listOf(header("recovered"), stickerItem("ok", "recovered")), rendered.last())
-        assertEquals(2, gateway.packsCalls)
-        assertTrue(controller.loaded)
-    }
-
-    @Test
-    fun retryKeepsCachedContentVisibleWhileLoadingAndRecovers() = runTest {
-        val cached = listOf(header("cached"))
-        var requestCount = 0
-        val gateway = FakeStickerGateway(
-            packsHandler = {
-                requestCount++
-                if (requestCount == 1) Result.failure(IllegalStateException("offline"))
-                else Result.success(listOf(pack("fresh")))
-            },
-            stickerPackHandler = { Result.success(listOf(sticker("fresh-sticker", it))) },
-        )
-        val rendered = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(
-            scope = this,
-            gateway = gateway,
-            cached = { cached },
-            rendered = rendered,
-        )
-
-        controller.open()
-        advanceUntilIdle()
-        assertEquals(cached + StickerPanelItem.Error, rendered.last())
-
-        controller.retry()
-        assertEquals(cached + StickerPanelItem.Loading, rendered.last())
-        advanceUntilIdle()
-
-        assertEquals(listOf(header("fresh"), stickerItem("fresh-sticker", "fresh")), rendered.last())
-    }
-
-    @Test
-    fun duplicateOpenAndRetryCallsDoNotStartAnotherRequest() = runTest {
-        val response = CompletableDeferred<Result<List<StickerPackInfo>>>()
-        val gateway = FakeStickerGateway(packsHandler = { response.await() })
-        val rendered = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(scope = this, gateway = gateway, rendered = rendered)
-
-        controller.open()
-        controller.open()
-        controller.retry()
-        runCurrent()
-
-        assertEquals(1, gateway.packsCalls)
-        response.complete(Result.success(emptyList()))
-        advanceUntilIdle()
-        assertEquals(1, gateway.packsCalls)
-    }
-
-    @Test
-    fun thrownAndReturnedCancellationDoNotBecomeErrors() = runTest {
-        val thrownGateway = FakeStickerGateway(
-            packsHandler = { throw CancellationException("cancelled") }
-        )
-        val thrownRendered = mutableListOf<List<StickerPanelItem>>()
-        val thrownController = controller(this, thrownGateway, rendered = thrownRendered)
-
-        thrownController.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Loading), thrownRendered.last())
-        assertFalse(thrownController.loaded)
-
-        val returnedGateway = FakeStickerGateway(
-            packsHandler = { Result.failure(CancellationException("cancelled")) }
-        )
-        val returnedRendered = mutableListOf<List<StickerPanelItem>>()
-        val returnedController = controller(this, returnedGateway, rendered = returnedRendered)
-
-        returnedController.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Loading), returnedRendered.last())
-        assertFalse(returnedController.loaded)
-    }
-
-    @Test
-    fun successOrOrdinaryFailureReturnedAfterCancellationIsIgnored() = runTest {
-        val successGateway = FakeStickerGateway(
-            packsHandler = {
-                currentCoroutineContext().job.cancel()
-                Result.success(listOf(pack("late")))
-            }
-        )
-        val successRendered = mutableListOf<List<StickerPanelItem>>()
-        val successSaved = mutableListOf<List<StickerPanelItem>>()
-        val successController = controller(
-            this,
-            successGateway,
-            saveCache = { successSaved += it },
-            rendered = successRendered,
-        )
-
-        successController.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Loading), successRendered.last())
-        assertTrue(successSaved.isEmpty())
-
-        val failureGateway = FakeStickerGateway(
-            packsHandler = {
-                currentCoroutineContext().job.cancel()
-                Result.failure(IllegalStateException("masked cancellation"))
-            }
-        )
-        val failureRendered = mutableListOf<List<StickerPanelItem>>()
-        val failureController = controller(this, failureGateway, rendered = failureRendered)
-
-        failureController.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Loading), failureRendered.last())
-        assertFalse(failureController.loaded)
-    }
-
-    @Test
-    fun stickerPackSuccessReturnedAfterCancellationIsNotPublished() = runTest {
-        val gateway = FakeStickerGateway(
-            packsHandler = { Result.success(listOf(pack("late"))) },
-            stickerPackHandler = {
-                currentCoroutineContext().job.cancel()
-                Result.success(listOf(sticker("late-sticker", it)))
-            },
-        )
-        val rendered = mutableListOf<List<StickerPanelItem>>()
-        val saved = mutableListOf<List<StickerPanelItem>>()
-        val controller = controller(this, gateway, saveCache = { saved += it }, rendered = rendered)
-
-        controller.open()
-        advanceUntilIdle()
-
-        assertEquals(listOf(StickerPanelItem.Loading), rendered.last())
-        assertTrue(saved.isEmpty())
+        assertEquals(2, gateway.myPacksCalls)
+        assertEquals(listOf(StickerPanelItem.Empty), rendered.last())
     }
 
     private fun controller(
-        scope: kotlinx.coroutines.CoroutineScope,
+        scope: CoroutineScope,
         gateway: FakeStickerGateway,
-        cached: () -> List<StickerPanelItem>? = { null },
-        saveCache: (List<StickerPanelItem>) -> Unit = {},
+        cached: suspend () -> List<StickerPackSection>? = { null },
+        saveCache: suspend (List<StickerPackSection>) -> Unit = {},
         clearCache: () -> Unit = {},
+        recent: () -> List<String> = { emptyList() },
         rendered: MutableList<List<StickerPanelItem>>,
     ) = StickerPanelController(
         scope = scope,
@@ -345,50 +315,63 @@ class StickerPanelControllerTest {
         loadCache = cached,
         saveCache = saveCache,
         clearCache = clearCache,
+        recentStickerIds = recent,
+        recentTitle = RECENT_TITLE,
         render = { rendered += it.toList() },
     )
 
     private class FakeStickerGateway(
-        private val packsHandler: suspend () -> Result<List<StickerPackInfo>> = {
-            Result.success(emptyList())
-        },
-        private val stickerPackHandler: suspend (String) -> Result<List<StickerInfo>> = {
-            Result.success(emptyList())
-        },
+        private val myPacksHandler: suspend () -> Result<List<StickerPackContent>>,
     ) : StickerGateway {
-        var packsCalls = 0
-        val stickerPackIds = mutableListOf<String>()
+        var myPacksCalls = 0
 
-        override suspend fun packs(offset: Int, size: Int): Result<List<StickerPackInfo>> {
-            packsCalls++
-            return packsHandler()
+        override suspend fun myPacks(): Result<List<StickerPackContent>> {
+            myPacksCalls++
+            return myPacksHandler()
         }
 
-        override suspend fun stickerPack(packId: String): Result<List<StickerInfo>> {
-            stickerPackIds += packId
-            return stickerPackHandler(packId)
-        }
+        override suspend fun packById(packId: String): Result<GetStickerPackResponse> = unused()
+        override suspend fun packByFile(fileId: String): Result<GetStickerPackResponse> = unused()
+        override suspend fun packByShortName(shortName: String): Result<GetStickerPackResponse> = unused()
+        override suspend fun addPack(packId: String): Result<Unit> = unused()
+        override suspend fun removePack(packId: String): Result<Unit> = unused()
+
+        private fun <T> unused(): Result<T> = error("not used in panel tests")
     }
 
-    private fun pack(id: String) = StickerPackInfo.newBuilder()
-        .setId(id)
-        .setName(id)
-        .setStickerCount(1)
-        .setCoverStickerId("")
-        .build()
+    private fun content(packId: String, vararg stickerIds: String): StickerPackContent =
+        StickerPackContent.newBuilder()
+            .setPack(StickerPackInfo.newBuilder().setId(packId).setName(packId).setStickerCount(stickerIds.size))
+            .addAllStickers(stickerIds.map { stickerInfo(it, packId) })
+            .build()
 
-    private fun sticker(id: String, packId: String) = StickerInfo.newBuilder()
+    private fun section(packId: String, stickerId: String) = StickerPackSection(
+        packId = packId,
+        name = packId,
+        coverStickerId = "",
+        stickers = listOf(stickerInfo(stickerId, packId)),
+    )
+
+    private fun stickerInfo(id: String, packId: String, emoji: String = "") = StickerInfo.newBuilder()
         .setId(id)
         .setStickerPackId(packId)
         .setFileId("file-$id")
+        .setEmoji(emoji)
         .build()
 
-    private fun header(id: String) = StickerPanelItem.PackHeader(
-        packId = id,
-        packName = id,
-        stickerCount = 1,
-        coverStickerId = "",
+    /** Заголовок раздела; обложка без coverStickerId — файл первого видимого стикера. */
+    private fun header(packId: String, firstStickerId: String, count: Int = 1) = StickerPanelItem.SectionHeader(
+        sectionId = packId,
+        title = packId,
+        packId = packId,
+        stickerCount = count,
+        coverFileId = "file-$firstStickerId",
     )
 
-    private fun stickerItem(id: String, packId: String) = StickerPanelItem.Sticker(sticker(id, packId), packId)
+    private fun stickerItem(id: String, packId: String, sectionId: String = packId) =
+        StickerPanelItem.Sticker(stickerInfo(id, packId), sectionId)
+
+    private companion object {
+        const val RECENT_TITLE = "Recent"
+    }
 }

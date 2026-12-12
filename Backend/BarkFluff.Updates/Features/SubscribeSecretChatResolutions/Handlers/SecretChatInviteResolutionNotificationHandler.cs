@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeSecretChatResolutions.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 
 using Google.Protobuf;
 
@@ -45,25 +46,22 @@ public class SecretChatInviteResolutionNotificationHandler : INotificationHandle
             RecipientUserId = notification.RecipientUserId,
             RecipientDeviceId = notification.RecipientDeviceId.ToString(),
             Accepted = notification.Accepted,
-            ResponseEnvelope = ByteString.CopyFrom(notification.ResponseEnvelope)
+            ResponseEnvelope = ByteString.CopyFrom(notification.ResponseEnvelope),
+            InviteGroupId = notification.InviteGroupId
         };
 
-        var tasks = streams.Select(stream => Task.Run(async () =>
-        {
-            try
-            {
-                await stream.WriteAsync(evt, cancellationToken);
-                _metrics.Increment("secret_chat_resolutions_broadcast");
-            }
-            catch (Exception ex)
+        await StreamBroadcast.SendAsync(
+            streams,
+            subscription => subscription,
+            subscription => subscription.WriteAsync(evt, cancellationToken),
+            _ => _metrics.Increment("secret_chat_resolutions_broadcast"),
+            (_, exception) =>
             {
                 _metrics.Increment("secret_chat_resolutions_broadcast_errors");
-                _logger.LogWarning(ex,
+                _logger.LogWarning(exception,
                     "Не удалось отправить resolution секретного чата {InviteId} устройству {DeviceId}",
                     notification.InviteId, notification.SenderDeviceId);
-            }
-        }, cancellationToken)).ToArray();
-
-        await Task.WhenAll(tasks);
+            },
+            cancellationToken);
     }
 }

@@ -37,6 +37,8 @@ public enum MessageOutboxEventKind
 {
     NewMessage = 0,
     ReadBy = 1,
+    /// <summary>Состояние чата в списке (архив, закрепление, «непрочитанный»). Сообщения нет: MessageId = 0.</summary>
+    ChatListStateChanged = 2,
 }
 
 public enum MessageOutboxStatus

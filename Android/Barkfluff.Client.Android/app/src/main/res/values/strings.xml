@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Добавить подпись…</string>
     <string name="share_btn_send">Отправить</string>
     <string name="share_sent_toast">Отправлено в %1$s</string>
+    <string name="share_staging">Добавляем в очередь…</string>
+    <string name="share_sent_toast_short">Добавлено</string>
+    <string name="share_result_uncertain">Результат неизвестен. Проверьте исходящие перед повторной отправкой.</string>
     <string name="share_file_count">%1$d файлов</string>
 
     <!-- Welcome Screen -->
@@ -250,7 +253,7 @@
     <string name="reset_otp_digit_description">Цифра %1$d из 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Поиск чатов</string>
+    <string name="chat_search_hint">Поиск</string>
     <string name="chat_empty_title">Пока что здесь пусто</string>
     <string name="chat_empty_description">Начните диалог, найдя пользователя через поиск</string>
     <string name="btn_new_chat">Новый чат</string>
@@ -259,7 +262,6 @@
     <string name="create_chat_regular">Обычный чат</string>
     <string name="create_chat_group">Групповой чат</string>
     <string name="create_chat_private">Приватный чат</string>
-    <string name="private_chat_password_title">Приватный чат</string>
     <string name="private_chat_password_hint">Общий пароль</string>
     <string name="private_chat_remember_password">Сохранить пароль на устройстве</string>
     <string name="private_chat_lock_description">Приватный чат</string>
@@ -273,15 +275,21 @@
     <string name="create_group_title">Новая группа</string>
     <string name="create_group_name_hint">Название группы</string>
     <string name="create_group_name_required">Введите название группы</string>
-    <string name="create_group_avatar">Добавить обложку</string>
-    <string name="create_group_avatar_selected">Обложка выбрана</string>
-    <string name="create_group_search_members">Найти участников</string>
-    <string name="create_group_members_empty">Участники не выбраны</string>
+    <string name="create_group_avatar">Добавить фото</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Выбрано: %1$d</string>
+    <string name="create_group_selected_title">Выбраны</string>
+    <string name="create_group_select_member">Выбрать участника</string>
+    <string name="create_group_remove_selected_member">Убрать %1$s</string>
     <string name="create_group_members_required">Выберите хотя бы одного участника</string>
     <string name="create_group_confirm">Создать</string>
+    <string name="create_group_next">Далее</string>
+    <string name="create_group_members_title">Участники</string>
+    <string name="create_group_recent_empty">Нет недавних чатов с людьми. Найдите участников через поиск</string>
     <string name="create_group_failed">Не удалось создать группу: %1$s</string>
     <string name="create_group_avatar_failed">Не удалось загрузить обложку</string>
+    <string name="create_group_avatar_missing">Файл обложки недоступен. Выберите изображение ещё раз.</string>
+    <string name="create_group_result_uncertain">Создание группы могло завершиться. Проверьте список чатов, прежде чем повторять попытку.</string>
     <string name="connecting">Соединение…</string>
     <string name="chat_message_hint">Сообщение</string>
     <string name="chat_message_edited">изменено</string>
@@ -333,6 +341,7 @@
     <string name="cd_play">Воспроизвести</string>
     <string name="cd_download">Скачать</string>
     <string name="cd_download_file">Скачать файл</string>
+    <string name="profile_expand_avatar">Развернуть фото профиля</string>
     <string name="cd_open_file">Открыть файл</string>
     <string name="cd_attachment">Вложение</string>
     <string name="cd_remove_background">Удалить фон</string>
@@ -351,20 +360,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Приватный чат</string>
-    <string name="private_chat_description">Шифрование по passphrase. Чат доступен на всех ваших устройствах.</string>
-    <string name="secret_chat_description">End-to-End через Signal Protocol. Привязан к одному устройству собеседника.</string>
-    <string name="encrypted_chat_type">Тип чата</string>
-    <string name="encrypted_chat_type_private">Приватный</string>
-    <string name="encrypted_chat_type_secret">Секретный</string>
-    <string name="encrypted_chat_peer">Собеседник</string>
-    <string name="encrypted_chat_peer_device">Устройство собеседника</string>
-    <string name="encrypted_chat_create">Создать чат</string>
-    <string name="encrypted_chat_new_title">Новый зашифрованный чат</string>
-    <string name="hint_peer_user_id">ID пользователя</string>
-    <string name="hint_passphrase">Passphrase</string>
     <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Сообщите passphrase собеседнику в безопасном канале</string>
-    <string name="encrypted_chat_initial_helper">Будет отправлено вместе с приглашением</string>
-    <string name="hint_first_message">Первое сообщение</string>
     <string name="hint_encrypted_message">Зашифрованное сообщение</string>
     <string name="hint_secret_message">Секретное сообщение</string>
 
@@ -384,14 +380,13 @@
 
     <!-- Search -->
     <string name="search_users_hint">Поиск пользователей</string>
+    <string name="search_recent_profiles_title">Недавние</string>
+    <string name="search_recent_profiles_remove">Удалить из недавних профилей</string>
     <string name="search_nothing_found">Ничего не найдено</string>
     <string name="search_try_different">Попробуйте изменить поисковой запрос</string>
     <string name="search_users_title">Поиск пользователей</string>
     <string name="search_users_prompt_title">Кого ищем?</string>
     <string name="search_users_hint_long">Введите имя, фамилию или username (минимум 3 символа)</string>
-    <string name="search_private_hint">Найти пользователя для приватного чата</string>
-    <string name="search_private_title">Кого добавить в приватный чат?</string>
-    <string name="search_private_description">Выберите пользователя, чтобы начать приватный чат</string>
     <string name="search_too_short">Введите минимум 3 символа</string>
     <string name="search_loading">Ищем пользователей…</string>
     <string name="search_error_title">Не удалось выполнить поиск</string>
@@ -560,6 +555,7 @@
     <string name="security_2fa_setup_title">Настройка 2FA</string>
     <string name="security_enter_code">Введите код</string>
     <string name="security_2fa_enabled">2FA включена</string>
+    <string name="security_second_factor_required">Сначала включите 2FA по приложению, email или Telegram</string>
     <string name="security_2fa_email_title">Подтверждение 2FA по email</string>
     <string name="security_2fa_email_message">Код отправлен на вашу почту</string>
     <string name="security_2fa_email_enabled">2FA по email включена</string>
@@ -599,10 +595,13 @@
     <string name="personalization_blur_strength">Сила размытия</string>
     <string name="personalization_dim_background">Затемнение фона</string>
     <string name="personalization_folders">Папки</string>
-    <string name="personalization_compact_folders">Компактные папки</string>
-    <string name="personalization_compact_folders_subtitle">Показывать только иконку</string>
-    <string name="personalization_folder_tabs_no_outline">Убрать обводку у папок</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Оставить только иконку и подсветку активной папки</string>
+    <string name="personalization_folder_tab_style">Стиль вкладок папок</string>
+    <string name="folder_tab_style_underline">Подчёркивание</string>
+    <string name="folder_tab_style_icon_above">Иконка над названием</string>
+    <string name="folder_tab_style_icon_only">Только иконки</string>
+    <string name="folder_tab_style_tiles">Плитки</string>
+    <string name="folder_tab_style_preview_all">Все</string>
+    <string name="folder_tab_style_preview_work">Работа</string>
     <string name="personalization_exclude_from_all">Убирать чаты из «Все чаты»</string>
     <string name="personalization_exclude_from_all_subtitle">Если чат входит в папку, он не будет показан во вкладке «Все чаты»</string>
     <string name="personalization_main_tabs">Панель вкладок</string>
@@ -817,9 +816,29 @@
     <string name="group_members_count">%1$d участников</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">Нет стикеров</string>
-    <string name="stickers_empty_subtitle">Стикерпаки пока не добавлены</string>
     <string name="stickers_load_failed">Не удалось загрузить стикеры</string>
+    <string name="sticker_recent">Недавние</string>
+    <string name="sticker_add_by_link">Добавить по ссылке</string>
+    <string name="sticker_link_hint">Ссылка или короткое имя набора</string>
+    <string name="sticker_empty_title">Пока нет стикеров</string>
+    <string name="sticker_empty_hint">Нажмите на стикер в чате, чтобы открыть его набор, или вставьте ссылку на набор.</string>
+    <string name="sticker_no_matches">Стикеров нет</string>
+    <string name="sticker_open_pack">Открыть набор</string>
+    <string name="sticker_add_pack">Добавить набор</string>
+    <string name="sticker_remove_pack">Удалить набор</string>
+    <string name="sticker_copy_link">Скопировать ссылку</string>
+    <string name="sticker_link_copied">Скопировано</string>
+    <string name="sticker_pack_added">Набор добавлен</string>
+    <string name="sticker_pack_removed">Набор удалён</string>
+    <string name="sticker_pack_action_failed">Не удалось изменить набор</string>
+    <string name="sticker_pack_limit_exceeded">Достигнут лимит добавленных наборов стикеров</string>
+    <string name="sticker_pack_not_found">Набор стикеров не найден</string>
+    <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
+    <string name="sticker_pack_menu">Действия с набором</string>
+    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
+    <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Ответить</string>
@@ -926,6 +945,7 @@
     <string name="call_livekit_connection_error">Ошибка подключения к LiveKit</string>
     <string name="call_reconnect_attempt">%1$s. Повторная попытка %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Не удалось восстановить соединение</string>
+    <string name="call_process_interrupted">Состояние звонка не удалось восстановить. Проверьте переписку перед новым звонком.</string>
     <string name="call_participant_default">Участник</string>
     <string name="call_mic_disable">Выключить микрофон</string>
     <string name="call_mic_enable">Включить микрофон</string>
@@ -971,6 +991,7 @@
     <string name="call_direction_outgoing">Исходящий</string>
     <string name="call_direction_incoming">Входящий</string>
     <string name="call_accept_failed">Не удалось принять звонок</string>
+    <string name="call_action_result_uncertain">Результат действия со звонком неизвестен. Повторять действие автоматически нельзя.</string>
     <string name="call_server_not_configured">Сервер звонков не настроен</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, видео включено</string>
@@ -993,6 +1014,11 @@
     <string name="notification_me">Я</string>
     <string name="notification_mark_read">Прочитано</string>
     <string name="notification_reply">Ответить</string>
+    <string name="notification_reply_confirm_title">Отправить ответ?</string>
+    <string name="notification_reply_confirm_message">Отправить этот ответ? %1$s</string>
+    <string name="notification_read_confirm_title">Отметить сообщения прочитанными?</string>
+    <string name="notification_read_confirm_message">Отметить прочитанными сообщения до этого уведомления?</string>
+    <string name="notification_action_confirm">Подтвердить</string>
     <string name="notification_reply_hint">Сообщение</string>
     <string name="notification_reply_failed">Не удалось сохранить ответ. Попробуйте ещё раз.</string>
     <string name="notification_reply_queued">В очереди</string>
@@ -1019,6 +1045,7 @@
     <string name="message_send_error">Ошибка отправки: %1$s</string>
     <string name="message_empty">Сообщение не может быть пустым</string>
     <string name="message_edit_error">Ошибка редактирования: %1$s</string>
+    <string name="message_action_requires_network">Для этого действия нужно подключение к ноде.</string>
     <string name="reply_to_author">Ответ %1$s</string>
     <string name="delete_message_title">Удалить сообщение?</string>
     <string name="delete_message_message">Это действие нельзя отменить.</string>
@@ -1048,9 +1075,14 @@
     <string name="attachment_file">Файл</string>
     <string name="attachment_generic">Вложение</string>
     <string name="messages_empty">Нет сообщений</string>
+    <string name="chat_offline_no_network">Нет сети</string>
+    <string name="chat_offline_saved_messages">Нет сети · сохранённые сообщения</string>
+    <string name="chat_offline_no_saved_messages">Нет сети и сохранённых сообщений для этого чата</string>
+    <string name="chat_local_network_status">Интернета нет · локальная нода может быть доступна</string>
+    <string name="chat_local_no_saved_messages">В кеше нет сообщений. Локальная нода может быть доступна.</string>
     <string name="chat_folder_empty_short">Пусто</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Ожидает сети</string>
     <string name="message_deleted">Сообщение удалено</string>
     <string name="message_placeholder">Сообщение</string>
     <string name="forwarded_message">Пересланное сообщение</string>
@@ -1087,29 +1119,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">Нет устройств с prekey-bundle</string>
-    <string name="encrypted_devices_load_failed">Не удалось загрузить устройства: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Введите корректный ID собеседника</string>
-    <string name="encrypted_passphrase_too_short">Passphrase должен быть не короче 6 символов</string>
     <string name="private_chat_created">Приватный чат создан, дождитесь подключения собеседника</string>
     <string name="private_chat_existing_opened">Открыт существующий приватный чат</string>
     <string name="private_chat_create_failed">Не удалось создать чат: %1$s</string>
-    <string name="secret_initial_message_required">Введите первое сообщение</string>
-    <string name="secret_peer_no_devices">У собеседника нет устройств с prekey-bundle</string>
     <string name="secret_invite_sent">Секретный чат отправлен, ждём подтверждения</string>
     <string name="secret_chat_create_failed">Не удалось создать секретный чат: %1$s</string>
     <string name="private_invite_accepted_by_peer">Собеседник принял приватный чат</string>
     <string name="private_invite_declined_by_peer">Собеседник отклонил приватный чат</string>
-    <string name="secret_chat_confirmed">Секретный чат подтверждён</string>
-    <string name="secret_chat_declined_by_peer">Секретный чат отклонён собеседником</string>
     <string name="private_invite_title">Приглашение в приватный чат</string>
     <string name="private_invite_message">Пользователь %1$d пригласил вас в приватный чат. Введите общий passphrase для расшифровки.</string>
-    <string name="secret_invite_title">Приглашение в секретный чат</string>
-    <string name="secret_invite_message">Пользователь %1$d (устройство %2$s) хочет начать секретный чат с этим устройством.\n\nЭто Signal Double Ratchet — сообщения видны только на этом устройстве и не сохраняются на сервере.</string>
     <string name="private_chat_accepted">Приватный чат принят</string>
     <string name="private_chat_accept_failed">Не удалось принять чат: %1$s</string>
-    <string name="secret_chat_started">Секретный чат начат</string>
-    <string name="secret_chat_accept_failed">Не удалось принять: %1$s</string>
     <string name="passphrase_dialog_title">Введите passphrase</string>
     <string name="private_chat_accept_message">Этот чат зашифрован общим паролем. Введите passphrase, чтобы принять запрос.</string>
     <string name="private_chat_unlock_message">Этот чат зашифрован общим паролем. Введите passphrase для расшифровки истории.</string>
@@ -1119,9 +1139,9 @@
     <string name="private_chat_history_load_failed">Не удалось загрузить историю: %1$s</string>
     <string name="private_chat_message_send_failed">Не удалось отправить: %1$s</string>
     <string name="chat_open_failed_detail">Не удалось открыть чат: %1$s</string>
-    <string name="private_chat_password_description">Общий пароль нужен обоим участникам для расшифровки сообщений.</string>
-    <string name="private_chat_password_too_short">Пароль должен содержать не менее 6 символов</string>
     <string name="private_chat_open_failed">Не удалось открыть приватный чат: %1$s</string>
+    <string name="encrypted_chat_create_uncertain_title">Неизвестен результат создания чата</string>
+    <string name="encrypted_chat_create_uncertain">Запрос мог создать чат, но ответ не получен. Проверьте список чатов, прежде чем создавать его снова.</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">Ошибка кропа</string>
@@ -1144,6 +1164,7 @@
     <string name="register_account_confirmed">✓ Аккаунт подтверждён</string>
     <string name="register_token_error">Ошибка создания токена</string>
     <string name="register_photo_selected">Фото выбрано</string>
+    <string name="register_avatar_restore_missing">Не удалось восстановить фото. Выберите его снова или продолжите без фото.</string>
     <string name="register_photo_upload_error">Ошибка загрузки фото: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Код скопирован</string>
@@ -1167,6 +1188,8 @@
     <string name="fast_auth_unknown">Неизвестно</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Ошибка: %1$s</string>
+    <string name="fast_auth_result_uncertain">Результат Fast Auth неизвестен. Проверьте подключённые устройства, прежде чем повторять действие.</string>
+    <string name="fast_auth_qr_expired">Подтверждение прервалось. Отсканируйте QR-код ещё раз.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">Выход из приложения</string>
     <string name="logout_message">Вы действительно хотите выйти?</string>
@@ -1249,10 +1272,12 @@
     <string name="privacy_save_error">Ошибка сохранения</string>
     <string name="folder_chats_empty">Чаты не выбраны</string>
     <string name="folder_save_error">Ошибка сохранения папки</string>
+    <string name="folder_save_uncertain">Папка могла быть создана. Проверьте список папок, прежде чем повторять попытку.</string>
     <string name="folder_delete_title">Удалить папку?</string>
     <string name="folder_delete_message">Чаты не будут удалены, только папка.</string>
     <string name="folder_delete_error">Ошибка удаления</string>
     <string name="group_member_added">Участник добавлен</string>
+    <string name="group_member_result_uncertain">Не удалось подтвердить добавление. Проверьте участников группы, прежде чем повторять действие.</string>
     <string name="group_members_load_error">Ошибка загрузки участников</string>
     <string name="group_remove_member_message">Удалить %1$s из группы?</string>
     <string name="group_name_empty">Название не может быть пустым</string>
@@ -1272,6 +1297,7 @@
     <string name="forward_failed">Не удалось переслать</string>
     <string name="forward_success">Переслано в %1$s</string>
     <string name="forward_partial">Переслано: %1$d, ошибок: %2$d</string>
+    <string name="forward_interrupted">Отправка была прервана. Некоторые сообщения могли быть пересланы.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d чат</item>
         <item quantity="few">%1$d чата</item>
@@ -1286,9 +1312,24 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Ошибка загрузки</string>
+    <string name="media_download_interrupted">Загрузка прервалась. Откройте файл ещё раз, чтобы начать заново.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Удалить из кеша</string>
     <string name="file_not_in_cache">Файл не найден в кеше</string>
+    <string name="offline_media_title">Сохранено офлайн</string>
+    <string name="offline_media_usage">Занято: %1$s из %2$s</string>
+    <string name="offline_media_saves_paused">Лимит ниже занятого объёма. Новые сохранения приостановлены: %1$s из %2$s</string>
+    <string name="offline_media_empty">Сохранённых файлов пока нет</string>
+    <string name="offline_media_limit">Лимит офлайн-хранения</string>
+    <string name="offline_media_limit_value">%1$d МБ</string>
+    <string name="cd_offline_media_limit">Лимит офлайн-хранения: %1$d МБ</string>
+    <string name="offline_media_limit_error">Введите значение от 64 до 4096 МБ</string>
+    <string name="offline_media_save">Сохранить офлайн</string>
+    <string name="offline_media_remove">Удалить сохранённую копию</string>
+    <string name="offline_media_saved">Файл сохранён офлайн</string>
+    <string name="offline_media_removed">Сохранённая копия удалена</string>
+    <string name="offline_media_limit_reached">Недостаточно места в лимите офлайн-хранения</string>
+    <string name="offline_media_save_failed">Не удалось сохранить файл офлайн</string>
     <string name="image_saved_to_gallery">Сохранено в галерею (Pictures/BarkFluff)</string>
     <string name="media_default_video_filename" translatable="false">BarkFluff_%1$d.mp4</string>
     <string name="main_user_search_failed">Ошибка поиска пользователя</string>
@@ -1325,6 +1366,7 @@
     <string name="update_invalid_url">Некорректный адрес обновления</string>
     <string name="update_download_complete">Загрузка завершена</string>
     <string name="update_download_error">Ошибка загрузки</string>
+    <string name="update_download_interrupted">Загрузка прервана. Выберите обновление, чтобы начать снова.</string>
     <string name="update_download_failed">Ошибка загрузки обновления</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1406,6 +1448,7 @@
     <string name="register_login_mode_password_factor">Пароль и второй фактор</string>
     <string name="register_telegram_selected">Telegram будет использован для подтверждения</string>
     <string name="security_recovery_codes_title">Резервные коды</string>
+    <string name="security_action_result_unknown">Не удалось определить результат действия. Проверьте настройки безопасности, прежде чем повторять его.</string>
     <string name="login_mode_title">Способ входа</string>
     <string name="login_mode_password">Пароль</string>
     <string name="login_mode_telegram">Вход через Telegram</string>
@@ -1428,8 +1471,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">Без второго фактора</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Поиск чатов</string>
-    <string name="search_chats_prompt">Найти диалог</string>
+    <string name="search_chats_hint">Поиск</string>
+    <string name="search_chats_prompt">Поиск</string>
     <string name="search_chats_description">Введите имя собеседника или название группы</string>
     <string name="search_chats_updating">Загружаем все диалоги…</string>
     <string name="search_chats_cached">По сохранённым и загруженным чатам. Список может быть неполным.</string>
@@ -1439,6 +1482,7 @@
     <string name="search_chat_secret">Секретный чат</string>
     <string name="search_messages_hint">Поиск сообщений</string>
     <string name="search_tab_chats">Чаты</string>
+    <string name="search_section_users">Пользователи</string>
     <string name="search_tab_messages">Сообщения</string>
     <string name="search_filter_author">Автор</string>
     <string name="search_filter_date">Дата</string>
@@ -1448,6 +1492,8 @@
     <string name="search_messages_description">Введите текст или выберите фильтры. Поиск доступен в обычных диалогах и группах.</string>
     <string name="search_messages_unavailable">Поиск сообщений недоступен</string>
     <string name="search_messages_unavailable_description">Эта нода пока не поддерживает поиск сообщений.</string>
+    <string name="search_only_saved_messages">Только сохранённые сообщения</string>
+    <string name="search_indexing_saved_messages">Обновляем индекс сохранённых сообщений</string>
     <string name="search_load_more">Загрузить ещё</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">Неизвестный автор</string>
@@ -1562,4 +1608,131 @@
     <string name="bft_proxy_node_check_failed">Не удалось проверить сервер через прокси. Прокси выключен; проверьте соединение и повторите попытку.</string>
     <string name="bft_proxy_retry">Повторить подключение</string>
     <string name="bft_proxy_no_direct_beacon">Не найден прямой адрес Beacon. Прокси выключен; выберите сервер для прямого подключения.</string>
+    <!-- Scope-wide outgoing messages screen -->
+    <string name="outgoing_queue_title">Исходящие</string>
+    <string name="outgoing_queue_empty_title">Нет исходящих сообщений</string>
+    <string name="outgoing_queue_empty_message">Здесь появятся сообщения, которые ожидают отправки или требуют внимания.</string>
+    <string name="outgoing_queue_waiting">Ожидает отправки</string>
+    <string name="outgoing_queue_preparing">Подготавливается</string>
+    <string name="outgoing_queue_uploading">Загружается</string>
+    <string name="outgoing_queue_sending">Отправляется</string>
+    <string name="outgoing_queue_failed">Не отправлено</string>
+    <string name="outgoing_queue_reason_network">Нет соединения или сервер временно недоступен. Повторите позже.</string>
+    <string name="outgoing_queue_reason_server">Сервер временно не смог принять сообщение. Повторите позже.</string>
+    <string name="outgoing_queue_reason_auth">Войдите в аккаунт, затем повторите отправку.</string>
+    <string name="outgoing_queue_reason_access">Нет доступа к этому чату.</string>
+    <string name="outgoing_queue_reason_validation">Сервер отклонил сообщение. Проверьте его содержимое.</string>
+    <string name="outgoing_queue_reason_source">Не удалось найти вложение на устройстве.</string>
+    <string name="outgoing_queue_reason_unknown">Не удалось отправить сообщение. Попробуйте повторить.</string>
+    <string name="outgoing_queue_retry">Повторить</string>
+    <string name="outgoing_queue_remove">Убрать</string>
+    <string name="outgoing_queue_remove_title">Убрать из исходящих?</string>
+    <string name="outgoing_queue_remove_message">Это действие действует только на этом устройстве. Если нода уже приняла сообщение, оно останется в чате.</string>
+    <string name="outgoing_queue_open_chat">Открыть чат %1$s</string>
+    <string name="outgoing_queue_message_fallback">Сообщение</string>
+    <string name="outgoing_queue_progress">%1$d%%</string>
+    <string name="outgoing_queue_attachment_count">Вложений: %1$d</string>
+    <string name="outgoing_queue_attachment_photo">Фото</string>
+    <string name="outgoing_queue_attachment_video">Видео</string>
+    <string name="outgoing_queue_attachment_file">Файл</string>
+    <string name="outgoing_queue_attachment_sticker">Стикер</string>
+    <string name="outgoing_queue_attachment_voice">Голосовое сообщение</string>
+    <string name="outgoing_queue_attachment_generic">Вложение</string>
+    <string name="search_federated_not_found_title">Пользователь не найден</string>
+    <string name="search_federated_not_found_description">Проверьте имя пользователя и ноду в адресе.</string>
+    <string name="search_federated_incompatible_title">Нода не поддерживает поиск</string>
+    <string name="search_federated_incompatible_description">На удалённой ноде нужен более новый Federation API.</string>
+    <string name="federated_first_message_hint">Первое сообщение</string>
+    <string name="federated_first_message_accepted">Принято своей нодой</string>
+    <string name="federated_first_message_accepted_waiting">Нода приняла сообщение. Чат пока не удалось открыть; повторная отправка не потребуется.</string>
+    <string name="federated_first_message_rejected">Удалённая нода отклонила сообщение.</string>
+    <string name="federated_status_unknown">Статус федерации неизвестен</string>
+    <string name="federated_status_active">Федеративный чат активен</string>
+    <string name="federated_status_rejected">Удалённая нода отклонила чат</string>
+    <string name="privacy_section_on_device">На этом устройстве</string>
+    <string name="app_lock_screen_title">Приложение заблокировано</string>
+    <string name="app_lock_locked_message">Разблокируйте приложение, чтобы открыть чаты и данные аккаунта.</string>
+    <string name="app_lock_unlock">Разблокировать</string>
+    <string name="app_lock_open_device_settings">Открыть настройки защиты устройства</string>
+    <string name="app_lock_exit">Закрыть приложение</string>
+    <string name="app_lock_auth_title">Разблокировка BarkFluff</string>
+    <string name="app_lock_auth_subtitle">Используйте биометрию или код разблокировки устройства</string>
+    <string name="app_lock_auth_unavailable">Чтобы включить блокировку приложения, настройте код или надёжную биометрию в Android.</string>
+    <string name="app_lock_auth_in_progress">Подтвердите личность в системном окне.</string>
+    <string name="app_lock_auth_failed">Подтверждение не прошло. Попробуйте ещё раз.</string>
+    <string name="app_lock_auth_cancelled">Подтверждение отменено. Приложение остаётся заблокированным.</string>
+    <string name="app_lock_auth_storage_error">Не удалось сохранить разрешение на вход. Приложение остаётся заблокированным.</string>
+    <string name="app_lock_device_security_title">Нужна защита устройства</string>
+    <string name="app_lock_settings_title">Блокировка приложения</string>
+    <string name="app_lock_section_title">Настройки блокировки</string>
+    <string name="app_lock_enable_title">Блокировать приложение</string>
+    <string name="app_lock_enable_summary">Запрашивать подтверждение устройства перед открытием защищённых экранов.</string>
+    <string name="app_lock_timeout_title">Блокировать через</string>
+    <string name="app_lock_timeout_immediately">Сразу</string>
+    <string name="app_lock_timeout_30_seconds">30 секунд</string>
+    <string name="app_lock_timeout_1_minute">1 минуту</string>
+    <string name="app_lock_timeout_5_minutes">5 минут</string>
+    <string name="app_lock_timeout_until_reboot">До перезагрузки телефона</string>
+    <string name="app_lock_hide_text_title">Скрывать текст сообщений</string>
+    <string name="app_lock_hide_text_summary">Скрывать текст сообщений в уведомлениях и списке недавних приложений, пока приложение заблокировано.</string>
+    <string name="app_lock_local_summary">Настройка хранится на этом устройстве. Звонки доступны, пока приложение заблокировано.</string>
+    <string name="app_lock_settings_session_required">Войдите в аккаунт, чтобы изменить блокировку приложения.</string>
+    <string name="app_lock_settings_save_error">Не удалось сохранить настройки блокировки.</string>
+
+    <string name="app_lock_notification_hidden">Сообщение скрыто, пока приложение заблокировано.</string>
+    <string name="app_lock_notification_action_pending">Разблокируйте приложение, чтобы подтвердить действие с уведомлением.</string>
+    <string name="widget_app_locked">Разблокируйте приложение, чтобы открыть чаты.</string>
+    <string name="chat_action_failed">Не удалось выполнить действие</string>
+    <string name="chat_list_action_unsupported">Сервер не поддерживает это действие</string>
+    <string name="chat_pin_limit">Можно закрепить не больше 10 чатов</string>
+    <string name="chat_action_pin">Закрепить</string>
+    <string name="chat_action_unpin">Открепить</string>
+    <string name="chat_action_mark_read">Прочитано</string>
+    <string name="chat_action_mark_unread">Пометить непрочитанным</string>
+    <string name="chat_action_mute">Выключить уведомления</string>
+    <string name="chat_action_unmute">Включить уведомления</string>
+    <string name="chat_action_archive">В архив</string>
+    <string name="chat_action_unarchive">Из архива</string>
+    <string name="chat_action_delete">Удалить чат</string>
+    <string name="chat_action_leave">Покинуть группу</string>
+    <string name="chat_delete_title">Удалить чат?</string>
+    <string name="chat_delete_message">Чат исчезнет из вашего списка.</string>
+    <string name="chat_delete_for_both">Удалить также для %1$s</string>
+    <string name="chat_delete_action">Удалить</string>
+    <string name="chat_leave_title">Покинуть группу?</string>
+    <string name="chat_leave_message">Вы перестанете получать сообщения группы.</string>
+    <string name="chat_leave_action">Покинуть</string>
+    <string name="chat_pinned">Закреплён</string>
+    <string name="archive_title">Архив</string>
+    <string name="archive_empty">В архиве пока пусто</string>
+
+    <string name="new_private_chat_title">Новый приватный чат</string>
+    <string name="new_secret_chat_title">Новый секретный чат</string>
+    <string name="new_chat_change_user">Изменить</string>
+    <string name="new_chat_create_private">Создать приватный чат</string>
+    <string name="new_chat_create_secret">Создать секретный чат</string>
+    <string name="secret_chat_greeting_label">Приветствие</string>
+    <string name="secret_chat_greeting_helper">Необязательно. Собеседник увидит его в приглашении</string>
+    <string name="secret_invite_notification_text">Новое приглашение в секретный чат</string>
+    <string name="secret_invite_incoming_plain">%1$s хочет начать с вами секретный чат</string>
+    <string name="secret_invite_incoming_greeting">%1$s хочет начать с вами секретный чат: «%2$s»</string>
+    <string name="secret_invite_waiting">Ожидает подтверждения</string>
+    <string name="secret_invite_unavailable">Приглашение уже недоступно</string>
+    <string name="secret_invite_reject_failed">Не удалось отклонить приглашение</string>
+    <string name="secret_invite_cancel_title">Отменить приглашение?</string>
+    <string name="secret_invite_cancel_message">Чат пропадёт здесь. Собеседник сможет видеть приглашение до истечения срока, отозвать его нельзя.</string>
+    <string name="secret_invite_cancel_confirm">Отменить приглашение</string>
+    <string name="secret_invite_cancel_failed">Не удалось отменить приглашение</string>
+    <string name="secret_invite_resolved_accepted">Собеседник принял приглашение в секретный чат</string>
+    <string name="secret_invite_resolved_declined">Собеседник отклонил приглашение в секретный чат</string>
+    <string name="secret_chat_icon_description">Секретный чат</string>
+    <string name="privacy_section_chats">Создание чатов</string>
+    <string name="privacy_group_invite_permission">Кто может добавлять меня в группы</string>
+    <string name="privacy_private_chat_permission">Кто может создавать со мной приватный чат</string>
+    <string name="privacy_secret_chat_permission">Кто может создавать со мной секретный чат</string>
+    <string name="encrypted_chat_create_failed_title">Не удалось создать чат</string>
+    <string name="private_chat_privacy_restricted">Пользователь не разрешает создавать с ним приватные чаты.</string>
+    <string name="secret_chat_privacy_restricted">Пользователь не разрешает создавать с ним секретные чаты.</string>
+    <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
+    <string name="secret_chat_invite_refused">Сервер отклонил приглашение. Обновите приложение или попробуйте позже.</string>
 </resources>

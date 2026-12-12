@@ -2,7 +2,6 @@ package com.barkfluff.client.crypto
 
 import android.app.Activity
 import android.text.InputType
-import android.util.Log
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.lifecycle.LifecycleOwner
@@ -12,8 +11,6 @@ import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.ChatActivity
 import com.barkfluff.client.R
 import com.barkfluff.client.utils.showImeAware
-import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.grpc.RealtimeService.ScopedSecretChatInvite
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.textfield.TextInputEditText
@@ -21,17 +18,16 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 
 /**
- * Слушатель входящих E2E-инвайтов и резолюций. Регистрируется из MainActivity (lifecycle-aware)
+ * Слушатель входящих приватных инвайтов и резолюций. Регистрируется из MainActivity (lifecycle-aware)
  * и показывает MaterialAlertDialog при получении событий из RealtimeService.
  *
  *  - PrivateChatInviteEvent → запрос passphrase, AcceptPrivateChat / RejectPrivateChat
  *  - PrivateChatInviteResolutionEvent → Toast («собеседник принял/отклонил»)
- *  - SecretChatInviteEvent → scope-checked диалог Принять/Отклонить и локальное создание SecretChat
- *  - SecretChatInviteResolutionEvent → уведомление о результате для текущего устройства
+ *
+ * Входящие секретные инвайты не показываются диалогом: они сохраняются в списке чатов
+ * (см. BarkFluffApplication и SecretChatRepository.receiveIncomingInvite).
  */
 object EncryptedInviteHandler {
-
-    private const val TAG = "EncryptedInvite"
 
     fun attach(activity: Activity, owner: LifecycleOwner) {
         val app = activity.applicationContext as BarkFluffApplication
@@ -47,24 +43,6 @@ object EncryptedInviteHandler {
                     if (res.accepted) R.string.private_invite_accepted_by_peer else R.string.private_invite_declined_by_peer
                 )
                 Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
-            }
-        }
-        owner.lifecycleScope.launch {
-            app.realtimeService.scopedSecretChatInvites.collect { scoped ->
-                if (isCurrentScope(activity, scoped.scopeId) && GlobalParam(activity).secretChatsEnabled) {
-                    showSecretInviteDialog(activity, scoped)
-                }
-            }
-        }
-        owner.lifecycleScope.launch {
-            app.realtimeService.scopedSecretChatResolutions.collect { scoped ->
-                if (isCurrentScope(activity, scoped.scopeId)) {
-                    Toast.makeText(
-                        activity,
-                        if (scoped.event.accepted) R.string.secret_chat_confirmed else R.string.secret_chat_declined_by_peer,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
             }
         }
     }
@@ -142,67 +120,4 @@ object EncryptedInviteHandler {
             app.privateChatRepository.rejectPrivateChat(chatId)
         }
     }
-
-    private fun showSecretInviteDialog(activity: Activity, scoped: ScopedSecretChatInvite) {
-        if (!isCurrentScope(activity, scoped.scopeId) || !GlobalParam(activity).secretChatsEnabled) return
-        val invite = scoped.event
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.secret_invite_title)
-            .setMessage(
-                activity.getString(
-                    R.string.secret_invite_message,
-                    invite.senderUserId,
-                    invite.senderDeviceId.take(8)
-                )
-            )
-            .setCancelable(false)
-            .setPositiveButton(R.string.private_chat_invite_accept) { _, _ -> acceptSecret(activity, scoped) }
-            .setNegativeButton(R.string.private_chat_invite_decline) { _, _ -> rejectSecret(activity, scoped) }
-            .show()
-    }
-
-    private fun acceptSecret(activity: Activity, scoped: ScopedSecretChatInvite) {
-        if (!isCurrentScope(activity, scoped.scopeId)) return
-        val invite = scoped.event
-        val app = activity.applicationContext as BarkFluffApplication
-        (activity as? LifecycleOwner)?.lifecycleScope?.launch {
-            if (!isCurrentScope(activity, scoped.scopeId)) return@launch
-            val result = app.secretChatRepository.acceptIncomingInvite(
-                inviteId = invite.inviteId,
-                senderUserId = invite.senderUserId,
-                senderDeviceId = invite.senderDeviceId,
-                initialEnvelope = invite.initialEnvelope.toByteArray()
-            )
-            result.onSuccess { (chat, plaintext) ->
-                if (!isCurrentScope(activity, scoped.scopeId)) return@onSuccess
-                E2EBootstrap.ensurePrekeyBundleRegistered(activity.applicationContext)
-                if (!isCurrentScope(activity, scoped.scopeId)) return@onSuccess
-                Toast.makeText(activity, R.string.secret_chat_started, Toast.LENGTH_SHORT).show()
-                activity.startActivity(ChatActivity.secretChatIntent(
-                    activity,
-                    secretChatId = chat.id,
-                ))
-            }.onFailure {
-                Log.w(TAG, "acceptSecret failed", it)
-                Toast.makeText(
-                    activity,
-                    activity.getString(R.string.secret_chat_accept_failed, it.message.orEmpty()),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
-    private fun rejectSecret(activity: Activity, scoped: ScopedSecretChatInvite) {
-        if (!isCurrentScope(activity, scoped.scopeId)) return
-        val app = activity.applicationContext as BarkFluffApplication
-        (activity as? LifecycleOwner)?.lifecycleScope?.launch {
-            if (isCurrentScope(activity, scoped.scopeId)) {
-                app.secretChatRepository.rejectIncomingInvite(scoped.event.inviteId)
-            }
-        }
-    }
-
-    private fun isCurrentScope(activity: Activity, scopeId: String): Boolean =
-        CryptoStoreScope.from(GlobalParam(activity))?.scopeId == scopeId
 }

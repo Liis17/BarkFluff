@@ -29,7 +29,7 @@ public class ChatFolderStorage
             .FirstOrDefaultAsync(f => f.OwnerUserId == userId && f.FolderId == folderId);
     }
 
-    public async Task<ChatFolder> CreateAsync(long userId, string folderName, string? folderIcon)
+    public async Task<ChatFolder> CreateAsync(long userId, string folderName, string? folderIcon, string? folderIconKey = null)
     {
         var maxSortOrder = await _usersContext.ChatFolders
             .Where(f => f.OwnerUserId == userId)
@@ -42,6 +42,7 @@ public class ChatFolderStorage
             FolderId = Guid.NewGuid(),
             FolderName = folderName,
             FolderIcon = folderIcon,
+            FolderIconKey = folderIconKey,
             ChatList = [],
             SortOrder = maxSortOrder + 1,
         };
@@ -58,7 +59,9 @@ public class ChatFolderStorage
         bool updateIcon,
         string? folderIcon,
         bool updateChatList,
-        Guid[]? chatList)
+        Guid[]? chatList,
+        bool updateIconKey = false,
+        string? folderIconKey = null)
     {
         var folder = await GetByFolderIdAsync(userId, folderId);
         if (folder is null)
@@ -74,6 +77,11 @@ public class ChatFolderStorage
         if (updateIcon)
         {
             folder.FolderIcon = string.IsNullOrEmpty(folderIcon) ? null : folderIcon;
+        }
+
+        if (updateIconKey)
+        {
+            folder.FolderIconKey = folderIconKey;
         }
 
         if (updateChatList)

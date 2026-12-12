@@ -1,8 +1,5 @@
 namespace BarkFluff.Updates.Features.Shared;
 
-using System.Collections.Concurrent;
-using System.Threading;
-
 using Grpc.Core;
 
 /// <summary>
@@ -13,46 +10,19 @@ using Grpc.Core;
 public abstract class UserStreamSubscriptionsBase<TEvent>
     where TEvent : class
 {
-    private readonly ConcurrentDictionary<long, ConcurrentDictionary<Guid, IServerStreamWriter<TEvent>>> _userSubscriptions = new();
-    private long _activeSubscriptionsCount;
+    private readonly StreamSubscriptionsStore<long, TEvent> _subscriptions = new();
 
-    public long ActiveCount => Interlocked.Read(ref _activeSubscriptionsCount);
+    public long ActiveCount => _subscriptions.ActiveCount;
 
     public Guid RegisterSubscription(long userId, IServerStreamWriter<TEvent> responseStream)
-    {
-        var subscriptionId = Guid.NewGuid();
-        var userStreams = _userSubscriptions.GetOrAdd(userId,
-            _ => new ConcurrentDictionary<Guid, IServerStreamWriter<TEvent>>());
-        userStreams[subscriptionId] = responseStream;
-        Interlocked.Increment(ref _activeSubscriptionsCount);
-        return subscriptionId;
-    }
+        => _subscriptions.Register(userId, responseStream);
 
     public void RemoveSubscription(long userId, Guid subscriptionId)
-    {
-        if (!_userSubscriptions.TryGetValue(userId, out var userStreams))
-        {
-            return;
-        }
+        => _subscriptions.Remove(userId, subscriptionId);
 
-        if (userStreams.TryRemove(subscriptionId, out _))
-        {
-            Interlocked.Decrement(ref _activeSubscriptionsCount);
-        }
+    public StreamSubscription<TEvent> GetSubscription(long userId, Guid subscriptionId)
+        => _subscriptions.Get(userId, subscriptionId);
 
-        if (userStreams.IsEmpty)
-        {
-            _userSubscriptions.TryRemove(userId, out _);
-        }
-    }
-
-    public IEnumerable<IServerStreamWriter<TEvent>> GetUserStreams(long userId)
-    {
-        if (_userSubscriptions.TryGetValue(userId, out var userStreams))
-        {
-            return userStreams.Values.ToList();
-        }
-
-        return Array.Empty<IServerStreamWriter<TEvent>>();
-    }
+    public IEnumerable<StreamSubscription<TEvent>> GetUserStreams(long userId)
+        => _subscriptions.GetAll(userId);
 }

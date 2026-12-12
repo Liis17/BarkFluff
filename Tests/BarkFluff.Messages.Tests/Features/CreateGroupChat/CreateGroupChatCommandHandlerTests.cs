@@ -24,6 +24,7 @@ public class CreateGroupChatCommandHandlerTests
         _usersClient = new Mock<UsersServerApi.UsersServerApiClient>();
         _usersClient.Setup(c => c.ListByIdsAsync(It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
             .Returns(TestHelper.CreateAsyncCall(new ListByIdsResponse()));
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings());
         _queueSender = new MessageQueueSender(_h.PublishEndpointMock.Object);
     }
 
@@ -53,6 +54,30 @@ public class CreateGroupChatCommandHandlerTests
         var act = () => handler.Handle(new CreateGroupChatCommand { Title = "Group", UserIds = [2] }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserUnavailableException>();
+        _h.DbContext.Chats.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_ParticipantForbidsGroupInvites_RejectsWholeRequest()
+    {
+        _usersClient.Setup(c => c.ListByIdsAsync(It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new ListByIdsResponse
+            {
+                Users =
+                {
+                    new User { Id = 2, AccountStatus = AccountStatus.Active },
+                    new User { Id = 3, AccountStatus = AccountStatus.Active },
+                }
+            }));
+        TestHelper.SetupUserPrivacy(_usersClient, userId => new PrivacySettings
+        {
+            GroupInvitePermission = userId == 3 ? ProfileFieldVisibility.None : ProfileFieldVisibility.All
+        });
+        var handler = CreateHandler(1);
+
+        var act = () => handler.Handle(new CreateGroupChatCommand { Title = "Group", UserIds = [2, 3] }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserPrivacyRestrictedException>();
         _h.DbContext.Chats.Should().BeEmpty();
     }
 

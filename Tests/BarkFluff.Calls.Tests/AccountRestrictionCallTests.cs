@@ -1,5 +1,5 @@
 using BarkFluff.Calls.Domain;
-using BarkFluff.Calls.Features.CallLifecycle;
+using BarkFluff.Calls.Host;
 using BarkFluff.Calls.Services;
 using BarkFluff.Proto.Calls;
 using BarkFluff.Proto.Users;
@@ -23,11 +23,11 @@ public class AccountRestrictionCallTests
             new CallQualityStore(),
             usersClient: usersClient);
 
-        var act = () => service.InitiateAsync(new InitiateCallRequest
+        var act = () => service.InitiateCall(new InitiateCallRequest
         {
             CalleeUserId = 2,
             MediaType = CallMediaType.CallMediaAudio
-        }, CancellationToken.None);
+        }, TestHelper.CreateCallContext());
 
         await act.Should().ThrowAsync<UserUnavailableException>();
         db.CallSessions.Should().BeEmpty();
@@ -46,7 +46,7 @@ public class AccountRestrictionCallTests
             deviceId: Guid.NewGuid().ToString(),
             usersClient: CreateUsersClient(AccountStatus.PendingDeletion));
 
-        var act = () => service.AcceptAsync(call.Id.ToString(), CancellationToken.None);
+        var act = () => service.AcceptCall(new AcceptCallRequest { CallId = call.Id.ToString() }, TestHelper.CreateCallContext());
 
         await act.Should().ThrowAsync<UserUnavailableException>();
         (await db.CallSessions.FindAsync(call.Id))!.Status.Should().Be(CallStatus.Ringing);
@@ -65,7 +65,7 @@ public class AccountRestrictionCallTests
             deviceId: Guid.NewGuid().ToString(),
             usersClient: CreateUsersClient(AccountStatus.Blocked));
 
-        var act = () => service.JoinAsync(call.Id.ToString(), CancellationToken.None);
+        var act = () => service.JoinCall(new JoinCallRequest { CallId = call.Id.ToString() }, TestHelper.CreateCallContext());
 
         await act.Should().ThrowAsync<UserUnavailableException>();
     }

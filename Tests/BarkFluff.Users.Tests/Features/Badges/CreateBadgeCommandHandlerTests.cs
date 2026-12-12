@@ -19,7 +19,7 @@ public class CreateBadgeCommandHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_ValidData_CreatesBadge()
     {
-        var handler = new CreateBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<CreateBadgeCommandHandler>());
+        var handler = new CreateBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<CreateBadgeCommandHandler>());
 
         var result = await handler.Handle(new CreateBadgeCommand
         {

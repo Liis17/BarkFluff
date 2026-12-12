@@ -56,6 +56,9 @@ public class PrivacyStorage
         privacy.SearchVisible = updated.SearchVisible;
         privacy.OnlineVisibility = updated.OnlineVisibility;
         privacy.DenyFederatedDm = updated.DenyFederatedDm;
+        privacy.GroupInvitePermission = updated.GroupInvitePermission;
+        privacy.PrivateChatPermission = updated.PrivateChatPermission;
+        privacy.SecretChatPermission = updated.SecretChatPermission;
 
         await _usersContext.SaveChangesAsync();
         return privacy;

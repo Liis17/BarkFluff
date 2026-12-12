@@ -4,11 +4,14 @@
 #   make generate    - сгенерировать Swift код
 #   make clean       - удалить сгенерированные файлы
 
-PROTO_DIR = ../../Protos
+# Контракт берётся напрямую из Shared/BarkFluff.Proto, без копии в Mac/.
+PROTO_DIR = ../../../../Shared/BarkFluff.Proto
 OUT_DIR = Sources/BFProto/Generated
 
-# Все proto файлы
-PROTO_FILES = $(wildcard $(PROTO_DIR)/*.proto)
+# Клиентские proto; серверные (federation, bots, settings_setup) клиенту не нужны.
+PROTO_NAMES = shared beacon_api calls_api configuration_api developers_api fast_auth_api files_api \
+	identity_api messages_api navigator_api onliner_api updates_api users_api
+PROTO_FILES = $(addprefix $(PROTO_DIR)/,$(addsuffix .proto,$(PROTO_NAMES)))
 
 .PHONY: generate clean
 

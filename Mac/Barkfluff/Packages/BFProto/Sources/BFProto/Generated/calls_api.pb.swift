@@ -199,6 +199,78 @@ public enum Barkfluff_Calls_CallAudioQuality: SwiftProtobuf.Enum, Swift.CaseIter
 
 }
 
+public enum Barkfluff_Calls_CallHistoryFilter: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case callHistoryAll // = 0
+  case callHistoryMissed // = 1
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .callHistoryAll
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .callHistoryAll
+    case 1: self = .callHistoryMissed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .callHistoryAll: return 0
+    case .callHistoryMissed: return 1
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Calls_CallHistoryFilter] = [
+    .callHistoryAll,
+    .callHistoryMissed,
+  ]
+
+}
+
+public enum Barkfluff_Calls_CallDirection: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unknown // = 0
+  case incoming // = 1
+  case outgoing // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unknown
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unknown
+    case 1: self = .incoming
+    case 2: self = .outgoing
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unknown: return 0
+    case .incoming: return 1
+    case .outgoing: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Calls_CallDirection] = [
+    .unknown,
+    .incoming,
+    .outgoing,
+  ]
+
+}
+
 /// ── Инициация ──────────────────────────────────────────────
 public struct Barkfluff_Calls_InitiateCallRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -595,6 +667,163 @@ public struct Barkfluff_Calls_CallAudioQualityChangedEvent: Sendable {
   public init() {}
 }
 
+/// ── История звонков ────────────────────────────────────────
+public struct Barkfluff_Calls_ListCallHistoryRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var filter: Barkfluff_Calls_CallHistoryFilter = .callHistoryAll
+
+  /// макс 50
+  public var limit: Int32 = 0
+
+  /// курсор: вернуть звонки старше этого момента (пусто = с начала)
+  public var beforeStartedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_beforeStartedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_beforeStartedAt = newValue}
+  }
+  /// Returns true if `beforeStartedAt` has been explicitly set.
+  public var hasBeforeStartedAt: Bool {self._beforeStartedAt != nil}
+  /// Clears the value of `beforeStartedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearBeforeStartedAt() {self._beforeStartedAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _beforeStartedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Calls_ListCallHistoryResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var items: [Barkfluff_Calls_CallHistoryItem] = []
+
+  /// есть ли более старые записи за курсором
+  public var hasMore_p: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Calls_CallHistoryItem: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var callID: String = String()
+
+  /// пусто для личного
+  public var chatID: String = String()
+
+  /// собеседник для личного (0 для группового)
+  public var peerUserID: Int64 = 0
+
+  public var isGroup: Bool = false
+
+  public var mediaType: Barkfluff_Calls_CallMediaType = .unknown
+
+  public var direction: Barkfluff_Calls_CallDirection = .unknown
+
+  public var endReason: Barkfluff_Calls_CallEndReason = .unknown
+
+  public var startedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_startedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_startedAt = newValue}
+  }
+  /// Returns true if `startedAt` has been explicitly set.
+  public var hasStartedAt: Bool {self._startedAt != nil}
+  /// Clears the value of `startedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearStartedAt() {self._startedAt = nil}
+
+  /// null, если не приняли
+  public var answeredAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_answeredAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_answeredAt = newValue}
+  }
+  /// Returns true if `answeredAt` has been explicitly set.
+  public var hasAnsweredAt: Bool {self._answeredAt != nil}
+  /// Clears the value of `answeredAt`. Subsequent reads from it will return its default value.
+  public mutating func clearAnsweredAt() {self._answeredAt = nil}
+
+  public var endedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_endedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_endedAt = newValue}
+  }
+  /// Returns true if `endedAt` has been explicitly set.
+  public var hasEndedAt: Bool {self._endedAt != nil}
+  /// Clears the value of `endedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearEndedAt() {self._endedAt = nil}
+
+  public var durationSeconds: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _startedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _answeredAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _endedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// ── Активные звонки (для join-баннера) ─────────────────────
+public struct Barkfluff_Calls_GetActiveCallsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Calls_GetActiveCallsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var calls: [Barkfluff_Calls_ActiveCallItem] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Calls_ActiveCallItem: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var callID: String = String()
+
+  public var chatID: String = String()
+
+  public var mediaType: Barkfluff_Calls_CallMediaType = .unknown
+
+  public var startedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_startedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_startedAt = newValue}
+  }
+  /// Returns true if `startedAt` has been explicitly set.
+  public var hasStartedAt: Bool {self._startedAt != nil}
+  /// Clears the value of `startedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearStartedAt() {self._startedAt = nil}
+
+  public var participantUserIds: [Int64] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _startedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate let _protobuf_package = "barkfluff.calls"
@@ -613,6 +842,14 @@ extension Barkfluff_Calls_ParticipantAction: SwiftProtobuf._ProtoNameProviding {
 
 extension Barkfluff_Calls_CallAudioQuality: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CALL_AUDIO_QUALITY_AUTO\0\u{1}CALL_AUDIO_QUALITY_LOW\0\u{1}CALL_AUDIO_QUALITY_MEDIUM\0\u{1}CALL_AUDIO_QUALITY_HIGH\0")
+}
+
+extension Barkfluff_Calls_CallHistoryFilter: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CALL_HISTORY_ALL\0\u{1}CALL_HISTORY_MISSED\0")
+}
+
+extension Barkfluff_Calls_CallDirection: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CALL_DIRECTION_UNKNOWN\0\u{1}CALL_DIRECTION_INCOMING\0\u{1}CALL_DIRECTION_OUTGOING\0")
 }
 
 extension Barkfluff_Calls_InitiateCallRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -1407,6 +1644,283 @@ extension Barkfluff_Calls_CallAudioQualityChangedEvent: SwiftProtobuf.Message, S
     if lhs.callID != rhs.callID {return false}
     if lhs.quality != rhs.quality {return false}
     if lhs.changedByUserID != rhs.changedByUserID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_ListCallHistoryRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListCallHistoryRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}filter\0\u{1}limit\0\u{3}before_started_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.filter) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.limit) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._beforeStartedAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.filter != .callHistoryAll {
+      try visitor.visitSingularEnumField(value: self.filter, fieldNumber: 1)
+    }
+    if self.limit != 0 {
+      try visitor.visitSingularInt32Field(value: self.limit, fieldNumber: 2)
+    }
+    try { if let v = self._beforeStartedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_ListCallHistoryRequest, rhs: Barkfluff_Calls_ListCallHistoryRequest) -> Bool {
+    if lhs.filter != rhs.filter {return false}
+    if lhs.limit != rhs.limit {return false}
+    if lhs._beforeStartedAt != rhs._beforeStartedAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_ListCallHistoryResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListCallHistoryResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}items\0\u{3}has_more\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.items) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.hasMore_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.items.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.items, fieldNumber: 1)
+    }
+    if self.hasMore_p != false {
+      try visitor.visitSingularBoolField(value: self.hasMore_p, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_ListCallHistoryResponse, rhs: Barkfluff_Calls_ListCallHistoryResponse) -> Bool {
+    if lhs.items != rhs.items {return false}
+    if lhs.hasMore_p != rhs.hasMore_p {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_CallHistoryItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CallHistoryItem"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}call_id\0\u{3}chat_id\0\u{3}peer_user_id\0\u{3}is_group\0\u{3}media_type\0\u{1}direction\0\u{3}end_reason\0\u{3}started_at\0\u{3}answered_at\0\u{3}ended_at\0\u{3}duration_seconds\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.callID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.peerUserID) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.isGroup) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.mediaType) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.direction) }()
+      case 7: try { try decoder.decodeSingularEnumField(value: &self.endReason) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._startedAt) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._answeredAt) }()
+      case 10: try { try decoder.decodeSingularMessageField(value: &self._endedAt) }()
+      case 11: try { try decoder.decodeSingularInt64Field(value: &self.durationSeconds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.callID.isEmpty {
+      try visitor.visitSingularStringField(value: self.callID, fieldNumber: 1)
+    }
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
+    if self.peerUserID != 0 {
+      try visitor.visitSingularInt64Field(value: self.peerUserID, fieldNumber: 3)
+    }
+    if self.isGroup != false {
+      try visitor.visitSingularBoolField(value: self.isGroup, fieldNumber: 4)
+    }
+    if self.mediaType != .unknown {
+      try visitor.visitSingularEnumField(value: self.mediaType, fieldNumber: 5)
+    }
+    if self.direction != .unknown {
+      try visitor.visitSingularEnumField(value: self.direction, fieldNumber: 6)
+    }
+    if self.endReason != .unknown {
+      try visitor.visitSingularEnumField(value: self.endReason, fieldNumber: 7)
+    }
+    try { if let v = self._startedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    try { if let v = self._answeredAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    try { if let v = self._endedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    } }()
+    if self.durationSeconds != 0 {
+      try visitor.visitSingularInt64Field(value: self.durationSeconds, fieldNumber: 11)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_CallHistoryItem, rhs: Barkfluff_Calls_CallHistoryItem) -> Bool {
+    if lhs.callID != rhs.callID {return false}
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.peerUserID != rhs.peerUserID {return false}
+    if lhs.isGroup != rhs.isGroup {return false}
+    if lhs.mediaType != rhs.mediaType {return false}
+    if lhs.direction != rhs.direction {return false}
+    if lhs.endReason != rhs.endReason {return false}
+    if lhs._startedAt != rhs._startedAt {return false}
+    if lhs._answeredAt != rhs._answeredAt {return false}
+    if lhs._endedAt != rhs._endedAt {return false}
+    if lhs.durationSeconds != rhs.durationSeconds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_GetActiveCallsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetActiveCallsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedStringField(value: &self.chatIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.chatIds, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_GetActiveCallsRequest, rhs: Barkfluff_Calls_GetActiveCallsRequest) -> Bool {
+    if lhs.chatIds != rhs.chatIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_GetActiveCallsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetActiveCallsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}calls\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.calls) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.calls.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.calls, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_GetActiveCallsResponse, rhs: Barkfluff_Calls_GetActiveCallsResponse) -> Bool {
+    if lhs.calls != rhs.calls {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Calls_ActiveCallItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ActiveCallItem"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}call_id\0\u{3}chat_id\0\u{3}media_type\0\u{3}started_at\0\u{3}participant_user_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.callID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.mediaType) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._startedAt) }()
+      case 5: try { try decoder.decodeRepeatedInt64Field(value: &self.participantUserIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.callID.isEmpty {
+      try visitor.visitSingularStringField(value: self.callID, fieldNumber: 1)
+    }
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
+    if self.mediaType != .unknown {
+      try visitor.visitSingularEnumField(value: self.mediaType, fieldNumber: 3)
+    }
+    try { if let v = self._startedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if !self.participantUserIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.participantUserIds, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Calls_ActiveCallItem, rhs: Barkfluff_Calls_ActiveCallItem) -> Bool {
+    if lhs.callID != rhs.callID {return false}
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.mediaType != rhs.mediaType {return false}
+    if lhs._startedAt != rhs._startedAt {return false}
+    if lhs.participantUserIds != rhs.participantUserIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -42,13 +42,22 @@ public class NewMessageConsumer : IConsumer<NewMessageEvent>
             var message = Message.Parser.ParseFrom(context.Message.Message);
 
             _logger.LogDebug(
+                "New message event consumed. EventId={EventId}, MessageId={MessageId}, PushDeliveryVersion={PushDeliveryVersion}",
+                context.Message.EventId, message.Id, context.Message.PushDeliveryVersion);
+
+            _logger.LogDebug(
                 "Парсинг сообщения {MessageId} для чата {ChatId} успешен",
                 message.Id,
                 context.Message.ChatId
             );
 
             // Публикуем уведомление через MediatR
-            await _mediator.Publish(new NewMessageNotification(message, context.Message.ChatMembers, context.Message.ChatId));
+            await _mediator.Publish(new NewMessageNotification(
+                message,
+                context.Message.ChatMembers,
+                context.Message.ChatId,
+                context.Message.PushDeliveryVersion,
+                context.Message.LocalOriginAt));
 
             _logger.LogInformation(
                 "Уведомление о новом сообщении {MessageId} опубликовано через MediatR",

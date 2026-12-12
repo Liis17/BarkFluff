@@ -186,6 +186,21 @@ class ChatScrollDecisionTest {
         assertFalse(decide(committed, appended, wasAtBottom = false).scrollToBottom)
     }
 
+    @Test fun backgroundCatchUpPreservesSearchOrMidHistoryAnchorForOwnTail() {
+        val committed = listOf(message(100, peerId))
+        val appended = listOf(message(100, peerId), message(101, ownUserId))
+
+        val decision = ChatScrollDecision.decide(
+            committed = committed,
+            next = appended,
+            currentUserId = ownUserId,
+            wasAtBottom = false,
+            preserveScrollAnchor = true,
+        )
+
+        assertFalse(decision.scrollToBottom)
+    }
+
     private fun decide(
         committed: List<MessageItem>,
         next: List<MessageItem>,

@@ -61,6 +61,7 @@ public class ServerRegistrationService : BackgroundService
                 {
                     WebEndpoint = webEndpoint,
                     FilesMediaEndpoint = filesMediaEndpoint,
+                    StatusEndpoint = serverProps.StatusEndpoint?.Trim() ?? string.Empty,
                     Name = serverProps.Name,
                     Description = serverProps.Description,
                     ServerPublicName = serverProps.PublicName ?? string.Empty,

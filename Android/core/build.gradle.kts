@@ -18,6 +18,15 @@ val filteredBcprov = tasks.register<Zip>("filterBftBcprov") {
     destinationDirectory.set(layout.buildDirectory.dir("intermediates/bftBcprov"))
 }
 
+// Клиентские контракты; серверные proto (federation, bots, settings_setup) клиенту не нужны.
+// Список повторён в CLIENTS['android'] в .github/scripts/ci_plan.py.
+val sharedProtoFiles = listOf(
+    "shared.proto", "beacon_api.proto", "calls_api.proto", "configuration_api.proto",
+    "developers_api.proto", "fast_auth_api.proto", "files_api.proto", "identity_api.proto",
+    "messages_api.proto", "navigator_api.proto", "onliner_api.proto", "updates_api.proto",
+    "users_api.proto",
+)
+
 android {
     namespace = "com.barkfluff.client.core"
     compileSdk = 36
@@ -51,6 +60,12 @@ android {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
     }
+    // Контракт берётся напрямую из Shared/BarkFluff.Proto, без копии в модуле.
+    (sourceSets.getByName("main") as ExtensionAware).extensions
+        .getByName<SourceDirectorySet>("proto").apply {
+            srcDir(rootProject.file("../Shared/BarkFluff.Proto"))
+            include(sharedProtoFiles)
+        }
     sourceSets.getByName("test").java.srcDir("src/testSupport/java")
     sourceSets.getByName("test").resources.srcDir("src/testSupport/resources")
     sourceSets.getByName("test").resources.srcDir(rootProject.file("../Docs/bft"))
@@ -123,6 +138,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.7.0")

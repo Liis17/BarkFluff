@@ -195,6 +195,46 @@ public enum Barkfluff_Shared_ChatType: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+/// Состояние приглашения в приватный чат. Нужно клиенту, чтобы не предлагать
+/// отправку до принятия приглашения второй стороной.
+public enum Barkfluff_Shared_PrivateChatInviteState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case pending // = 0
+  case accepted // = 1
+  case rejected // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .pending
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .pending
+    case 1: self = .accepted
+    case 2: self = .rejected
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .pending: return 0
+    case .accepted: return 1
+    case .rejected: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Shared_PrivateChatInviteState] = [
+    .pending,
+    .accepted,
+    .rejected,
+  ]
+
+}
+
 public struct Barkfluff_Shared_PageRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -211,63 +251,168 @@ public struct Barkfluff_Shared_PageRequest: Sendable {
   public init() {}
 }
 
-public struct Barkfluff_Shared_Message: Sendable {
+public struct Barkfluff_Shared_Message: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Идетификатор сообщения
-  public var id: Int64 = 0
+  public var id: Int64 {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   /// Идентификатор отправителя
-  public var senderID: Int64 = 0
+  public var senderID: Int64 {
+    get {_storage._senderID}
+    set {_uniqueStorage()._senderID = newValue}
+  }
 
   /// Идентификатор пользователей, которые прочитали сообщение
-  public var readBy: [Int64] = []
+  public var readBy: [Int64] {
+    get {_storage._readBy}
+    set {_uniqueStorage()._readBy = newValue}
+  }
 
   /// Дата отправки сообщения
   public var sentAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_sentAt = newValue}
+    get {_storage._sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._sentAt = newValue}
   }
   /// Returns true if `sentAt` has been explicitly set.
-  public var hasSentAt: Bool {self._sentAt != nil}
+  public var hasSentAt: Bool {_storage._sentAt != nil}
   /// Clears the value of `sentAt`. Subsequent reads from it will return its default value.
-  public mutating func clearSentAt() {self._sentAt = nil}
+  public mutating func clearSentAt() {_uniqueStorage()._sentAt = nil}
 
   /// Содержимое сообщения
   public var content: Barkfluff_Shared_MessageContent {
-    get {_content ?? Barkfluff_Shared_MessageContent()}
-    set {_content = newValue}
+    get {_storage._content ?? Barkfluff_Shared_MessageContent()}
+    set {_uniqueStorage()._content = newValue}
   }
   /// Returns true if `content` has been explicitly set.
-  public var hasContent: Bool {self._content != nil}
+  public var hasContent: Bool {_storage._content != nil}
   /// Clears the value of `content`. Subsequent reads from it will return its default value.
-  public mutating func clearContent() {self._content = nil}
+  public mutating func clearContent() {_uniqueStorage()._content = nil}
 
   /// Тип сообщения
-  public var type: Barkfluff_Shared_MessageContentType = .unknown
+  public var type: Barkfluff_Shared_MessageContentType {
+    get {_storage._type}
+    set {_uniqueStorage()._type = newValue}
+  }
 
   /// Признак того что сообщение было отредактировано
-  public var isEdited: Bool = false
+  public var isEdited: Bool {
+    get {_storage._isEdited}
+    set {_uniqueStorage()._isEdited = newValue}
+  }
 
   /// Дата последней правки сообщения
   public var editedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_editedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_editedAt = newValue}
+    get {_storage._editedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._editedAt = newValue}
   }
   /// Returns true if `editedAt` has been explicitly set.
-  public var hasEditedAt: Bool {self._editedAt != nil}
+  public var hasEditedAt: Bool {_storage._editedAt != nil}
   /// Clears the value of `editedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearEditedAt() {self._editedAt = nil}
+  public mutating func clearEditedAt() {_uniqueStorage()._editedAt = nil}
+
+  /// Глобальный ID сообщения в федеративном чате (uuid; пусто для локальных)
+  public var federatedID: String {
+    get {_storage._federatedID}
+    set {_uniqueStorage()._federatedID = newValue}
+  }
+
+  /// UUID автора (пусто до включения федерации)
+  public var senderUuid: String {
+    get {_storage._senderUuid}
+    set {_uniqueStorage()._senderUuid = newValue}
+  }
+
+  /// UUID remote-участников, прочитавших сообщение (FederatedReadStates; рендер — Фаза 5)
+  public var federatedReadBy: [String] {
+    get {_storage._federatedReadBy}
+    set {_uniqueStorage()._federatedReadBy = newValue}
+  }
+
+  /// Заполнено => сообщение является ответом. Резолвится сервером при выдаче
+  public var replyTo: Barkfluff_Shared_ReplyInfo {
+    get {_storage._replyTo ?? Barkfluff_Shared_ReplyInfo()}
+    set {_uniqueStorage()._replyTo = newValue}
+  }
+  /// Returns true if `replyTo` has been explicitly set.
+  public var hasReplyTo: Bool {_storage._replyTo != nil}
+  /// Clears the value of `replyTo`. Subsequent reads from it will return its default value.
+  public mutating func clearReplyTo() {_uniqueStorage()._replyTo = nil}
+
+  /// UUID клиентской операции отправителя; пусто у старых сообщений
+  public var clientOperationID: String {
+    get {_storage._clientOperationID}
+    set {_uniqueStorage()._clientOperationID = newValue}
+  }
+
+  /// Node-local position in this chat's stored history
+  public var serverSequence: Int64 {
+    get {_storage._serverSequence}
+    set {_uniqueStorage()._serverSequence = newValue}
+  }
+
+  /// Content revision, independent of read receipts
+  public var historyRevision: Int64 {
+    get {_storage._historyRevision}
+    set {_uniqueStorage()._historyRevision = newValue}
+  }
+
+  /// Tombstone; content is absent
+  public var isDeleted: Bool {
+    get {_storage._isDeleted}
+    set {_uniqueStorage()._isDeleted = newValue}
+  }
+
+  /// Stable reference; chunk history never embeds a live preview
+  public var replyToMessageID: Int64 {
+    get {_storage._replyToMessageID}
+    set {_uniqueStorage()._replyToMessageID = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _content: Barkfluff_Shared_MessageContent? = nil
-  fileprivate var _editedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// Превью цитируемого сообщения для reply. В отличие от ForwardedMessageAttachment это НЕ снапшот:
+/// сервер резолвит его из оригинала на каждой выдаче, поэтому правка оригинала видна сразу,
+/// а удаление скрывает содержимое.
+public struct Barkfluff_Shared_ReplyInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// ID оригинала
+  public var messageID: Int64 = 0
+
+  /// Автор оригинала (0 для remote-автора федеративного чата)
+  public var senderID: Int64 = 0
+
+  /// Актуальное имя автора (не снапшот)
+  public var senderName: String = String()
+
+  /// Актуальный текст оригинала, обрезанный до 200 символов
+  public var textPreview: String = String()
+
+  /// Тип первого вложения оригинала (для «📷 Фото» в превью)
+  public var firstAttachmentType: Barkfluff_Shared_MessageAttachmentType = .unknown
+
+  /// Оригинал удалён: text_preview пуст, клиент рисует «сообщение удалено»
+  public var isDeleted: Bool = false
+
+  /// UUID оригинала в федеративном чате (пусто для локальных)
+  public var federatedMessageID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public struct Barkfluff_Shared_MessageContent: Sendable {
@@ -286,53 +431,86 @@ public struct Barkfluff_Shared_MessageContent: Sendable {
   public init() {}
 }
 
-public struct Barkfluff_Shared_MessageAttachment: Sendable {
+public struct Barkfluff_Shared_MessageAttachment: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Идентификатор вложения
-  public var id: Int64 = 0
+  public var id: Int64 {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   /// Тип вложения
-  public var type: Barkfluff_Shared_MessageAttachmentType = .unknown
+  public var type: Barkfluff_Shared_MessageAttachmentType {
+    get {_storage._type}
+    set {_uniqueStorage()._type = newValue}
+  }
 
   /// Индетификатор файла
-  public var fileID: String = String()
+  public var fileID: String {
+    get {_storage._fileID}
+    set {_uniqueStorage()._fileID = newValue}
+  }
 
   /// Ссылка на превью файла (может быть пустым)
-  public var previewURL: String = String()
+  public var previewURL: String {
+    get {_storage._previewURL}
+    set {_uniqueStorage()._previewURL = newValue}
+  }
 
   /// Размер файла в байтах
-  public var attachmentSize: Int64 = 0
+  public var attachmentSize: Int64 {
+    get {_storage._attachmentSize}
+    set {_uniqueStorage()._attachmentSize = newValue}
+  }
 
   /// Идентификатор файла превью (может быть пустым)
-  public var previewFileID: String = String()
+  public var previewFileID: String {
+    get {_storage._previewFileID}
+    set {_uniqueStorage()._previewFileID = newValue}
+  }
 
   /// Оригинальное имя файла
-  public var fileName: String = String()
+  public var fileName: String {
+    get {_storage._fileName}
+    set {_uniqueStorage()._fileName = newValue}
+  }
+
+  /// нода-владелец байтов (пусто = локальный файл), этап 3.1
+  public var originServer: String {
+    get {_storage._originServer}
+    set {_uniqueStorage()._originServer = newValue}
+  }
 
   /// Ширина изображения в пикселях (0 если не изображение)
-  public var imageWidth: Int32 = 0
+  public var imageWidth: Int32 {
+    get {_storage._imageWidth}
+    set {_uniqueStorage()._imageWidth = newValue}
+  }
 
   /// Высота изображения в пикселях (0 если не изображение)
-  public var imageHeight: Int32 = 0
+  public var imageHeight: Int32 {
+    get {_storage._imageHeight}
+    set {_uniqueStorage()._imageHeight = newValue}
+  }
 
   /// Данные пересланного сообщения (только для type = FORWARDED_MESSAGE)
   public var forwardedMessage: Barkfluff_Shared_ForwardedMessageAttachment {
-    get {_forwardedMessage ?? Barkfluff_Shared_ForwardedMessageAttachment()}
-    set {_forwardedMessage = newValue}
+    get {_storage._forwardedMessage ?? Barkfluff_Shared_ForwardedMessageAttachment()}
+    set {_uniqueStorage()._forwardedMessage = newValue}
   }
   /// Returns true if `forwardedMessage` has been explicitly set.
-  public var hasForwardedMessage: Bool {self._forwardedMessage != nil}
+  public var hasForwardedMessage: Bool {_storage._forwardedMessage != nil}
   /// Clears the value of `forwardedMessage`. Subsequent reads from it will return its default value.
-  public mutating func clearForwardedMessage() {self._forwardedMessage = nil}
+  public mutating func clearForwardedMessage() {_uniqueStorage()._forwardedMessage = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _forwardedMessage: Barkfluff_Shared_ForwardedMessageAttachment? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public struct Barkfluff_Shared_ForwardedMessageAttachment: Sendable {
@@ -352,9 +530,30 @@ public struct Barkfluff_Shared_ForwardedMessageAttachment: Sendable {
   /// Вложения оригинального сообщения (без FORWARDED_MESSAGE для исключения рекурсии)
   public var attachments: [Barkfluff_Shared_MessageAttachment] = []
 
+  /// Чат оригинала (пусто у снапшотов, созданных до разделения reply/forward)
+  public var originalChatID: String = String()
+
+  /// Автор оригинала (0 у legacy-снапшотов и у remote-автора)
+  public var originalSenderID: Int64 = 0
+
+  /// Время отправки оригинала (пусто у legacy-снапшотов)
+  public var originalSentAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_originalSentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_originalSentAt = newValue}
+  }
+  /// Returns true if `originalSentAt` has been explicitly set.
+  public var hasOriginalSentAt: Bool {self._originalSentAt != nil}
+  /// Clears the value of `originalSentAt`. Subsequent reads from it will return its default value.
+  public mutating func clearOriginalSentAt() {self._originalSentAt = nil}
+
+  /// Порядок внутри пересылки нескольких сообщений (0 у legacy-снапшотов)
+  public var order: Int32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _originalSentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public struct Barkfluff_Shared_PinnedMessageInfo: Sendable {
@@ -449,6 +648,10 @@ public struct Barkfluff_Shared_EncryptedMessage: Sendable {
   /// Soft-delete: true => сообщение скрыто, ciphertext очищен
   public var isDeleted: Bool = false
 
+  public var serverSequence: Int64 = 0
+
+  public var historyRevision: Int64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -514,6 +717,10 @@ extension Barkfluff_Shared_ChatType: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CHAT_TYPE_REGULAR\0\u{1}CHAT_TYPE_PRIVATE\0\u{1}CHAT_TYPE_SECRET\0")
 }
 
+extension Barkfluff_Shared_PrivateChatInviteState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PRIVATE_CHAT_INVITE_STATE_PENDING\0\u{1}PRIVATE_CHAT_INVITE_STATE_ACCEPTED\0\u{1}PRIVATE_CHAT_INVITE_STATE_REJECTED\0")
+}
+
 extension Barkfluff_Shared_PageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PageRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}offset\0\u{1}size\0")
@@ -551,7 +758,189 @@ extension Barkfluff_Shared_PageRequest: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 extension Barkfluff_Shared_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}sender_id\0\u{3}read_by\0\u{3}sent_at\0\u{1}content\0\u{1}type\0\u{3}is_edited\0\u{3}edited_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}sender_id\0\u{3}read_by\0\u{3}sent_at\0\u{1}content\0\u{1}type\0\u{3}is_edited\0\u{3}edited_at\0\u{3}federated_id\0\u{3}sender_uuid\0\u{3}federated_read_by\0\u{3}reply_to\0\u{3}client_operation_id\0\u{3}server_sequence\0\u{3}history_revision\0\u{3}is_deleted\0\u{3}reply_to_message_id\0")
+
+  fileprivate class _StorageClass {
+    var _id: Int64 = 0
+    var _senderID: Int64 = 0
+    var _readBy: [Int64] = []
+    var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _content: Barkfluff_Shared_MessageContent? = nil
+    var _type: Barkfluff_Shared_MessageContentType = .unknown
+    var _isEdited: Bool = false
+    var _editedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _federatedID: String = String()
+    var _senderUuid: String = String()
+    var _federatedReadBy: [String] = []
+    var _replyTo: Barkfluff_Shared_ReplyInfo? = nil
+    var _clientOperationID: String = String()
+    var _serverSequence: Int64 = 0
+    var _historyRevision: Int64 = 0
+    var _isDeleted: Bool = false
+    var _replyToMessageID: Int64 = 0
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _senderID = source._senderID
+      _readBy = source._readBy
+      _sentAt = source._sentAt
+      _content = source._content
+      _type = source._type
+      _isEdited = source._isEdited
+      _editedAt = source._editedAt
+      _federatedID = source._federatedID
+      _senderUuid = source._senderUuid
+      _federatedReadBy = source._federatedReadBy
+      _replyTo = source._replyTo
+      _clientOperationID = source._clientOperationID
+      _serverSequence = source._serverSequence
+      _historyRevision = source._historyRevision
+      _isDeleted = source._isDeleted
+      _replyToMessageID = source._replyToMessageID
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularInt64Field(value: &_storage._senderID) }()
+        case 3: try { try decoder.decodeRepeatedInt64Field(value: &_storage._readBy) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._sentAt) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._content) }()
+        case 6: try { try decoder.decodeSingularEnumField(value: &_storage._type) }()
+        case 7: try { try decoder.decodeSingularBoolField(value: &_storage._isEdited) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._editedAt) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._federatedID) }()
+        case 10: try { try decoder.decodeSingularStringField(value: &_storage._senderUuid) }()
+        case 11: try { try decoder.decodeRepeatedStringField(value: &_storage._federatedReadBy) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._replyTo) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._clientOperationID) }()
+        case 14: try { try decoder.decodeSingularInt64Field(value: &_storage._serverSequence) }()
+        case 15: try { try decoder.decodeSingularInt64Field(value: &_storage._historyRevision) }()
+        case 16: try { try decoder.decodeSingularBoolField(value: &_storage._isDeleted) }()
+        case 17: try { try decoder.decodeSingularInt64Field(value: &_storage._replyToMessageID) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._id != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._id, fieldNumber: 1)
+      }
+      if _storage._senderID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._senderID, fieldNumber: 2)
+      }
+      if !_storage._readBy.isEmpty {
+        try visitor.visitPackedInt64Field(value: _storage._readBy, fieldNumber: 3)
+      }
+      try { if let v = _storage._sentAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._content {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+      if _storage._type != .unknown {
+        try visitor.visitSingularEnumField(value: _storage._type, fieldNumber: 6)
+      }
+      if _storage._isEdited != false {
+        try visitor.visitSingularBoolField(value: _storage._isEdited, fieldNumber: 7)
+      }
+      try { if let v = _storage._editedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      if !_storage._federatedID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._federatedID, fieldNumber: 9)
+      }
+      if !_storage._senderUuid.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._senderUuid, fieldNumber: 10)
+      }
+      if !_storage._federatedReadBy.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._federatedReadBy, fieldNumber: 11)
+      }
+      try { if let v = _storage._replyTo {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
+      if !_storage._clientOperationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._clientOperationID, fieldNumber: 13)
+      }
+      if _storage._serverSequence != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._serverSequence, fieldNumber: 14)
+      }
+      if _storage._historyRevision != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._historyRevision, fieldNumber: 15)
+      }
+      if _storage._isDeleted != false {
+        try visitor.visitSingularBoolField(value: _storage._isDeleted, fieldNumber: 16)
+      }
+      if _storage._replyToMessageID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._replyToMessageID, fieldNumber: 17)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Shared_Message, rhs: Barkfluff_Shared_Message) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._senderID != rhs_storage._senderID {return false}
+        if _storage._readBy != rhs_storage._readBy {return false}
+        if _storage._sentAt != rhs_storage._sentAt {return false}
+        if _storage._content != rhs_storage._content {return false}
+        if _storage._type != rhs_storage._type {return false}
+        if _storage._isEdited != rhs_storage._isEdited {return false}
+        if _storage._editedAt != rhs_storage._editedAt {return false}
+        if _storage._federatedID != rhs_storage._federatedID {return false}
+        if _storage._senderUuid != rhs_storage._senderUuid {return false}
+        if _storage._federatedReadBy != rhs_storage._federatedReadBy {return false}
+        if _storage._replyTo != rhs_storage._replyTo {return false}
+        if _storage._clientOperationID != rhs_storage._clientOperationID {return false}
+        if _storage._serverSequence != rhs_storage._serverSequence {return false}
+        if _storage._historyRevision != rhs_storage._historyRevision {return false}
+        if _storage._isDeleted != rhs_storage._isDeleted {return false}
+        if _storage._replyToMessageID != rhs_storage._replyToMessageID {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Shared_ReplyInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReplyInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}sender_id\0\u{3}sender_name\0\u{3}text_preview\0\u{3}first_attachment_type\0\u{3}is_deleted\0\u{3}federated_message_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -559,60 +948,51 @@ extension Barkfluff_Shared_Message: SwiftProtobuf.Message, SwiftProtobuf._Messag
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularInt64Field(value: &self.id) }()
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.senderID) }()
-      case 3: try { try decoder.decodeRepeatedInt64Field(value: &self.readBy) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._sentAt) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._content) }()
-      case 6: try { try decoder.decodeSingularEnumField(value: &self.type) }()
-      case 7: try { try decoder.decodeSingularBoolField(value: &self.isEdited) }()
-      case 8: try { try decoder.decodeSingularMessageField(value: &self._editedAt) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.senderName) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.textPreview) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.firstAttachmentType) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.isDeleted) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.federatedMessageID) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.id != 0 {
-      try visitor.visitSingularInt64Field(value: self.id, fieldNumber: 1)
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 1)
     }
     if self.senderID != 0 {
       try visitor.visitSingularInt64Field(value: self.senderID, fieldNumber: 2)
     }
-    if !self.readBy.isEmpty {
-      try visitor.visitPackedInt64Field(value: self.readBy, fieldNumber: 3)
+    if !self.senderName.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderName, fieldNumber: 3)
     }
-    try { if let v = self._sentAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    try { if let v = self._content {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
-    if self.type != .unknown {
-      try visitor.visitSingularEnumField(value: self.type, fieldNumber: 6)
+    if !self.textPreview.isEmpty {
+      try visitor.visitSingularStringField(value: self.textPreview, fieldNumber: 4)
     }
-    if self.isEdited != false {
-      try visitor.visitSingularBoolField(value: self.isEdited, fieldNumber: 7)
+    if self.firstAttachmentType != .unknown {
+      try visitor.visitSingularEnumField(value: self.firstAttachmentType, fieldNumber: 5)
     }
-    try { if let v = self._editedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
-    } }()
+    if self.isDeleted != false {
+      try visitor.visitSingularBoolField(value: self.isDeleted, fieldNumber: 6)
+    }
+    if !self.federatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedMessageID, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Barkfluff_Shared_Message, rhs: Barkfluff_Shared_Message) -> Bool {
-    if lhs.id != rhs.id {return false}
+  public static func ==(lhs: Barkfluff_Shared_ReplyInfo, rhs: Barkfluff_Shared_ReplyInfo) -> Bool {
+    if lhs.messageID != rhs.messageID {return false}
     if lhs.senderID != rhs.senderID {return false}
-    if lhs.readBy != rhs.readBy {return false}
-    if lhs._sentAt != rhs._sentAt {return false}
-    if lhs._content != rhs._content {return false}
-    if lhs.type != rhs.type {return false}
-    if lhs.isEdited != rhs.isEdited {return false}
-    if lhs._editedAt != rhs._editedAt {return false}
+    if lhs.senderName != rhs.senderName {return false}
+    if lhs.textPreview != rhs.textPreview {return false}
+    if lhs.firstAttachmentType != rhs.firstAttachmentType {return false}
+    if lhs.isDeleted != rhs.isDeleted {return false}
+    if lhs.federatedMessageID != rhs.federatedMessageID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -655,78 +1035,139 @@ extension Barkfluff_Shared_MessageContent: SwiftProtobuf.Message, SwiftProtobuf.
 
 extension Barkfluff_Shared_MessageAttachment: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageAttachment"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}type\0\u{3}file_id\0\u{3}preview_url\0\u{3}attachment_size\0\u{3}preview_file_id\0\u{3}file_name\0\u{3}image_width\0\u{3}image_height\0\u{3}forwarded_message\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}type\0\u{3}file_id\0\u{3}preview_url\0\u{3}attachment_size\0\u{3}preview_file_id\0\u{3}file_name\0\u{3}image_width\0\u{3}image_height\0\u{3}forwarded_message\0\u{3}origin_server\0")
+
+  fileprivate class _StorageClass {
+    var _id: Int64 = 0
+    var _type: Barkfluff_Shared_MessageAttachmentType = .unknown
+    var _fileID: String = String()
+    var _previewURL: String = String()
+    var _attachmentSize: Int64 = 0
+    var _previewFileID: String = String()
+    var _fileName: String = String()
+    var _originServer: String = String()
+    var _imageWidth: Int32 = 0
+    var _imageHeight: Int32 = 0
+    var _forwardedMessage: Barkfluff_Shared_ForwardedMessageAttachment? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _type = source._type
+      _fileID = source._fileID
+      _previewURL = source._previewURL
+      _attachmentSize = source._attachmentSize
+      _previewFileID = source._previewFileID
+      _fileName = source._fileName
+      _originServer = source._originServer
+      _imageWidth = source._imageWidth
+      _imageHeight = source._imageHeight
+      _forwardedMessage = source._forwardedMessage
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularInt64Field(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularEnumField(value: &self.type) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.fileID) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.previewURL) }()
-      case 5: try { try decoder.decodeSingularInt64Field(value: &self.attachmentSize) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.previewFileID) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.fileName) }()
-      case 8: try { try decoder.decodeSingularInt32Field(value: &self.imageWidth) }()
-      case 9: try { try decoder.decodeSingularInt32Field(value: &self.imageHeight) }()
-      case 10: try { try decoder.decodeSingularMessageField(value: &self._forwardedMessage) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularEnumField(value: &_storage._type) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._fileID) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._previewURL) }()
+        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._attachmentSize) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._previewFileID) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._fileName) }()
+        case 8: try { try decoder.decodeSingularInt32Field(value: &_storage._imageWidth) }()
+        case 9: try { try decoder.decodeSingularInt32Field(value: &_storage._imageHeight) }()
+        case 10: try { try decoder.decodeSingularMessageField(value: &_storage._forwardedMessage) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._originServer) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.id != 0 {
-      try visitor.visitSingularInt64Field(value: self.id, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._id != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._id, fieldNumber: 1)
+      }
+      if _storage._type != .unknown {
+        try visitor.visitSingularEnumField(value: _storage._type, fieldNumber: 2)
+      }
+      if !_storage._fileID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._fileID, fieldNumber: 3)
+      }
+      if !_storage._previewURL.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._previewURL, fieldNumber: 4)
+      }
+      if _storage._attachmentSize != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._attachmentSize, fieldNumber: 5)
+      }
+      if !_storage._previewFileID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._previewFileID, fieldNumber: 6)
+      }
+      if !_storage._fileName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._fileName, fieldNumber: 7)
+      }
+      if _storage._imageWidth != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._imageWidth, fieldNumber: 8)
+      }
+      if _storage._imageHeight != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._imageHeight, fieldNumber: 9)
+      }
+      try { if let v = _storage._forwardedMessage {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+      } }()
+      if !_storage._originServer.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._originServer, fieldNumber: 11)
+      }
     }
-    if self.type != .unknown {
-      try visitor.visitSingularEnumField(value: self.type, fieldNumber: 2)
-    }
-    if !self.fileID.isEmpty {
-      try visitor.visitSingularStringField(value: self.fileID, fieldNumber: 3)
-    }
-    if !self.previewURL.isEmpty {
-      try visitor.visitSingularStringField(value: self.previewURL, fieldNumber: 4)
-    }
-    if self.attachmentSize != 0 {
-      try visitor.visitSingularInt64Field(value: self.attachmentSize, fieldNumber: 5)
-    }
-    if !self.previewFileID.isEmpty {
-      try visitor.visitSingularStringField(value: self.previewFileID, fieldNumber: 6)
-    }
-    if !self.fileName.isEmpty {
-      try visitor.visitSingularStringField(value: self.fileName, fieldNumber: 7)
-    }
-    if self.imageWidth != 0 {
-      try visitor.visitSingularInt32Field(value: self.imageWidth, fieldNumber: 8)
-    }
-    if self.imageHeight != 0 {
-      try visitor.visitSingularInt32Field(value: self.imageHeight, fieldNumber: 9)
-    }
-    try { if let v = self._forwardedMessage {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Shared_MessageAttachment, rhs: Barkfluff_Shared_MessageAttachment) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs.type != rhs.type {return false}
-    if lhs.fileID != rhs.fileID {return false}
-    if lhs.previewURL != rhs.previewURL {return false}
-    if lhs.attachmentSize != rhs.attachmentSize {return false}
-    if lhs.previewFileID != rhs.previewFileID {return false}
-    if lhs.fileName != rhs.fileName {return false}
-    if lhs.imageWidth != rhs.imageWidth {return false}
-    if lhs.imageHeight != rhs.imageHeight {return false}
-    if lhs._forwardedMessage != rhs._forwardedMessage {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._type != rhs_storage._type {return false}
+        if _storage._fileID != rhs_storage._fileID {return false}
+        if _storage._previewURL != rhs_storage._previewURL {return false}
+        if _storage._attachmentSize != rhs_storage._attachmentSize {return false}
+        if _storage._previewFileID != rhs_storage._previewFileID {return false}
+        if _storage._fileName != rhs_storage._fileName {return false}
+        if _storage._originServer != rhs_storage._originServer {return false}
+        if _storage._imageWidth != rhs_storage._imageWidth {return false}
+        if _storage._imageHeight != rhs_storage._imageHeight {return false}
+        if _storage._forwardedMessage != rhs_storage._forwardedMessage {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -734,7 +1175,7 @@ extension Barkfluff_Shared_MessageAttachment: SwiftProtobuf.Message, SwiftProtob
 
 extension Barkfluff_Shared_ForwardedMessageAttachment: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ForwardedMessageAttachment"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}author_name\0\u{3}original_message_id\0\u{1}text\0\u{1}attachments\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}author_name\0\u{3}original_message_id\0\u{1}text\0\u{1}attachments\0\u{3}original_chat_id\0\u{3}original_sender_id\0\u{3}original_sent_at\0\u{1}order\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -746,12 +1187,20 @@ extension Barkfluff_Shared_ForwardedMessageAttachment: SwiftProtobuf.Message, Sw
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.originalMessageID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 4: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.originalChatID) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.originalSenderID) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._originalSentAt) }()
+      case 8: try { try decoder.decodeSingularInt32Field(value: &self.order) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.authorName.isEmpty {
       try visitor.visitSingularStringField(value: self.authorName, fieldNumber: 1)
     }
@@ -764,6 +1213,18 @@ extension Barkfluff_Shared_ForwardedMessageAttachment: SwiftProtobuf.Message, Sw
     if !self.attachments.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 4)
     }
+    if !self.originalChatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.originalChatID, fieldNumber: 5)
+    }
+    if self.originalSenderID != 0 {
+      try visitor.visitSingularInt64Field(value: self.originalSenderID, fieldNumber: 6)
+    }
+    try { if let v = self._originalSentAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    if self.order != 0 {
+      try visitor.visitSingularInt32Field(value: self.order, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -772,6 +1233,10 @@ extension Barkfluff_Shared_ForwardedMessageAttachment: SwiftProtobuf.Message, Sw
     if lhs.originalMessageID != rhs.originalMessageID {return false}
     if lhs.text != rhs.text {return false}
     if lhs.attachments != rhs.attachments {return false}
+    if lhs.originalChatID != rhs.originalChatID {return false}
+    if lhs.originalSenderID != rhs.originalSenderID {return false}
+    if lhs._originalSentAt != rhs._originalSentAt {return false}
+    if lhs.order != rhs.order {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -823,7 +1288,7 @@ extension Barkfluff_Shared_PinnedMessageInfo: SwiftProtobuf.Message, SwiftProtob
 
 extension Barkfluff_Shared_EncryptedMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".EncryptedMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}chat_id\0\u{3}sender_id\0\u{3}sender_device_id\0\u{3}sent_at\0\u{1}ciphertext\0\u{1}nonce\0\u{3}associated_data\0\u{3}is_edited\0\u{3}edited_at\0\u{3}is_deleted\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}chat_id\0\u{3}sender_id\0\u{3}sender_device_id\0\u{3}sent_at\0\u{1}ciphertext\0\u{1}nonce\0\u{3}associated_data\0\u{3}is_edited\0\u{3}edited_at\0\u{3}is_deleted\0\u{3}server_sequence\0\u{3}history_revision\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -842,6 +1307,8 @@ extension Barkfluff_Shared_EncryptedMessage: SwiftProtobuf.Message, SwiftProtobu
       case 9: try { try decoder.decodeSingularBoolField(value: &self.isEdited) }()
       case 10: try { try decoder.decodeSingularMessageField(value: &self._editedAt) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.isDeleted) }()
+      case 12: try { try decoder.decodeSingularInt64Field(value: &self.serverSequence) }()
+      case 13: try { try decoder.decodeSingularInt64Field(value: &self.historyRevision) }()
       default: break
       }
     }
@@ -885,6 +1352,12 @@ extension Barkfluff_Shared_EncryptedMessage: SwiftProtobuf.Message, SwiftProtobu
     if self.isDeleted != false {
       try visitor.visitSingularBoolField(value: self.isDeleted, fieldNumber: 11)
     }
+    if self.serverSequence != 0 {
+      try visitor.visitSingularInt64Field(value: self.serverSequence, fieldNumber: 12)
+    }
+    if self.historyRevision != 0 {
+      try visitor.visitSingularInt64Field(value: self.historyRevision, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -900,6 +1373,8 @@ extension Barkfluff_Shared_EncryptedMessage: SwiftProtobuf.Message, SwiftProtobu
     if lhs.isEdited != rhs.isEdited {return false}
     if lhs._editedAt != rhs._editedAt {return false}
     if lhs.isDeleted != rhs.isDeleted {return false}
+    if lhs.serverSequence != rhs.serverSequence {return false}
+    if lhs.historyRevision != rhs.historyRevision {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

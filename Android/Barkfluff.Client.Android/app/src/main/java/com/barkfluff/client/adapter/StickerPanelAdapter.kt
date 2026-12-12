@@ -13,39 +13,36 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.files.FilesApiOuterClass.StickerInfo
-import coil.load
-import coil.request.ErrorResult
-import coil.request.SuccessResult
 import com.barkfluff.client.R
-import com.barkfluff.client.utils.AvatarLoader
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.barkfluff.client.utils.ImageLoadHelper
 
 class StickerPanelAdapter(
     private val getFileUrl: suspend (String) -> String?,
     private val onStickerClick: (StickerInfo) -> Unit,
+    private val onStickerLongPress: (StickerInfo) -> Unit,
+    private val onSectionOpen: (String) -> Unit,
+    private val onAddByLink: () -> Unit,
     private val onRetry: () -> Unit,
-    private val onStickerLongPress: ((StickerInfo) -> Unit)? = null
 ) : ListAdapter<StickerPanelItem, RecyclerView.ViewHolder>(DiffCallback()) {
 
     companion object {
         private const val TAG = "StickerPanelAdapter"
-        const val VIEW_TYPE_PACK_HEADER = 0
+        const val VIEW_TYPE_SECTION_HEADER = 0
         const val VIEW_TYPE_STICKER = 1
         const val VIEW_TYPE_LOADING = 2
         const val VIEW_TYPE_EMPTY = 3
         const val VIEW_TYPE_ERROR = 4
+        const val VIEW_TYPE_NO_MATCHES = 5
         private const val LONG_PRESS_DURATION_MS = 1500L
     }
 
     override fun getItemViewType(position: Int): Int {
         return when (getItem(position)) {
-            is StickerPanelItem.PackHeader -> VIEW_TYPE_PACK_HEADER
+            is StickerPanelItem.SectionHeader -> VIEW_TYPE_SECTION_HEADER
             is StickerPanelItem.Sticker -> VIEW_TYPE_STICKER
             is StickerPanelItem.Loading -> VIEW_TYPE_LOADING
             is StickerPanelItem.Empty -> VIEW_TYPE_EMPTY
+            is StickerPanelItem.NoMatches -> VIEW_TYPE_NO_MATCHES
             is StickerPanelItem.Error -> VIEW_TYPE_ERROR
         }
     }
@@ -53,8 +50,9 @@ class StickerPanelAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
-            VIEW_TYPE_PACK_HEADER -> PackHeaderViewHolder(
-                inflater.inflate(R.layout.item_sticker_pack_header, parent, false)
+            VIEW_TYPE_SECTION_HEADER -> SectionHeaderViewHolder(
+                inflater.inflate(R.layout.item_sticker_pack_header, parent, false),
+                onSectionOpen,
             )
             VIEW_TYPE_STICKER -> StickerViewHolder(
                 inflater.inflate(R.layout.item_sticker, parent, false)
@@ -66,18 +64,23 @@ class StickerPanelAdapter(
                 inflater.inflate(R.layout.item_sticker_error, parent, false),
                 onRetry,
             )
+            VIEW_TYPE_NO_MATCHES -> StatusViewHolder(
+                inflater.inflate(R.layout.item_sticker_status, parent, false)
+            )
             else -> EmptyViewHolder(
-                inflater.inflate(R.layout.item_sticker_empty, parent, false)
+                inflater.inflate(R.layout.item_sticker_empty, parent, false),
+                onAddByLink,
             )
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = getItem(position)) {
-            is StickerPanelItem.PackHeader -> (holder as PackHeaderViewHolder).bind(item)
+            is StickerPanelItem.SectionHeader -> (holder as SectionHeaderViewHolder).bind(item)
             is StickerPanelItem.Sticker -> (holder as StickerViewHolder).bind(item)
             is StickerPanelItem.Loading -> {}
             is StickerPanelItem.Empty -> {}
+            is StickerPanelItem.NoMatches -> {}
             is StickerPanelItem.Error -> (holder as ErrorViewHolder).bind()
         }
     }
@@ -86,7 +89,7 @@ class StickerPanelAdapter(
      * Загружает изображение в ImageView, пробуя URL-ы по приоритету:
      * 1. directUrl (если не пустой)
      * 2. gRPC GetTempDownloadUrl через getFileUrl
-     * Использует Coil напрямую с target(imageView) для максимальной надёжности.
+     * Cache keys и callbacks включают область endpoint+user.
      */
     private fun loadStickerImage(imageView: ImageView, fileId: String, directUrl: String, size: Int) {
         if (fileId.isBlank()) {
@@ -94,100 +97,44 @@ class StickerPanelAdapter(
             return
         }
 
-        val imageLoader = AvatarLoader.getImageLoader(imageView.context)
-
-        // Попробовать directUrl сначала
-        if (directUrl.isNotBlank()) {
-            Log.d(TAG, "loadStickerImage: trying directUrl for $fileId")
-            imageView.load(directUrl, imageLoader) {
-                memoryCacheKey(fileId)
-                diskCacheKey(fileId)
-                crossfade(200)
-                size(size)
-                listener(
-                    onSuccess = { _, _ ->
-                        Log.d(TAG, "loadStickerImage: SUCCESS via directUrl for $fileId")
-                    },
-                    onError = { _, result ->
-                        Log.e(TAG, "loadStickerImage: FAILED directUrl for $fileId: ${result.throwable.message}, trying gRPC...")
-                        loadViaGrpc(imageView, fileId, size)
-                    }
-                )
-            }
-        } else {
-            Log.d(TAG, "loadStickerImage: no directUrl for $fileId, going to gRPC")
-            loadViaGrpc(imageView, fileId, size)
-        }
+        val direct = directUrl.takeIf(String::isNotBlank)
+        ImageLoadHelper.loadByFileId(
+            imageView = imageView,
+            fileId = fileId,
+            getUrlCallback = { direct ?: getFileUrl(fileId) },
+            size = size,
+            fallbackUrlCallback = direct?.let { { getFileUrl(fileId) } },
+            onError = { Log.e(TAG, "loadStickerImage: failed to load sticker $fileId") },
+        )
     }
 
-    private fun loadViaGrpc(imageView: ImageView, fileId: String, size: Int) {
-        imageView.tag = fileId
-        MainScope().launch {
-            val url = withContext(Dispatchers.IO) { getFileUrl(fileId) }
-            Log.d(TAG, "loadViaGrpc: fileId=$fileId, hasUrl=${!url.isNullOrBlank()}")
-            if (url.isNullOrBlank()) {
-                Log.e(TAG, "loadViaGrpc: gRPC returned null/blank URL for $fileId")
-                return@launch
-            }
-            withContext(Dispatchers.Main) {
-                if (imageView.tag != fileId) return@withContext
-                val imageLoader = AvatarLoader.getImageLoader(imageView.context)
-                imageView.load(url, imageLoader) {
-                    memoryCacheKey(fileId)
-                    diskCacheKey(fileId)
-                    crossfade(200)
-                    size(size)
-                    listener(
-                        onSuccess = { _, _ ->
-                            Log.d(TAG, "loadViaGrpc: SUCCESS for $fileId")
-                        },
-                        onError = { _, result ->
-                            Log.e(TAG, "loadViaGrpc: FAILED for $fileId: ${result.throwable.message}")
-                        }
-                    )
-                }
-            }
-        }
-    }
-
-    inner class PackHeaderViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    inner class SectionHeaderViewHolder(
+        itemView: View,
+        private val onSectionOpen: (String) -> Unit,
+    ) : RecyclerView.ViewHolder(itemView) {
         private val coverImage: ImageView = itemView.findViewById(R.id.packCoverImage)
         private val nameText: TextView = itemView.findViewById(R.id.packNameText)
         private val countText: TextView = itemView.findViewById(R.id.packCountText)
+        private val openButton: View = itemView.findViewById(R.id.packOpenButton)
 
-        fun bind(header: StickerPanelItem.PackHeader) {
-            nameText.text = header.packName
+        fun bind(header: StickerPanelItem.SectionHeader) {
+            nameText.text = header.title
             countText.text = itemView.context.resources.getQuantityString(
                 R.plurals.sticker_count,
                 header.stickerCount,
                 header.stickerCount
             )
 
-            val coverFileId = findCoverFileId(header)
-            if (coverFileId != null) {
+            if (header.coverFileId.isNotBlank()) {
                 coverImage.visibility = View.VISIBLE
-                loadStickerImage(coverImage, coverFileId, "", 64)
+                loadStickerImage(coverImage, header.coverFileId, "", 64)
             } else {
                 coverImage.visibility = View.GONE
             }
-        }
 
-        private fun findCoverFileId(header: StickerPanelItem.PackHeader): String? {
-            val items = currentList
-            for (item in items) {
-                if (item is StickerPanelItem.Sticker && item.packId == header.packId) {
-                    val sticker = item.stickerInfo
-                    if (header.coverStickerId.isNotBlank() && sticker.id == header.coverStickerId) {
-                        return sticker.fileId
-                    }
-                }
-            }
-            for (item in items) {
-                if (item is StickerPanelItem.Sticker && item.packId == header.packId) {
-                    return item.stickerInfo.fileId
-                }
-            }
-            return null
+            val packId = header.packId
+            openButton.visibility = if (packId == null) View.GONE else View.VISIBLE
+            openButton.setOnClickListener(if (packId == null) null else View.OnClickListener { onSectionOpen(packId) })
         }
     }
 
@@ -225,7 +172,7 @@ class StickerPanelAdapter(
                             longPressTriggered = true
                             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             v.parent?.requestDisallowInterceptTouchEvent(true)
-                            onStickerLongPress?.invoke(sticker)
+                            onStickerLongPress(sticker)
                         }
                         v.postDelayed(longPressRunnable!!, LONG_PRESS_DURATION_MS)
                         v.isPressed = true
@@ -272,7 +219,16 @@ class StickerPanelAdapter(
     }
 
     class LoadingViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
-    class EmptyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
+    class StatusViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
+
+    class EmptyViewHolder(
+        itemView: View,
+        private val onAddByLink: () -> Unit,
+    ) : RecyclerView.ViewHolder(itemView) {
+        init {
+            itemView.findViewById<View>(R.id.stickerEmptyAddButton).setOnClickListener { onAddByLink() }
+        }
+    }
 
     class ErrorViewHolder(
         itemView: View,
@@ -286,12 +242,13 @@ class StickerPanelAdapter(
     private class DiffCallback : DiffUtil.ItemCallback<StickerPanelItem>() {
         override fun areItemsTheSame(oldItem: StickerPanelItem, newItem: StickerPanelItem): Boolean {
             return when {
-                oldItem is StickerPanelItem.PackHeader && newItem is StickerPanelItem.PackHeader ->
-                    oldItem.packId == newItem.packId
+                oldItem is StickerPanelItem.SectionHeader && newItem is StickerPanelItem.SectionHeader ->
+                    oldItem.sectionId == newItem.sectionId
                 oldItem is StickerPanelItem.Sticker && newItem is StickerPanelItem.Sticker ->
-                    oldItem.stickerInfo.id == newItem.stickerInfo.id
+                    oldItem.sectionId == newItem.sectionId && oldItem.stickerInfo.id == newItem.stickerInfo.id
                 oldItem is StickerPanelItem.Loading && newItem is StickerPanelItem.Loading -> true
                 oldItem is StickerPanelItem.Empty && newItem is StickerPanelItem.Empty -> true
+                oldItem is StickerPanelItem.NoMatches && newItem is StickerPanelItem.NoMatches -> true
                 oldItem is StickerPanelItem.Error && newItem is StickerPanelItem.Error -> true
                 else -> false
             }

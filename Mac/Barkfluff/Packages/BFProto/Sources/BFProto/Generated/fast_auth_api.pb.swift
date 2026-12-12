@@ -38,6 +38,9 @@ public enum Barkfluff_Fast_Auth_FastAuthStatus: SwiftProtobuf.Enum, Swift.CaseIt
 
   /// Истёк (TTL = 5 минут с момента генерации).
   case expired // = 5
+
+  /// QR одобрен, ожидается подтверждение Identity/Telegram.
+  case telegramPending // = 6
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -52,6 +55,7 @@ public enum Barkfluff_Fast_Auth_FastAuthStatus: SwiftProtobuf.Enum, Swift.CaseIt
     case 3: self = .accepted
     case 4: self = .rejected
     case 5: self = .expired
+    case 6: self = .telegramPending
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -64,6 +68,7 @@ public enum Barkfluff_Fast_Auth_FastAuthStatus: SwiftProtobuf.Enum, Swift.CaseIt
     case .accepted: return 3
     case .rejected: return 4
     case .expired: return 5
+    case .telegramPending: return 6
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -76,6 +81,7 @@ public enum Barkfluff_Fast_Auth_FastAuthStatus: SwiftProtobuf.Enum, Swift.CaseIt
     .accepted,
     .rejected,
     .expired,
+    .telegramPending,
   ]
 
 }
@@ -372,7 +378,7 @@ public struct Barkfluff_Fast_Auth_FastAuthToken: Sendable {
 fileprivate let _protobuf_package = "barkfluff.fast.auth"
 
 extension Barkfluff_Fast_Auth_FastAuthStatus: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FAST_AUTH_STATUS_UNKNOWN\0\u{1}FAST_AUTH_STATUS_PENDING\0\u{1}FAST_AUTH_STATUS_SCANNED\0\u{1}FAST_AUTH_STATUS_ACCEPTED\0\u{1}FAST_AUTH_STATUS_REJECTED\0\u{1}FAST_AUTH_STATUS_EXPIRED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FAST_AUTH_STATUS_UNKNOWN\0\u{1}FAST_AUTH_STATUS_PENDING\0\u{1}FAST_AUTH_STATUS_SCANNED\0\u{1}FAST_AUTH_STATUS_ACCEPTED\0\u{1}FAST_AUTH_STATUS_REJECTED\0\u{1}FAST_AUTH_STATUS_EXPIRED\0\u{1}FAST_AUTH_STATUS_TELEGRAM_PENDING\0")
 }
 
 extension Barkfluff_Fast_Auth_TokenFormat: SwiftProtobuf._ProtoNameProviding {

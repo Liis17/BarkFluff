@@ -14,7 +14,12 @@ import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.CircleCropTransformation
 import com.barkfluff.client.R
+import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.security.TlsCallFactory
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.CancellationException
@@ -30,6 +35,12 @@ import java.util.concurrent.TimeUnit
  * Показывает инициалы на цветном фоне при отсутствии аватара.
  */
 object AvatarLoader {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Dependencies {
+        fun fileMediaGateway(): FileMediaGateway
+    }
 
     // Палитра цветов для плейсхолдеров (Material 3)
     private val PLACEHOLDER_COLORS = intArrayOf(
@@ -60,9 +71,9 @@ object AvatarLoader {
         }
     }
     
-    internal fun getUrlFromCache(fileId: String): String? {
-        return fileUrlCache?.getUrl(fileId)
-    }
+    // Копия в runtime-кеше нужна, чтобы по истёкшей ссылке найти её fileId.
+    internal fun getUrlFromCache(fileId: String): String? =
+        fileUrlCache?.getUrl(fileId)?.also { urlCache.putIfAbsent(fileId, it) }
     
     internal fun putUrlInCache(fileId: String, url: String) {
         MainScope().launch {
@@ -72,7 +83,6 @@ object AvatarLoader {
 
     // Кэш URL-ов в памяти для быстрого доступа (runtime only)
     internal val urlCache = ConcurrentHashMap<String, String>()
-    private val staleUrlRefreshGuard = AvatarUrlRefreshGuard()
 
     /**
      * Очищает все кеши: memory, disk, URL cache (runtime и персистентный)
@@ -87,7 +97,7 @@ object AvatarLoader {
 
         // Очищаем runtime URL кеш
         urlCache.clear()
-        staleUrlRefreshGuard.clear()
+        expiredUrlRefresher?.clear()
 
         // Очищаем персистентный URL кеш
         MainScope().launch {
@@ -98,6 +108,20 @@ object AvatarLoader {
     // ImageLoader выбирает TLS-клиент по hostname каждого запроса (ленивая инициализация).
     private var imageLoaderInstance: ImageLoader? = null
     private var tlsCallFactory: TlsCallFactory? = null
+    private var expiredUrlRefresher: ExpiredFileUrlRefresher? = null
+
+    private fun createExpiredUrlRefresher(appContext: Context) = ExpiredFileUrlRefresher(
+        fileIdForUrl = { url -> urlCache.entries.firstOrNull { it.value == url }?.key },
+        currentUrl = { fileId -> urlCache[fileId] },
+        fetchUrl = { fileId ->
+            EntryPointAccessors.fromApplication(appContext, Dependencies::class.java)
+                .fileMediaGateway().downloadUrl(fileId).getOrNull()
+        },
+        onRefreshed = { fileId, freshUrl ->
+            urlCache[fileId] = freshUrl
+            fileUrlCache?.putUrl(fileId, freshUrl)
+        },
+    )
 
     @OptIn(ExperimentalCoilApi::class)
     internal fun getImageLoader(context: android.content.Context): ImageLoader {
@@ -110,8 +134,11 @@ object AvatarLoader {
                         writeTimeout(30, TimeUnit.SECONDS)
                     }
                     tlsCallFactory = callFactory
+                    val refresher = createExpiredUrlRefresher(context.applicationContext)
+                    expiredUrlRefresher = refresher
                     imageLoaderInstance = ImageLoader.Builder(context.applicationContext)
                         .callFactory(callFactory)
+                        .components { add(ExpiredFileUrlInterceptor(refresher)) }
                         .memoryCache {
                             coil.memory.MemoryCache.Builder(context.applicationContext)
                                 .maxSizePercent(0.25)
@@ -265,62 +292,21 @@ object AvatarLoader {
             return
         }
 
-        // 1. Проверяем runtime кэш (ConcurrentHashMap) — самый быстрый
-        val cachedUrl = urlCache[fileId]
+        val cachedUrl = urlCache[fileId] ?: getUrlFromCache(fileId)
         if (cachedUrl != null) {
             android.util.Log.d("AvatarLoader", "loadByFileId: Runtime cache hit for fileId=$fileId")
             showPlaceholderInternal(placeholderView, displayName, userId)
             imageView.visibility = View.GONE
-            loadImageWithCoil(
-                imageView, placeholderView, cachedUrl, fileId, displayName, userId, size, circleCrop,
-                onCachedUrlError = { refreshExpiredUrl(imageView, placeholderView, fileId, cachedUrl, displayName, userId, size, circleCrop, getUrlCallback) },
-            )
+            loadImageWithCoil(imageView, placeholderView, cachedUrl, fileId, displayName, userId, size, circleCrop)
             return
         }
 
-        // 2. Проверяем персистентный кэш (SharedPreferences)
-        val persistentUrl = getUrlFromCache(fileId)
-        if (persistentUrl != null) {
-            android.util.Log.d("AvatarLoader", "loadByFileId: Persistent cache hit for fileId=$fileId")
-            // Сохраняем в runtime кэш для будущих запросов
-            urlCache[fileId] = persistentUrl
-            showPlaceholderInternal(placeholderView, displayName, userId)
-            imageView.visibility = View.GONE
-            loadImageWithCoil(
-                imageView, placeholderView, persistentUrl, fileId, displayName, userId, size, circleCrop,
-                onCachedUrlError = { refreshExpiredUrl(imageView, placeholderView, fileId, persistentUrl, displayName, userId, size, circleCrop, getUrlCallback) },
-            )
-            return
-        }
-
-        // 3. Cache miss — показываем плейсхолдер и запрашиваем URL через gRPC
+        // Cache miss — показываем плейсхолдер и запрашиваем URL через gRPC
         android.util.Log.d("AvatarLoader", "loadByFileId: Cache miss for fileId=$fileId, fetching URL...")
         showPlaceholderInternal(placeholderView, displayName, userId)
         imageView.visibility = View.GONE
 
         fetchUrlAndLoad(imageView, placeholderView, fileId, displayName, userId, size, circleCrop, getUrlCallback)
-    }
-
-    private fun refreshExpiredUrl(
-        imageView: ImageView,
-        placeholderView: TextView,
-        fileId: String,
-        expiredUrl: String,
-        displayName: String,
-        userId: Long,
-        size: Int,
-        circleCrop: Boolean,
-        getUrlCallback: suspend () -> String?,
-    ) {
-        if (!isCurrentAvatarRequest(imageView.tag, placeholderView.tag, fileId) ||
-            !staleUrlRefreshGuard.tryBegin(fileId, expiredUrl)
-        ) return
-
-        MainScope().launch {
-            urlCache.remove(fileId, expiredUrl)
-            fileUrlCache?.removeUrl(fileId, expiredUrl)
-            fetchUrlAndLoad(imageView, placeholderView, fileId, displayName, userId, size, circleCrop, getUrlCallback)
-        }
     }
 
     private fun fetchUrlAndLoad(
@@ -369,7 +355,6 @@ object AvatarLoader {
         userId: Long,
         size: Int,
         circleCrop: Boolean,
-        onCachedUrlError: (() -> Unit)? = null,
     ) {
         android.util.Log.d("AvatarLoader", "loadImageWithCoil: Loading cacheKey=$cacheKey, size=$size")
         val imageLoader = getImageLoader(imageView.context)
@@ -400,7 +385,6 @@ object AvatarLoader {
                         android.util.Log.e("AvatarLoader", "loadImageWithCoil: onError cacheKey=$cacheKey")
                         imageView.visibility = View.GONE
                         showPlaceholderInternal(placeholderView, displayName, userId)
-                        onCachedUrlError?.invoke()
                     }
                 }
             )
@@ -466,24 +450,6 @@ object AvatarLoader {
 
     /** Публичный доступ к цвету плейсхолдера по userId (для аватаров в звонках и т.п.). */
     fun colorForUser(userId: Long): Int = getColorForId(userId)
-}
-
-internal class AvatarUrlRefreshGuard {
-    private val refreshedUrls = ConcurrentHashMap<String, String>()
-
-    fun tryBegin(fileId: String, expiredUrl: String): Boolean {
-        while (true) {
-            val previous = refreshedUrls[fileId]
-            if (previous == expiredUrl) return false
-            if (previous == null) {
-                if (refreshedUrls.putIfAbsent(fileId, expiredUrl) == null) return true
-            } else if (refreshedUrls.replace(fileId, previous, expiredUrl)) {
-                return true
-            }
-        }
-    }
-
-    fun clear() = refreshedUrls.clear()
 }
 
 internal suspend fun requestAvatarUrlWithSingleRetry(

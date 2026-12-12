@@ -7,12 +7,12 @@ namespace BarkFluff.Users.Features.Badges.DeleteBadge;
 
 public class DeleteBadgeCommandHandler : IRequestHandler<DeleteBadgeCommand, DeleteBadgeResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<DeleteBadgeCommandHandler> _logger;
 
-    public DeleteBadgeCommandHandler(UsersStorage usersStorage, ILogger<DeleteBadgeCommandHandler> logger)
+    public DeleteBadgeCommandHandler(BadgeStorage badgeStorage, ILogger<DeleteBadgeCommandHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -20,7 +20,7 @@ public class DeleteBadgeCommandHandler : IRequestHandler<DeleteBadgeCommand, Del
     {
         _logger.LogInformation("Удаление бейджа {BadgeId}", request.Id);
 
-        var success = await _usersStorage.DeleteBadgeAsync(request.Id);
+        var success = await _badgeStorage.DeleteBadgeAsync(request.Id);
 
         if (!success)
         {

@@ -35,6 +35,18 @@ public class UpdatePrivacySettingsCommandHandler : IRequestHandler<UpdatePrivacy
         if (accountStatus is null or Domain.AccountStatus.Deleted)
             throw new UserNotFoundException();
 
+        // Разрешения приватности optional: старый клиент, не знающий о них, не должен сбрасывать сохранённое значение.
+        if (!settings.HasGroupInvitePermission || !settings.HasPrivateChatPermission || !settings.HasSecretChatPermission)
+        {
+            var current = await _privacyStorage.GetOrCreate(_userContext.UserId);
+            if (!settings.HasGroupInvitePermission)
+                updated.GroupInvitePermission = current.GroupInvitePermission;
+            if (!settings.HasPrivateChatPermission)
+                updated.PrivateChatPermission = current.PrivateChatPermission;
+            if (!settings.HasSecretChatPermission)
+                updated.SecretChatPermission = current.SecretChatPermission;
+        }
+
         await _privacyStorage.Update(_userContext.UserId, updated);
 
         _logger.LogInformation(

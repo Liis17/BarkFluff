@@ -3,6 +3,8 @@ package com.barkfluff.client.crypto
 import com.lambdapioneer.argon2kt.Argon2Kt
 import com.lambdapioneer.argon2kt.Argon2Mode
 import com.lambdapioneer.argon2kt.Argon2Version
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.Mac
@@ -107,4 +109,17 @@ object PrivateChatCrypto {
      * шифротекст одного чата нельзя «переподложить» в другой.
      */
     fun privateChatAad(chatId: String): ByteArray = "barkfluff:private:$chatId".toByteArray(Charsets.UTF_8)
+
+    /** A distinct, scope-bound AAD for locally persisted private-chat composer text. */
+    fun privateChatDraftAad(scopeId: String, deviceId: String, chatId: String): ByteArray =
+        ByteArrayOutputStream().use { bytes ->
+            DataOutputStream(bytes).use { data ->
+                listOf("barkfluff:private:draft:v1", scopeId, deviceId, chatId).forEach { value ->
+                    val encoded = value.toByteArray(Charsets.UTF_8)
+                    data.writeInt(encoded.size)
+                    data.write(encoded)
+                }
+            }
+            bytes.toByteArray()
+        }
 }

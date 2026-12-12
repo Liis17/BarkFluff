@@ -24,6 +24,7 @@ public class SendSecretChatInviteCommandHandlerTests
         _queueSender = new Mock<SecretMessageQueueSender>(_h.PublishEndpointMock.Object);
         _usersClient = new Mock<UsersServerApi.UsersServerApiClient>();
         SetupUserStatus(AccountStatus.Active);
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings());
     }
 
     private void SetupUserStatus(AccountStatus status)
@@ -61,6 +62,26 @@ public class SendSecretChatInviteCommandHandlerTests
         }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserUnavailableException>();
+        _buffer.Verify(b => b.EnqueueInviteAsync(It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<byte[]>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(ProfileFieldVisibility.None)]
+    [InlineData(ProfileFieldVisibility.Friends)]
+    public async Task Handle_RecipientRestrictsSecretChats_ThrowsBeforeCreatingInvite(ProfileFieldVisibility visibility)
+    {
+        // FRIENDS трактуется как NONE: системы друзей нет.
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings { SecretChatPermission = visibility });
+        var handler = CreateHandler(1);
+
+        var act = () => handler.Handle(new SendSecretChatInviteCommand
+        {
+            RecipientUserId = 2,
+            RecipientDeviceId = Guid.NewGuid(),
+            InitialEnvelope = new byte[100]
+        }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserPrivacyRestrictedException>();
         _buffer.Verify(b => b.EnqueueInviteAsync(It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<byte[]>()), Times.Never);
     }
 

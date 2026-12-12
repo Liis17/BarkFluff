@@ -33,6 +33,15 @@ object VideoEditCache {
     fun has(uri: Uri): Boolean = specs.containsKey(uri)
 
     @Synchronized
+    fun snapshot(): List<EditedVideoSpec> = specs.values.toList()
+
+    @Synchronized
+    fun restore(savedSpecs: List<EditedVideoSpec>) {
+        specs.clear()
+        savedSpecs.forEach { specs[it.uri] = it }
+    }
+
+    @Synchronized
     fun clearAll() {
         specs.clear()
     }

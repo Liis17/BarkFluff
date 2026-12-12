@@ -135,9 +135,10 @@ public class AccountRestrictionTests : IAsyncDisposable
         await db.Database.EnsureCreatedAsync();
         var (user, device, badge) = await SeedDeletionData(db, UserAccountStatus.PendingDeletion, DateTime.UtcNow.AddDays(-1));
         var storage = new UsersStorage(db);
+        var deletionStorage = new AccountDeletionStorage(db);
         var publisher = new Mock<IPublishEndpoint>();
         var sender = new UserInfoQueueSender(publisher.Object, new MetricsCollector());
-        var handler = new ClaimAccountsForDeletionCommandHandler(storage, sender);
+        var handler = new ClaimAccountsForDeletionCommandHandler(deletionStorage, sender);
 
         var claimed = await handler.Handle(new ClaimAccountsForDeletionCommand(10), CancellationToken.None);
         var repeated = await handler.Handle(new ClaimAccountsForDeletionCommand(10), CancellationToken.None);
@@ -176,9 +177,9 @@ public class AccountRestrictionTests : IAsyncDisposable
         (await storage.GetUserByEmail("remove-me@test.com")).Should().BeNull();
         (await storage.GetUserByUsername("retained-name")).Should().BeNull();
 
-        await storage.CompleteAccountCleanup(user.Id, CancellationToken.None);
-        await storage.CompleteAccountCleanup(user.Id, CancellationToken.None);
-        (await storage.ClaimAccountsForDeletion(10, CancellationToken.None)).Should().BeEmpty();
+        await deletionStorage.CompleteAccountCleanup(user.Id, CancellationToken.None);
+        await deletionStorage.CompleteAccountCleanup(user.Id, CancellationToken.None);
+        (await deletionStorage.ClaimAccountsForDeletion(10, CancellationToken.None)).Should().BeEmpty();
         (await db.Users.SingleAsync(x => x.Id == user.Id)).CleanupCompletedAt.Should().NotBeNull();
     }
 
@@ -190,11 +191,12 @@ public class AccountRestrictionTests : IAsyncDisposable
         await db.Database.EnsureCreatedAsync();
         var (user, _, _) = await SeedDeletionData(db, UserAccountStatus.PendingDeletion, DateTime.UtcNow.AddDays(-1));
         var storage = new UsersStorage(db);
+        var deletionStorage = new AccountDeletionStorage(db);
         var sender = new UserInfoQueueSender(Mock.Of<IPublishEndpoint>(), new MetricsCollector());
         var handler = new SetAccountRestrictionCommandHandler(storage, sender);
 
         var cancelled = await handler.Handle(new SetAccountRestrictionCommand(user.Id, AccountRestrictionAction.CancelDeletion, "keep account"), CancellationToken.None);
-        var claimed = await storage.ClaimAccountsForDeletion(10, CancellationToken.None);
+        var claimed = await deletionStorage.ClaimAccountsForDeletion(10, CancellationToken.None);
 
         cancelled.Restriction.Status.Should().Be(BarkFluff.Proto.Users.AccountStatus.Active);
         claimed.Should().BeEmpty();
@@ -202,7 +204,7 @@ public class AccountRestrictionTests : IAsyncDisposable
 
         await handler.Handle(new SetAccountRestrictionCommand(user.Id, AccountRestrictionAction.ScheduleDeletion, "delete"), CancellationToken.None);
         await db.Users.Where(x => x.Id == user.Id).ExecuteUpdateAsync(update => update.SetProperty(x => x.DeletionScheduledAt, DateTime.UtcNow.AddDays(-1)));
-        (await storage.ClaimAccountsForDeletion(10, CancellationToken.None)).Should().Contain(user.Id);
+        (await deletionStorage.ClaimAccountsForDeletion(10, CancellationToken.None)).Should().Contain(user.Id);
 
         await FluentActions.Invoking(() => handler.Handle(new SetAccountRestrictionCommand(user.Id, AccountRestrictionAction.CancelDeletion, "too late"), CancellationToken.None))
             .Should().ThrowAsync<InvalidAccountRestrictionTransitionException>();

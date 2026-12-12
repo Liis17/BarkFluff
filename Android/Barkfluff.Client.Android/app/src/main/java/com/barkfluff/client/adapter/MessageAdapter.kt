@@ -21,6 +21,7 @@ import coil.imageLoader
 import coil.load
 import coil.dispose
 import com.barkfluff.client.R
+import com.barkfluff.client.badges.PrimaryBadgeView
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ItemAttachmentAudioBinding
 import com.google.android.material.card.MaterialCardView
@@ -39,6 +40,7 @@ import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
@@ -74,6 +76,7 @@ class MessageAdapter(
     /** Единственная граница событий строки; adapter не знает о навигации и domain side effects. */
     private val eventSink: MessageRowEventSink? = null,
     private val autoDownloadViews: AttachmentAutoDownloadViews? = null,
+    private val allowOfflineActions: Boolean = true,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     private val audioPlaybackController = AudioPlaybackController(playback)
@@ -130,7 +133,7 @@ class MessageAdapter(
             }
             val previousSelection = indicator.getTag(R.id.tag_message_selection_checked) as? Boolean
             indicator.setImageResource(
-                if (item.isSelected) R.drawable.ic_action_select else R.drawable.ic_circle_outline
+                if (item.isSelected) R.drawable.icon_select else R.drawable.ic_circle_outline
             )
             indicator.setTag(R.id.tag_message_selection_checked, item.isSelected)
             if (!ValueAnimator.areAnimatorsEnabled()) {
@@ -353,6 +356,15 @@ class MessageAdapter(
         }
     }
 
+    private fun messageTimeText(item: MessageItem, context: Context): String =
+        if (item.isWaitingForNetwork) context.getString(R.string.message_waiting_for_network)
+        else contentRenderer.formatTime(item.timestamp)
+
+    private fun applyOutgoingStatusIcon(view: ImageView, item: MessageItem, useLightTint: Boolean = false) {
+        if (item.isWaitingForNetwork) view.visibility = View.GONE
+        else applyDeliveryStatusIcon(view, item.readStatus, useLightTint)
+    }
+
     override fun getItemViewType(position: Int): Int {
         val item = getItem(position)
         return when (item.type) {
@@ -360,7 +372,7 @@ class MessageAdapter(
             MessageType.DATE_SEPARATOR -> VIEW_TYPE_DATE_SEPARATOR
             MessageType.UNREAD_SEPARATOR -> VIEW_TYPE_UNREAD_SEPARATOR
             MessageType.SYSTEM -> VIEW_TYPE_SYSTEM
-            MessageType.MESSAGE -> if (item.senderId == currentUserId) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
+            MessageType.MESSAGE -> if (item.isOwnMessage(currentUserId)) VIEW_TYPE_SENT else VIEW_TYPE_RECEIVED
         }
     }
 
@@ -588,8 +600,10 @@ class MessageAdapter(
     inner class SentMessageViewHolder(
         private val binding: ItemMessageSentBinding
     ) : RecyclerView.ViewHolder(binding.root) {
+        private var renderedWaitingForNetwork = false
 
         fun bind(item: MessageItem, group: GroupPosition) {
+            renderedWaitingForNetwork = item.isWaitingForNetwork
             applyGroupSpacing(binding.root, group)
             // Индикатор выделения уже попадает в существующий отступ слева — сдвигать нечего.
             bindSelectionIndicator(binding.root, binding.selectionIndicator, contentColumn = null, item)
@@ -630,9 +644,10 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
+                bindStickerInteractions(binding.stickerContainer, attachment.fileId, bubbleClickListener)
 
-                binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
-                applyDeliveryStatusIcon(binding.stickerReadStatusImageView, item.readStatus, useLightTint = true)
+                binding.stickerTimeTextView.text = messageTimeText(item, binding.root.context)
+                applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
             } else {
                 // Обычное сообщение с облачком
                 binding.messageCard.visibility = View.VISIBLE
@@ -662,14 +677,15 @@ class MessageAdapter(
                     )
                 }
 
-                binding.timeTextView.text = contentRenderer.formatTime(item.timestamp)
+                binding.timeTextView.text = messageTimeText(item, binding.root.context)
                 binding.editedLabelTextView.visibility = if (item.isEdited) View.VISIBLE else View.GONE
 
-                applyDeliveryStatusIcon(binding.readStatusImageView, item.readStatus)
+                applyOutgoingStatusIcon(binding.readStatusImageView, item)
 
                 val hasOutgoingMedia = item.outgoingAttachments.any { it.isOutgoingMedia() }
+                val hasLocalMediaPreview = item.outgoingAttachments.isEmpty() && item.localPreviewUris.isNotEmpty()
                 val showMediaTimeOverlay = item.text.isBlank() &&
-                    (hasOutgoingMedia || item.localPreviewUris.isNotEmpty() || displayedAttachments.isPureMedia())
+                    (hasOutgoingMedia || hasLocalMediaPreview || displayedAttachments.isPureMedia())
                 binding.timeStatusLayout.visibility = if (showMediaTimeOverlay) View.GONE else View.VISIBLE
                 applyTimePlacement(
                     binding.timeStatusLayout,
@@ -730,6 +746,7 @@ class MessageAdapter(
                         displayedAttachments,
                         mediaWidthPx,
                         isSentByMe = true,
+                        allowOfflineActions = allowOfflineActions && item.outgoingState == null,
                         sourceMessageId = item.messageId,
                         mediaCorners = bubbleCorners,
                         roundMediaTop = roundMediaTop,
@@ -751,9 +768,28 @@ class MessageAdapter(
         }
 
         fun bindOutgoingProgress(item: MessageItem) {
-            applyDeliveryStatusIcon(binding.readStatusImageView, item.readStatus)
+            val waitingChanged = renderedWaitingForNetwork != item.isWaitingForNetwork
+            if (waitingChanged) {
+                renderedWaitingForNetwork = item.isWaitingForNetwork
+                val label = messageTimeText(item, binding.root.context)
+                binding.timeTextView.text = label
+                binding.stickerTimeTextView.text = label
+                binding.attachmentsContainer.findViewById<android.widget.TextView>(R.id.mediaTimeTextView)?.text = label
+            }
+            applyOutgoingStatusIcon(binding.readStatusImageView, item)
+            applyOutgoingStatusIcon(binding.stickerReadStatusImageView, item, useLightTint = true)
             binding.attachmentsContainer.findViewById<ImageView>(R.id.mediaReadStatusImageView)?.let {
-                applyDeliveryStatusIcon(it, item.readStatus, useLightTint = true)
+                applyOutgoingStatusIcon(it, item, useLightTint = true)
+            }
+            if (waitingChanged && binding.timeStatusLayout.visibility == View.VISIBLE) {
+                applyTimePlacement(
+                    binding.timeStatusLayout,
+                    binding.messageTextView,
+                    binding.messageMarkdownContainer,
+                    item,
+                    item.attachments.filter { it.type != Shared.MessageAttachmentType.FORWARDED_MESSAGE },
+                    binding.forwardQuotesContainer,
+                )
             }
             updateOutgoingUploadViews(binding.attachmentsContainer, item)
         }
@@ -784,6 +820,7 @@ class MessageAdapter(
             val senderAvatarFileId = resolved?.second ?: item.senderAvatarFileId
 
             binding.senderNameTextView.text = senderName
+            PrimaryBadgeView.bind(binding.senderPrimaryBadge, item.senderId)
 
             if (!senderAvatarFileId.isNullOrBlank()) {
                 AvatarLoader.loadByFileId(
@@ -854,6 +891,7 @@ class MessageAdapter(
                 val attachment = displayedAttachments[0]
                 applyStickerSize(binding.stickerImageView)
                 loadStickerImage(binding.stickerImageView, attachment)
+                bindStickerInteractions(binding.stickerContainer, attachment.fileId, bubbleClickListener)
 
                 binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
             } else {
@@ -1078,6 +1116,17 @@ class MessageAdapter(
 
     // ─── Sticker Helper ───────────────────────────────────────────────────────
 
+    /** Клик по стикеру открывает окно набора; долгое нажатие — действия с сообщением. */
+    private fun bindStickerInteractions(container: View, fileId: String, bubbleClickListener: View.OnClickListener) {
+        container.setOnClickListener { v ->
+            if (eventSink?.onStickerPackRequested(fileId) != true) bubbleClickListener.onClick(v)
+        }
+        container.setOnLongClickListener { v ->
+            bubbleClickListener.onClick(v)
+            true
+        }
+    }
+
     private fun loadStickerImage(imageView: ImageView, attachment: Shared.MessageAttachment) {
         val fileId = if (attachment.previewFileId.isNotBlank()) attachment.previewFileId else attachment.fileId
         val previewUrl = attachmentRenderer.previewUrl(imageView.context, attachment)
@@ -1119,10 +1168,10 @@ class MessageAdapter(
         val overlay = LayoutInflater.from(container.context)
             .inflate(R.layout.view_media_time_status, container, false)
         overlay.findViewById<android.widget.TextView>(R.id.mediaTimeTextView).text =
-            contentRenderer.formatTime(item.timestamp)
-        applyDeliveryStatusIcon(
+            messageTimeText(item, container.context)
+        applyOutgoingStatusIcon(
             overlay.findViewById(R.id.mediaReadStatusImageView),
-            item.readStatus,
+            item,
             useLightTint = item.readStatus != ReadStatus.NONE
         )
         container.addView(overlay)
@@ -1185,6 +1234,7 @@ class MessageAdapter(
         mediaWidthPx: Int = 0,
         isSentByMe: Boolean = false,
         sourceMessageId: Long? = null,
+        allowOfflineActions: Boolean = this.allowOfflineActions,
         mediaCorners: FloatArray = ZERO_CORNERS,
         roundMediaTop: Boolean = false,
         roundMediaBottom: Boolean = false
@@ -1256,7 +1306,7 @@ class MessageAdapter(
 
         // Document rows
         for (doc in docs) {
-            val docView = inflateDocRow(container, doc, isSentByMe)
+            val docView = inflateDocRow(container, doc, isSentByMe, allowOfflineActions)
             wrapper.addView(docView)
         }
 
@@ -1415,7 +1465,7 @@ class MessageAdapter(
                 playIcon.visibility = if (isVideo) View.VISIBLE else View.GONE
                 thumbnail.load(uri) {
                     crossfade(150)
-                    error(R.drawable.ic_image_placeholder)
+                    error(R.drawable.icon_image)
                 }
                 row.addView(cellView)
                 itemIndex++
@@ -1547,12 +1597,12 @@ class MessageAdapter(
                 if (seeded != null) {
                     thumbnail.setImageBitmap(seeded)
                 } else {
-                    thumbnail.setImageResource(R.drawable.ic_image_placeholder)
+                    thumbnail.setImageResource(R.drawable.icon_image)
                     if (localFile.isFile) {
                         thumbnail.load(localFile) {
                             memoryCacheKey(memoryKey)
                             crossfade(150)
-                            error(R.drawable.ic_image_placeholder)
+                            error(R.drawable.icon_image)
                         }
                     }
                 }
@@ -1710,7 +1760,7 @@ class MessageAdapter(
         val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
         // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
         val seeded = ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
-        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.ic_image_placeholder)
+        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.icon_image)
         downloadIcon.visibility = if (seeded != null) View.GONE else View.VISIBLE
         cellView.contentDescription = thumbnail.context.getString(R.string.cd_download_file)
         viewOperations.launch(thumbnail) {
@@ -1753,12 +1803,11 @@ class MessageAdapter(
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
         if (isVideo) {
             cellView.setOnClickListener {
-                val cachedPath = attachmentLoader.cached(attachment.fileId)?.absolutePath
                 eventSink?.onAttachmentAction(
                     MessageAttachmentAction.OpenVideo(
                         fileId = attachment.fileId,
                         fileName = attachment.fileName.ifBlank { "video" },
-                        cachedPath = cachedPath,
+                        openFile = attachmentLoader.openable(attachment.fileId),
                     )
                 )
             }
@@ -1799,6 +1848,7 @@ class MessageAdapter(
         displayed: List<Shared.MessageAttachment>,
         forwardQuotes: View,
     ) {
+        removeInlineTimeSpacer(textView)
         val density = timeStatus.resources.displayMetrics.density
         val forwardHidden = forwardQuotes.visibility != View.VISIBLE
         val voiceInline = item.text.isBlank() && item.outgoingAttachments.isEmpty() && forwardHidden &&
@@ -1811,7 +1861,8 @@ class MessageAdapter(
             !android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
         val topMargin = when {
             voiceInline -> -(VOICE_INLINE_TIME_OVERLAP_DP * density).toInt()
-            textInline -> -(appendInlineTimeSpacer(timeStatus, textView) + (INLINE_TIME_RAISE_DP * density).toInt())
+            textInline -> -(appendInlineTimeSpacer(timeStatus, textView, item.isWaitingForNetwork) +
+                (INLINE_TIME_RAISE_DP * density).toInt())
             else -> (TIME_STATUS_TOP_MARGIN_DP * density).toInt()
         }
         val params = timeStatus.layoutParams as ViewGroup.MarginLayoutParams
@@ -1824,10 +1875,29 @@ class MessageAdapter(
     /**
      * Дописывает в конец текста невидимый отступ шириной со строку времени, чтобы время
      * встало в последнюю строку, а если места нет — перенеслось на новую. Возвращает высоту
-     * строки времени в px. Слот иконки статуса резервируется всегда: частичный ребинд
-     * (PAYLOAD_OUTGOING_PROGRESS) может показать её без пересчёта текста.
+     * строки времени в px. Место под значок остаётся зарезервированным при обновлении прогресса.
+     * Переход между временем и подписью ожидания пересчитывает ширину строки.
      */
-    private fun appendInlineTimeSpacer(timeStatus: ViewGroup, textView: android.widget.TextView): Int {
+    private fun removeInlineTimeSpacer(textView: android.widget.TextView) {
+        val text = textView.text as? android.text.Spanned ?: return
+        val spans = text.getSpans(0, text.length, InlineTimeSpacerSpan::class.java)
+        if (spans.isEmpty()) return
+
+        val builder = android.text.SpannableStringBuilder(text)
+        spans.map { span ->
+            Triple(builder.getSpanStart(span), builder.getSpanEnd(span), span)
+        }.sortedByDescending { it.first }.forEach { (start, end, span) ->
+            builder.removeSpan(span)
+            builder.delete((start - 1).coerceAtLeast(0), end)
+        }
+        textView.text = builder
+    }
+
+    private fun appendInlineTimeSpacer(
+        timeStatus: ViewGroup,
+        textView: android.widget.TextView,
+        waitingForNetwork: Boolean,
+    ): Int {
         val density = timeStatus.resources.displayMetrics.density
         val time = timeStatus.findViewById<android.widget.TextView>(R.id.timeTextView)
         val edited = timeStatus.findViewById<android.widget.TextView>(R.id.editedLabelTextView)
@@ -1836,14 +1906,14 @@ class MessageAdapter(
         if (edited.visibility == View.VISIBLE) {
             width += edited.paint.measureText(edited.text.toString()) + 6 * density
         }
-        if (hasStatusIcon) width += (4 + 16) * density
+        if (hasStatusIcon && !waitingForNetwork) width += (4 + 16) * density
         val spacer = android.text.SpannableStringBuilder(textView.text).append(' ')
         val start = spacer.length
         spacer.append('￼')
         spacer.setSpan(InlineTimeSpacerSpan(kotlin.math.ceil(width).toInt()), start, spacer.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         textView.text = spacer
         val fm = time.paint.fontMetricsInt
-        val iconHeight = if (hasStatusIcon) (16 * density).toInt() else 0
+        val iconHeight = if (hasStatusIcon && !waitingForNetwork) (16 * density).toInt() else 0
         return maxOf(fm.bottom - fm.top, iconHeight)
     }
 
@@ -2170,7 +2240,7 @@ class MessageAdapter(
         isPlaying: Boolean
     ) {
         binding.playPauseButton.setImageResource(
-            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
+            if (isPlaying) R.drawable.icon_pause else R.drawable.icon_play
         )
         binding.playPauseButton.contentDescription = binding.root.context.getString(if (isPlaying) R.string.cd_pause else R.string.cd_play)
     }
@@ -2193,14 +2263,14 @@ class MessageAdapter(
                 imageView = binding.videoThumbnail,
                 fileId = thumbnailFileId.ifBlank { fileId },
                 getUrlCallback = { thumbnailUrl },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.ic_image_placeholder) }
+                onError = { binding.videoThumbnail.setImageResource(R.drawable.icon_image) }
             )
         } else if (thumbnailFileId.isNotBlank()) {
             ImageLoadHelper.loadByFileId(
                 imageView = binding.videoThumbnail,
                 fileId = thumbnailFileId,
                 getUrlCallback = { attachmentLoader.url(thumbnailFileId) },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.ic_image_placeholder) }
+                onError = { binding.videoThumbnail.setImageResource(R.drawable.icon_image) }
             )
         }
 
@@ -2233,12 +2303,11 @@ class MessageAdapter(
 
         // Play button
         binding.videoPlayButton.setOnClickListener {
-            val cachedPath = attachmentLoader.cached(fileId)?.absolutePath
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenVideo(
                     fileId = fileId,
                     fileName = fileName,
-                    cachedPath = cachedPath,
+                    openFile = attachmentLoader.openable(fileId),
                 )
             )
         }
@@ -2248,7 +2317,12 @@ class MessageAdapter(
 
     // ─── Document Row ─────────────────────────────────────────────────────────
 
-    private fun inflateDocRow(container: ViewGroup, attachment: Shared.MessageAttachment, isSentByMe: Boolean = false): View {
+    private fun inflateDocRow(
+        container: ViewGroup,
+        attachment: Shared.MessageAttachment,
+        isSentByMe: Boolean = false,
+        allowOfflineActions: Boolean = this.allowOfflineActions,
+    ): View {
         val binding = ItemAttachmentDocumentBinding.inflate(
             LayoutInflater.from(container.context), container, false
         )
@@ -2275,7 +2349,7 @@ class MessageAdapter(
             binding.docDownloadButton.visibility = View.VISIBLE
             binding.docOpenButton.visibility = View.GONE
             binding.docDownloadProgress.visibility = View.GONE
-            binding.docMenuButton.visibility = View.GONE
+            binding.docMenuButton.visibility = if (allowOfflineActions) View.VISIBLE else View.GONE
             binding.docDownloadButton.isEnabled = true
         }
 
@@ -2331,19 +2405,20 @@ class MessageAdapter(
 
         // Open button
         binding.docOpenButton.setOnClickListener {
-            val cachedFile = attachmentLoader.cached(fileId) ?: return@setOnClickListener
+            val openFile = attachmentLoader.openable(fileId) ?: return@setOnClickListener
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
                     fileId = fileId,
                     fileName = fileName,
-                    cachedFile = cachedFile,
+                    cachedFile = openFile.file,
+                    openFile = openFile,
                     previewUrl = previewUrl,
                 )
             )
         }
 
         binding.docMenuButton.setOnClickListener { view ->
-            showDocumentContextMenu(view, context, fileId, fileName, binding)
+            showDocumentContextMenu(view, context, fileId, fileName, binding, allowOfflineActions)
         }
 
         return binding.root
@@ -2372,31 +2447,53 @@ class MessageAdapter(
         context: Context,
         fileId: String,
         fileName: String,
-        binding: ItemAttachmentDocumentBinding
+        binding: ItemAttachmentDocumentBinding,
+        allowOfflineActions: Boolean,
     ) {
-        val isCached = attachmentLoader.hasCached(fileId)
-        if (!isCached) {
-            // Меню сводилось к одному пункту "Удалить из кеша" — для нескачанного файла нет смысла показывать
-            return
-        }
-        M3ContextMenu.show(
-            anchor = anchor,
-            items = listOf(M3ContextMenu.Item(
+        val isCached = attachmentLoader.hasOrdinaryCached(fileId)
+        val isOfflineSaved = attachmentLoader.isOfflineSaved(fileId)
+        val items = buildList {
+            if (allowOfflineActions) {
+                if (isOfflineSaved) add(M3ContextMenu.Item(
+                    id = R.id.action_remove_doc_offline,
+                    title = context.getString(R.string.offline_media_remove),
+                    icon = R.drawable.icon_delete,
+                    danger = true,
+                )) else add(M3ContextMenu.Item(
+                    id = R.id.action_save_doc_offline,
+                    title = context.getString(R.string.offline_media_save),
+                    icon = R.drawable.icon_save,
+                ))
+            }
+            if (isCached) add(M3ContextMenu.Item(
                 id = R.id.action_delete_doc_from_cache,
                 title = context.getString(R.string.file_remove_from_cache),
-                icon = R.drawable.ic_action_delete,
+                icon = R.drawable.icon_delete,
                 danger = true,
-            )),
+            ))
+        }
+        if (items.isEmpty()) return
+        M3ContextMenu.show(
+            anchor = anchor,
+            items = items,
             alignEnd = true,
             onItemSelected = { menuItem ->
             when (menuItem.id) {
+                R.id.action_save_doc_offline -> {
+                    eventSink?.onAttachmentAction(MessageAttachmentAction.SaveOffline(listOf(OfflineAttachment(fileId, fileName))))
+                    true
+                }
+                R.id.action_remove_doc_offline -> {
+                    eventSink?.onAttachmentAction(MessageAttachmentAction.RemoveOffline(listOf(fileId)))
+                    true
+                }
                 R.id.action_delete_doc_from_cache -> {
                     attachmentLoader.deleteCached(fileId)
                     binding.docDownloadButton.visibility = View.VISIBLE
                     binding.docDownloadButton.isEnabled = true
                     binding.docOpenButton.visibility = View.GONE
                     binding.docDownloadProgress.visibility = View.GONE
-                    binding.docMenuButton.visibility = View.GONE
+                    binding.docMenuButton.visibility = if (allowOfflineActions) View.VISIBLE else View.GONE
                     eventSink?.onAttachmentAction(
                         MessageAttachmentAction.ToastRes(R.string.file_removed_from_cache)
                     )
@@ -2453,7 +2550,8 @@ class MessageAdapter(
             val progressChanged = oldItem.uploadProgress != newItem.uploadProgress ||
                 oldItem.outgoingState != newItem.outgoingState ||
                 oldItem.outgoingAttachments != newItem.outgoingAttachments ||
-                oldItem.readStatus != newItem.readStatus
+                oldItem.readStatus != newItem.readStatus ||
+                oldItem.isWaitingForNetwork != newItem.isWaitingForNetwork
             val selectionChanged = oldItem.isSelected != newItem.isSelected ||
                 oldItem.selectionEnabled != newItem.selectionEnabled
             var flags = 0
@@ -2463,6 +2561,7 @@ class MessageAdapter(
             return oldItem.copy(
                 uploadProgress = newItem.uploadProgress,
                 outgoingState = newItem.outgoingState,
+                isWaitingForNetwork = newItem.isWaitingForNetwork,
                 outgoingAttachments = newItem.outgoingAttachments,
                 readStatus = newItem.readStatus,
                 isSelected = newItem.isSelected,

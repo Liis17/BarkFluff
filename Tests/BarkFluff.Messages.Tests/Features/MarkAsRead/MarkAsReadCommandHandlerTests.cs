@@ -25,6 +25,7 @@ public class MarkAsReadCommandHandlerTests
             _h.ChatsStorage,
             _h.CreateUserContext(userId),
             _queueSender,
+            _h.ChatListState,
             _h.Metrics,
             TestHelper.CreateLogger<MarkAsReadCommandHandler>());
     }
@@ -34,6 +35,7 @@ public class MarkAsReadCommandHandlerTests
         _h.ChatsStorage,
         _h.CreateUserContext(userId),
         _queueSender,
+        _h.ChatListState,
         _h.Metrics,
         TestHelper.CreateLogger<MarkAsReadCommandHandler>(),
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -45,6 +47,7 @@ public class MarkAsReadCommandHandlerTests
         _h.MessagesStorage,
         _h.ChatsStorage,
         _h.CreateUserContext(userId),
+        _h.ChatListState,
         _h.Metrics);
 
     [Fact]

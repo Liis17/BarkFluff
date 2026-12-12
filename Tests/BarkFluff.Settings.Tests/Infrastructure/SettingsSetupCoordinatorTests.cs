@@ -23,7 +23,7 @@ public sealed class SettingsSetupCoordinatorTests
 
         Assert.False(snapshot.Complete);
         Assert.False(snapshot.Locked);
-        Assert.Equal(41, SettingsCatalog.All.Count(entry => entry.Setup is not null));
+        Assert.Equal(42, SettingsCatalog.All.Count(entry => entry.Setup is not null));
         Assert.Equal(30, snapshot.Groups.SelectMany(group => group.Fields).Count(field => field.Required));
         Assert.False(snapshot.Groups.Single(group => group.Metadata.Id == "federation").Applicable);
         Assert.All(snapshot.Groups.Single(group => group.Metadata.Id == "federation").Fields, field => Assert.False(field.Required));

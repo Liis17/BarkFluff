@@ -1,5 +1,8 @@
 package com.barkfluff.client.editor
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,10 +13,13 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
@@ -24,12 +30,14 @@ import com.barkfluff.client.databinding.ActivityMediaEditorBinding
 import com.yalantis.ucrop.callback.BitmapCropCallback
 import com.yalantis.ucrop.view.CropImageView
 import com.yalantis.ucrop.view.OverlayView
+import com.yalantis.ucrop.view.TransformImageView
 import com.yalantis.ucrop.view.UCropView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * Полноценный редактор картинок: ViewPager2 по всему списку картинок галереи
@@ -55,6 +63,14 @@ class MediaEditorActivity : AppCompatActivity() {
     private var activeUCropView: UCropView? = null
     private var cropOutputFile: File? = null
     private var cropInputFile: File? = null
+    private var restoredPage = 0
+    private var pendingRestoredTool: Tool? = null
+    private var editorCheckpointFile: File? = null
+    private var restoredBrushColor = 0
+    private var restoredBrushWidth = 0f
+    private var restoredCropTransform: CropTransformSnapshot? = null
+    private var cropTransformRestoreRequired = false
+    private val failedUris = mutableSetOf<Uri>()
 
     companion object {
         private const val TAG = "MediaEditor"
@@ -65,6 +81,15 @@ class MediaEditorActivity : AppCompatActivity() {
         const val EXTRA_RESULT_URIS = "result_uris"
         const val EXTRA_RESULT_CAPTION = "result_caption"
         const val EXTRA_RESULT_SEND = "result_send"
+        private const val STATE_ALL_URIS = "media_editor_all_uris"
+        private const val STATE_SELECTED_URIS = "media_editor_selected_uris"
+        private const val STATE_PAGE = "media_editor_page"
+        private const val STATE_CAPTION = "media_editor_caption"
+        private const val STATE_TOOL = "media_editor_tool"
+        private const val STATE_BITMAP_FILE = "media_editor_bitmap_file"
+        private const val STATE_BRUSH_COLOR = "media_editor_brush_color"
+        private const val STATE_BRUSH_WIDTH = "media_editor_brush_width"
+        private const val STATE_CROP_TRANSFORM = "media_editor_crop_transform"
 
         fun newIntent(
             context: Context,
@@ -83,27 +108,34 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityMediaEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        readIntentData()
+        readIntentData(savedInstanceState)
         applyStatusBarInsets()
-        setupViewPager()
+        setupViewPager(savedInstanceState)
         setupTopBar()
         setupBottomBar()
         setupToolButtons()
         setupBackPress()
     }
 
-    private fun readIntentData() {
-        val all: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    private fun readIntentData(savedInstanceState: Bundle?) {
+        val all: ArrayList<Uri>? = savedInstanceState?.getParcelableArrayList(STATE_ALL_URIS)
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra(EXTRA_ALL_URIS, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra(EXTRA_ALL_URIS)
         }
-        val pre: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val pre: ArrayList<Uri>? = savedInstanceState?.getParcelableArrayList(STATE_SELECTED_URIS)
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra(EXTRA_PRESELECTED_URIS, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
@@ -123,9 +155,24 @@ class MediaEditorActivity : AppCompatActivity() {
         allUris.addAll(all)
         pre?.let { selectedUris.addAll(it) }
         // Если стартовая ещё не выбрана — добавим (auto-select on open)
-        if (!selectedUris.contains(start)) selectedUris.add(start)
+        if (savedInstanceState == null && !selectedUris.contains(start)) selectedUris.add(start)
 
-        binding.captionEditText.setText(intent.getStringExtra(EXTRA_CAPTION) ?: "")
+        binding.captionEditText.setText(
+            savedInstanceState?.getString(STATE_CAPTION) ?: intent.getStringExtra(EXTRA_CAPTION).orEmpty(),
+        )
+        if (savedInstanceState != null) {
+            restoredPage = savedInstanceState.getInt(STATE_PAGE).coerceIn(0, allUris.lastIndex)
+            pendingRestoredTool = savedInstanceState.getString(STATE_TOOL)?.let { value ->
+                Tool.entries.firstOrNull { it.name == value && it != Tool.NONE }
+            }
+            editorCheckpointFile = savedInstanceState.getString(STATE_BITMAP_FILE)?.let(::File)
+            restoredBrushColor = savedInstanceState.getInt(STATE_BRUSH_COLOR)
+            restoredBrushWidth = savedInstanceState.getFloat(STATE_BRUSH_WIDTH)
+            restoredCropTransform = CropTransformSnapshot.fromStateValues(
+                savedInstanceState.getFloatArray(STATE_CROP_TRANSFORM),
+            )
+            cropTransformRestoreRequired = pendingRestoredTool == Tool.CROP && restoredCropTransform == null
+        }
     }
 
     private fun applyStatusBarInsets() {
@@ -147,8 +194,95 @@ class MediaEditorActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupViewPager() {
-        adapter = MediaEditorPagerAdapter(allUris) { uri -> loadBitmapDownsampled(uri) }
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
+        outState.putParcelableArrayList(STATE_ALL_URIS, ArrayList(allUris))
+        outState.putParcelableArrayList(STATE_SELECTED_URIS, ArrayList(selectedUris))
+        outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
+        outState.putString(STATE_CAPTION, binding.captionEditText.text?.toString().orEmpty())
+        currentTool.takeIf { it != Tool.NONE }?.let { tool ->
+            outState.putString(STATE_TOOL, tool.name)
+            outState.putInt(STATE_BRUSH_COLOR, binding.colorPalette.selectedColor())
+            outState.putFloat(STATE_BRUSH_WIDTH, binding.brushSlider.currentWidthPx())
+            savePendingBitmap()?.let { outState.putString(STATE_BITMAP_FILE, it.absolutePath) }
+            if (tool == Tool.CROP) {
+                saveCropTransform()?.let { outState.putFloatArray(STATE_CROP_TRANSFORM, it.toStateValues()) }
+            }
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun savePendingBitmap(): File? {
+        val holder = currentHolder()
+        val bitmap = if (currentTool == Tool.DRAW) {
+            holder?.drawingOverlay?.renderResultBitmap() ?: workingBitmap
+        } else {
+            workingBitmap ?: holder?.currentBitmap
+        } ?: return editorCheckpointFile?.takeIf(File::isFile)
+
+        val directory = File(noBackupFilesDir, "media-editor-checkpoints")
+        if (!directory.exists() && !directory.mkdirs()) return null
+        val target = editorCheckpointFile ?: File(directory, "${UUID.randomUUID()}.jpg")
+        return try {
+            FileOutputStream(target).use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) return null
+                output.fd.sync()
+            }
+            editorCheckpointFile = target
+            target
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not save editor checkpoint", e)
+            null
+        }
+    }
+
+    private fun restoreEditorCheckpoint() {
+        val tool = pendingRestoredTool ?: return
+        val file = editorCheckpointFile
+        val bitmap = file?.takeIf(File::isFile)?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        if (bitmap == null) {
+            Toast.makeText(this, R.string.media_load_failed, Toast.LENGTH_LONG).show()
+            pendingRestoredTool = null
+            file?.delete()
+            editorCheckpointFile = null
+            return
+        }
+        val holder = currentHolder() ?: run {
+            binding.viewPager.doOnNextLayout { restoreEditorCheckpoint() }
+            return
+        }
+
+        holder.currentBitmap = bitmap
+        holder.photoView.setImageBitmap(bitmap)
+        workingBitmap = bitmap
+        currentTool = tool
+        showEditModeUi(true, tool)
+        when (tool) {
+            Tool.CROP -> startCrop(holder, bitmap)
+            Tool.DRAW -> {
+                if (restoredBrushColor != 0) binding.colorPalette.selectColor(restoredBrushColor)
+                if (restoredBrushWidth > 0f) binding.brushSlider.setCurrentWidthPx(restoredBrushWidth)
+                startDraw(holder, bitmap)
+            }
+            Tool.ROTATE, Tool.FLIP -> Unit
+            Tool.NONE -> Unit
+        }
+        pendingRestoredTool = null
+        file.delete()
+        editorCheckpointFile = null
+    }
+
+    private fun setupViewPager(savedInstanceState: Bundle?) {
+        adapter = MediaEditorPagerAdapter(allUris) { uri ->
+            val bitmap = loadBitmapDownsampled(uri)
+            if (bitmap == null && failedUris.add(uri)) {
+                runOnUiThread { Toast.makeText(this, R.string.media_load_failed, Toast.LENGTH_SHORT).show() }
+            }
+            bitmap
+        }
         binding.viewPager.adapter = adapter
         binding.viewPager.offscreenPageLimit = 1
 
@@ -159,7 +293,7 @@ class MediaEditorActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_START_URI)
         }
-        val idx = start?.let { allUris.indexOf(it) } ?: 0
+        val idx = if (savedInstanceState != null) restoredPage else start?.let { allUris.indexOf(it) } ?: 0
         binding.viewPager.setCurrentItem(idx.coerceAtLeast(0), false)
 
         binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
@@ -171,6 +305,7 @@ class MediaEditorActivity : AppCompatActivity() {
         })
 
         updateTopBar()
+        if (pendingRestoredTool != null) binding.viewPager.post(::restoreEditorCheckpoint)
     }
 
     private fun setupTopBar() {
@@ -316,6 +451,8 @@ class MediaEditorActivity : AppCompatActivity() {
         holder?.let { rebindCurrentBitmap(it) }
         currentTool = Tool.NONE
         workingBitmap = null
+        restoredCropTransform = null
+        cropTransformRestoreRequired = false
         showEditModeUi(false)
     }
 
@@ -336,6 +473,8 @@ class MediaEditorActivity : AppCompatActivity() {
     private fun finishToolNonAsync(holder: MediaEditorPagerAdapter.PageHolder) {
         currentTool = Tool.NONE
         workingBitmap = null
+        restoredCropTransform = null
+        cropTransformRestoreRequired = false
         showEditModeUi(false)
         rebindCurrentBitmap(holder)
     }
@@ -358,6 +497,39 @@ class MediaEditorActivity : AppCompatActivity() {
             // Freestyle: каждая сторона/угол двигается независимо, без жёстких пропорций
             overlayView.setFreestyleCropMode(OverlayView.FREESTYLE_CROP_MODE_ENABLE)
             cropImageView.targetAspectRatio = CropImageView.SOURCE_IMAGE_ASPECT_RATIO
+            val cropToRestore = restoredCropTransform
+            if (cropToRestore != null || cropTransformRestoreRequired) {
+                cropImageView.setTransformImageListener(object : TransformImageView.TransformImageListener {
+                    override fun onLoadComplete() {
+                        uCropView.post {
+                            overlayView.doOnLayout {
+                                val savedTransform = cropToRestore
+                                if (savedTransform == null) {
+                                    failCropTransformRestore()
+                                    return@doOnLayout
+                                }
+                                overlayView.setTargetAspectRatio(savedTransform.cropAspectRatio)
+                                val cropRect = overlayView.cropViewRect
+                                val matrix = savedTransform.matrixFor(
+                                    floatArrayOf(cropRect.left, cropRect.top, cropRect.right, cropRect.bottom),
+                                )
+                                if (matrix == null) {
+                                    failCropTransformRestore()
+                                    return@doOnLayout
+                                }
+                                cropImageView.cancelAllAnimations()
+                                cropImageView.setImageMatrix(Matrix().apply { setValues(matrix) })
+                                cropTransformRestoreRequired = false
+                            }
+                        }
+                    }
+
+                    override fun onLoadFailure(exception: Exception) = Unit
+                    override fun onRotate(currentAngle: Float) = Unit
+                    override fun onScale(currentScale: Float) = Unit
+                })
+                restoredCropTransform = null
+            }
             cropImageView.setImageUri(Uri.fromFile(inFile), Uri.fromFile(outFile))
 
             // Отступы от краёв — чтобы ручки не были вплотную к рёбрам, где Android ловит back-swipe / recents
@@ -394,6 +566,24 @@ class MediaEditorActivity : AppCompatActivity() {
         cropInputFile = null
         cropOutputFile = null
         activeUCropView = null
+    }
+
+    private fun saveCropTransform(): CropTransformSnapshot? {
+        val overlay = activeUCropView?.overlayView ?: return null
+        val cropImageView = activeUCropView?.cropImageView ?: return null
+        val rect = overlay.cropViewRect
+        if (overlay.width <= 0 || overlay.height <= 0 || rect.isEmpty) return null
+        val matrix = FloatArray(9)
+        cropImageView.imageMatrix.getValues(matrix)
+        return CropTransformSnapshot.capture(
+            matrix,
+            floatArrayOf(rect.left, rect.top, rect.right, rect.bottom),
+        )
+    }
+
+    private fun failCropTransformRestore() {
+        Toast.makeText(this, R.string.media_load_failed, Toast.LENGTH_LONG).show()
+        cancelTool()
     }
 
     private fun finishCrop(holder: MediaEditorPagerAdapter.PageHolder) {
@@ -569,6 +759,8 @@ class MediaEditorActivity : AppCompatActivity() {
         }
 
     private fun finishWithResult(send: Boolean) {
+        editorCheckpointFile?.delete()
+        editorCheckpointFile = null
         val data = Intent().apply {
             putParcelableArrayListExtra(EXTRA_RESULT_URIS, ArrayList(selectedUris))
             putExtra(EXTRA_RESULT_CAPTION, binding.captionEditText.text.toString())
@@ -579,10 +771,16 @@ class MediaEditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        adapter.cancelAll()
-        cropInputFile?.delete()
-        cropOutputFile?.delete()
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                adapter.cancelAll()
+                cropInputFile?.delete()
+                cropOutputFile?.delete()
+                if (isFinishing) editorCheckpointFile?.delete()
+            },
+        )
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

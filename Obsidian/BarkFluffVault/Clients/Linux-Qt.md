@@ -2,7 +2,7 @@
 
 Parent: [[Index]]
 
-Qt-клиент в `Linux/`. Источники ниже указаны относительно `Linux/`; UI-ориентир — [[Clients/DesignDocument]], сетевые контракты — [[Shared/Proto]].
+Qt-клиент в `Linux/`. Клиент отменён: не развивается и не входит в план паритета функций (`Docs/client-feature-parity.md`). Источники ниже указаны относительно `Linux/`; UI-ориентир — [[Clients/DesignDocument]], сетевые контракты — [[Shared/Proto]].
 
 ## Стек и сборочная граница
 

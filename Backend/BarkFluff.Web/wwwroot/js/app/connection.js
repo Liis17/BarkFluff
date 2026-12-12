@@ -152,8 +152,32 @@
     // true — окно актуально (или сверять нечего), false — не удалось / отложено: вызывающий повторит позже.
     function resyncCurrentChatTail() {
         var chatId = deps.getCurrentChatId();
+        if (BF.history && BF.history.enabled(deps.getCurrentChatType())) {
+            BF.history.refresh();
+            if (!chatId) return Promise.resolve(true);
+            return BF.history
+                .sync(chatId, deps.getCurrentChatType())
+                .then(function () {
+                    return BF.history.refreshVisible(chatId, deps.getCurrentChatType(), deps.getMessages());
+                })
+                .then(function () {
+                    return BF.feed.refreshHistory().then(BF.feed.restoreHistoryReads);
+                })
+                .then(function () {
+                    return true;
+                })
+                .catch(function () {
+                    return false;
+                });
+        }
         if (!chatId) return Promise.resolve(true);
-        if (BF.feed.isLoadingOlder() || loadingMessages.classList.contains('visible')) return Promise.resolve(false);
+        // Начальная загрузка открытого чата идёт со скелетоном ленты (см. main.js openChat), а не с #loadingMessages.
+        if (
+            BF.feed.isLoadingOlder() ||
+            loadingMessages.classList.contains('visible') ||
+            document.querySelector('.messages-skeleton-wrap')
+        )
+            return Promise.resolve(false);
         if (deps.getCurrentChatType() === 1) return deps.reloadPrivateChat();
         return BF.api
             .getChatInfo(chatId)
@@ -305,6 +329,7 @@
                 if (!deps.getCurrentChatId()) {
                     // Чат не открыт — обновлять нечего в области сообщений; освежаем сайдбар.
                     deps.refreshChatList();
+                    if (BF.history) BF.history.refresh();
                     return;
                 }
                 // Тихо сверяем хвост открытого чата. Сайдбар трогаем только если что-то

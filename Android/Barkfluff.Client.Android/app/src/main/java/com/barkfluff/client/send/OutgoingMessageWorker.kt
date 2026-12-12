@@ -51,7 +51,7 @@ internal fun buildOutgoingMessageForegroundInfo(
             text = "${snapshot.state.name.lowercase()} · ${snapshot.progress}%",
             progress = snapshot.progress,
             indeterminate = snapshot.state == OutgoingMessageState.PREPARING,
-            cancelOperationId = snapshot.operationId,
+            cancelOperationId = snapshot.operationId.takeIf { snapshot.state in outgoingCancelableStates },
         ),
         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
     )

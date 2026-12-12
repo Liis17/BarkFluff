@@ -1,0 +1,109 @@
+using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Persistence.Services;
+using BarkFluff.Proto.Users;
+
+using Grpc.Core;
+
+using DomainChat = BarkFluff.Messages.Domain.Chat;
+
+namespace BarkFluff.Messages.Features.Shared;
+
+/// <summary>
+/// Состояние чата в списке пользователя: архив с авто-возвратом и снятие отметки «непрочитанный».
+/// Единая точка правил для ListChats, GetChat, поиска и хендлеров чтения.
+/// </summary>
+public class ChatListStateService
+{
+    /// <summary>Максимум закреплённых чатов на пользователя.</summary>
+    public const int MaxPinnedChats = 10;
+
+    private readonly ChatsStorage _chatsStorage;
+
+    public ChatListStateService(ChatsStorage chatsStorage)
+    {
+        _chatsStorage = chatsStorage;
+    }
+
+    /// <summary>
+    /// Заглушённые чаты из Users. Если Users недоступен, возвращается пустой набор и Known=false:
+    /// чат тогда считается не заглушённым, а ArchivedAt в БД не сбрасывается.
+    /// </summary>
+    public static async Task<MutedChats> GetMutedChatsAsync(
+        UsersServerApi.UsersServerApiClient usersClient,
+        long userId,
+        IReadOnlyCollection<Guid> chatIds,
+        CancellationToken cancellationToken)
+    {
+        if (chatIds.Count == 0)
+            return new MutedChats(new HashSet<Guid>(), Known: true);
+
+        try
+        {
+            var response = await usersClient.GetMutedChatIdsAsync(
+                new GetMutedChatIdsRequest
+                {
+                    UserId = userId,
+                    ChatIds = { chatIds.Select(id => id.ToString()) },
+                },
+                cancellationToken: cancellationToken);
+
+            var muted = response.MutedChatIds
+                .Where(id => Guid.TryParse(id, out _))
+                .Select(Guid.Parse)
+                .ToHashSet();
+            return new MutedChats(muted, Known: true);
+        }
+        catch (RpcException ex) when (ex.StatusCode is
+            StatusCode.Unavailable or StatusCode.DeadlineExceeded or StatusCode.ResourceExhausted)
+        {
+            // Список чатов остаётся доступен: без mute-статусов все чаты считаются не заглушёнными.
+            return new MutedChats(new HashSet<Guid>(), Known: false);
+        }
+    }
+
+    /// <summary>
+    /// Чат в архиве, если ArchivedAt задан и он не возвращён: возврат происходит при видимом сообщении
+    /// новее ArchivedAt и только для чата без mute.
+    /// </summary>
+    public static bool IsArchived(DomainChat chat, IReadOnlySet<Guid> mutedChatIds) =>
+        chat.MemberArchivedAt is not null
+        && !(chat.HasMessageAfterArchive && !mutedChatIds.Contains(chat.Id));
+
+    public static void ApplyArchived(IEnumerable<DomainChat> chats, IReadOnlySet<Guid> mutedChatIds)
+    {
+        foreach (var chat in chats)
+            chat.Archived = IsArchived(chat, mutedChatIds);
+    }
+
+    /// <summary>
+    /// Сбрасывает ArchivedAt у чатов, вернувшихся из архива; новое состояние уходит через outbox в той же
+    /// транзакции. Вызывать только когда mute-статусы получены (Known=true).
+    /// </summary>
+    public Task ReturnFromArchiveAsync(
+        IEnumerable<DomainChat> chats,
+        long userId,
+        IReadOnlySet<Guid> mutedChatIds,
+        CancellationToken cancellationToken)
+    {
+        var returned = chats
+            .Where(chat => chat.MemberArchivedAt is not null
+                && chat.HasMessageAfterArchive
+                && !mutedChatIds.Contains(chat.Id))
+            .Select(chat => (chat.Id, chat.MemberArchivedAt!.Value))
+            .ToList();
+
+        return _chatsStorage.ResetArchivedAtAsync(userId, returned, cancellationToken);
+    }
+
+    /// <summary>
+    /// Снимает отметку «непрочитанный» при чтении чата; новое состояние уходит через outbox, если отметка была.
+    /// </summary>
+    public Task ClearMarkedUnreadAsync(
+        long userId,
+        IReadOnlyCollection<Guid> chatIds,
+        CancellationToken cancellationToken) =>
+        _chatsStorage.ClearMarkedUnreadAsync(userId, chatIds, cancellationToken);
+}
+
+/// <summary>Результат запроса заглушённых чатов; Known=false означает недоступность Users.</summary>
+public sealed record MutedChats(IReadOnlySet<Guid> Muted, bool Known);

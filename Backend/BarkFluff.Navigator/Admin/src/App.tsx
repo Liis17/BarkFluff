@@ -11,6 +11,7 @@ type Server = {
   beaconPort: number;
   webEndpoint: string;
   filesMediaEndpoint: string;
+  statusEndpoint: string;
   lastSeenAt: string;
   isManual: boolean;
   color: string;
@@ -26,6 +27,7 @@ const EMPTY_FORM = {
   beaconPort: '',
   webEndpoint: '',
   filesMediaEndpoint: '',
+  statusEndpoint: '',
 };
 
 async function request(path: string, init?: RequestInit) {
@@ -213,6 +215,10 @@ function AddServerDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (
                 <span>Файловый адрес (URL)</span>
                 <input className="md-input-outlined" value={form.filesMediaEndpoint} onChange={(e) => set('filesMediaEndpoint', e.target.value)} placeholder="https://files.example.org" />
               </label>
+              <label>
+                <span>Страница статуса (URL)</span>
+                <input className="md-input-outlined" value={form.statusEndpoint} onChange={(e) => set('statusEndpoint', e.target.value)} placeholder="https://status.example.org" />
+              </label>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
           </div>
@@ -330,6 +336,7 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
                   <div><dt>Beacon</dt><dd>{server.beaconHost ? `${server.beaconHost}:${server.beaconPort}` : 'Не указан'}</dd></div>
                   <div><dt>Веб-клиент</dt><dd>{server.webEndpoint || 'Не поддерживается'}</dd></div>
                   <div><dt>Файловый адрес</dt><dd>{server.filesMediaEndpoint || 'Основной адрес Files'}</dd></div>
+                  <div><dt>Страница статуса</dt><dd>{server.statusEndpoint || 'Не указана'}</dd></div>
                   <div><dt>Локация</dt><dd>{server.location || 'Не указана'}</dd></div>
                   <div><dt>Последняя регистрация</dt><dd>{new Date(server.lastSeenAt).toLocaleString('ru-RU')}</dd></div>
                 </dl>

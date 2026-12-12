@@ -18,6 +18,9 @@
     <string name="share_caption_hint">Add a caption…</string>
     <string name="share_btn_send">Send</string>
     <string name="share_sent_toast">Sent to %1$s</string>
+    <string name="share_staging">Adding to outgoing…</string>
+    <string name="share_sent_toast_short">Added</string>
+    <string name="share_result_uncertain">Result is unknown. Check Outgoing messages before trying again.</string>
     <string name="share_file_count">%1$d files</string>
 
     <!-- Welcome Screen -->
@@ -238,7 +241,7 @@
     <string name="reset_otp_digit_description">Digit %1$d of 6</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">Search chats</string>
+    <string name="chat_search_hint">Search</string>
     <string name="chat_empty_title">It\'s empty here so far</string>
     <string name="chat_empty_description">Start a conversation by finding a user via search</string>
     <string name="btn_new_chat">New chat</string>
@@ -278,6 +281,7 @@
     <string name="cd_play">Play</string>
     <string name="cd_download">Download</string>
     <string name="cd_download_file">Download file</string>
+    <string name="profile_expand_avatar">Expand profile photo</string>
     <string name="cd_open_file">Open file</string>
     <string name="cd_attachment">Attachment</string>
     <string name="cd_remove_background">Remove background</string>
@@ -302,20 +306,7 @@
     <string name="private_chat_invite_decline">Decline</string>
     <string name="private_chat_invite_prompt">%1$s invites you to a private chat</string>
     <string name="private_chat_title">Private chat</string>
-    <string name="private_chat_description">Passphrase-based encryption. The chat is available on all your devices.</string>
-    <string name="secret_chat_description">End-to-end encryption through Signal Protocol. Linked to one device of the other person.</string>
-    <string name="encrypted_chat_type">Chat type</string>
-    <string name="encrypted_chat_type_private">Private</string>
-    <string name="encrypted_chat_type_secret">Secret</string>
-    <string name="encrypted_chat_peer">Peer</string>
-    <string name="encrypted_chat_peer_device">Peer device</string>
-    <string name="encrypted_chat_create">Create chat</string>
-    <string name="encrypted_chat_new_title">New encrypted chat</string>
-    <string name="hint_peer_user_id">User ID</string>
-    <string name="hint_passphrase">Passphrase</string>
     <string name="encrypted_chat_passphrase_helper">At least 6 characters. Share the passphrase via a secure channel</string>
-    <string name="encrypted_chat_initial_helper">Will be sent along with the invitation</string>
-    <string name="hint_first_message">First message</string>
     <string name="hint_encrypted_message">Encrypted message</string>
     <string name="hint_secret_message">Secret message</string>
 
@@ -335,14 +326,13 @@
 
     <!-- Search -->
     <string name="search_users_hint">Search users</string>
+    <string name="search_recent_profiles_title">Recent</string>
+    <string name="search_recent_profiles_remove">Remove from recent profiles</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_try_different">Try a different search query</string>
     <string name="search_users_title">Search users</string>
     <string name="search_users_prompt_title">Who are you looking for?</string>
     <string name="search_users_hint_long">Enter first name, last name or username (at least 3 characters)</string>
-    <string name="search_private_hint">Find a user for a private chat</string>
-    <string name="search_private_title">Who should join the private chat?</string>
-    <string name="search_private_description">Choose a user to start a private chat</string>
     <string name="search_too_short">Enter at least 3 characters</string>
     <string name="search_loading">Searching for users…</string>
     <string name="search_error_title">Search couldn’t be completed</string>
@@ -505,10 +495,13 @@
     <string name="personalization_blur_strength">Blur strength</string>
     <string name="personalization_dim_background">Background dimming</string>
     <string name="personalization_folders">Folders</string>
-    <string name="personalization_compact_folders">Compact folders</string>
-    <string name="personalization_compact_folders_subtitle">Show icon only</string>
-    <string name="personalization_folder_tabs_no_outline">Remove folder outlines</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">Keep only icons and active folder highlight</string>
+    <string name="personalization_folder_tab_style">Folder tab style</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon above name</string>
+    <string name="folder_tab_style_icon_only">Icons only</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Hide chats from “All chats”</string>
     <string name="personalization_exclude_from_all_subtitle">If a chat is in a folder, it won\'t show in the “All chats” tab</string>
     <string name="personalization_chat_background">Chat background</string>
@@ -684,9 +677,29 @@
     <string name="group_members_count">%1$d members</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">No stickers</string>
-    <string name="stickers_empty_subtitle">No sticker packs added yet</string>
     <string name="stickers_load_failed">Could not load stickers</string>
+    <string name="sticker_recent">Recent</string>
+    <string name="sticker_add_by_link">Add by link</string>
+    <string name="sticker_link_hint">Pack link or short name</string>
+    <string name="sticker_empty_title">No stickers yet</string>
+    <string name="sticker_empty_hint">Tap a sticker in a chat to open its pack, or paste a link to a pack.</string>
+    <string name="sticker_no_matches">No stickers</string>
+    <string name="sticker_open_pack">Open pack</string>
+    <string name="sticker_add_pack">Add pack</string>
+    <string name="sticker_remove_pack">Remove pack</string>
+    <string name="sticker_copy_link">Copy link</string>
+    <string name="sticker_link_copied">Copied</string>
+    <string name="sticker_pack_added">Pack added</string>
+    <string name="sticker_pack_removed">Pack removed</string>
+    <string name="sticker_pack_action_failed">Could not update the pack</string>
+    <string name="sticker_pack_limit_exceeded">You have reached the limit of added sticker packs</string>
+    <string name="sticker_pack_not_found">Sticker pack not found</string>
+    <string name="sticker_pack_empty">This pack has no stickers</string>
+    <string name="sticker_pack_menu">Pack actions</string>
+    <string name="sticker_search_hint">Search by emoji…</string>
+    <string name="sticker_tabs_title">Sticker pack tabs</string>
+    <string name="sticker_tabs_bottom">Bottom</string>
+    <string name="sticker_tabs_side">Left</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Reply</string>
@@ -793,6 +806,7 @@
     <string name="security_2fa_setup_title">Set up 2FA</string>
     <string name="security_enter_code">Enter the code</string>
     <string name="security_2fa_enabled">2FA enabled</string>
+    <string name="security_second_factor_required">Turn on 2FA with an app, email or Telegram first</string>
     <string name="security_2fa_email_title">Confirm email 2FA</string>
     <string name="security_2fa_email_message">A code was sent to your email</string>
     <string name="security_2fa_email_enabled">Email 2FA enabled</string>
@@ -825,7 +839,6 @@
 
     <!-- Accessibility and recently added UI -->
     <string name="cd_create_chat">Create chat</string>
-    <string name="private_chat_password_title">Private chat</string>
     <string name="private_chat_password_hint">Shared password</string>
     <string name="private_chat_remember_password">Save password on this device</string>
     <string name="private_chat_lock_description">Private chat</string>
@@ -833,15 +846,21 @@
     <string name="create_group_title">New group</string>
     <string name="create_group_name_hint">Group name</string>
     <string name="create_group_name_required">Enter a group name</string>
-    <string name="create_group_avatar">Add cover</string>
-    <string name="create_group_avatar_selected">Cover selected</string>
-    <string name="create_group_search_members">Find members</string>
-    <string name="create_group_members_empty">No members selected</string>
+    <string name="create_group_avatar">Add group photo</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">Selected: %1$d</string>
+    <string name="create_group_selected_title">Selected members</string>
+    <string name="create_group_select_member">Select member</string>
+    <string name="create_group_remove_selected_member">Remove %1$s</string>
     <string name="create_group_members_required">Select at least one member</string>
     <string name="create_group_confirm">Create</string>
+    <string name="create_group_next">Next</string>
+    <string name="create_group_members_title">Members</string>
+    <string name="create_group_recent_empty">No recent chats with people. Use search to find members</string>
     <string name="create_group_failed">Could not create group: %1$s</string>
     <string name="create_group_avatar_failed">Could not upload cover</string>
+    <string name="create_group_avatar_missing">The cover image is unavailable. Choose it again.</string>
+    <string name="create_group_result_uncertain">Group creation may have completed. Check your chats before trying again.</string>
     <string name="cd_audio_call">Audio call</string>
     <string name="cd_video_call">Video call</string>
     <string name="group_info_title">Group info</string>
@@ -907,6 +926,7 @@
     <string name="call_livekit_connection_error">LiveKit connection error</string>
     <string name="call_reconnect_attempt">%1$s. Retrying %2$d/%3$d…</string>
     <string name="call_reconnect_failed">Couldn\'t restore the connection</string>
+    <string name="call_process_interrupted">The call state could not be restored. Check the conversation before starting another call.</string>
     <string name="call_participant_default">Participant</string>
     <string name="call_mic_disable">Turn off microphone</string>
     <string name="call_mic_enable">Turn on microphone</string>
@@ -952,6 +972,7 @@
     <string name="call_direction_outgoing">Outgoing</string>
     <string name="call_direction_incoming">Incoming</string>
      <string name="call_accept_failed">Couldn\'t answer the call</string>
+    <string name="call_action_result_uncertain">The call action result is unknown. It was not repeated automatically.</string>
     <string name="call_server_not_configured">The call server is not configured</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s, video on</string>
@@ -974,6 +995,11 @@
     <string name="notification_me">Me</string>
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply">Reply</string>
+    <string name="notification_reply_confirm_title">Send reply?</string>
+    <string name="notification_reply_confirm_message">Send this reply? %1$s</string>
+    <string name="notification_read_confirm_title">Mark messages as read?</string>
+    <string name="notification_read_confirm_message">Mark messages up to this notification as read?</string>
+    <string name="notification_action_confirm">Confirm</string>
     <string name="notification_reply_hint">Message</string>
     <string name="notification_reply_failed">Could not save your reply. Please try again.</string>
     <string name="notification_reply_queued">Queued</string>
@@ -1000,6 +1026,7 @@
     <string name="message_send_error">Send error: %1$s</string>
      <string name="message_empty">Message can\'t be empty</string>
     <string name="message_edit_error">Edit error: %1$s</string>
+    <string name="message_action_requires_network">This action requires a connection to the node.</string>
     <string name="reply_to_author">Reply to %1$s</string>
     <string name="delete_message_title">Delete message?</string>
      <string name="delete_message_message">This action can\'t be undone.</string>
@@ -1029,9 +1056,14 @@
     <string name="attachment_file">File</string>
     <string name="attachment_generic">Attachment</string>
     <string name="messages_empty">No messages</string>
+    <string name="chat_offline_no_network">No network</string>
+    <string name="chat_offline_saved_messages">No network · saved messages</string>
+    <string name="chat_offline_no_saved_messages">No network and no saved messages for this chat</string>
+    <string name="chat_local_network_status">Internet unavailable · the local node may still be reachable</string>
+    <string name="chat_local_no_saved_messages">No messages are saved on this device. The local node may still be reachable.</string>
     <string name="chat_folder_empty_short">Empty</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">Waiting for network</string>
     <string name="message_deleted">Message deleted</string>
     <string name="message_placeholder">Message</string>
     <string name="forwarded_message">Forwarded message</string>
@@ -1064,29 +1096,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">No devices with a prekey bundle</string>
-     <string name="encrypted_devices_load_failed">Couldn\'t load devices: %1$s</string>
-    <string name="encrypted_peer_id_invalid">Enter a valid peer ID</string>
-    <string name="encrypted_passphrase_too_short">The passphrase must be at least 6 characters</string>
     <string name="private_chat_created">Private chat created. Wait for the other person to connect.</string>
     <string name="private_chat_existing_opened">Opened existing private chat</string>
      <string name="private_chat_create_failed">Couldn\'t create the chat: %1$s</string>
-    <string name="secret_initial_message_required">Enter the first message</string>
-    <string name="secret_peer_no_devices">The other person has no devices with a prekey bundle</string>
     <string name="secret_invite_sent">Secret chat invitation sent. Waiting for confirmation.</string>
      <string name="secret_chat_create_failed">Couldn\'t create the secret chat: %1$s</string>
     <string name="private_invite_accepted_by_peer">The other person accepted the private chat</string>
     <string name="private_invite_declined_by_peer">The other person declined the private chat</string>
-    <string name="secret_chat_confirmed">Secret chat confirmed</string>
-    <string name="secret_chat_declined_by_peer">The other person declined the secret chat</string>
     <string name="private_invite_title">Private chat invitation</string>
     <string name="private_invite_message">User %1$d invited you to a private chat. Enter the shared passphrase to decrypt it.</string>
-    <string name="secret_invite_title">Secret chat invitation</string>
-    <string name="secret_invite_message">User %1$d (device %2$s) wants to start a secret chat with this device.\n\nThis uses Signal Double Ratchet — messages are visible only on this device and are not stored on the server.</string>
     <string name="private_chat_accepted">Private chat accepted</string>
      <string name="private_chat_accept_failed">Couldn\'t accept the chat: %1$s</string>
-    <string name="secret_chat_started">Secret chat started</string>
-     <string name="secret_chat_accept_failed">Couldn\'t accept: %1$s</string>
     <string name="passphrase_dialog_title">Enter passphrase</string>
     <string name="private_chat_accept_message">This chat is encrypted with a shared password. Enter the passphrase to accept the request.</string>
     <string name="private_chat_unlock_message">This chat is encrypted with a shared password. Enter the passphrase to decrypt the history.</string>
@@ -1096,9 +1116,9 @@
      <string name="private_chat_history_load_failed">Couldn\'t load history: %1$s</string>
      <string name="private_chat_message_send_failed">Couldn\'t send: %1$s</string>
      <string name="chat_open_failed_detail">Couldn\'t open the chat: %1$s</string>
-    <string name="private_chat_password_description">Both participants need the shared password to decrypt messages.</string>
-    <string name="private_chat_password_too_short">The password must contain at least 6 characters</string>
      <string name="private_chat_open_failed">Couldn\'t open the private chat: %1$s</string>
+    <string name="encrypted_chat_create_uncertain_title">Chat creation status is unknown</string>
+    <string name="encrypted_chat_create_uncertain">The request may have created the chat, but its response was lost. Check your chat list before trying again.</string>
 
     <!-- Registration runtime states -->
      <string name="register_crop_error">Couldn\'t crop the photo</string>
@@ -1121,6 +1141,7 @@
     <string name="register_account_confirmed">✓ Account confirmed</string>
      <string name="register_token_error">Couldn\'t create the token</string>
     <string name="register_photo_selected">Photo selected</string>
+    <string name="register_avatar_restore_missing">The photo could not be restored. Choose it again or continue without a photo.</string>
     <string name="register_photo_upload_error">Photo upload error: %1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">Code copied</string>
@@ -1142,6 +1163,8 @@
     <string name="fast_auth_unknown">Unknown</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">Error: %1$s</string>
+    <string name="fast_auth_result_uncertain">The Fast Auth result is unknown. Check connected devices before trying again.</string>
+    <string name="fast_auth_qr_expired">Confirmation was interrupted. Scan the QR code again.</string>
     <string name="dialog_ok">OK</string>
     <string name="logout_title">Exit app</string>
     <string name="logout_message">Are you sure you want to exit?</string>
@@ -1218,10 +1241,12 @@
      <string name="privacy_save_error">Couldn\'t save settings</string>
     <string name="folder_chats_empty">No chats selected</string>
      <string name="folder_save_error">Couldn\'t save the folder</string>
+    <string name="folder_save_uncertain">The folder may have been created. Check your folders before trying again.</string>
     <string name="folder_delete_title">Delete folder?</string>
     <string name="folder_delete_message">Chats will not be deleted, only the folder.</string>
      <string name="folder_delete_error">Couldn\'t delete</string>
     <string name="group_member_added">Member added</string>
+    <string name="group_member_result_uncertain">The result could not be confirmed. Check the group members before trying again.</string>
     <string name="group_members_load_error">Failed to load members</string>
     <string name="group_remove_member_message">Remove %1$s from the group?</string>
     <string name="group_name_empty">The name cannot be empty</string>
@@ -1241,6 +1266,7 @@
     <string name="forward_failed">Failed to forward</string>
     <string name="forward_success">Forwarded to %1$s</string>
     <string name="forward_partial">Forwarded: %1$d, errors: %2$d</string>
+    <string name="forward_interrupted">Forwarding was interrupted. Some messages may have been forwarded.</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d chat</item>
         <item quantity="other">%1$d chats</item>
@@ -1251,9 +1277,24 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Failed to load</string>
+    <string name="media_download_interrupted">Download was interrupted. Open the file again to start a new download.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Remove from cache</string>
     <string name="file_not_in_cache">File not found in cache</string>
+    <string name="offline_media_title">Saved offline</string>
+    <string name="offline_media_usage">Used: %1$s of %2$s</string>
+    <string name="offline_media_saves_paused">The limit is below current usage. New saves are paused: %1$s of %2$s</string>
+    <string name="offline_media_empty">No files saved yet</string>
+    <string name="offline_media_limit">Offline storage limit</string>
+    <string name="offline_media_limit_value">%1$d MB</string>
+    <string name="cd_offline_media_limit">Offline storage limit: %1$d MB</string>
+    <string name="offline_media_limit_error">Enter a value from 64 to 4096 MB</string>
+    <string name="offline_media_save">Save offline</string>
+    <string name="offline_media_remove">Remove saved copy</string>
+    <string name="offline_media_saved">File saved offline</string>
+    <string name="offline_media_removed">Saved copy removed</string>
+    <string name="offline_media_limit_reached">Not enough space in the offline storage limit</string>
+    <string name="offline_media_save_failed">Could not save file offline</string>
     <string name="image_saved_to_gallery">Saved to gallery (Pictures/BarkFluff)</string>
     <string name="main_user_search_failed">User search failed</string>
     <string name="privacy_visibility_all">Everyone</string>
@@ -1289,6 +1330,7 @@
     <string name="update_invalid_url">Invalid update address</string>
     <string name="update_download_complete">Download complete</string>
     <string name="update_download_error">Download error</string>
+    <string name="update_download_interrupted">Download interrupted. Select an update to start again.</string>
     <string name="update_download_failed">Failed to download the update</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%% (%2$s / %3$s)</string>
@@ -1355,6 +1397,7 @@
     <string name="register_login_mode_password_factor">Password and second factor</string>
     <string name="register_telegram_selected">Telegram will be used for confirmation</string>
     <string name="security_recovery_codes_title">Recovery codes</string>
+    <string name="security_action_result_unknown">The result of this action is unknown. Check your security settings before trying again.</string>
     <string name="login_mode_title">Sign-in method</string>
     <string name="login_mode_password">Password</string>
     <string name="login_mode_telegram">Sign in with Telegram</string>
@@ -1377,8 +1420,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">No second factor</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">Search chats</string>
-    <string name="search_chats_prompt">Find a conversation</string>
+    <string name="search_chats_hint">Search</string>
+    <string name="search_chats_prompt">Search</string>
     <string name="search_chats_description">Enter a contact’s name or a group title</string>
     <string name="search_chats_updating">Loading all conversations…</string>
     <string name="search_chats_cached">Searching saved and loaded chats. The list may be incomplete.</string>
@@ -1388,6 +1431,7 @@
     <string name="search_chat_secret">Secret chat</string>
     <string name="search_messages_hint">Search messages</string>
     <string name="search_tab_chats">Chats</string>
+    <string name="search_section_users">Users</string>
     <string name="search_tab_messages">Messages</string>
     <string name="search_filter_author">Author</string>
     <string name="search_filter_date">Date</string>
@@ -1397,6 +1441,8 @@
     <string name="search_messages_description">Enter text or choose filters. Search is available in regular conversations and groups.</string>
     <string name="search_messages_unavailable">Message search unavailable</string>
     <string name="search_messages_unavailable_description">This node does not support message search yet.</string>
+    <string name="search_only_saved_messages">Only saved messages</string>
+    <string name="search_indexing_saved_messages">Updating saved message index</string>
     <string name="search_load_more">Load more</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">Unknown author</string>
@@ -1511,4 +1557,130 @@
     <string name="bft_proxy_node_check_failed">Could not verify the server through the proxy. The proxy is off; check the connection and try again.</string>
     <string name="bft_proxy_retry">Retry connection</string>
     <string name="bft_proxy_no_direct_beacon">No direct Beacon address is available. The proxy is off; choose a server for a direct connection.</string>
+    <!-- Scope-wide outgoing messages screen -->
+    <string name="outgoing_queue_title">Outbox</string>
+    <string name="outgoing_queue_empty_title">No outgoing messages</string>
+    <string name="outgoing_queue_empty_message">Messages waiting to send or needing attention will appear here.</string>
+    <string name="outgoing_queue_waiting">Waiting to send</string>
+    <string name="outgoing_queue_preparing">Preparing</string>
+    <string name="outgoing_queue_uploading">Uploading</string>
+    <string name="outgoing_queue_sending">Sending</string>
+    <string name="outgoing_queue_failed">Not sent</string>
+    <string name="outgoing_queue_reason_network">There is no connection or the server is temporarily unavailable. Try again later.</string>
+    <string name="outgoing_queue_reason_server">The server could not accept the message. Try again later.</string>
+    <string name="outgoing_queue_reason_auth">Sign in again, then retry sending.</string>
+    <string name="outgoing_queue_reason_access">You do not have access to this chat.</string>
+    <string name="outgoing_queue_reason_validation">The server rejected the message. Check its contents.</string>
+    <string name="outgoing_queue_reason_source">The attachment is no longer available on this device.</string>
+    <string name="outgoing_queue_reason_unknown">The message could not be sent. Try again.</string>
+    <string name="outgoing_queue_retry">Retry</string>
+    <string name="outgoing_queue_remove">Remove</string>
+    <string name="outgoing_queue_remove_title">Remove from outbox?</string>
+    <string name="outgoing_queue_remove_message">This only affects this device. If the node has already accepted the message, it will remain in the chat.</string>
+    <string name="outgoing_queue_open_chat">Open chat %1$s</string>
+    <string name="outgoing_queue_message_fallback">Message</string>
+    <string name="outgoing_queue_progress">%1$d%%</string>
+    <string name="outgoing_queue_attachment_count">Attachments: %1$d</string>
+    <string name="outgoing_queue_attachment_photo">Photo</string>
+    <string name="outgoing_queue_attachment_video">Video</string>
+    <string name="outgoing_queue_attachment_file">File</string>
+    <string name="outgoing_queue_attachment_sticker">Sticker</string>
+    <string name="outgoing_queue_attachment_voice">Voice message</string>
+    <string name="outgoing_queue_attachment_generic">Attachment</string>
+    <string name="search_federated_not_found_title">User not found</string>
+    <string name="search_federated_not_found_description">Check the username and node in the address.</string>
+    <string name="search_federated_incompatible_title">Node does not support lookup</string>
+    <string name="search_federated_incompatible_description">The remote node needs a newer Federation API.</string>
+    <string name="federated_first_message_hint">First message</string>
+    <string name="federated_first_message_accepted">Accepted by your node</string>
+    <string name="federated_first_message_accepted_waiting">Your node accepted the message, but the chat is not available yet. You will not need to send it again.</string>
+    <string name="federated_first_message_rejected">The remote node rejected the message.</string>
+    <string name="federated_status_unknown">Federation status unknown</string>
+    <string name="federated_status_active">Federated chat is active</string>
+    <string name="federated_status_rejected">The remote node rejected the chat</string>
+    <string name="privacy_section_on_device">On this device</string>
+    <string name="app_lock_screen_title">App is locked</string>
+    <string name="app_lock_locked_message">Unlock to access chats and account data.</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_open_device_settings">Open device security settings</string>
+    <string name="app_lock_exit">Close app</string>
+    <string name="app_lock_auth_title">Unlock BarkFluff</string>
+    <string name="app_lock_auth_subtitle">Use biometrics or your device screen lock</string>
+    <string name="app_lock_auth_unavailable">Set up a screen lock or strong biometric in Android Settings to use app lock.</string>
+    <string name="app_lock_auth_in_progress">Confirm your identity on the system prompt.</string>
+    <string name="app_lock_auth_failed">Authentication did not match. Try again.</string>
+    <string name="app_lock_auth_cancelled">Authentication was cancelled. The app remains locked.</string>
+    <string name="app_lock_auth_storage_error">The unlock grant could not be saved. The app remains locked.</string>
+    <string name="app_lock_device_security_title">Device security required</string>
+    <string name="app_lock_settings_title">App lock</string>
+    <string name="app_lock_section_title">Lock settings</string>
+    <string name="app_lock_enable_title">Lock app</string>
+    <string name="app_lock_enable_summary">Require device authentication before opening protected screens.</string>
+    <string name="app_lock_timeout_title">Lock after</string>
+    <string name="app_lock_timeout_immediately">Immediately</string>
+    <string name="app_lock_timeout_30_seconds">30 seconds</string>
+    <string name="app_lock_timeout_1_minute">1 minute</string>
+    <string name="app_lock_timeout_5_minutes">5 minutes</string>
+    <string name="app_lock_timeout_until_reboot">Until phone restarts</string>
+    <string name="app_lock_hide_text_title">Hide message previews</string>
+    <string name="app_lock_hide_text_summary">Hide message text in notifications and Recents while locked.</string>
+    <string name="app_lock_local_summary">App lock is stored on this device. Calls remain available while the app is locked.</string>
+    <string name="app_lock_settings_session_required">Sign in to change app lock settings.</string>
+    <string name="app_lock_settings_save_error">App lock settings could not be saved.</string>
+
+    <string name="app_lock_notification_hidden">Message hidden while the app is locked.</string>
+    <string name="app_lock_notification_action_pending">Unlock the app to confirm a notification action.</string>
+    <string name="widget_app_locked">Unlock the app to view chats.</string>
+    <string name="chat_action_failed">Couldn\'t complete the action</string>
+    <string name="chat_list_action_unsupported">The server doesn\'t support this action</string>
+    <string name="chat_pin_limit">You can pin up to 10 chats</string>
+    <string name="chat_action_pin">Pin</string>
+    <string name="chat_action_unpin">Unpin</string>
+    <string name="chat_action_mark_read">Mark as read</string>
+    <string name="chat_action_mark_unread">Mark as unread</string>
+    <string name="chat_action_mute">Mute notifications</string>
+    <string name="chat_action_unmute">Unmute notifications</string>
+    <string name="chat_action_archive">Archive</string>
+    <string name="chat_action_unarchive">Unarchive</string>
+    <string name="chat_action_delete">Delete chat</string>
+    <string name="chat_action_leave">Leave group</string>
+    <string name="chat_delete_title">Delete chat?</string>
+    <string name="chat_delete_message">The chat will be removed from your list.</string>
+    <string name="chat_delete_for_both">Also delete for %1$s</string>
+    <string name="chat_delete_action">Delete</string>
+    <string name="chat_leave_title">Leave group?</string>
+    <string name="chat_leave_message">You will stop receiving group messages.</string>
+    <string name="chat_leave_action">Leave</string>
+    <string name="chat_pinned">Pinned</string>
+    <string name="archive_title">Archive</string>
+    <string name="archive_empty">The archive is empty</string>
+    <string name="new_private_chat_title">New private chat</string>
+    <string name="new_secret_chat_title">New secret chat</string>
+    <string name="new_chat_change_user">Change</string>
+    <string name="new_chat_create_private">Create private chat</string>
+    <string name="new_chat_create_secret">Create secret chat</string>
+    <string name="secret_chat_greeting_label">Greeting</string>
+    <string name="secret_chat_greeting_helper">Optional. The other person will see it in the invitation</string>
+    <string name="secret_invite_notification_text">New secret chat invitation</string>
+    <string name="secret_invite_incoming_plain">%1$s wants to start a secret chat with you</string>
+    <string name="secret_invite_incoming_greeting">%1$s wants to start a secret chat with you: “%2$s”</string>
+    <string name="secret_invite_waiting">Waiting for confirmation</string>
+    <string name="secret_invite_unavailable">This invitation is no longer available</string>
+    <string name="secret_invite_reject_failed">Couldn’t decline the invitation</string>
+    <string name="secret_invite_cancel_title">Cancel the invitation?</string>
+    <string name="secret_invite_cancel_message">The chat disappears here. The recipient can still see the invitation until it expires, and it cannot be withdrawn.</string>
+    <string name="secret_invite_cancel_confirm">Cancel invitation</string>
+    <string name="secret_invite_cancel_failed">Unable to cancel the invitation</string>
+    <string name="secret_invite_resolved_accepted">The recipient accepted your secret chat invitation</string>
+    <string name="secret_invite_resolved_declined">The recipient declined your secret chat invitation</string>
+    <string name="secret_chat_icon_description">Secret chat</string>
+    <string name="privacy_section_chats">Creating chats</string>
+    <string name="privacy_group_invite_permission">Who can add me to groups</string>
+    <string name="privacy_private_chat_permission">Who can start a private chat with me</string>
+    <string name="privacy_secret_chat_permission">Who can start a secret chat with me</string>
+    <string name="encrypted_chat_create_failed_title">Couldn\'t create the chat</string>
+    <string name="private_chat_privacy_restricted">This user doesn\'t allow private chats with them.</string>
+    <string name="secret_chat_privacy_restricted">This user doesn\'t allow secret chats with them.</string>
+    <string name="group_privacy_restricted">This user doesn\'t allow being added to groups.</string>
+    <string name="secret_chat_invite_refused">The server refused the invitation. Update the app or try again later.</string>
 </resources>

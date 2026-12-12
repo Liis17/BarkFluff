@@ -15,7 +15,8 @@ public class DismissPushPublisherTests
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 1)]
-    public async Task Handle_BurstForSameUserAndChat_PublishesMaximumId(long first, long second)
+    [InlineData(2, 2)]
+    public async Task Handle_BurstForSameUserAndChat_PublishesExactIdsAndLegacyMaximum(long first, long second)
     {
         var publishEndpoint = new Mock<IPublishEndpoint>();
         var publisher = new DismissPushPublisher(
@@ -30,7 +31,11 @@ public class DismissPushPublisherTests
 
         publishEndpoint.Verify(
             endpoint => endpoint.Publish(
-                It.Is<DismissPushEvent>(@event => @event.ChatId == chatId && @event.UserId == 42 && @event.MessageId == Math.Max(first, second)),
+                It.Is<DismissPushEvent>(@event => @event.ChatId == chatId &&
+                    @event.UserId == 42 &&
+                    @event.MessageId == Math.Max(first, second) &&
+                    @event.ExactMessageIds.OrderBy(id => id).SequenceEqual(
+                        new[] { Math.Min(first, second), Math.Max(first, second) }.Distinct().OrderBy(id => id))),
                 It.IsAny<CancellationToken>()),
             Times.Once);
         publishEndpoint.Verify(

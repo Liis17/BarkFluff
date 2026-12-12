@@ -14,46 +14,55 @@ namespace BarkFluff.Calls.Host;
 [Authorize(Policy = nameof(TokenType.User))]
 public class CallsApiService : CallsApi.CallsApiBase
 {
-    private readonly CallLifecycleHandler _calls;
+    private readonly InitiateCallHandler _initiation;
+    private readonly CallParticipationHandler _participation;
+    private readonly CallTerminationHandler _termination;
+    private readonly CallQueriesHandler _queries;
     private readonly CallEventSubscriptionsManager _subscriptions;
     private readonly UserContext _userContext;
     private readonly MetricsCollector _metrics;
 
     public CallsApiService(
-        CallLifecycleHandler calls,
+        InitiateCallHandler initiation,
+        CallParticipationHandler participation,
+        CallTerminationHandler termination,
+        CallQueriesHandler queries,
         CallEventSubscriptionsManager subscriptions,
         UserContext userContext,
         MetricsCollector metrics)
     {
-        _calls = calls;
+        _initiation = initiation;
+        _participation = participation;
+        _termination = termination;
+        _queries = queries;
         _subscriptions = subscriptions;
         _userContext = userContext;
         _metrics = metrics;
     }
 
     public override Task<InitiateCallResponse> InitiateCall(InitiateCallRequest request, ServerCallContext context)
-        => _calls.InitiateAsync(request, context.CancellationToken);
+        => _initiation.InitiateAsync(request, context.CancellationToken);
 
     public override Task<JoinCallResponse> JoinCall(JoinCallRequest request, ServerCallContext context)
-        => _calls.JoinAsync(request.CallId, context.CancellationToken);
+        => _participation.JoinAsync(request.CallId, context.CancellationToken);
 
     public override Task<AcceptCallResponse> AcceptCall(AcceptCallRequest request, ServerCallContext context)
-        => _calls.AcceptAsync(request.CallId, context.CancellationToken);
+        => _participation.AcceptAsync(request.CallId, context.CancellationToken);
 
     public override Task<RejectCallResponse> RejectCall(RejectCallRequest request, ServerCallContext context)
-        => _calls.RejectAsync(request.CallId, context.CancellationToken);
+        => _termination.RejectAsync(request.CallId, context.CancellationToken);
 
     public override Task<EndCallResponse> EndCall(EndCallRequest request, ServerCallContext context)
-        => _calls.EndAsync(request.CallId, context.CancellationToken);
+        => _termination.EndAsync(request.CallId, context.CancellationToken);
 
     public override Task<SetCallAudioQualityResponse> SetCallAudioQuality(SetCallAudioQualityRequest request, ServerCallContext context)
-        => _calls.SetAudioQualityAsync(request, context.CancellationToken);
+        => _participation.SetAudioQualityAsync(request, context.CancellationToken);
 
     public override Task<ListCallHistoryResponse> ListCallHistory(ListCallHistoryRequest request, ServerCallContext context)
-        => _calls.ListCallHistoryAsync(request, context.CancellationToken);
+        => _queries.ListCallHistoryAsync(request, context.CancellationToken);
 
     public override Task<GetActiveCallsResponse> GetActiveCalls(GetActiveCallsRequest request, ServerCallContext context)
-        => _calls.GetActiveCallsAsync(request, context.CancellationToken);
+        => _queries.GetActiveCallsAsync(request, context.CancellationToken);
 
     public override async Task SubscribeCallEvents(
         SubscribeCallEventsRequest request,

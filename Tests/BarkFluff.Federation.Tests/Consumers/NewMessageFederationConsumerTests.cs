@@ -143,6 +143,34 @@ public class NewMessageFederationConsumerTests
     }
 
     [Fact]
+    public async Task Consume_FirstAndConcurrentFollowUp_QueuesChatCreatedBeforeBothMessages()
+    {
+        var (context, consumer) = Create();
+        await TestHelpers.EnsureActiveKeyAsync(context);
+        var first = FederatedMessage("peer.test");
+        first.IsFirstMessageInChat = true;
+        first.InitiatorUuid = Guid.NewGuid();
+        first.InviteeUuid = first.RemoteParticipants[0].Uuid;
+        first.SenderFid = "@alice:node-a.test";
+        var followUp = FederatedMessage("peer.test");
+        followUp.ChatId = first.ChatId;
+        followUp.RemoteParticipants = first.RemoteParticipants;
+        followUp.SenderUuid = first.SenderUuid;
+
+        await consumer.Consume(ConsumeContextOf(first));
+        await consumer.Consume(ConsumeContextOf(followUp));
+
+        var rows = await context.Outbox.OrderBy(row => row.Id).ToListAsync();
+        rows.Should().HaveCount(3);
+        rows.Select(row => FederationEvent.Parser.ParseFrom(row.PayloadBytes).PayloadCase)
+            .Should().Equal(
+                FederationEvent.PayloadOneofCase.ChatCreated,
+                FederationEvent.PayloadOneofCase.NewMessage,
+                FederationEvent.PayloadOneofCase.NewMessage);
+        rows.Select(row => row.ChatId).Distinct().Should().ContainSingle().Which.Should().Be(first.ChatId);
+    }
+
+    [Fact]
     public async Task Consume_FirstMessageWithoutUuids_OnlyNewMessage()
     {
         // IsFirstMessageInChat=true, но без Initiator/Invitee/FederatedId — ChatCreated не строится.

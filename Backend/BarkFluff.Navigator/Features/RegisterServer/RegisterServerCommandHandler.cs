@@ -145,6 +145,19 @@ public partial class RegisterServerCommandHandler : IRequestHandler<RegisterServ
             }
         }
 
+        // status_endpoint необязателен и нужен только для ссылки в каталоге: некорректный адрес
+        // не должен снимать ноду из каталога, поэтому он отбрасывается, а регистрация продолжается.
+        if (!string.IsNullOrWhiteSpace(server.StatusEndpoint)
+            && (server.StatusEndpoint.Length > MaxPublicEndpointLength || !IsValidPublicEndpoint(server.StatusEndpoint)))
+        {
+            _logger.LogWarning(
+                "Сервер '{ServerName}' прислал некорректный StatusEndpoint: {StatusEndpoint}, ссылка на статус не сохранена",
+                server.Name,
+                server.StatusEndpoint
+            );
+            server.StatusEndpoint = null;
+        }
+
         ValidateHexColor(server.ColorLiteHex);
         ValidateHexColor(server.ColorMainHex);
         ValidateHexColor(server.ColorHardHex);
