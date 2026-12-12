@@ -124,17 +124,6 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
-        fun showTextSize(size: Int) {
-            binding.chatTextSizeLabel.text = getString(R.string.chat_text_size, size)
-            binding.chatTextSizeLabel.textSize = size.toFloat()
-            binding.chatTextSizeSlider.contentDescription = binding.chatTextSizeLabel.text
-        }
-        binding.chatTextSizeSlider.value = globalParam.chatTextSizeSp.toFloat()
-        showTextSize(globalParam.chatTextSizeSp)
-        binding.chatTextSizeSlider.addOnChangeListener { _, value, fromUser ->
-            showTextSize(value.toInt())
-            if (fromUser) globalParam.chatTextSizeSp = value.toInt()
-        }
         setupStickerSizeSlider()
         setupStickerTabsSettings()
         setupBackgroundsGrid()

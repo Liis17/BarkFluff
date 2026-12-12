@@ -351,10 +351,6 @@ class GlobalParam(private val context: Context) {
         get() = sharedPreferences.getBoolean(KEY_RELATIVE_ONLINE_TIME, true)
         set(value) = sharedPreferences.edit().putBoolean(KEY_RELATIVE_ONLINE_TIME, value).apply()
 
-    var chatTextSizeSp: Int
-        get() = sharedPreferences.getInt(KEY_CHAT_TEXT_SIZE_SP, 17)
-        set(value) = sharedPreferences.edit().putInt(KEY_CHAT_TEXT_SIZE_SP, value.coerceIn(14, 24)).apply()
-
     /** Размер стикера в чате в dp. */
     var chatStickerSizeDp: Int
         get() = sharedPreferences.getInt(KEY_CHAT_STICKER_SIZE_DP, DEFAULT_STICKER_SIZE_DP)
@@ -569,7 +565,6 @@ class GlobalParam(private val context: Context) {
         private const val KEY_MAIN_TAB_CALLS_VISIBLE = "main_tab_calls_visible"
         private const val KEY_MAIN_TAB_PROFILE_VISIBLE = "main_tab_profile_visible"
         private const val KEY_RELATIVE_ONLINE_TIME = "relative_online_time"
-        private const val KEY_CHAT_TEXT_SIZE_SP = "chat_text_size_sp"
         private const val KEY_CHAT_STICKER_SIZE_DP = "chat_sticker_size_dp"
         private const val KEY_STICKER_TABS_SIDE = "sticker_tabs_side"
         private const val KEY_STICKER_TABS_LAYOUT = "sticker_tabs_layout"

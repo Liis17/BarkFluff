@@ -1673,7 +1673,6 @@
     <string name="secret_chat_privacy_restricted">该用户不允许与其创建秘密聊天。</string>
     <string name="group_privacy_restricted">该用户不允许被添加到群组。</string>
     <string name="secret_chat_invite_refused">服务器拒绝了邀请。请更新应用或稍后再试。</string>
-    <string name="chat_text_size">文字大小 · %1$d sp</string>
     <string name="chat_archived_notice">聊天已归档</string>
     <string name="select_message_text">选择文字</string>
     <string name="chat_history_dates">已加载的消息日期</string>

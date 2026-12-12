@@ -385,21 +385,6 @@
                     android:stepSize="1"
                     android:value="20" />
 
-                <TextView
-                    android:id="@+id/chatTextSizeLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="?attr/colorOnSurface" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/chatTextSizeSlider"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:valueFrom="14"
-                    android:valueTo="24"
-                    android:stepSize="1"
-                    android:value="17" />
-
             </LinearLayout>
 
             <android.widget.Space

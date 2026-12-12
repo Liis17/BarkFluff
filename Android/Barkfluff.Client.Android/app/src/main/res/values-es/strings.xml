@@ -1687,7 +1687,6 @@
     <string name="secret_chat_privacy_restricted">Este usuario no permite chats secretos.</string>
     <string name="group_privacy_restricted">Este usuario no permite que lo añadan a grupos.</string>
     <string name="secret_chat_invite_refused">El servidor rechazó la invitación. Actualiza la aplicación o inténtalo más tarde.</string>
-    <string name="chat_text_size">Tamaño del texto · %1$d sp</string>
     <string name="chat_archived_notice">Chat archivado</string>
     <string name="select_message_text">Seleccionar texto</string>
     <string name="chat_history_dates">Fechas del historial cargado</string>
