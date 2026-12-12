@@ -335,23 +335,6 @@ class ChatsFragment : Fragment() {
     }
 
     private fun setupSearchButton() {
-        binding.unreadFilter.setOnClickListener {
-            unreadOnly = !unreadOnly
-            updateUnreadFilter()
-            if (!skeletonShown) renderChatPages(viewModel.uiState.value)
-        }
-        binding.unreadFilter.setOnLongClickListener {
-            val state = viewModel.uiState.value
-            val recycler = boundPageHolders().firstOrNull { it.key == state.selectedFolderId }?.recycler
-            val first = (recycler?.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: -1
-            val items = pageAdapters[state.selectedFolderId]?.currentList.orEmpty()
-            val next = items.indices.asSequence().map { (first + 1 + it) % items.size }
-                .firstOrNull { !items[it].isFooter && chatUnreadBadgeCount(items[it].chatData) > 0 }
-            if (next != null) onChatClicked(items[next].chatData)
-            else Snackbar.make(binding.root, R.string.chats_unread_none, Snackbar.LENGTH_SHORT).show()
-            true
-        }
-        updateUnreadFilter()
         binding.searchField.setOnClickListener {
             val intent = Intent(requireContext(), ChatSearchActivity::class.java)
             startActivity(intent)
@@ -723,15 +706,7 @@ class ChatsFragment : Fragment() {
     }
 
     /** Страницы и списки из состояния ViewModel. Загрузка уже показана скелетоном, поэтому тут её нет. */
-    private var unreadOnly = false
     private var failedChatIds = emptySet<String>()
-
-    private fun updateUnreadFilter() {
-        binding.unreadFilter.isSelected = unreadOnly
-        binding.unreadFilter.setImageResource(if (unreadOnly) R.drawable.icon_close else R.drawable.icon_filter)
-        binding.unreadFilter.setContentDescription(getString(if (unreadOnly) R.string.all_chats else R.string.unread_messages))
-        binding.headerTitle.setText(if (unreadOnly) R.string.unread_messages else R.string.nav_chats)
-    }
 
 
     private fun renderChatPages(state: ChatsUiState) {
@@ -747,8 +722,7 @@ class ChatsFragment : Fragment() {
             boundPageHolders().forEach { holder -> holder.recycler.adapter = pageRecyclerAdapter(holder.key) }
         }
         keys.forEach { key ->
-            val page = state.pageDisplayItems[key].orEmpty()
-            val items = if (unreadOnly) page.filter { chatUnreadBadgeCount(it.chatData) > 0 } else page
+            val items = state.pageDisplayItems[key].orEmpty()
             submitPage(key, if (failedChatIds.isEmpty()) items else items.map {
                 if (it.chatData.id in failedChatIds) it.copy(sendFailed = true) else it
             })
@@ -1026,8 +1000,6 @@ class ChatsFragment : Fragment() {
     }
 
     private fun updatePageEmptyState(holder: ChatPageHolder) {
-        holder.page.emptyTitle.setText(if (unreadOnly) R.string.chats_unread_none else R.string.chat_empty_title)
-        holder.page.emptyDescription.isVisible = !unreadOnly
         holder.page.emptyState.isVisible = !skeletonShown &&
             submittedPages[holder.key].orEmpty().none { !it.isFooter }
     }
