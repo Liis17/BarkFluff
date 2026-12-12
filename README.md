@@ -1,4 +1,4 @@
-<p align="center"><img src="Android/Barkfluff.Client.Android/app/src/nightly/res/drawable-nodpi/ic_launcher_artwork_nightly.png" width="88" alt="BarkFluff"></p>
+<p align="center"><img src=".readme/android.svg" width="88" alt="BarkFluff"></p>
 <h1 align="center">BarkFluff</h1>
 <p align="center">A federated messenger built with .NET, gRPC, and native and web clients.</p>
 
