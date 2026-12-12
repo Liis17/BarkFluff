@@ -934,6 +934,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         preserveScrollAnchor = messageAdapter.currentList.isNotEmpty() &&
                             state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
                     )
+                    val oldTail = messageAdapter.currentList.lastOrNull { it.type == MessageType.MESSAGE && it.messageId > 0 }?.messageId
                     val version = ++submittedItemsVersion
                     messageAdapter.submitList(messageRowProjector.project(state.items)) {
                         if (version != submittedItemsVersion) return@submitList
@@ -942,6 +943,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        pendingIncoming = decision.pendingIncoming(
+                            messageAdapter.currentList, oldTail, currentUserId, pendingIncoming.keys,
+                            state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
+                        )
                         committedScrollAnchorRevision = state.timeline.scrollAnchorRevision
                         if (applyMessageNavigation(listIsCommitted = true)) {
                             // A target has priority while its window is loading or committing.
@@ -1925,6 +1930,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         // Обработчик клика на кнопку прокрутки вниз
         binding.scrollToBottomButton.setOnClickListener {
+            binding.returnToQuote.visibility = View.GONE
             scrollToLatestMessages()
         }
     }
@@ -2291,16 +2297,26 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
+    private var pendingIncoming = mutableMapOf<Long, Int>()
+
     private fun updateScrollToBottomButton() {
         val adapter = binding.messagesRecyclerView.adapter ?: return
 
         if (adapter.itemCount == 0) {
+            binding.newMessageCount.visibility = View.GONE
             binding.scrollToBottomButton.visibility = View.GONE
             return
         }
 
         // Показываем кнопку если можно прокрутить вниз (не в самом низу)
         val canScrollDown = binding.messagesRecyclerView.canScrollVertically(1)
+        if (!binding.messagesRecyclerView.hasPendingAdapterUpdates()) {
+            val last = (binding.messagesRecyclerView.layoutManager as? LinearLayoutManager)?.findLastVisibleItemPosition() ?: -1
+            pendingIncoming.values.removeAll { it <= last }
+        }
+        val count = pendingIncoming.size
+        binding.newMessageCount.visibility = if (canScrollDown && count > 0) View.VISIBLE else View.GONE
+        if (count > 0) binding.newMessageCount.text = if (count > 99) "99+" else count.toString()
         binding.scrollToBottomButton.visibility = if (canScrollDown) View.VISIBLE else View.GONE
     }
 
@@ -3318,28 +3334,24 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
      */
     private fun scrollToAndHighlightMessage(messageId: Long) {
         if (messageId <= 0L) return
-        val list = messageAdapter.currentList
-        val position = list.indexOfFirst {
-            it.type == MessageType.MESSAGE && it.messageId == messageId
+        val lm = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        val rows = messageAdapter.currentList
+        val start = lm.findFirstVisibleItemPosition()
+        val end = lm.findLastVisibleItemPosition()
+        val anchor = (start..end).firstOrNull { index ->
+            rows.getOrNull(index)?.let { it.type == MessageType.MESSAGE && it.messageId > 0 } == true
         }
-        if (position < 0) {
-            Toast.makeText(this, R.string.message_not_loaded, Toast.LENGTH_SHORT).show()
-            return
+        if (anchor != null) {
+            val id = rows[anchor].messageId
+            val offset = (lm.findViewByPosition(anchor)?.top ?: 0) - binding.messagesRecyclerView.paddingTop
+            binding.returnToQuote.visibility = View.VISIBLE
+            binding.returnToQuote.setOnClickListener {
+                binding.returnToQuote.visibility = View.GONE
+                val index = messageAdapter.currentList.indexOfFirst { it.messageId == id }
+                if (index >= 0) lm.scrollToPositionWithOffset(index, offset) else scrollToMessageId(id)
+            }
         }
-
-        val rv = binding.messagesRecyclerView
-        val lm = rv.layoutManager as? LinearLayoutManager ?: return
-
-        val smoothScroller = object : LinearSmoothScroller(this) {
-            override fun getVerticalSnapPreference(): Int = SNAP_TO_ANY
-        }
-        smoothScroller.targetPosition = position
-        lm.startSmoothScroll(smoothScroller)
-
-        // Подсветка после прокрутки: ждём один кадр, чтобы ViewHolder стал видимым
-        rv.post {
-            highlightMessageAt(position)
-        }
+        scrollToMessageId(messageId)
     }
 
     private fun highlightMessageAt(position: Int) {

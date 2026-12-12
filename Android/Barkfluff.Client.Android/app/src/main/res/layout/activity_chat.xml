@@ -470,6 +470,19 @@
          якорится к attachmentPreviewBar → inputRowBarrier. Это создаёт цепочку gone-fallback:
          когда обе панели скрыты, кнопка оказывается над input; когда панели появляются,
          кнопка автоматически поднимается. -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/returnToQuote"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="8dp"
+        android:text="@string/cd_back"
+        android:visibility="gone"
+        app:icon="@drawable/icon_back"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar" />
+
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/scrollToBottomButton"
         android:layout_width="wrap_content"
@@ -481,8 +494,21 @@
         android:elevation="6dp"
         app:fabCustomSize="48dp"
         app:srcCompat="@drawable/icon_arrow_down"
-        app:layout_constraintBottom_toTopOf="@id/replyPreviewBar"
+        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar"
         app:layout_constraintEnd_toEndOf="parent" />
+
+    <TextView
+        android:id="@+id/newMessageCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorPrimary"
+        android:textColor="?attr/colorOnPrimary"
+        android:paddingHorizontal="6dp"
+        android:elevation="12dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/scrollToBottomButton"
+        app:layout_constraintStart_toStartOf="@id/scrollToBottomButton"
+        app:layout_constraintEnd_toEndOf="@id/scrollToBottomButton" />
 
     <!-- ═══════════════════════════════════════════
          ПАНЕЛЬ РЕДАКТИРОВАНИЯ (EDIT PREVIEW)
