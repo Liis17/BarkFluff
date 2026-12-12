@@ -40,6 +40,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:id="@+id/emptyTitle"
             android:text="@string/chat_empty_title"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
@@ -48,6 +49,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:id="@+id/emptyDescription"
             android:text="@string/chat_empty_description"
             android:textAlignment="center"
             android:textAppearance="?attr/textAppearanceBodyMedium"

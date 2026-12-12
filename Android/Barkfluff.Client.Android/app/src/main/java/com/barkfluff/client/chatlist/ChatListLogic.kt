@@ -72,9 +72,26 @@ internal fun chatStateFromRemote(
 internal fun isArchiveRowExpanded(revealPx: Float, fullHeightPx: Float): Boolean =
     fullHeightPx > 0f && revealPx > fullHeightPx / 2f
 
-/** Высота строки архива при вытягивании: следует за пальцем и не выходит за пределы строки. */
-internal fun archivePullHeight(startHeightPx: Float, dragPx: Float, fullHeightPx: Float): Float =
-    (startHeightPx + dragPx).coerceIn(0f, fullHeightPx.coerceAtLeast(0f))
+/** Насколько строку архива можно растянуть сверх полной высоты, доля этой высоты. */
+internal const val ARCHIVE_PULL_MAX_STRETCH = 0.6f
+
+/**
+ * Высота строки архива при вытягивании: до полной высоты следует за пальцем, дальше тянется
+ * с нарастающим сопротивлением и не превышает полную высоту больше чем на [maxStretchPx].
+ */
+internal fun archivePullHeight(
+    startHeightPx: Float,
+    dragPx: Float,
+    fullHeightPx: Float,
+    maxStretchPx: Float = fullHeightPx * ARCHIVE_PULL_MAX_STRETCH,
+): Float {
+    val full = fullHeightPx.coerceAtLeast(0f)
+    val raw = (startHeightPx + dragPx).coerceAtLeast(0f)
+    if (raw <= full) return raw
+    if (maxStretchPx <= 0f) return full
+    val extra = raw - full
+    return full + extra * maxStretchPx / (extra + maxStretchPx)
+}
 
 /**
  * Жест вытягивает строку архива, если он вертикальный, перешёл порог касания и идёт вниз

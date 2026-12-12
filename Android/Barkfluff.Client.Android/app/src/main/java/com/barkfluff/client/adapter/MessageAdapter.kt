@@ -292,9 +292,9 @@ class MessageAdapter(
         /** «Хвостик» последнего пузыря в серии. */
         private const val BUBBLE_TAIL_CORNER_DP = 8f
         /** Отступ между сериями сообщений. */
-        private const val BUBBLE_GROUP_GAP_DP = 10
+        private const val BUBBLE_GROUP_GAP_DP = 8
         /** Отступ между сообщениями внутри одной серии. */
-        private const val BUBBLE_INNER_GAP_DP = 3
+        private const val BUBBLE_INNER_GAP_DP = 2
         /** Без скругления (для мест, где форма пузыря не пробрасывается, напр. вложения в forward-цитате). */
         private val ZERO_CORNERS = floatArrayOf(0f, 0f, 0f, 0f)
         /** Сдвиг contentColumn у входящих в режиме выделения: 24dp индикатор + 8dp зазор. */
@@ -807,7 +807,7 @@ class MessageAdapter(
 
         /** Вызывается и из полного bind, и из частичного обновления по PAYLOAD_SENDER_INFO. */
         fun bindSenderInfo(item: MessageItem) {
-            if (!isGroupChat) {
+            if (!isGroupChat || item.continuesSenderGroup) {
                 binding.senderInfoLayout.visibility = View.GONE
                 return
             }

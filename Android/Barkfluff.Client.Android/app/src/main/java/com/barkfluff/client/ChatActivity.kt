@@ -375,6 +375,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_MUTE = 1
         private const val CHAT_MENU_PRIVATE_CHAT = 2
         private const val CHAT_MENU_SECRET_CHAT = 3
+        private const val CHAT_MENU_DATE = 4
 
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
@@ -934,6 +935,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         preserveScrollAnchor = messageAdapter.currentList.isNotEmpty() &&
                             state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
                     )
+                    val oldTail = messageAdapter.currentList.lastOrNull { it.type == MessageType.MESSAGE && it.messageId > 0 }?.messageId
                     val version = ++submittedItemsVersion
                     messageAdapter.submitList(messageRowProjector.project(state.items)) {
                         if (version != submittedItemsVersion) return@submitList
@@ -942,6 +944,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        pendingIncoming = decision.pendingIncoming(
+                            messageAdapter.currentList, oldTail, currentUserId, pendingIncoming.keys,
+                            state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
+                        )
                         committedScrollAnchorRevision = state.timeline.scrollAnchorRevision
                         if (applyMessageNavigation(listIsCommitted = true)) {
                             // A target has priority while its window is loading or committing.
@@ -1634,15 +1640,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
-    /** Скруглённый чип-фон для блоков шапки (back / инфо / действия) — радиус больше половины
-     *  высоты любого блока, поэтому GradientDrawable сам клэмпит его до pill/circle формы. */
-    private fun headerChipDrawable(color: Int): android.graphics.drawable.GradientDrawable =
-        android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = 999f * resources.displayMetrics.density
-            setColor(color)
-        }
-
     private fun setupChatBackground() {
         val loadVersion = ++chatBackgroundLoadVersion
         val fileId = globalParam.chatBackgroundFileIdFor(chatId)
@@ -1652,32 +1649,26 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             binding.chatHeaderBlurImage.visibility = View.GONE
             binding.chatHeaderBar.setBackgroundColor(
                 com.google.android.material.color.MaterialColors.getColor(
-                    binding.chatHeaderBar, com.google.android.material.R.attr.colorSurface
+                    binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
                 )
             )
-            binding.btnBack.background = null
-            binding.chatInfoCard.background = null
-            binding.headerActionsCluster.background = null
             return
         }
 
         binding.chatBackgroundImage.visibility = View.VISIBLE
-        // Обои просвечивают через блюр-копию (chatHeaderBlurImage) во всех зазорах шапки —
-        // сама шапка прозрачна, а имя/время читаются за счёт отдельных чипов-подложек
-        // на каждом блоке (back / инфо / действия), как в Telegram.
-        binding.chatHeaderBar.background = null
+        val crop = globalParam.chatBackgroundCrop(fileId)
+        binding.chatBackgroundImage.crop = crop
+        binding.chatHeaderBlurImage.crop = crop
         val surfaceColor = com.google.android.material.color.MaterialColors.getColor(
-            binding.chatHeaderBar, com.google.android.material.R.attr.colorSurface
+            binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
         )
-        val chipColor = android.graphics.Color.argb(
-            (255 * 0.7f).toInt(),
+        val headerColor = android.graphics.Color.argb(
+            (255 * 0.9f).toInt(),
             android.graphics.Color.red(surfaceColor),
             android.graphics.Color.green(surfaceColor),
             android.graphics.Color.blue(surfaceColor)
         )
-        binding.btnBack.background = headerChipDrawable(chipColor)
-        binding.chatInfoCard.background = headerChipDrawable(chipColor)
-        binding.headerActionsCluster.background = headerChipDrawable(chipColor)
+        binding.chatHeaderBar.setBackgroundColor(headerColor)
         binding.chatHeaderBlurImage.visibility = View.VISIBLE
         val applyBlur = globalParam.chatBackgroundBlur
         val mediaScopeId = FileCache.currentScopeId()
@@ -1943,6 +1934,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         // Обработчик клика на кнопку прокрутки вниз
         binding.scrollToBottomButton.setOnClickListener {
+            binding.returnToQuote.visibility = View.GONE
             scrollToLatestMessages()
         }
     }
@@ -2309,16 +2301,26 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
+    private var pendingIncoming = mutableMapOf<Long, Int>()
+
     private fun updateScrollToBottomButton() {
         val adapter = binding.messagesRecyclerView.adapter ?: return
 
         if (adapter.itemCount == 0) {
+            binding.newMessageCount.visibility = View.GONE
             binding.scrollToBottomButton.visibility = View.GONE
             return
         }
 
         // Показываем кнопку если можно прокрутить вниз (не в самом низу)
         val canScrollDown = binding.messagesRecyclerView.canScrollVertically(1)
+        if (!binding.messagesRecyclerView.hasPendingAdapterUpdates()) {
+            val last = (binding.messagesRecyclerView.layoutManager as? LinearLayoutManager)?.findLastVisibleItemPosition() ?: -1
+            pendingIncoming.values.removeAll { it <= last }
+        }
+        val count = pendingIncoming.size
+        binding.newMessageCount.visibility = if (canScrollDown && count > 0) View.VISIBLE else View.GONE
+        if (count > 0) binding.newMessageCount.text = if (count > 99) "99+" else count.toString()
         binding.scrollToBottomButton.visibility = if (canScrollDown) View.VISIBLE else View.GONE
     }
 
@@ -3142,6 +3144,40 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.attachmentSummaryRow.visibility = if (voicePath == null) View.VISIBLE else View.GONE
         binding.attachButton.isEnabled = voicePath == null && !composer.isVoiceStaging && !composer.isSending
         binding.stickerButton.isEnabled = binding.attachButton.isEnabled
+        val paths = if (voicePath == null) composer.attachmentPaths else emptyList()
+        val tiles = binding.attachmentTiles
+        if (tiles.tag != paths) {
+            tiles.tag = paths
+            tiles.removeAllViews()
+            binding.attachmentStrip.visibility = if (paths.isEmpty()) View.GONE else View.VISIBLE
+            paths.forEachIndexed { index, path ->
+                val tile = android.widget.FrameLayout(this)
+                val preview = android.widget.ImageView(this)
+                if (composer.attachmentKinds.getOrNull(index) == com.barkfluff.client.cache.OutgoingAttachmentKind.DOCUMENT.name) {
+                    preview.setImageResource(R.drawable.icon_attach_file)
+                    preview.scaleType = android.widget.ImageView.ScaleType.CENTER
+                } else {
+                    preview.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    preview.load(File(path), AvatarLoader.getImageLoader(this)) {
+                        error(R.drawable.icon_attach_file)
+                    }
+                }
+                tile.addView(preview, dp(76), dp(76))
+                val remove = android.widget.ImageButton(this).apply {
+                    setImageResource(R.drawable.icon_close)
+                    setBackgroundColor(android.graphics.Color.argb(180, 0, 0, 0))
+                    setColorFilter(android.graphics.Color.WHITE)
+                    contentDescription = getString(R.string.msg_action_delete) + " " + (index + 1)
+                    setOnClickListener {
+                        if (viewModel.state.value.composer.attachmentPaths == paths && tiles.tag == paths) {
+                            viewModel.dispatch(ChatIntent.RemoveAttachment(index))
+                        }
+                    }
+                }
+                tile.addView(remove, android.widget.FrameLayout.LayoutParams(dp(48), dp(48), android.view.Gravity.END))
+                tiles.addView(tile, dp(80), dp(76))
+            }
+        }
         val filesCount = composer.attachmentKinds.count {
             it == com.barkfluff.client.cache.OutgoingAttachmentKind.DOCUMENT.name
         }
@@ -3302,28 +3338,24 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
      */
     private fun scrollToAndHighlightMessage(messageId: Long) {
         if (messageId <= 0L) return
-        val list = messageAdapter.currentList
-        val position = list.indexOfFirst {
-            it.type == MessageType.MESSAGE && it.messageId == messageId
+        val lm = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager ?: return
+        val rows = messageAdapter.currentList
+        val start = lm.findFirstVisibleItemPosition()
+        val end = lm.findLastVisibleItemPosition()
+        val anchor = (start..end).firstOrNull { index ->
+            rows.getOrNull(index)?.let { it.type == MessageType.MESSAGE && it.messageId > 0 } == true
         }
-        if (position < 0) {
-            Toast.makeText(this, R.string.message_not_loaded, Toast.LENGTH_SHORT).show()
-            return
+        if (anchor != null) {
+            val id = rows[anchor].messageId
+            val offset = (lm.findViewByPosition(anchor)?.top ?: 0) - binding.messagesRecyclerView.paddingTop
+            binding.returnToQuote.visibility = View.VISIBLE
+            binding.returnToQuote.setOnClickListener {
+                binding.returnToQuote.visibility = View.GONE
+                val index = messageAdapter.currentList.indexOfFirst { it.messageId == id }
+                if (index >= 0) lm.scrollToPositionWithOffset(index, offset) else scrollToMessageId(id)
+            }
         }
-
-        val rv = binding.messagesRecyclerView
-        val lm = rv.layoutManager as? LinearLayoutManager ?: return
-
-        val smoothScroller = object : LinearSmoothScroller(this) {
-            override fun getVerticalSnapPreference(): Int = SNAP_TO_ANY
-        }
-        smoothScroller.targetPosition = position
-        lm.startSmoothScroll(smoothScroller)
-
-        // Подсветка после прокрутки: ждём один кадр, чтобы ViewHolder стал видимым
-        rv.post {
-            highlightMessageAt(position)
-        }
+        scrollToMessageId(messageId)
     }
 
     private fun highlightMessageAt(position: Int) {
@@ -3373,6 +3405,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         const val REMOVE_AUDIO_CACHE = 16
         const val SAVE_OFFLINE = 17
         const val REMOVE_OFFLINE = 18
+        const val SELECT_TEXT = 19
     }
 
     private fun showMessageActionMenu(bubble: View, item: MessageItem) {
@@ -3442,6 +3475,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val barActions = buildList {
             add(MessageActionsOverlay.Action(MessageActionId.REPLY, R.drawable.icon_reply, getString(R.string.msg_action_reply)))
             if (hasText) {
+                add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_copy_plain, getString(R.string.select_message_text)))
                 add(MessageActionsOverlay.Action(MessageActionId.COPY_TEXT, R.drawable.icon_copy_plain, getString(R.string.msg_action_copy_text)))
             }
             if (imageAtts.size == 1) {
@@ -3508,6 +3542,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         ) { actionId ->
             when (actionId) {
                 MessageActionId.REPLY -> setPendingReply(item)
+                MessageActionId.SELECT_TEXT -> com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setMessage(MarkdownRenderer.strip(item.text))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show().findViewById<android.widget.TextView>(android.R.id.message)?.setTextIsSelectable(true)
                 MessageActionId.COPY_TEXT -> copyMessageText(item)
                 MessageActionId.COPY_MARKDOWN -> copyMessageMarkdown(item)
                 MessageActionId.COPY_IMAGE -> copyMessageImage(imageAtts.first())
@@ -4161,6 +4199,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     /** Контекстное меню чата (кнопка «три точки»): переключение уведомлений. */
+    private fun showHistoryDates() {
+        val rows = messageAdapter.currentList
+        val dates = rows.mapIndexedNotNull { index, row ->
+            if (row.type != MessageType.DATE_SEPARATOR) return@mapIndexedNotNull null
+            val first = rows.subList(index + 1, rows.size).asSequence().takeWhile { it.type != MessageType.DATE_SEPARATOR }
+                .firstOrNull { it.type == MessageType.MESSAGE && it.messageId > 0 } ?: return@mapIndexedNotNull null
+            row.dateText to first.messageId
+        }.asReversed()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.chat_history_dates)
+            .setItems(dates.map { it.first }.toTypedArray()) { _, index -> scrollToAndHighlightMessage(dates[index].second) }
+            .show()
+    }
+
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
@@ -4169,6 +4221,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
             ))
+            if (messageAdapter.currentList.any { it.type == MessageType.DATE_SEPARATOR }) {
+                add(M3ContextMenu.Item(CHAT_MENU_DATE, getString(R.string.chat_history_dates), R.drawable.icon_history))
+            }
             if (canStartEncryptedChat()) {
                 add(M3ContextMenu.Item(CHAT_MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
                 if (globalParam.secretChatsEnabled) {
@@ -4183,6 +4238,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onItemSelected = { item ->
                 when (item.id) {
                     CHAT_MENU_MUTE -> toggleChatMute()
+                    CHAT_MENU_DATE -> showHistoryDates()
                     CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
                     CHAT_MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }

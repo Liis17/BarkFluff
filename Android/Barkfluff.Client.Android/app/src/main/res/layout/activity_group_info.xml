@@ -264,6 +264,18 @@
             app:icon="@drawable/icon_add"
             app:iconTint="@color/profile_accent" />
 
+        <LinearLayout
+            android:id="@+id/membersSkeleton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="noHideDescendants"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <include layout="@layout/item_chat_skeleton" />
+            <include layout="@layout/item_chat_skeleton" />
+            <include layout="@layout/item_chat_skeleton" />
+        </LinearLayout>
+
         <!-- Список участников -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/membersRecyclerView"

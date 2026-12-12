@@ -26,15 +26,23 @@ class ChatBackgroundAdapter(
     private val scope: CoroutineScope,
     private val getFileUrl: suspend (String) -> String?,
     private val onSelect: (fileId: String) -> Unit,
-    private val onDelete: (fileId: String) -> Unit
+    private val onDelete: (fileId: String) -> Unit,
+    /** Повторное нажатие на выбранную картинку: настроить её кадрирование. */
+    private val onEdit: (fileId: String) -> Unit,
 ) : ListAdapter<ChatBackgroundItem, RecyclerView.ViewHolder>(DIFF) {
 
     /** FileId текущего выбранного фона (пустая строка = без фона) */
     var selectedFileId: String = ""
         set(value) {
             field = value
-            notifyDataSetChanged()
+            notifyStateChanged()
         }
+
+    /**
+     * Выбор и режим удаления меняют только рамку и оверлеи: перерисовываем ячейки с payload,
+     * не перезагружая картинки.
+     */
+    private fun notifyStateChanged() = notifyItemRangeChanged(0, itemCount, PAYLOAD_STATE)
 
     /** FileId элемента в режиме удаления (пустая строка = нет) */
     private var deleteModeFileId: String = ""
@@ -42,6 +50,7 @@ class ChatBackgroundAdapter(
     companion object {
         private const val VIEW_TYPE_NONE = 0
         private const val VIEW_TYPE_IMAGE = 1
+        private val PAYLOAD_STATE = Any()
 
         /** Sentinel fileId для ячейки "без фона" */
         const val FILE_ID_NONE = ""
@@ -69,7 +78,7 @@ class ChatBackgroundAdapter(
             binding.root.setOnClickListener {
                 if (deleteModeFileId.isNotEmpty()) {
                     deleteModeFileId = ""
-                    notifyDataSetChanged()
+                    notifyStateChanged()
                 } else {
                     onSelect(FILE_ID_NONE)
                 }
@@ -82,33 +91,23 @@ class ChatBackgroundAdapter(
     inner class ImageViewHolder(val binding: ItemChatBackgroundBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
+        /** Файл, уже загруженный в ячейку: повторный bind того же файла картинку не трогает. */
+        private var loadedFileId: String? = null
+
         fun bind(item: ChatBackgroundItem) {
             val ctx = binding.root.context
             val isSelected = item.fileId == selectedFileId
             val isDeleteMode = item.fileId == deleteModeFileId
 
-            // Загружаем изображение
-            scope.launch {
-                val cached = withContext(Dispatchers.IO) { FileCache.getFile(item.fileId) }
-                if (cached != null && cached.exists()) {
-                    withContext(Dispatchers.Main) {
-                        binding.backgroundPreviewImage.load(cached, AvatarLoader.getImageLoader(ctx)) {
-                            crossfade(true)
-                        }
-                    }
-                    return@launch
-                }
-                val url = getFileUrl(item.fileId) ?: return@launch
-                withContext(Dispatchers.Main) {
-                    binding.backgroundPreviewImage.load(url, AvatarLoader.getImageLoader(ctx)) {
-                        crossfade(true)
-                    }
-                }
+            if (loadedFileId != item.fileId) {
+                loadedFileId = item.fileId
+                loadImage(item)
             }
 
             // Выбранное состояние
             binding.selectedIndicator.visibility = if (isSelected) View.VISIBLE else View.GONE
             binding.selectedCheck.visibility = if (isSelected) View.VISIBLE else View.GONE
+            binding.editCropIcon.visibility = if (isSelected && !isDeleteMode) View.VISIBLE else View.GONE
             binding.backgroundCard.strokeColor = if (isSelected)
                 ctx.getColor(android.R.color.holo_blue_light)
             else
@@ -122,7 +121,9 @@ class ChatBackgroundAdapter(
             binding.root.setOnClickListener {
                 if (deleteModeFileId.isNotEmpty()) {
                     deleteModeFileId = ""
-                    notifyDataSetChanged()
+                    notifyStateChanged()
+                } else if (item.fileId == selectedFileId) {
+                    onEdit(item.fileId)
                 } else {
                     onSelect(item.fileId)
                 }
@@ -139,9 +140,30 @@ class ChatBackgroundAdapter(
             binding.root.setOnLongClickListener {
                 if (deleteModeFileId != item.fileId) {
                     deleteModeFileId = item.fileId
-                    notifyDataSetChanged()
+                    notifyStateChanged()
                 }
                 true
+            }
+        }
+
+        private fun loadImage(item: ChatBackgroundItem) {
+            val ctx = binding.root.context
+            scope.launch {
+                val cached = withContext(Dispatchers.IO) { FileCache.getFile(item.fileId) }
+                if (cached != null && cached.exists()) {
+                    withContext(Dispatchers.Main) {
+                        binding.backgroundPreviewImage.load(cached, AvatarLoader.getImageLoader(ctx)) {
+                            crossfade(true)
+                        }
+                    }
+                    return@launch
+                }
+                val url = getFileUrl(item.fileId) ?: return@launch
+                withContext(Dispatchers.Main) {
+                    binding.backgroundPreviewImage.load(url, AvatarLoader.getImageLoader(ctx)) {
+                        crossfade(true)
+                    }
+                }
             }
         }
     }
@@ -162,6 +184,11 @@ class ChatBackgroundAdapter(
         }
     }
 
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        // bind сам решает, нужна ли загрузка: при payload файл в ячейке тот же, картинка остаётся.
+        onBindViewHolder(holder, position)
+    }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (holder) {
             is NoneViewHolder -> holder.bind()
@@ -173,7 +200,7 @@ class ChatBackgroundAdapter(
     fun cancelDeleteMode() {
         if (deleteModeFileId.isNotEmpty()) {
             deleteModeFileId = ""
-            notifyDataSetChanged()
+            notifyStateChanged()
         }
     }
 

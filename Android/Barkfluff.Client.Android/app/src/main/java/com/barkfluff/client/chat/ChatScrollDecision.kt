@@ -16,6 +16,29 @@ internal data class ChatScrollDecision(
     /** Единственный случай прокрутки вниз: первое наполнение или новый хвост по правилу якоря. */
     val scrollToBottom: Boolean,
 ) {
+    fun pendingIncoming(
+        rows: List<MessageItem>,
+        oldTail: Long?,
+        currentUserId: Long,
+        tracked: Set<Long>,
+        preserveAnchor: Boolean,
+    ): MutableMap<Long, Int> {
+        val boundary = when {
+            unreadAppeared -> rows.indexOfFirst { it.type == MessageType.UNREAD_SEPARATOR }
+            preserveAnchor || scrollToBottom || oldTail == null -> -1
+            else -> rows.indexOfLast { it.messageId == oldTail }
+        }
+        val result = mutableMapOf<Long, Int>()
+        if (tracked.isEmpty() && (boundary < 0 || boundary == rows.lastIndex)) return result
+        rows.forEachIndexed { index, row ->
+            if (row.type == MessageType.MESSAGE && row.messageId > 0 && !row.isOwnMessage(currentUserId) &&
+                (row.messageId in tracked || (boundary >= 0 && index > boundary))) {
+                result[row.messageId] = index
+            }
+        }
+        return result
+    }
+
     companion object {
         fun decide(
             committed: List<MessageItem>,

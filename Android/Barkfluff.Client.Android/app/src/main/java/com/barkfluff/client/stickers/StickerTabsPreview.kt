@@ -21,7 +21,7 @@ class StickerTabsPreview @JvmOverloads constructor(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh)
-    private val placeholder = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest)
+    private val placeholder = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant)
     private val selected = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)
 
     override fun onDraw(canvas: Canvas) {

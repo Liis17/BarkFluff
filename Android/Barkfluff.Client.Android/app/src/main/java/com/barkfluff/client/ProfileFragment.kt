@@ -7,6 +7,9 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.children
+import androidx.core.view.descendants
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -70,6 +73,7 @@ class ProfileFragment : Fragment() {
         globalParam = GlobalParam(requireContext())
 
         setupClickListeners()
+        setupSettingsSearch()
         updateUI()
         checkForUpdates()
         viewLifecycleOwner.lifecycleScope.launch {
@@ -106,7 +110,48 @@ class ProfileFragment : Fragment() {
         if (hidden) restoreMainBackground() else applyProfileSystemBarBackground()
     }
 
+    private fun setupSettingsSearch() {
+        val content = binding.profileContent
+        val groups = content.children.filterIsInstance<android.widget.LinearLayout>().drop(1).map { group ->
+            val title = content.getChildAt(content.indexOfChild(group) - 1) as android.widget.TextView
+            val rows = group.children.filterIsInstance<com.google.android.material.card.MaterialCardView>().map { row ->
+                row to row.descendants.filterIsInstance<android.widget.TextView>().first().text.toString()
+            }.toList()
+            title to rows
+        }.toList()
+        binding.settingsSearch.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String): Boolean {
+                binding.settingsSearch.clearFocus()
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String): Boolean {
+                val query = newText.trim()
+                groups.forEach { (title, rows) ->
+                    rows.forEach { (row, label) ->
+                        row.isVisible = label.contains(query, ignoreCase = true) || title.text.contains(query, ignoreCase = true)
+                    }
+                    title.isVisible = rows.any { it.first.isVisible }
+                    (rows.first().first.parent as ViewGroup).isVisible = title.isVisible
+                }
+                binding.settingsEmpty.isVisible = groups.none { it.first.isVisible }
+                binding.buttonLogout.isVisible = query.isEmpty()
+                return true
+            }
+        })
+    }
+
     private fun setupClickListeners() {
+        binding.textUsername.setOnClickListener {
+            val username = binding.textUsername.text
+            if (username.isNotBlank()) {
+                val clipboard = requireContext().getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, username))
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    android.widget.Toast.makeText(requireContext(), R.string.profile_copied, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         binding.itemAccount.setOnClickListener {
             startActivity(Intent(requireContext(), AccountSettingsActivity::class.java))
         }

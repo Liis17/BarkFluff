@@ -13,6 +13,15 @@ class ChatScrollDecisionTest {
     private val ownUserId = 7L
     private val peerId = 3L
 
+    @Test fun badgeIgnoresOlderPagesAndOwnMessages() {
+        val rows = listOf(message(9, peerId), message(10, peerId), message(11, ownUserId), message(12, peerId))
+        val decision = ChatScrollDecision(false, false)
+        val pending = decision.pendingIncoming(rows, 10L, ownUserId, emptySet(), false)
+        org.junit.Assert.assertEquals(mapOf(12L to 3), pending)
+        val anchored = decision.pendingIncoming(rows, 10L, ownUserId, emptySet(), true)
+        assertTrue(anchored.isEmpty())
+    }
+
     @Test fun delayedHistoryPrependWithOwnTailDoesNotScrollToBottom() {
         val committed = listOf(
             dateSeparator(),

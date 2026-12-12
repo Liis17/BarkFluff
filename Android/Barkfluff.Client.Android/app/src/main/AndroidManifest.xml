@@ -309,6 +309,11 @@
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
+            android:name=".ChatBackgroundEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity
             android:name=".PersonalizationSettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />

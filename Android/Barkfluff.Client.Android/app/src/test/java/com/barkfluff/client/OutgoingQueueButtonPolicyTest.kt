@@ -6,7 +6,8 @@ import org.junit.Test
 
 class OutgoingQueueButtonPolicyTest {
     @Test
-    fun buttonRequiresOfflineStateAndPendingMessages() {
+    fun buttonRequiresPendingMessagesAndEitherOfflineStateOrFailure() {
+        assertTrue(shouldShowOutgoingMessagesButton(NetworkAvailability.INTERNET, null, 1, hasFailures = true))
         assertFalse(shouldShowOutgoingMessagesButton(NetworkAvailability.INTERNET, null, 1))
         assertFalse(shouldShowOutgoingMessagesButton(NetworkAvailability.NONE, null, 0))
         assertFalse(shouldShowOutgoingMessagesButton(NetworkAvailability.LOCAL, null, 0))

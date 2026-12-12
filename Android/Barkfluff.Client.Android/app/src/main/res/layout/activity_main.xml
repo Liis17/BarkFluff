@@ -108,7 +108,7 @@
                         android:minWidth="17dp"
                         android:paddingHorizontal="4dp"
                         android:textColor="?attr/colorPrimary"
-                        android:textSize="10sp"
+                        android:textSize="12sp"
                         android:textStyle="bold"
                         android:translationX="4dp"
                         android:translationY="-4dp"
