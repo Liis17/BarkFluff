@@ -3124,6 +3124,40 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.attachmentSummaryRow.visibility = if (voicePath == null) View.VISIBLE else View.GONE
         binding.attachButton.isEnabled = voicePath == null && !composer.isVoiceStaging && !composer.isSending
         binding.stickerButton.isEnabled = binding.attachButton.isEnabled
+        val paths = if (voicePath == null) composer.attachmentPaths else emptyList()
+        val tiles = binding.attachmentTiles
+        if (tiles.tag != paths) {
+            tiles.tag = paths
+            tiles.removeAllViews()
+            binding.attachmentStrip.visibility = if (paths.isEmpty()) View.GONE else View.VISIBLE
+            paths.forEachIndexed { index, path ->
+                val tile = android.widget.FrameLayout(this)
+                val preview = android.widget.ImageView(this)
+                if (composer.attachmentKinds.getOrNull(index) == com.barkfluff.client.cache.OutgoingAttachmentKind.DOCUMENT.name) {
+                    preview.setImageResource(R.drawable.icon_attach_file)
+                    preview.scaleType = android.widget.ImageView.ScaleType.CENTER
+                } else {
+                    preview.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    preview.load(File(path), AvatarLoader.getImageLoader(this)) {
+                        error(R.drawable.icon_attach_file)
+                    }
+                }
+                tile.addView(preview, dp(76), dp(76))
+                val remove = android.widget.ImageButton(this).apply {
+                    setImageResource(R.drawable.icon_close)
+                    setBackgroundColor(android.graphics.Color.argb(180, 0, 0, 0))
+                    setColorFilter(android.graphics.Color.WHITE)
+                    contentDescription = getString(R.string.msg_action_delete) + " " + (index + 1)
+                    setOnClickListener {
+                        if (viewModel.state.value.composer.attachmentPaths == paths && tiles.tag == paths) {
+                            viewModel.dispatch(ChatIntent.RemoveAttachment(index))
+                        }
+                    }
+                }
+                tile.addView(remove, android.widget.FrameLayout.LayoutParams(dp(48), dp(48), android.view.Gravity.END))
+                tiles.addView(tile, dp(80), dp(76))
+            }
+        }
         val filesCount = composer.attachmentKinds.count {
             it == com.barkfluff.client.cache.OutgoingAttachmentKind.DOCUMENT.name
         }
