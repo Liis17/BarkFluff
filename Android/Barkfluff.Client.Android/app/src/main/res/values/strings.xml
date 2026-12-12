@@ -1736,4 +1736,7 @@
     <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
     <string name="secret_chat_invite_refused">Сервер отклонил приглашение. Обновите приложение или попробуйте позже.</string>
     <string name="chat_text_size">Размер текста · %1$d sp</string>
+    <string name="chat_archived_notice">Чат перемещён в архив</string>
+    <string name="select_message_text">Выделить текст</string>
+    <string name="chat_history_dates">Даты загруженных сообщений</string>
 </resources>

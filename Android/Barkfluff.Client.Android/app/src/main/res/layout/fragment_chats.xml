@@ -152,6 +152,15 @@
 
             </LinearLayout>
 
+            <ImageButton
+                android:id="@+id/unreadFilter"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/unread_messages"
+                android:src="@drawable/icon_filter"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/outgoingMessagesButton"
                 style="@style/Widget.Material3.Button.TextButton"

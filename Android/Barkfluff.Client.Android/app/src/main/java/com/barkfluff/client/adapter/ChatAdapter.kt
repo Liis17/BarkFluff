@@ -231,7 +231,7 @@ class ChatAdapter(
             if (item.sendFailed) {
                 binding.lastMessage.setText(R.string.outgoing_queue_failed)
                 binding.lastMessage.setTextColor(com.google.android.material.color.MaterialColors.getColor(
-                    binding.root, com.google.android.material.R.attr.colorError
+                    binding.root, androidx.appcompat.R.attr.colorError
                 ))
                 binding.lastMessage.visibility = View.VISIBLE
                 binding.privatePreviewSkeleton.visibility = View.GONE
@@ -339,7 +339,7 @@ class ChatAdapter(
         }
 
         /**
-         * Оформление строки по наличию непрочитанных: форма, фон, размер аватара и типографика
+         * Оформление строки по наличию непрочитанных: форма, фон и типографика
          * (макет M3E, вариант 3).
          */
         private fun applyUnreadStyle(groupPosition: UnreadGroupPosition) {

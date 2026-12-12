@@ -1684,4 +1684,7 @@
     <string name="group_privacy_restricted">This user doesn\'t allow being added to groups.</string>
     <string name="secret_chat_invite_refused">The server refused the invitation. Update the app or try again later.</string>
     <string name="chat_text_size">Text size · %1$d sp</string>
+    <string name="chat_archived_notice">Chat archived</string>
+    <string name="select_message_text">Select text</string>
+    <string name="chat_history_dates">Dates in loaded history</string>
 </resources>

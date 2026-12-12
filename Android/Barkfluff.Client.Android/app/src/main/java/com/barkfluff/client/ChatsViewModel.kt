@@ -104,6 +104,7 @@ sealed interface ChatsEvent {
     data object RefreshUserAvatar : ChatsEvent
     data class ChatLoadError(val message: String) : ChatsEvent
     /** Действие над чатом в списке не выполнено: показать сообщение и откатить изменение. */
+    data class ChatArchived(val chatId: String) : ChatsEvent
     data class ChatActionFailed(val messageRes: Int) : ChatsEvent
     /** Входящий секретный инвайт принят: открыть созданный чат. */
     data class OpenSecretChat(val chatId: String) : ChatsEvent
@@ -1507,7 +1508,9 @@ class ChatsViewModel @Inject constructor(
 
     override fun setArchived(chatId: String, archived: Boolean) {
         changeChatState(chatId, ChatStatePatch(archived = archived)) {
-            chatDirectoryGateway.setArchived(chatId, archived)
+            chatDirectoryGateway.setArchived(chatId, archived).onSuccess {
+                if (archived && chatById(chatId)?.archived == true) _events.tryEmit(ChatsEvent.ChatArchived(chatId))
+            }
         }
     }
 

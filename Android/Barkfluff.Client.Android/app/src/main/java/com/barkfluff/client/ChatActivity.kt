@@ -375,6 +375,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_MUTE = 1
         private const val CHAT_MENU_PRIVATE_CHAT = 2
         private const val CHAT_MENU_SECRET_CHAT = 3
+        private const val CHAT_MENU_DATE = 4
 
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
@@ -3403,6 +3404,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         const val REMOVE_AUDIO_CACHE = 16
         const val SAVE_OFFLINE = 17
         const val REMOVE_OFFLINE = 18
+        const val SELECT_TEXT = 19
     }
 
     private fun showMessageActionMenu(bubble: View, item: MessageItem) {
@@ -3472,6 +3474,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val barActions = buildList {
             add(MessageActionsOverlay.Action(MessageActionId.REPLY, R.drawable.icon_reply, getString(R.string.msg_action_reply)))
             if (hasText) {
+                add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_copy_plain, getString(R.string.select_message_text)))
                 add(MessageActionsOverlay.Action(MessageActionId.COPY_TEXT, R.drawable.icon_copy_plain, getString(R.string.msg_action_copy_text)))
             }
             if (imageAtts.size == 1) {
@@ -3538,6 +3541,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         ) { actionId ->
             when (actionId) {
                 MessageActionId.REPLY -> setPendingReply(item)
+                MessageActionId.SELECT_TEXT -> com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setMessage(MarkdownRenderer.strip(item.text))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show().findViewById<android.widget.TextView>(android.R.id.message)?.setTextIsSelectable(true)
                 MessageActionId.COPY_TEXT -> copyMessageText(item)
                 MessageActionId.COPY_MARKDOWN -> copyMessageMarkdown(item)
                 MessageActionId.COPY_IMAGE -> copyMessageImage(imageAtts.first())
@@ -4191,6 +4198,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     /** Контекстное меню чата (кнопка «три точки»): переключение уведомлений. */
+    private fun showHistoryDates() {
+        val rows = messageAdapter.currentList
+        val dates = rows.mapIndexedNotNull { index, row ->
+            if (row.type != MessageType.DATE_SEPARATOR) return@mapIndexedNotNull null
+            val first = rows.subList(index + 1, rows.size).asSequence().takeWhile { it.type != MessageType.DATE_SEPARATOR }
+                .firstOrNull { it.type == MessageType.MESSAGE && it.messageId > 0 } ?: return@mapIndexedNotNull null
+            row.dateText to first.messageId
+        }.asReversed()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.chat_history_dates)
+            .setItems(dates.map { it.first }.toTypedArray()) { _, index -> scrollToAndHighlightMessage(dates[index].second) }
+            .show()
+    }
+
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
@@ -4199,6 +4220,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
             ))
+            if (messageAdapter.currentList.any { it.type == MessageType.DATE_SEPARATOR }) {
+                add(M3ContextMenu.Item(CHAT_MENU_DATE, getString(R.string.chat_history_dates), R.drawable.icon_history))
+            }
             if (canStartEncryptedChat()) {
                 add(M3ContextMenu.Item(CHAT_MENU_PRIVATE_CHAT, getString(R.string.create_chat_private), R.drawable.ic_key))
                 if (globalParam.secretChatsEnabled) {
@@ -4213,6 +4237,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onItemSelected = { item ->
                 when (item.id) {
                     CHAT_MENU_MUTE -> toggleChatMute()
+                    CHAT_MENU_DATE -> showHistoryDates()
                     CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
                     CHAT_MENU_SECRET_CHAT -> NewEncryptedChatActivity.start(this, NewSecretChatActivity::class.java, otherUserId)
                 }
