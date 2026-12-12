@@ -85,6 +85,8 @@ class GroupInfoActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var userProfileGateway: UserProfileGateway
     @javax.inject.Inject lateinit var userSettingsGateway: UserSettingsGateway
     private lateinit var memberAdapter: GroupMemberAdapter
+    private val membersPulse = com.barkfluff.client.utils.SkeletonPulse()
+    private var loadingMembers = false
     private data class AttachmentsPanel(
         val container: View,
         val loading: View,
@@ -268,6 +270,7 @@ class GroupInfoActivity : AppCompatActivity() {
         styleTab(binding.tabFiles, tab == Tab.FILES)
 
         val membersMode = tab == Tab.MEMBERS
+        updateMembersSkeleton()
         binding.membersRecyclerView.visibility = if (membersMode) View.VISIBLE else View.GONE
         binding.addMemberButton.visibility = if (membersMode) View.VISIBLE else View.GONE
         binding.attachmentsContainer.visibility = if (membersMode) View.GONE else View.VISIBLE
@@ -521,53 +524,83 @@ class GroupInfoActivity : AppCompatActivity() {
         ) { chatAvatarFileId?.let { fileMediaGateway.downloadUrl(it).getOrNull() } }
     }
 
-    private fun loadMembers() {
-        lifecycleScope.launch {
-            val result = chatDirectoryGateway.members(chatId)
-            if (result.isFailure) {
-                Toast.makeText(this@GroupInfoActivity, R.string.group_members_load_error, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-
-            val members = result.getOrNull() ?: emptyList()
-            val currentUserId = globalParam.userId
-
-            val profiles = members.map { member ->
-                async(Dispatchers.IO) {
-                    member to userProfileGateway.user(member.userId).getOrNull()
-                }
-            }.awaitAll()
-            val activeMemberIds = profiles.filter { (_, user) ->
-                user?.accountStatus == AccountStatus.ACTIVE
-            }.map { (member, _) -> member.userId }
-            val statuses = loadOnlineStatuses(activeMemberIds)
-
-            val items = profiles.map { (member, user) ->
-                val restricted = user?.accountStatus?.let { it != AccountStatus.ACTIVE } == true
-                val name = if (restricted) {
-                    accountStatusLabel(user!!.accountStatus)
-                } else {
-                    "${user?.firstName ?: member.firstName} ${user?.lastName ?: member.lastName}".trim()
-                }.ifBlank {
-                    getString(R.string.group_member_id, member.userId)
-                }
-                val avatarFileId = user?.takeUnless { restricted }?.let(::avatarSourceFor)
-                val status = statuses[member.userId]
-                GroupMemberAdapter.MemberItem(
-                    userId = member.userId,
-                    name = name,
-                    avatarFileId = avatarFileId,
-                    canRemove = member.userId != currentUserId,
-                    online = !restricted && status?.first == true,
-                    subtitle = if (restricted) "" else memberSubtitle(status)
-                )
-            }
-
-            memberAdapter.submitList(items)
-
-            val onlineCount = items.count { it.online }
-            binding.groupSubtitle.text = getString(R.string.group_online_count, items.size, onlineCount)
+    private fun updateMembersSkeleton() {
+        membersPulse.stop()
+        val visible = loadingMembers && selectedAttachmentTab == Tab.MEMBERS
+        binding.membersSkeleton.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            membersPulse.start(listOf(binding.membersSkeleton))
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::binding.isInitialized) updateMembersSkeleton()
+    }
+
+    override fun onStop() {
+        membersPulse.stop()
+        super.onStop()
+    }
+
+    private fun loadMembers() {
+        loadingMembers = memberAdapter.itemCount == 0
+        updateMembersSkeleton()
+        lifecycleScope.launch {
+            try {
+                fetchMembers()
+            } finally {
+                loadingMembers = false
+                updateMembersSkeleton()
+            }
+        }
+    }
+
+    private suspend fun fetchMembers() = kotlinx.coroutines.coroutineScope {
+        val result = chatDirectoryGateway.members(chatId)
+        if (result.isFailure) {
+            Toast.makeText(this@GroupInfoActivity, R.string.group_members_load_error, Toast.LENGTH_SHORT).show()
+            return@coroutineScope
+        }
+
+        val members = result.getOrNull() ?: emptyList()
+        val currentUserId = globalParam.userId
+
+        val profiles = members.map { member ->
+            async(Dispatchers.IO) {
+                member to userProfileGateway.user(member.userId).getOrNull()
+            }
+        }.awaitAll()
+        val activeMemberIds = profiles.filter { (_, user) ->
+            user?.accountStatus == AccountStatus.ACTIVE
+        }.map { (member, _) -> member.userId }
+        val statuses = loadOnlineStatuses(activeMemberIds)
+
+        val items = profiles.map { (member, user) ->
+            val restricted = user?.accountStatus?.let { it != AccountStatus.ACTIVE } == true
+            val name = if (restricted) {
+                accountStatusLabel(user!!.accountStatus)
+            } else {
+                "${user?.firstName ?: member.firstName} ${user?.lastName ?: member.lastName}".trim()
+            }.ifBlank {
+                getString(R.string.group_member_id, member.userId)
+            }
+            val avatarFileId = user?.takeUnless { restricted }?.let(::avatarSourceFor)
+            val status = statuses[member.userId]
+            GroupMemberAdapter.MemberItem(
+                userId = member.userId,
+                name = name,
+                avatarFileId = avatarFileId,
+                canRemove = member.userId != currentUserId,
+                online = !restricted && status?.first == true,
+                subtitle = if (restricted) "" else memberSubtitle(status)
+            )
+        }
+
+        memberAdapter.submitList(items)
+
+        val onlineCount = items.count { it.online }
+        binding.groupSubtitle.text = getString(R.string.group_online_count, items.size, onlineCount)
     }
 
     private fun avatarSourceFor(user: UserProfile): String? {

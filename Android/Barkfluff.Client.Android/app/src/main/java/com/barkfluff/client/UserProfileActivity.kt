@@ -86,6 +86,7 @@ class UserProfileActivity : AppCompatActivity() {
 
     @javax.inject.Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     private lateinit var binding: ActivityUserProfileBinding
+    private val profilePulse = com.barkfluff.client.utils.SkeletonPulse()
     private lateinit var globalParam: GlobalParam
 
     @javax.inject.Inject lateinit var callGateway: CallGateway
@@ -992,9 +993,17 @@ class UserProfileActivity : AppCompatActivity() {
     private fun loadUserProfile() {
         if (otherUserId <= 0) return
 
+        binding.profileNameSkeleton.visibility = View.VISIBLE
+        binding.profileNameTextView.visibility = View.GONE
         lifecycleScope.launch {
             try {
-                val userResult = userProfileGateway.user(otherUserId)
+                val userResult = try {
+                    userProfileGateway.user(otherUserId)
+                } finally {
+                    profilePulse.stop()
+                    binding.profileNameSkeleton.visibility = View.GONE
+                    binding.profileNameTextView.visibility = View.VISIBLE
+                }
                 if (userResult.isSuccess) {
                     val user = userResult.getOrNull()!!
                     profileRestricted = user.accountStatus != AccountStatus.ACTIVE
@@ -1169,6 +1178,18 @@ class UserProfileActivity : AppCompatActivity() {
             "gif" -> "image/gif"
             else -> null
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::binding.isInitialized && binding.profileNameSkeleton.visibility == View.VISIBLE) {
+            profilePulse.start(listOf(binding.profileNameSkeleton, binding.profileAvatarPlaceholder))
+        }
+    }
+
+    override fun onStop() {
+        profilePulse.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {
