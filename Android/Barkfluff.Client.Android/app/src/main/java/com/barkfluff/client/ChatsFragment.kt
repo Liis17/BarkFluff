@@ -204,13 +204,19 @@ class ChatsFragment : Fragment() {
                     viewModel.uiState,
                     app.outgoingMessageQueue.observeAll(outgoingScopeId),
                 ) { networkAvailability, state, outgoing ->
-                    shouldShowOutgoingMessagesButton(
+                    val failures = outgoing.filter { it.state == com.barkfluff.client.cache.OutgoingMessageState.FAILED }
+                        .mapTo(mutableSetOf()) { it.chatId }
+                    failures to shouldShowOutgoingMessagesButton(
                         networkAvailability = networkAvailability,
                         syncStatus = state.syncStatus,
                         outgoingCount = outgoing.size,
                     )
-                }.distinctUntilChanged().collect { visible ->
-                    binding.outgoingMessagesButton.visibility = if (visible) View.VISIBLE else View.GONE
+                }.distinctUntilChanged().collect { (failures, visible) ->
+                    if (failedChatIds != failures) {
+                        failedChatIds = failures
+                        if (!skeletonShown) renderChatPages(viewModel.uiState.value)
+                    }
+                    binding.outgoingMessagesButton.visibility = if (visible || failures.isNotEmpty()) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -694,6 +700,8 @@ class ChatsFragment : Fragment() {
     }
 
     /** Страницы и списки из состояния ViewModel. Загрузка уже показана скелетоном, поэтому тут её нет. */
+    private var failedChatIds = emptySet<String>()
+
     private fun renderChatPages(state: ChatsUiState) {
         val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
         if (keys != pageKeys) {
@@ -706,7 +714,12 @@ class ChatsFragment : Fragment() {
             skeletonShown = false
             boundPageHolders().forEach { holder -> holder.recycler.adapter = pageRecyclerAdapter(holder.key) }
         }
-        keys.forEach { key -> submitPage(key, state.pageDisplayItems[key].orEmpty()) }
+        keys.forEach { key ->
+            val items = state.pageDisplayItems[key].orEmpty()
+            submitPage(key, if (failedChatIds.isEmpty()) items else items.map {
+                if (it.chatData.id in failedChatIds) it.copy(sendFailed = true) else it
+            })
+        }
         syncPagerTo(state.selectedFolderId)
         boundPageHolders().forEach(::updatePageEmptyState)
     }

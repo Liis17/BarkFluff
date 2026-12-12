@@ -66,6 +66,7 @@ class ChatAdapter(
         val isFooter: Boolean = false,
         val accountStatus: AccountStatus = AccountStatus.ACTIVE,
         val secret: SecretChatListRow? = null,
+        val sendFailed: Boolean = false,
     )
 
     enum class UnreadGroupPosition { NONE, SINGLE, FIRST, MIDDLE, LAST }
@@ -225,6 +226,15 @@ class ChatAdapter(
                 binding.lastMessage.text = binding.root.context.getString(R.string.messages_empty)
                 binding.lastMessage.visibility = View.VISIBLE
                 binding.messageTime.visibility = View.GONE
+            }
+
+            if (item.sendFailed) {
+                binding.lastMessage.setText(R.string.outgoing_queue_failed)
+                binding.lastMessage.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    binding.root, com.google.android.material.R.attr.colorError
+                ))
+                binding.lastMessage.visibility = View.VISIBLE
+                binding.privatePreviewSkeleton.visibility = View.GONE
             }
 
             // Непрочитанные: счётчик, либо точка для отметки «непрочитанный» без сообщений
