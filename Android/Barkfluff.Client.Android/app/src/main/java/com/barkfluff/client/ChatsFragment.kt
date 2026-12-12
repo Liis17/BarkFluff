@@ -278,6 +278,23 @@ class ChatsFragment : Fragment() {
         binding.offlineBanner.visibility = if (offline) View.VISIBLE else View.GONE
     }
 
+    fun showFolderPicker(): Boolean {
+        val state = viewModel.uiState.value
+        if (state.folders.isEmpty()) {
+            startActivity(Intent(requireContext(), ChatFoldersSettingsActivity::class.java))
+            return true
+        }
+        val names = listOf(getString(R.string.all_chats)) + state.folders.map { it.folderName }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.chat_folders_settings_title)
+            .setSingleChoiceItems(names.toTypedArray(), binding.chatPager.currentItem) { dialog, index ->
+                val id = state.folders.getOrNull(index - 1)?.folderId
+                pageKeys.indexOf(id).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, false) }
+                dialog.dismiss()
+            }.show()
+        return true
+    }
+
     private fun setupFolderTabs() {
         foldersAdapter = FolderTabsAdapter { folderId ->
             pageKeys.indexOf(folderId).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, true) }

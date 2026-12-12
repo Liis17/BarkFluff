@@ -368,18 +368,9 @@ class ChatAdapter(
             card.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 bottomMargin = when (groupPosition) {
                     UnreadGroupPosition.FIRST, UnreadGroupPosition.MIDDLE -> dp(2)
-                    UnreadGroupPosition.SINGLE, UnreadGroupPosition.LAST -> dp(8)
-                    UnreadGroupPosition.NONE -> 0
+                    UnreadGroupPosition.SINGLE, UnreadGroupPosition.LAST -> dp(2)
+                    UnreadGroupPosition.NONE -> dp(2)
                 }
-            }
-
-            val verticalPadding = dp(if (isUnread) 16 else 12)
-            binding.chatRow.setPadding(dp(18), verticalPadding, dp(18), verticalPadding)
-
-            val avatarSize = dp(if (isUnread) 58 else 50)
-            binding.avatarContainer.updateLayoutParams {
-                width = avatarSize
-                height = avatarSize
             }
 
             val onPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
@@ -393,11 +384,11 @@ class ChatAdapter(
             )
             val secondaryColor = if (isUnread) onPrimaryContainer else onSurfaceVariant
 
-            binding.chatTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUnread) 17f else 16f)
-            binding.chatTitle.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 600 else 400, false)
+            binding.chatTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            binding.chatTitle.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 700 else 400, false)
             binding.chatTitle.setTextColor(if (isUnread) onPrimaryContainer else onSurface)
 
-            binding.lastMessage.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 500 else 400, false)
+            binding.lastMessage.typeface = Typeface.SANS_SERIF
             binding.lastMessage.setTextColor(secondaryColor)
             binding.messageTime.setTextColor(secondaryColor)
             binding.readStatus.imageTintList = ColorStateList.valueOf(secondaryColor)
