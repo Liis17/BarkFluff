@@ -1634,15 +1634,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
-    /** Скруглённый чип-фон для блоков шапки (back / инфо / действия) — радиус больше половины
-     *  высоты любого блока, поэтому GradientDrawable сам клэмпит его до pill/circle формы. */
-    private fun headerChipDrawable(color: Int): android.graphics.drawable.GradientDrawable =
-        android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = 999f * resources.displayMetrics.density
-            setColor(color)
-        }
-
     private fun setupChatBackground() {
         val loadVersion = ++chatBackgroundLoadVersion
         val fileId = globalParam.chatBackgroundFileIdFor(chatId)
@@ -1652,32 +1643,23 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             binding.chatHeaderBlurImage.visibility = View.GONE
             binding.chatHeaderBar.setBackgroundColor(
                 com.google.android.material.color.MaterialColors.getColor(
-                    binding.chatHeaderBar, com.google.android.material.R.attr.colorSurface
+                    binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
                 )
             )
-            binding.btnBack.background = null
-            binding.chatInfoCard.background = null
-            binding.headerActionsCluster.background = null
             return
         }
 
         binding.chatBackgroundImage.visibility = View.VISIBLE
-        // Обои просвечивают через блюр-копию (chatHeaderBlurImage) во всех зазорах шапки —
-        // сама шапка прозрачна, а имя/время читаются за счёт отдельных чипов-подложек
-        // на каждом блоке (back / инфо / действия), как в Telegram.
-        binding.chatHeaderBar.background = null
         val surfaceColor = com.google.android.material.color.MaterialColors.getColor(
-            binding.chatHeaderBar, com.google.android.material.R.attr.colorSurface
+            binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
         )
-        val chipColor = android.graphics.Color.argb(
-            (255 * 0.7f).toInt(),
+        val headerColor = android.graphics.Color.argb(
+            (255 * 0.9f).toInt(),
             android.graphics.Color.red(surfaceColor),
             android.graphics.Color.green(surfaceColor),
             android.graphics.Color.blue(surfaceColor)
         )
-        binding.btnBack.background = headerChipDrawable(chipColor)
-        binding.chatInfoCard.background = headerChipDrawable(chipColor)
-        binding.headerActionsCluster.background = headerChipDrawable(chipColor)
+        binding.chatHeaderBar.setBackgroundColor(headerColor)
         binding.chatHeaderBlurImage.visibility = View.VISIBLE
         val applyBlur = globalParam.chatBackgroundBlur
         val mediaScopeId = FileCache.currentScopeId()

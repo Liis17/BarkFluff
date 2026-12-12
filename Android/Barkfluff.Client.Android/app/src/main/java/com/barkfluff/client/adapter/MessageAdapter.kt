@@ -292,9 +292,9 @@ class MessageAdapter(
         /** «Хвостик» последнего пузыря в серии. */
         private const val BUBBLE_TAIL_CORNER_DP = 8f
         /** Отступ между сериями сообщений. */
-        private const val BUBBLE_GROUP_GAP_DP = 10
+        private const val BUBBLE_GROUP_GAP_DP = 8
         /** Отступ между сообщениями внутри одной серии. */
-        private const val BUBBLE_INNER_GAP_DP = 3
+        private const val BUBBLE_INNER_GAP_DP = 2
         /** Без скругления (для мест, где форма пузыря не пробрасывается, напр. вложения в forward-цитате). */
         private val ZERO_CORNERS = floatArrayOf(0f, 0f, 0f, 0f)
         /** Сдвиг contentColumn у входящих в режиме выделения: 24dp индикатор + 8dp зазор. */
@@ -434,7 +434,7 @@ class MessageAdapter(
 
         val item = getItem(position)
         if (mergedPayload.senderInfoChanged && holder is ReceivedMessageViewHolder) {
-            holder.bindSenderInfo(item)
+            holder.bindSenderInfo(item, groupPositionOf(position))
         }
         if (mergedPayload.flags and PAYLOAD_OUTGOING_PROGRESS != 0 && holder is SentMessageViewHolder) {
             holder.bindOutgoingProgress(item)
@@ -806,8 +806,8 @@ class MessageAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         /** Вызывается и из полного bind, и из частичного обновления по PAYLOAD_SENDER_INFO. */
-        fun bindSenderInfo(item: MessageItem) {
-            if (!isGroupChat) {
+        fun bindSenderInfo(item: MessageItem, group: GroupPosition) {
+            if (!isGroupChat || !group.isFirst) {
                 binding.senderInfoLayout.visibility = View.GONE
                 return
             }
@@ -875,7 +875,7 @@ class MessageAdapter(
                 it.type != Shared.MessageAttachmentType.FORWARDED_MESSAGE
             }
 
-            bindSenderInfo(item)
+            bindSenderInfo(item, group)
 
             // Определяем, является ли сообщение «чистым стикером»
             val isPureSticker = item.text.isBlank() &&

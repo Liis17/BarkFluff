@@ -366,11 +366,7 @@ class ChatAdapter(
                 }
             )
             card.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = when (groupPosition) {
-                    UnreadGroupPosition.FIRST, UnreadGroupPosition.MIDDLE -> dp(2)
-                    UnreadGroupPosition.SINGLE, UnreadGroupPosition.LAST -> dp(2)
-                    UnreadGroupPosition.NONE -> dp(2)
-                }
+                bottomMargin = dp(2)
             }
 
             val onPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
