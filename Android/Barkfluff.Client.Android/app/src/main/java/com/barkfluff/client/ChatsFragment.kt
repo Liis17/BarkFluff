@@ -6,6 +6,8 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.graphics.Rect
 import android.util.Log
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewConfiguration
@@ -18,6 +20,9 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.ImageViewCompat
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.fragment.app.Fragment
 import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
@@ -109,9 +114,10 @@ class ChatsFragment : Fragment() {
     private var headerAnimator: ValueAnimator? = null
     private var searchAnimator: ValueAnimator? = null
 
-    // Строка «Архив»: высота ведёт вытягивание жестом, анимируется только доводка
+    // Строка «Архив»: высоту ведёт вытягивание жестом, доводка после отпускания — пружиной
     private var archiveRowPx = 0f
-    private var archiveAnimator: ValueAnimator? = null
+    private var archiveRowFullCachePx = 0f
+    private var archiveAnimator: SpringAnimation? = null
 
     private val foldersSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -132,9 +138,6 @@ class ChatsFragment : Fragment() {
         private const val HEADER_COLLAPSE_TRIGGER_DP = 20
         /** Минимальный шаг прокрутки, меняющий состояние шапки. */
         private const val HEADER_SCROLL_THRESHOLD_DP = 6
-        /** Полная высота строки «Архив» (совпадает с layout_height в fragment_chats.xml). */
-        private const val ARCHIVE_ROW_HEIGHT_DP = 56
-        private const val ARCHIVE_ROW_SETTLE_DURATION_MS = 240L
         /** Предел системного жеста «назад» по вертикали на каждый край, dp: больше система не отдаст приложению. */
         private const val SYSTEM_GESTURE_EXCLUSION_DP = 200
         const val MAIN_UNREAD_RESULT_KEY = "main_chats_unread"
@@ -594,7 +597,7 @@ class ChatsFragment : Fragment() {
             adapter = chatPagesAdapter
         }
         binding.chatPager.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> excludeRowSwipeEdges(view) }
-        binding.archiveRow.setOnClickListener {
+        binding.archiveCard.setOnClickListener {
             archiveLauncher.launch(Intent(requireContext(), ArchiveActivity::class.java))
         }
     }
@@ -679,11 +682,7 @@ class ChatsFragment : Fragment() {
             },
             currentHeight = { archiveRowPx },
             fullHeight = ::archiveRowFullPx,
-            onPull = { height ->
-                archiveAnimator?.cancel()
-                archiveAnimator = null
-                setArchiveRowHeight(height)
-            },
+            onPull = ::pullArchiveRow,
             onRelease = ::settleArchiveRow,
         )
         return holder
@@ -809,7 +808,38 @@ class ChatsFragment : Fragment() {
         )
     }
 
-    private fun archiveRowFullPx(): Float = ARCHIVE_ROW_HEIGHT_DP * resources.displayMetrics.density
+    /** Естественная высота строки «Архив» при текущей ширине и размере шрифта. */
+    private fun archiveRowFullPx(): Float {
+        if (archiveRowFullCachePx > 0f) return archiveRowFullCachePx
+        val row = binding.archiveRow
+        val width = binding.headerContainer.width - row.paddingLeft - row.paddingRight
+        if (width <= 0) return 0f
+        binding.archiveRowContent.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        archiveRowFullCachePx = binding.archiveRowContent.measuredHeight.toFloat()
+        return archiveRowFullCachePx
+    }
+
+    /** Вытягивание пальцем (сопротивление сверх полной высоты уже учтено жестом) и вибрация на пороге раскрытия. */
+    private fun pullArchiveRow(height: Float) {
+        archiveAnimator?.cancel()
+        archiveAnimator = null
+        val full = archiveRowFullPx()
+        val wasExpanded = isArchiveRowExpanded(archiveRowPx, full)
+        setArchiveRowHeight(height)
+        val expanded = isArchiveRowExpanded(height, full)
+        if (expanded != wasExpanded) binding.archiveRow.performHapticFeedback(archiveThresholdHaptic(expanded))
+    }
+
+    private fun archiveThresholdHaptic(expanded: Boolean): Int = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+            if (expanded) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+            else HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE
+        expanded -> HapticFeedbackConstants.CONTEXT_CLICK
+        else -> HapticFeedbackConstants.CLOCK_TICK
+    }
 
     private fun setArchiveRowHeight(heightPx: Float) {
         archiveRowPx = heightPx
@@ -824,12 +854,25 @@ class ChatsFragment : Fragment() {
         animateArchiveRow(if (isArchiveRowExpanded(heightPx, full)) full else 0f)
     }
 
+    /**
+     * Доводка пружиной. Раскрытие слегка перелетает и возвращается, сворачивание без отскока:
+     * у нуля пружина упёрлась бы в минимум и снова раскрыла строку.
+     */
     private fun animateArchiveRow(targetPx: Float) {
         archiveAnimator?.cancel()
-        archiveAnimator = ValueAnimator.ofFloat(archiveRowPx, targetPx).apply {
-            duration = ARCHIVE_ROW_SETTLE_DURATION_MS
-            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { animator -> setArchiveRowHeight(animator.animatedValue as Float) }
+        archiveAnimator = null
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            setArchiveRowHeight(targetPx)
+            return
+        }
+        archiveAnimator = SpringAnimation(FloatValueHolder(archiveRowPx)).apply {
+            spring = SpringForce(targetPx).apply {
+                stiffness = SpringForce.STIFFNESS_MEDIUM
+                dampingRatio = if (targetPx > 0f) SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY else SpringForce.DAMPING_RATIO_NO_BOUNCY
+            }
+            setMinValue(0f)
+            addUpdateListener { _, value, _ -> setArchiveRowHeight(value) }
+            addEndListener { animation, _, _, _ -> if (archiveAnimator === animation) archiveAnimator = null }
             start()
         }
     }
@@ -845,10 +888,12 @@ class ChatsFragment : Fragment() {
 
     private fun renderArchiveRow(state: ChatsUiState) {
         if (_binding == null) return
-        binding.archiveUnread.apply {
-            isVisible = state.archivedUnreadCount > 0
-            text = state.archivedUnreadCount.toString()
-        }
+        binding.archiveUnreadCard.isVisible = state.archivedUnreadCount > 0
+        binding.archiveUnread.text = state.archivedUnreadCount.toString()
+        binding.archivePreview.isVisible = state.archivedPreview.isNotEmpty()
+        binding.archivePreview.text = state.archivedPreview
+        // Превью и счётчик меняют естественную высоту строки «Архив»: перемеряем при следующем вытягивании.
+        archiveRowFullCachePx = 0f
         // Строка есть только в «Все» и только при архивных чатах.
         val onAllPage = state.selectedFolderId == null && state.archivedCount > 0
         if (!onAllPage) hideArchiveRow()

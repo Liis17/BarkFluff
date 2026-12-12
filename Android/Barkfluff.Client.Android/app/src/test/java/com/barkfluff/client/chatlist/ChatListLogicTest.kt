@@ -29,7 +29,11 @@ class ChatListLogicTest {
     @Test
     fun `archive pull follows the finger and stays within the row height`() {
         assertEquals(40f, archivePullHeight(startHeightPx = 0f, dragPx = 40f, fullHeightPx = 56f), 0f)
-        assertEquals(56f, archivePullHeight(startHeightPx = 0f, dragPx = 300f, fullHeightPx = 56f), 0f)
+        val stretched = archivePullHeight(startHeightPx = 0f, dragPx = 300f, fullHeightPx = 56f)
+        assertTrue(stretched > 56f && stretched < 56f * (1 + ARCHIVE_PULL_MAX_STRETCH))
+        assertTrue(archivePullHeight(startHeightPx = 0f, dragPx = 400f, fullHeightPx = 56f) > stretched)
+        assertTrue(archivePullHeight(startHeightPx = 0f, dragPx = 100_000f, fullHeightPx = 56f) < 56f * (1 + ARCHIVE_PULL_MAX_STRETCH))
+        assertEquals(56f, archivePullHeight(startHeightPx = 0f, dragPx = 300f, fullHeightPx = 56f, maxStretchPx = 0f), 0f)
         assertEquals(0f, archivePullHeight(startHeightPx = 56f, dragPx = -200f, fullHeightPx = 56f), 0f)
         assertEquals(20f, archivePullHeight(startHeightPx = 56f, dragPx = -36f, fullHeightPx = 56f), 0f)
     }
