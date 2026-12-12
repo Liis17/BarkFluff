@@ -435,7 +435,7 @@ class MessageAdapter(
 
         val item = getItem(position)
         if (mergedPayload.senderInfoChanged && holder is ReceivedMessageViewHolder) {
-            holder.bindSenderInfo(item, groupPositionOf(position))
+            holder.bindSenderInfo(item)
         }
         if (mergedPayload.flags and PAYLOAD_OUTGOING_PROGRESS != 0 && holder is SentMessageViewHolder) {
             holder.bindOutgoingProgress(item)
@@ -808,8 +808,8 @@ class MessageAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         /** Вызывается и из полного bind, и из частичного обновления по PAYLOAD_SENDER_INFO. */
-        fun bindSenderInfo(item: MessageItem, group: GroupPosition) {
-            if (!isGroupChat || !group.isFirst) {
+        fun bindSenderInfo(item: MessageItem) {
+            if (!isGroupChat || item.continuesSenderGroup) {
                 binding.senderInfoLayout.visibility = View.GONE
                 return
             }
@@ -878,7 +878,7 @@ class MessageAdapter(
                 it.type != Shared.MessageAttachmentType.FORWARDED_MESSAGE
             }
 
-            bindSenderInfo(item, group)
+            bindSenderInfo(item)
 
             // Определяем, является ли сообщение «чистым стикером»
             val isPureSticker = item.text.isBlank() &&

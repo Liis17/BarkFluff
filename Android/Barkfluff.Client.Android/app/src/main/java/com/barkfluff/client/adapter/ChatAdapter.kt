@@ -147,8 +147,7 @@ class ChatAdapter(
             }
             val chat = item.chatData
 
-            // Непрочитанный чат крупнее и заметнее: своя форма, фон, аватар и типографика
-            applyUnreadStyle(item.unreadGroupPosition)
+            applyUnreadStyle(item.unreadGroupPosition, chat.countUnread > 0 || chat.markedUnread)
             // Переиспользованная строка секретного инвайта не должна сохранить кнопки
             binding.secretInviteActions.visibility = View.GONE
 
@@ -285,7 +284,7 @@ class ChatAdapter(
          */
         private fun bindSecret(item: ChatDisplayItem, secret: SecretChatListRow) {
             val context = binding.root.context
-            applyUnreadStyle(UnreadGroupPosition.NONE)
+            applyUnreadStyle(UnreadGroupPosition.NONE, false)
             binding.chatTitle.text = item.displayTitle.trim()
             binding.privateChatLock.visibility = View.VISIBLE
             binding.privateChatLock.contentDescription = context.getString(R.string.secret_chat_icon_description)
@@ -342,11 +341,10 @@ class ChatAdapter(
          * Оформление строки по наличию непрочитанных: форма, фон и типографика
          * (макет M3E, вариант 3).
          */
-        private fun applyUnreadStyle(groupPosition: UnreadGroupPosition) {
+        private fun applyUnreadStyle(groupPosition: UnreadGroupPosition, isUnread: Boolean) {
             val density = binding.root.resources.displayMetrics.density
             fun dp(value: Int) = (value * density).toInt()
 
-            val isUnread = groupPosition != UnreadGroupPosition.NONE
             val card = binding.chatCard
             val largeRadius = dp(if (isUnread) 28 else 20).toFloat()
             val smallRadius = dp(6).toFloat()
@@ -371,6 +369,8 @@ class ChatAdapter(
                     com.google.android.material.color.MaterialColors.getColor(
                         card, com.google.android.material.R.attr.colorPrimaryContainer
                     )
+                } else if (groupPosition != UnreadGroupPosition.NONE) {
+                    com.google.android.material.color.MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurfaceContainer)
                 } else {
                     Color.TRANSPARENT
                 }
@@ -448,11 +448,16 @@ class ChatAdapter(
 internal fun assignUnreadGroupPositions(
     items: List<ChatAdapter.ChatDisplayItem>,
 ): List<ChatAdapter.ChatDisplayItem> = items.mapIndexed { index, item ->
-    if (item.isFooter || item.chatData.countUnread <= 0L) {
+    val pinned = item.chatData.pinned
+    fun belongsToGroup(row: ChatAdapter.ChatDisplayItem): Boolean =
+        !row.isFooter && row.secret == null && row.chatData.pinned == pinned &&
+            (pinned || row.chatData.countUnread > 0L || row.chatData.markedUnread)
+
+    if (!belongsToGroup(item)) {
         item.copy(unreadGroupPosition = ChatAdapter.UnreadGroupPosition.NONE)
     } else {
-        val previousUnread = index > 0 && !items[index - 1].isFooter && items[index - 1].chatData.countUnread > 0L
-        val nextUnread = index < items.lastIndex && !items[index + 1].isFooter && items[index + 1].chatData.countUnread > 0L
+        val previousUnread = index > 0 && belongsToGroup(items[index - 1])
+        val nextUnread = index < items.lastIndex && belongsToGroup(items[index + 1])
         val position = when {
             !previousUnread && !nextUnread -> ChatAdapter.UnreadGroupPosition.SINGLE
             !previousUnread -> ChatAdapter.UnreadGroupPosition.FIRST

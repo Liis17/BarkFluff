@@ -749,7 +749,8 @@
                     android:id="@+id/itemProxy"
                     style="@style/Widget.Barkfluff.Profile.SettingsItem"
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:clickable="true"
                     android:focusable="true"
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle">
