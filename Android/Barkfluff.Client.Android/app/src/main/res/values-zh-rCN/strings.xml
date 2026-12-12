@@ -1676,4 +1676,6 @@
     <string name="chat_archived_notice">聊天已归档</string>
     <string name="select_message_text">选择文字</string>
     <string name="chat_history_dates">已加载的消息日期</string>
+    <string name="cd_edit_background_crop">调整背景位置</string>
+    <string name="background_editor_contact_name">爱丽丝</string>
 </resources>

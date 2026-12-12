@@ -299,6 +299,19 @@ class GlobalParam(private val context: Context) {
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, 10)
         set(value) = sharedPreferences.edit().putInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, value).apply()
 
+    /** Локальное кадрирование картинки фона [fileId]; не синхронизируется между устройствами. */
+    fun chatBackgroundCrop(fileId: String): ChatBackgroundCrop =
+        if (fileId.isBlank()) ChatBackgroundCrop.DEFAULT
+        else ChatBackgroundCrop.decode(sharedPreferences.getString(KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId, null))
+
+    /** Сохраняет кадрирование; кадрирование по умолчанию или null удаляет запись. */
+    fun setChatBackgroundCrop(fileId: String, crop: ChatBackgroundCrop?) {
+        if (fileId.isBlank()) return
+        val key = KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId
+        if (crop == null || crop == ChatBackgroundCrop.DEFAULT) sharedPreferences.edit().remove(key).apply()
+        else sharedPreferences.edit().putString(key, crop.encode()).apply()
+    }
+
     /** Затемнение фона чата, 0..100 (%). 0 = прозрачно, 100 = чёрный. По умолчанию 0. */
     var chatBackgroundDim: Int
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_DIM, 0)
@@ -557,6 +570,7 @@ class GlobalParam(private val context: Context) {
         private const val KEY_CHAT_BACKGROUND_BLUR = "chat_background_blur"
         private const val KEY_CHAT_BACKGROUND_BLUR_RADIUS = "chat_background_blur_radius"
         private const val KEY_CHAT_BACKGROUND_DIM = "chat_background_dim"
+        private const val KEY_CHAT_BACKGROUND_CROP_PREFIX = "chat_background_crop_"
         private const val KEY_COMPACT_FOLDERS = "folders_compact"
         private const val KEY_FOLDER_TABS_NO_OUTLINE = "folders_no_outline"
         private const val KEY_FOLDER_TAB_STYLE = "folder_tab_style"

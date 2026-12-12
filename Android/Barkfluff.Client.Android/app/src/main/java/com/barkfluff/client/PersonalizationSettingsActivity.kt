@@ -86,6 +86,12 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         if (uri != null) uploadBackgroundImage(uri)
     }
 
+    private val backgroundEditorLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) updatePreviewBackground(globalParam.chatBackgroundFileId)
+    }
+
     private val pickPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -415,7 +421,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             updatePreviewDim()
             return
         }
-        previewBackgroundImages.forEach { it.visibility = View.VISIBLE }
+        val crop = globalParam.chatBackgroundCrop(fileId)
+        previewBackgroundImages.forEach {
+            it.crop = crop
+            it.visibility = View.VISIBLE
+        }
         lifecycleScope.launch {
             val cached = withContext(Dispatchers.IO) { FileCache.getFile(fileId) }
             val source: Any? = if (cached != null && cached.exists()) {
@@ -542,7 +552,10 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             },
             onDelete = { fileId ->
                 deleteBackground(fileId)
-            }
+            },
+            onEdit = { fileId ->
+                backgroundEditorLauncher.launch(ChatBackgroundEditorActivity.intent(this, fileId))
+            },
         )
         backgroundAdapter.selectedFileId = globalParam.chatBackgroundFileId
 
@@ -607,6 +620,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     private fun deleteBackground(fileId: String) {
         backgroundFileIds.remove(fileId)
+        // Кадрирование локальное: убираем его вместе с картинкой, если её не держит фон отдельного чата.
+        if (fileId !in globalParam.chatBackgroundOverrides.values) globalParam.setChatBackgroundCrop(fileId, null)
         if (globalParam.chatBackgroundFileId == fileId) {
             globalParam.chatBackgroundFileId = ""
             backgroundAdapter.selectedFileId = ""

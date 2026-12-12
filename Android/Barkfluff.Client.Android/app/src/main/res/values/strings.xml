@@ -1738,4 +1738,6 @@
     <string name="chat_archived_notice">Чат перемещён в архив</string>
     <string name="select_message_text">Выделить текст</string>
     <string name="chat_history_dates">Даты загруженных сообщений</string>
+    <string name="cd_edit_background_crop">Настроить расположение фона</string>
+    <string name="background_editor_contact_name">Алиса</string>
 </resources>

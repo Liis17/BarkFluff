@@ -10,7 +10,7 @@
     <!-- ═══════════════════════════════════════════
          ФОН ЧАТА — на весь экран, под панелями
          ═══════════════════════════════════════════ -->
-    <ImageView
+    <com.barkfluff.client.view.ChatBackgroundImageView
         android:id="@+id/chatBackgroundImage"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -29,7 +29,7 @@
          обрезается clipBounds'ом до высоты шапки.
          Лента сообщений скроллится ПОВЕРХ неё, под шапкой.
          ═══════════════════════════════════════════ -->
-    <ImageView
+    <com.barkfluff.client.view.ChatBackgroundImageView
         android:id="@+id/chatHeaderBlurImage"
         android:layout_width="0dp"
         android:layout_height="0dp"

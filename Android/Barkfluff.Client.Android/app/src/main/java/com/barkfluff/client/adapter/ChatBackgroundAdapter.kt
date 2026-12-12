@@ -26,7 +26,9 @@ class ChatBackgroundAdapter(
     private val scope: CoroutineScope,
     private val getFileUrl: suspend (String) -> String?,
     private val onSelect: (fileId: String) -> Unit,
-    private val onDelete: (fileId: String) -> Unit
+    private val onDelete: (fileId: String) -> Unit,
+    /** Повторное нажатие на выбранную картинку: настроить её кадрирование. */
+    private val onEdit: (fileId: String) -> Unit,
 ) : ListAdapter<ChatBackgroundItem, RecyclerView.ViewHolder>(DIFF) {
 
     /** FileId текущего выбранного фона (пустая строка = без фона) */
@@ -109,6 +111,7 @@ class ChatBackgroundAdapter(
             // Выбранное состояние
             binding.selectedIndicator.visibility = if (isSelected) View.VISIBLE else View.GONE
             binding.selectedCheck.visibility = if (isSelected) View.VISIBLE else View.GONE
+            binding.editCropIcon.visibility = if (isSelected && !isDeleteMode) View.VISIBLE else View.GONE
             binding.backgroundCard.strokeColor = if (isSelected)
                 ctx.getColor(android.R.color.holo_blue_light)
             else
@@ -123,6 +126,8 @@ class ChatBackgroundAdapter(
                 if (deleteModeFileId.isNotEmpty()) {
                     deleteModeFileId = ""
                     notifyDataSetChanged()
+                } else if (item.fileId == selectedFileId) {
+                    onEdit(item.fileId)
                 } else {
                     onSelect(item.fileId)
                 }

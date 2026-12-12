@@ -1656,6 +1656,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
 
         binding.chatBackgroundImage.visibility = View.VISIBLE
+        val crop = globalParam.chatBackgroundCrop(fileId)
+        binding.chatBackgroundImage.crop = crop
+        binding.chatHeaderBlurImage.crop = crop
         val surfaceColor = com.google.android.material.color.MaterialColors.getColor(
             binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
         )

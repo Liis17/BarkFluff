@@ -1686,4 +1686,6 @@
     <string name="chat_archived_notice">Chat archived</string>
     <string name="select_message_text">Select text</string>
     <string name="chat_history_dates">Dates in loaded history</string>
+    <string name="cd_edit_background_crop">Adjust background position</string>
+    <string name="background_editor_contact_name">Alice</string>
 </resources>

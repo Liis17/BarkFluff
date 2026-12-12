@@ -195,7 +195,7 @@
                     android:clipToPadding="true">
 
                     <!-- Фоновое изображение -->
-                    <ImageView
+                    <com.barkfluff.client.view.ChatBackgroundImageView
                         android:id="@+id/previewBackgroundImage"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
@@ -801,7 +801,7 @@
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
-                <ImageView
+                <com.barkfluff.client.view.ChatBackgroundImageView
                     android:id="@+id/stickerPreviewBackgroundImage"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
