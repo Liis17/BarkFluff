@@ -43,6 +43,28 @@
             android:paddingTop="8dp"
             android:paddingBottom="120dp">
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/settings_app_icon"
+                android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="8dp"
+                android:background="@drawable/bg_settings_item_single"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/launcherIcons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="8dp" />
+            </HorizontalScrollView>
+
             <!-- ══════════════════════════════════════════════
                  БЛОК 0 — Постер профиля (превью + кнопка)
             ══════════════════════════════════════════════ -->

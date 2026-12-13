@@ -1763,4 +1763,13 @@
     <string name="about_mobile_network">Мобильная сеть</string>
     <string name="about_ethernet">Ethernet</string>
     <string name="about_vpn">VPN</string>
+    <string name="settings_app_icon">Иконка приложения</string>
+    <string name="settings_icon_default">Стандартная</string>
+    <string name="search_tags_avatar">аватар фото картинка</string>
+    <string name="search_tags_username">ник логин юзернейм</string>
+    <string name="search_tags_otp">двухфакторная аутентификация 2fa код</string>
+    <string name="search_tags_icon">значок ярлык логотип</string>
+    <string name="search_tags_wallpaper">обои фон чата</string>
+    <string name="search_tags_tech">озу память сеть пакет сборка id устройства</string>
+    <string name="settings_result_path" translatable="false">%1$s › %2$s</string>
 </resources>

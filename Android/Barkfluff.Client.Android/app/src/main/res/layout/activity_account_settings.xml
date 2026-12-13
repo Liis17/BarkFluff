@@ -88,7 +88,10 @@
                 style="@style/Widget.Barkfluff.AccountField"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Top"
+                android:layout_marginBottom="3dp"
+                app:startIconDrawable="@drawable/icon_personal"
+                app:startIconTint="@color/profile_settings_icon"
                 android:hint="@string/account_first_name">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -104,7 +107,10 @@
                 style="@style/Widget.Barkfluff.AccountField"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle"
+                android:layout_marginBottom="3dp"
+                app:startIconDrawable="@drawable/icon_personal"
+                app:startIconTint="@color/profile_settings_icon"
                 android:hint="@string/account_last_name">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -120,7 +126,10 @@
                 style="@style/Widget.Barkfluff.AccountField"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Middle"
+                android:layout_marginBottom="3dp"
+                app:startIconDrawable="@drawable/icon_link"
+                app:startIconTint="@color/profile_settings_icon"
                 android:hint="@string/account_username">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -136,7 +145,10 @@
                 style="@style/Widget.Barkfluff.AccountField"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Profile.SettingsItem.Bottom"
                 android:layout_marginBottom="12dp"
+                app:startIconDrawable="@drawable/icon_about_app"
+                app:startIconTint="@color/profile_settings_icon"
                 android:hint="@string/account_bio">
 
                 <com.google.android.material.textfield.TextInputEditText
