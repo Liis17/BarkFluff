@@ -15,6 +15,7 @@
         android:paddingBottom="12dp">
 
         <FrameLayout
+            android:layout_gravity="center_horizontal"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:background="@drawable/bg_circle_primary_container"
@@ -33,15 +34,17 @@
 
         <TextView
             android:id="@+id/challengeTitle"
+            android:gravity="center"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+            android:textAppearance="?attr/textAppearanceTitleLarge"
             android:textColor="?attr/colorOnSurface"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/challengeStatus"
+            android:gravity="center"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -129,7 +132,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/challengeResend"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

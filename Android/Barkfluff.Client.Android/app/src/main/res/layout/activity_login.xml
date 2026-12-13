@@ -64,11 +64,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                 app:cardCornerRadius="@dimen/shape_corner_medium"
                 app:cardElevation="0dp"
-                app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -187,6 +186,7 @@
                         android:id="@+id/usernameEditText"
                         android:layout_width="match_parent"
                         android:layout_height="@dimen/login_field_height"
+                        android:hint="@string/login_example"
                         android:autofillHints="username"
                         android:gravity="center_vertical"
                         android:imeOptions="actionNext"
@@ -246,6 +246,7 @@
                         android:id="@+id/passwordEditText"
                         android:layout_width="match_parent"
                         android:layout_height="@dimen/login_field_height"
+                        android:hint="@string/login_password_prompt"
                         android:autofillHints="password"
                         android:gravity="center_vertical"
                         android:imeOptions="actionDone"

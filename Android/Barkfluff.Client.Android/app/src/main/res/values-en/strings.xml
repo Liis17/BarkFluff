@@ -80,14 +80,10 @@
     <string name="server_status_unavailable">Unavailable</string>
     <string name="server_response_ms">%1$d ms</string>
     <string name="server_custom_row_title">Own node</string>
-    <string name="server_custom_row_subtitle">Enter address manually</string>
     <string name="server_custom_address_helper">Use https:// or omit it. The port is required, for example :443.</string>
-    <string name="server_custom_row_collapsed">Collapsed</string>
-    <string name="server_custom_row_expanded">Expanded</string>
     <string name="self_hosted_title">Your own server</string>
     <string name="self_hosted_description">Deploy your own BarkFluff server</string>
     <string name="btn_learn_more_server">Learn more</string>
-    <string name="server_help_hint">Public nodes are checked before connecting. For your own node, enter its Beacon address.</string>
     <string name="server_item_name_placeholder">Node name</string>
     <string name="server_item_description_placeholder">Node description</string>
 
@@ -1519,12 +1515,9 @@
     <string name="bft_proxy_chat_connecting">Connecting to proxy…</string>
     <string name="bft_proxy_button_description">Proxy settings: %1$s</string>
     <string name="bft_proxy_title">Proxy</string>
-    <string name="bft_proxy_name_label">Proxy name</string>
-    <string name="bft_proxy_address_label">Address</string>
     <string name="bft_proxy_address_format">%1$s:%2$d</string>
     <string name="bft_proxy_ipv6_host_format">[%1$s]</string>
     <string name="bft_proxy_name_unknown">Unnamed</string>
-    <string name="bft_proxy_not_configured">Not configured</string>
     <string name="bft_proxy_use">Use proxy</string>
     <string name="bft_proxy_paste_link">Paste link from clipboard</string>
     <string name="bft_proxy_delete">Delete proxy</string>
@@ -1541,9 +1534,7 @@
     <string name="bft_proxy_clipboard_empty">There is no proxy link in the clipboard.</string>
     <string name="bft_proxy_link_invalid">The proxy link is invalid.</string>
     <string name="bft_proxy_import_title">Add proxy</string>
-    <string name="bft_proxy_replace_title">Replace proxy?</string>
     <string name="bft_proxy_import">Add</string>
-    <string name="bft_proxy_replace">Replace</string>
     <string name="bft_proxy_import_details">Name: %1$s\nAddress: %2$s</string>
     <string name="bft_proxy_import_warning">The proxy can see app traffic, except the contents of secret chats. Add and enable this proxy?</string>
     <string name="bft_proxy_welcome_link">Set up proxy</string>
@@ -1688,4 +1679,29 @@
     <string name="chat_history_dates">Dates in loaded history</string>
     <string name="cd_edit_background_crop">Adjust background position</string>
     <string name="background_editor_contact_name">Alice</string>
+    <string name="login_example">Username or name@example.com</string>
+    <string name="login_password_prompt">Enter password</string>
+    <string name="proxy_empty_title">No saved proxies</string>
+    <string name="proxy_empty_hint">Copy a bft:// link and paste it here.</string>
+    <string name="proxy_checking">Checking availability…</string>
+    <string name="proxy_ping">TCP · %1$d ms</string>
+    <string name="proxy_unreachable">TCP · No response</string>
+    <string name="proxy_select">Use proxy</string>
+    <string-array name="welcome_features">
+        <item>@string/welcome_chip_fast</item>
+        <item>@string/welcome_chip_private</item>
+        <item>@string/welcome_chip_own_pack</item>
+        <item>Calls</item>
+        <item>Video</item>
+        <item>Groups</item>
+        <item>Photos</item>
+        <item>Stickers</item>
+        <item>Files</item>
+        <item>Folders</item>
+        <item>Pins</item>
+        <item>Search</item>
+        <item>Chats</item>
+        <item>Links</item>
+        <item>Sound</item>
+    </string-array>
 </resources>
