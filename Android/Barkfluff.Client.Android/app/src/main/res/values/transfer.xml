@@ -4,7 +4,7 @@
         <item name="indicatorInset">4dp</item>
         <item name="trackThickness">3dp</item>
         <item name="trackCornerRadius">2dp</item>
-        <item name="waveAmplitude">2dp</item>
+        <item name="waveAmplitude">1dp</item>
         <item name="wavelength">14dp</item>
         <item name="indicatorColor">?attr/colorPrimary</item>
         <item name="trackColor">?attr/colorSurfaceVariant</item>
