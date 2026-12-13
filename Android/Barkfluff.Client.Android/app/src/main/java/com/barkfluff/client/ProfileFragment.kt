@@ -2,12 +2,18 @@ package com.barkfluff.client
 
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
+import androidx.core.view.doOnLayout
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.core.view.descendants
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -70,6 +76,18 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        // MainActivity already applies the system bars to mainRoot. Scroll through its top inset.
+        view.doOnLayout {
+            val inset = requireActivity().findViewById<View>(R.id.mainRoot).paddingTop
+            view.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = -inset }
+            binding.profileScroll.updatePadding(top = inset)
+            val surface = ContextCompat.getColor(view.context, R.color.profile_settings_background)
+            binding.statusBarScrim.updateLayoutParams { height = inset + inset / 3 }
+            binding.statusBarScrim.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(surface, ColorUtils.setAlphaComponent(surface, 200), ColorUtils.setAlphaComponent(surface, 0))
+            )
+        }
         globalParam = GlobalParam(requireContext())
 
         setupClickListeners()
@@ -112,7 +130,8 @@ class ProfileFragment : Fragment() {
 
     private fun setupSettingsSearch() {
         val content = binding.profileContent
-        val groups = content.children.filterIsInstance<android.widget.LinearLayout>().drop(1).map { group ->
+        val groups = content.children.filterIsInstance<android.widget.LinearLayout>()
+            .filter { it !== binding.appBarLayout }.drop(1).map { group ->
             val title = content.getChildAt(content.indexOfChild(group) - 1) as android.widget.TextView
             val rows = group.children.filterIsInstance<com.google.android.material.card.MaterialCardView>().map { row ->
                 row to row.descendants.filterIsInstance<android.widget.TextView>().first().text.toString()

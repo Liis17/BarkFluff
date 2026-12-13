@@ -47,6 +47,8 @@ internal fun folderTabStyleOption(
         addView(
             TextView(context).apply {
                 text = label
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(labelColor)
                 gravity = Gravity.CENTER
             },
@@ -88,6 +90,8 @@ internal fun folderTabStylePreview(context: Context, style: FolderTabStyle): Vie
             cell.addView(icon, LinearLayout.LayoutParams((20 * density).toInt(), (20 * density).toInt()))
             val label = TextView(context).apply {
                 text = title
+                maxLines = 1
+                textSize = 12f
                 setTextColor(color)
                 isVisible = style != FolderTabStyle.ICON_ONLY
             }

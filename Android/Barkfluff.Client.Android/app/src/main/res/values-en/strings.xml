@@ -493,8 +493,8 @@
     <string name="personalization_folders">Folders</string>
     <string name="personalization_folder_tab_style">Folder tab style</string>
     <string name="folder_tab_style_underline">Underline</string>
-    <string name="folder_tab_style_icon_above">Icon above name</string>
-    <string name="folder_tab_style_icon_only">Icons only</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
     <string name="folder_tab_style_tiles">Tiles</string>
     <string name="folder_tab_style_preview_all">All</string>
     <string name="folder_tab_style_preview_work">Work</string>
@@ -1704,4 +1704,11 @@
         <item>Links</item>
         <item>Sound</item>
     </string-array>
+    <string name="testing_technical_info">More technical information</string>
+    <string name="about_system_build">System build</string>
+    <string name="about_ram_used">RAM in use</string>
+    <string name="about_network">Network</string>
+    <string name="about_mobile_network">Mobile network</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
 </resources>

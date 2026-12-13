@@ -21,10 +21,7 @@ import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.utils.AvatarLoader
-import com.barkfluff.client.utils.showImeAware
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.yalantis.ucrop.UCrop
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -43,14 +40,9 @@ class AccountSettingsActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "AccountSettingsActivity"
-        private const val STATE_EDIT_FIELD = "account_settings_edit_field"
-        private const val STATE_EDIT_DRAFT = "account_settings_edit_draft"
     }
 
-    private enum class ProfileField { FIRST_NAME, LAST_NAME, USERNAME, BIO }
-
-    private var activeEditField: ProfileField? = null
-    private var activeEditInput: TextInputEditText? = null
+    private var saving = false
 
     private val pickMedia = AppLockGate.registerActivityResult(this, ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -89,20 +81,7 @@ class AccountSettingsActivity : AppCompatActivity() {
 
         setupToolbar()
         setupClickListeners()
-        updateUI()
-        savedInstanceState?.getString(STATE_EDIT_FIELD)?.let { value ->
-            runCatching { ProfileField.valueOf(value) }.getOrNull()?.let { field ->
-                showEditDialog(field, savedInstanceState.getString(STATE_EDIT_DRAFT).orEmpty())
-            }
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        activeEditField?.let { field ->
-            outState.putString(STATE_EDIT_FIELD, field.name)
-            outState.putString(STATE_EDIT_DRAFT, activeEditInput?.text?.toString().orEmpty())
-        }
-        super.onSaveInstanceState(outState)
+        loadAvatar()
     }
 
     private fun setupToolbar() {
@@ -116,20 +95,16 @@ class AccountSettingsActivity : AppCompatActivity() {
             pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
 
-        binding.itemFirstName.setOnClickListener {
-            showEditDialog(ProfileField.FIRST_NAME, globalParam.firstName)
-        }
-
-        binding.itemLastName.setOnClickListener {
-            showEditDialog(ProfileField.LAST_NAME, globalParam.lastName)
-        }
-
-        binding.itemUsername.setOnClickListener {
-            showEditDialog(ProfileField.USERNAME, globalParam.userName)
-        }
-
-        binding.itemBio.setOnClickListener {
-            showEditDialog(ProfileField.BIO, globalParam.description)
+        with(binding) {
+            textFirstName.setText(globalParam.firstName)
+            textLastName.setText(globalParam.lastName)
+            textUsername.setText(globalParam.userName)
+            textBio.setText(globalParam.description)
+            listOf(textFirstName, textLastName, textUsername, textBio).forEach { field ->
+                field.doAfterTextChanged { updateSaveButton() }
+            }
+            buttonSave.setOnClickListener { saveProfile() }
+            updateSaveButton()
         }
 
         binding.buttonLogout.setOnClickListener {
@@ -144,14 +119,6 @@ class AccountSettingsActivity : AppCompatActivity() {
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show()
         }
-    }
-
-    private fun updateUI() {
-        binding.textFirstName.text = globalParam.firstName
-        binding.textLastName.text = globalParam.lastName
-        binding.textUsername.text = getString(R.string.register_username_format, globalParam.userName)
-        binding.textBio.text = globalParam.description.ifBlank { getString(R.string.not_specified) }
-        loadAvatar()
     }
 
     private fun loadAvatar() {
@@ -193,87 +160,55 @@ class AccountSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEditDialog(field: ProfileField, draft: String = profileValue(field)) {
-        val currentValue = profileValue(field)
-        val allowEmpty = field == ProfileField.LAST_NAME || field == ProfileField.BIO
-        val inputLayout = TextInputLayout(this).apply {
-            setPadding(
-                resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width) / 3,
-                0,
-                resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width) / 3,
-                0
+    private fun updateSaveButton() = with(binding) {
+        val first = textFirstName.text.toString().trim()
+        val username = textUsername.text.toString().trim()
+        buttonSave.isEnabled = !saving && first.isNotEmpty() && username.isNotEmpty() && (
+            first != globalParam.firstName || textLastName.text.toString().trim() != globalParam.lastName ||
+                username != globalParam.userName || textBio.text.toString().trim() != globalParam.description
             )
-        }
-        val editText = TextInputEditText(inputLayout.context).apply {
-            setText(draft)
-        }
-        activeEditField = field
-        activeEditInput = editText
-        editText.doAfterTextChanged { activeEditInput = editText }
-        inputLayout.addView(editText)
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(profileFieldTitle(field))
-            .setView(inputLayout)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                val newValue = editText.text?.toString()?.trim() ?: ""
-                if ((allowEmpty || newValue.isNotEmpty()) && newValue != currentValue) {
-                    saveProfileField(field, newValue)
-                }
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .showImeAware()
-        dialog.setOnDismissListener {
-            if (activeEditField == field) {
-                activeEditField = null
-                activeEditInput = null
-            }
-        }
     }
 
-    private fun profileFieldTitle(field: ProfileField): String = getString(when (field) {
-        ProfileField.FIRST_NAME -> R.string.account_first_name
-        ProfileField.LAST_NAME -> R.string.account_last_name
-        ProfileField.USERNAME -> R.string.account_username
-        ProfileField.BIO -> R.string.account_bio
-    })
-
-    private fun profileValue(field: ProfileField): String = when (field) {
-        ProfileField.FIRST_NAME -> globalParam.firstName
-        ProfileField.LAST_NAME -> globalParam.lastName
-        ProfileField.USERNAME -> globalParam.userName
-        ProfileField.BIO -> globalParam.description
-    }
-
-    private fun saveProfileField(field: ProfileField, value: String) {
+    private fun saveProfile() {
+        val first = binding.textFirstName.text.toString().trim()
+        val last = binding.textLastName.text.toString().trim()
+        val username = binding.textUsername.text.toString().trim()
+        val bio = binding.textBio.text.toString().trim()
+        saving = true
+        updateSaveButton()
         lifecycleScope.launch {
-            val result = when (field) {
-                ProfileField.FIRST_NAME -> userProfileGateway.changeName(value, globalParam.lastName)
-                ProfileField.LAST_NAME -> userProfileGateway.changeName(globalParam.firstName, value)
-                ProfileField.USERNAME -> {
-                    val check = userDirectoryGateway.checkUsername(value)
-                    if (!check.isSuccess || check.getOrNull() != false) {
-                        Toast.makeText(this@AccountSettingsActivity, R.string.account_username_taken, Toast.LENGTH_SHORT).show()
+            try {
+                if (username != globalParam.userName) {
+                    if (userDirectoryGateway.checkUsername(username).getOrThrow()) {
+                        binding.textUsername.error = getString(R.string.account_username_taken)
+                        binding.textUsername.requestFocus()
                         return@launch
                     }
-                    userProfileGateway.changeUsername(value)
+                    userProfileGateway.changeUsername(username).getOrThrow()
+                    globalParam.userName = username
                 }
-                ProfileField.BIO -> userProfileGateway.changeBio(value)
-            }
-            if (result.isSuccess) {
-                when (field) {
-                    ProfileField.FIRST_NAME -> globalParam.firstName = value
-                    ProfileField.LAST_NAME -> globalParam.lastName = value
-                    ProfileField.USERNAME -> globalParam.userName = value
-                    ProfileField.BIO -> globalParam.description = value
+                if (first != globalParam.firstName || last != globalParam.lastName) {
+                    userProfileGateway.changeName(first, last).getOrThrow()
+                    globalParam.firstName = first
+                    globalParam.lastName = last
+                    loadAvatar()
                 }
-                updateUI()
-            } else {
+                if (bio != globalParam.description) {
+                    userProfileGateway.changeBio(bio).getOrThrow()
+                    globalParam.description = bio
+                }
+                currentFocus?.clearFocus()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 Toast.makeText(
                     this@AccountSettingsActivity,
-                    getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()),
+                    getString(R.string.settings_error_detail, error.message.orEmpty()),
                     Toast.LENGTH_SHORT,
                 ).show()
+            } finally {
+                saving = false
+                updateSaveButton()
             }
         }
     }
@@ -326,7 +261,7 @@ class AccountSettingsActivity : AppCompatActivity() {
                                 globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
                                 globalParam.profilePictureUrl = userData.profilePictureUrl
                             }
-                            updateUI()
+                            loadAvatar()
                             Toast.makeText(this@AccountSettingsActivity, R.string.account_avatar_updated, Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(this@AccountSettingsActivity, R.string.account_avatar_set_error, Toast.LENGTH_SHORT).show()

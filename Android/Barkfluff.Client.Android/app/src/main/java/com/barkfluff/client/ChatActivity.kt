@@ -1643,8 +1643,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun setupChatBackground() {
         val loadVersion = ++chatBackgroundLoadVersion
         val fileId = globalParam.chatBackgroundFileIdFor(chatId)
-        applyDimOverlay()
         if (fileId.isBlank()) {
+            binding.chatDimOverlay.visibility = View.GONE
             binding.chatBackgroundImage.visibility = View.GONE
             binding.chatHeaderBlurImage.visibility = View.GONE
             binding.chatHeaderBar.setBackgroundColor(
@@ -1655,6 +1655,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
 
+        applyDimOverlay()
         binding.chatBackgroundImage.visibility = View.VISIBLE
         val crop = globalParam.chatBackgroundCrop(fileId)
         binding.chatBackgroundImage.crop = crop

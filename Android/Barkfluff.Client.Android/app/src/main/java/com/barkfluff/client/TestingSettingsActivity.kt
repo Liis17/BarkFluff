@@ -31,6 +31,10 @@ class TestingSettingsActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
+        binding.switchTechnicalInfo.isChecked = globalParam.showTechnicalInfo
+        binding.switchTechnicalInfo.setOnCheckedChangeListener { _, checked ->
+            globalParam.showTechnicalInfo = checked
+        }
         binding.switchShowIds.isChecked = globalParam.showIdsInProfile
         binding.switchShowServerAddresses.isChecked = globalParam.showServerAddressesInAbout
         binding.switchSecretChats.isChecked = globalParam.secretChatsEnabled

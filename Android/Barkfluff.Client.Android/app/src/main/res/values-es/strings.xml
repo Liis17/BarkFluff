@@ -487,12 +487,12 @@
     <string name="personalization_dim_background">Oscurecer el fondo</string>
     <string name="personalization_folders">Carpetas</string>
     <string name="personalization_folder_tab_style">Estilo de pestañas de carpetas</string>
-    <string name="folder_tab_style_underline">Subrayado</string>
-    <string name="folder_tab_style_icon_above">Icono encima del nombre</string>
-    <string name="folder_tab_style_icon_only">Solo iconos</string>
-    <string name="folder_tab_style_tiles">Mosaicos</string>
-    <string name="folder_tab_style_preview_all">Todos</string>
-    <string name="folder_tab_style_preview_work">Trabajo</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Ocultar chats de «Todos los chats»</string>
     <string name="personalization_exclude_from_all_subtitle">Si un chat está en una carpeta, no se mostrará en la pestaña «Todos los chats»</string>
     <string name="personalization_chat_background">Fondo de los chats</string>
@@ -1708,4 +1708,11 @@
         <item>Enlaces</item>
         <item>Sonido</item>
     </string-array>
+    <string name="testing_technical_info">Más información técnica</string>
+    <string name="about_system_build">Compilación</string>
+    <string name="about_ram_used">RAM en uso</string>
+    <string name="about_network">Red</string>
+    <string name="about_mobile_network">Red móvil</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
 </resources>

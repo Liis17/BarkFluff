@@ -60,10 +60,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/buttonDelete"
-            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/bft_proxy_delete"
-            android:textColor="?attr/colorError" />
+            android:textColor="?attr/colorOnError"
+            app:backgroundTint="?attr/colorError" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

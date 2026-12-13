@@ -113,10 +113,14 @@ class WelcomeActivity : AppCompatActivity() {
         fun render(value: Float) {
             progress = value.coerceIn(0f, 1f)
             chevron.level = (10_000 * progress).toInt()
+            val viewport = binding.legalViewport
+            val height = (travel * progress).toInt()
+            if (viewport.layoutParams.height != height) {
+                viewport.layoutParams = viewport.layoutParams.apply { this.height = height }
+            }
             binding.legalLinks.apply {
                 visibility = if (progress > 0f) View.VISIBLE else View.INVISIBLE
                 alpha = progress
-                translationY = travel * (1f - progress)
                 importantForAccessibility = if (progress == 1f) {
                     View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 } else {
@@ -203,7 +207,7 @@ class WelcomeActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (!ValueAnimator.areAnimatorsEnabled()) return
-        val chips = listOf(binding.chipFast, binding.chipPrivate, binding.chipOwnPack)
+        val chips = listOf(binding.chipFast, binding.chipPrivate, binding.chipOwnPack, binding.chipIncoming)
         val labels = resources.getStringArray(R.array.welcome_features)
         val icons = intArrayOf(
             R.drawable.icon_bolt, R.drawable.icon_lock, R.drawable.icon_pets,
@@ -215,62 +219,78 @@ class WelcomeActivity : AppCompatActivity() {
         var offset = 0
         fun bindGroup() {
             chips.forEachIndexed { index, chip ->
-                chip.text = labels[offset + index]
-                chip.setChipIconResource(icons[offset + index])
+                chip.text = labels[(offset + index) % labels.size]
+                chip.setChipIconResource(icons[(offset + index) % icons.size])
             }
         }
         bindGroup()
-        val group = binding.featureChipsGroup
-        val spring = android.view.animation.OvershootInterpolator(1.5f)
-        // A start delay keeps the group completely idle between transitions.
-        fun transition(entering: Boolean) {
+        val spring = android.view.animation.OvershootInterpolator(1.1f)
+        val incoming = binding.chipIncoming
+        val outgoing = binding.chipFast
+        val location = IntArray(2)
+        fun animateNext() {
             badgeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 500
-                startDelay = if (entering) 0 else 3000
+                startDelay = 3000
                 interpolator = android.view.animation.LinearInterpolator()
                 addUpdateListener {
                     val t = it.animatedFraction
-                    val distance = 1f - spring.getInterpolation(if (entering) t else 1f - t)
-                    group.translationX = distance * (if (entering) 72 else -72).dpToPx()
-                    group.translationY = distance * distance * 12.dpToPx()
-                    group.alpha = if (entering) t else 1f - t
-                    val blur = (1f - group.alpha) * 6.dpToPx()
-                    group.setRenderEffect(if (blur < 0.1f) null else android.graphics.RenderEffect
-                        .createBlurEffect(blur, blur, android.graphics.Shader.TileMode.DECAL))
+                    val shift = spring.getInterpolation(t)
+                    val stride = binding.chipPrivate.left - outgoing.left
+                    binding.featureChipsGroup.getLocationInWindow(location)
+                    val left = location[0]
+                    val right = binding.root.width - left
+                    binding.chipPrivate.translationX = -stride * shift
+                    binding.chipOwnPack.translationX = -stride * shift
+                    outgoing.translationX = -(left + outgoing.right) * shift
+                    incoming.translationX = (right - incoming.left) * (1f - shift) - stride * shift
+                    incoming.visibility = View.VISIBLE
+                    styleEdge(outgoing, shift.coerceIn(0f, 1f))
+                    styleEdge(incoming, (1f - shift).coerceIn(0f, 1f))
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        if (!ValueAnimator.areAnimatorsEnabled()) {
-                            group.alpha = 1f
-                            group.translationX = 0f
-                            group.translationY = 0f
-                            group.setRenderEffect(null)
-                            return
-                        }
-                        if (!entering) {
-                            offset = (offset + chips.size) % labels.size
-                            bindGroup()
-                        }
-                        transition(!entering)
+                        incoming.visibility = View.INVISIBLE
+                        chips.forEach(::resetBadge)
+                        offset = (offset + 1) % labels.size
+                        bindGroup()
+                        if (ValueAnimator.areAnimatorsEnabled()) animateNext()
                     }
                 })
                 start()
             }
         }
-        transition(false)
+        animateNext()
+    }
+
+    private fun styleEdge(chip: View, distance: Float) {
+        val curve = distance * distance
+        chip.translationY = curve * 12.dpToPx()
+        chip.alpha = 1f - curve
+        val blur = curve * 6.dpToPx()
+        chip.setRenderEffect(if (blur < 0.1f) null else android.graphics.RenderEffect
+            .createBlurEffect(blur, blur, android.graphics.Shader.TileMode.DECAL))
     }
 
     override fun onStop() {
         badgeAnimator?.removeAllListeners()
         badgeAnimator?.cancel()
         badgeAnimator = null
-        binding.featureChipsGroup.apply {
+        binding.chipIncoming.visibility = View.INVISIBLE
+        resetBadge(binding.chipIncoming)
+        resetBadge(binding.chipFast)
+        resetBadge(binding.chipPrivate)
+        resetBadge(binding.chipOwnPack)
+        super.onStop()
+    }
+
+    private fun resetBadge(chip: View) {
+        chip.apply {
             alpha = 1f
             translationX = 0f
             translationY = 0f
             setRenderEffect(null)
         }
-        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

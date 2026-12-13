@@ -1,6 +1,11 @@
 package com.barkfluff.client
 
+import android.app.ActivityManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
+import android.text.format.Formatter
 import android.text.TextUtils
 import android.view.View
 import android.widget.LinearLayout
@@ -14,6 +19,7 @@ import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyViewState
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityAboutBinding
+import com.barkfluff.client.databinding.ItemDeviceInfoBinding
 import com.barkfluff.client.utils.ServicePingChecker
 import com.barkfluff.client.utils.ServicePingResult
 import kotlinx.coroutines.CancellationException
@@ -44,7 +50,6 @@ class AboutActivity : AppCompatActivity() {
 
         setupToolbar()
         fillAppInfo()
-        fillDeviceInfo()
         setupServerInfo()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -72,10 +77,38 @@ class AboutActivity : AppCompatActivity() {
         binding.textAppVersion.text = GlobalParam.getAppVersion(this)
     }
 
-    private fun fillDeviceInfo() {
+    override fun onResume() {
+        super.onResume()
         binding.textDeviceName.text = GlobalParam.getDeviceName()
-        binding.textDeviceId.text = globalParam.deviceId
         binding.textOsVersion.text = GlobalParam.getOsVersion()
+        binding.technicalInfo.removeAllViews()
+        binding.textPackage.visibility = if (globalParam.showTechnicalInfo) View.VISIBLE else View.GONE
+        if (!globalParam.showTechnicalInfo) return
+
+        binding.textPackage.text = packageName
+        fun row(label: Int, value: String) {
+            val item = ItemDeviceInfoBinding.inflate(layoutInflater, binding.technicalInfo, true)
+            item.label.setText(label)
+            item.value.text = value
+        }
+        row(R.string.about_device_id, globalParam.deviceId)
+        row(R.string.about_system_build, Build.DISPLAY)
+        val memory = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java)?.let {
+            it.getMemoryInfo(memory)
+            row(R.string.about_ram_used, Formatter.formatFileSize(this, memory.totalMem - memory.availMem))
+        }
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val network = manager?.getNetworkCapabilities(manager.activeNetwork)
+        val connection = when {
+            network == null -> R.string.chat_offline_no_network
+            network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> R.string.auto_download_wifi
+            network.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> R.string.about_mobile_network
+            network.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> R.string.about_ethernet
+            network.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> R.string.about_vpn
+            else -> R.string.profile_section_other
+        }
+        row(R.string.about_network, getString(connection))
     }
 
     private fun serverServices(): List<ServiceDefinition> = listOf(

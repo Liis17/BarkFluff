@@ -257,15 +257,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
                 val result = userProfileGateway.currentUser()
                 if (result.isSuccess) {
                     val userData = result.getOrNull() ?: return@launch
-                    val globalParam = GlobalParam(this@PersonalizationSettingsActivity)
                     val displayName = "${userData.firstName} ${userData.lastName}".trim()
                     currentPosterFileId = userData.profilePosterFileId
-
-                    binding.profilePreviewFullName.text = displayName.ifEmpty { getString(R.string.profile_user_placeholder) }
-                    binding.profilePreviewUsername.text =
-                        if (userData.username.isNotEmpty()) {
-                            getString(R.string.register_username_format, userData.username)
-                        } else ""
 
                     val avatarUrl = userData.profilePictureUrl
                     if (avatarUrl.isNotBlank()) {
@@ -413,6 +406,13 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Загружает фоновую картинку в превью, потом применяет блюр */
     private fun updatePreviewBackground(fileId: String) {
+        val custom = fileId.isNotEmpty()
+        binding.switchBlurBackground.isEnabled = custom
+        binding.blurRadiusSlider.isEnabled = custom
+        binding.dimSlider.isEnabled = custom
+        binding.blurControls.alpha = if (custom) 1f else 0.45f
+        binding.dimControls.alpha = binding.blurControls.alpha
+
         if (fileId.isEmpty()) {
             previewBackgroundImages.forEach { image ->
                 image.visibility = View.GONE
@@ -458,7 +458,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Обновляет alpha затемняющего оверлея исходя из текущего значения dim (0–100%) */
     private fun updatePreviewDim() {
-        val pct = globalParam.chatBackgroundDim
+        val pct = if (globalParam.chatBackgroundFileId.isEmpty()) 0 else globalParam.chatBackgroundDim
         if (pct == 0) {
             previewDimOverlays.forEach { it.background = null }
         } else {
