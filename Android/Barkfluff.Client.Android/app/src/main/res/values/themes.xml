@@ -347,7 +347,7 @@
         <item name="iconSize">18dp</item>
     </style>
     <style name="Widget.Barkfluff.AccountField" parent="Widget.Material3.TextInputLayout.FilledBox">
-        <item name="boxBackgroundColor">@android:color/transparent</item>
+        <item name="boxBackgroundColor">?attr/colorSurfaceContainerLowest</item>
         <item name="boxStrokeWidth">0dp</item>
         <item name="boxStrokeWidthFocused">2dp</item>
     </style>
