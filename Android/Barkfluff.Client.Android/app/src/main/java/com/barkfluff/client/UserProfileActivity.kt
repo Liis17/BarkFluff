@@ -547,27 +547,19 @@ class UserProfileActivity : AppCompatActivity() {
                 Toast.makeText(this@UserProfileActivity, R.string.profile_background_load_error, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val labels = listOf(getString(R.string.profile_use_global_background)) +
-                fileIds.map { getString(R.string.profile_background_named, it.take(8)) }
-            val current = globalParam.chatBackgroundOverrides[chatId]
-            var selected = fileIds.indexOf(current).takeIf { it >= 0 }?.plus(1) ?: 0
-            MaterialAlertDialogBuilder(this@UserProfileActivity)
-                .setTitle(R.string.profile_chat_background)
-                .setSingleChoiceItems(labels.toTypedArray(), selected) { _, which -> selected = which }
-                .setNegativeButton(R.string.btn_cancel, null)
-                .setPositiveButton(R.string.btn_apply) { _, _ ->
-                    lifecycleScope.launch {
-                        val fileId = if (selected == 0) "" else fileIds[selected - 1]
-                        val result = userSettingsGateway.setChatBackground(chatId, fileId)
-                        if (result.isSuccess) {
-                            globalParam.setChatBackgroundOverride(chatId, fileId)
-                            Toast.makeText(this@UserProfileActivity, R.string.profile_background_updated, Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(this@UserProfileActivity, R.string.profile_background_set_error, Toast.LENGTH_SHORT).show()
-                        }
+            showChatBackgroundPicker(fileIds, globalParam.chatBackgroundOverrides[chatId], {
+                fileMediaGateway.downloadUrl(it).getOrNull()
+            }) { fileId ->
+                lifecycleScope.launch {
+                    val result = userSettingsGateway.setChatBackground(chatId, fileId)
+                    if (result.isSuccess) {
+                        globalParam.setChatBackgroundOverride(chatId, fileId)
+                        Toast.makeText(this@UserProfileActivity, R.string.profile_background_updated, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@UserProfileActivity, R.string.profile_background_set_error, Toast.LENGTH_SHORT).show()
                     }
                 }
-                .show()
+            }
         }
     }
 
