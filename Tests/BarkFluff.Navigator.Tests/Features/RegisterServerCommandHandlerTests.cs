@@ -319,4 +319,28 @@ public class RegisterServerCommandHandlerTests
         var stored = await _storage.GetServersAsync();
         stored.Should().ContainSingle(s => s.FilesMediaEndpoint == "https://files2.example.com");
     }
+
+    [Fact]
+    public async Task Handle_ValidStatusEndpoint_IsPersisted()
+    {
+        var server = ValidServer();
+        server.StatusEndpoint = "https://status.example.com";
+
+        await Invoke(server);
+
+        (await _storage.GetServersAsync()).Should().ContainSingle(s => s.StatusEndpoint == "https://status.example.com");
+    }
+
+    [Theory]
+    [InlineData("status.example.com")]
+    [InlineData("javascript:alert(1)")]
+    public async Task Handle_InvalidStatusEndpoint_RegistersWithoutStatusLink(string endpoint)
+    {
+        var server = ValidServer();
+        server.StatusEndpoint = endpoint;
+
+        await Invoke(server);
+
+        (await _storage.GetServersAsync()).Should().ContainSingle(s => s.Name == "MyServer" && s.StatusEndpoint == null);
+    }
 }

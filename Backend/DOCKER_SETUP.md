@@ -38,8 +38,8 @@ docker compose -f Docker/nightly/barkfluff/docker-compose.yml up -d
 
 `postgres-bootstrap` перед запуском Settings идемпотентно создаёт отсутствующие базы
 `settings`, `identity`, `users`, `messages`, `files`, `onliner`, `calls`, `bots`,
-`federation` и `developers`. Он использует `createdb --if-not-exists`: существующие
-базы не удаляются, не пересоздаются и не перезаписываются. Сам сервис Settings также
+`federation` и `developers`. Он проверяет `pg_database` и вызывает `createdb` только для
+отсутствующих баз (у `createdb` нет флага `--if-not-exists`): существующие базы не удаляются, не пересоздаются и не перезаписываются. Сам сервис Settings также
 заполняет только отсутствующие ключи каталога.
 
 Перед запуском проверьте путь `./data/postgres`: он должен указывать на прежний

@@ -1,13 +1,11 @@
 using BarkFluff.Shared.Exceptions.Identity;
-using BarkFluff.Users.Features.Badges;
 using BarkFluff.Users.Domain;
 using BarkFluff.Users.Persistence.Contexts;
-
-using Grpc.Core;
 
 using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
+using Npgsql.EntityFrameworkCore.PostgreSQL;
 using NpgsqlTypes;
 
 namespace BarkFluff.Users.Persistence.Services;
@@ -20,6 +18,48 @@ public class UsersStorage
     {
         _usersContext = usersContext;
     }
+
+    public async Task<(List<long> LocalUserIds, List<Guid> PeerUuids)> MatchChatPeers(
+        string query,
+        IReadOnlyCollection<long> localUserIds,
+        IReadOnlyCollection<Guid> peerUuids,
+        CancellationToken cancellationToken)
+    {
+        var pattern = $"%{EscapeLikePattern(query)}%";
+        var localMatches = localUserIds.Count == 0
+            ? new List<long>()
+            : await _usersContext.Users
+                .AsNoTracking()
+                .Where(user => localUserIds.Contains(user.Id)
+                    && !user.IsDraft
+                    && user.AccountStatus == AccountStatus.Active
+                    && (EF.Functions.ILike(user.FirstName, pattern, "\\")
+                        || EF.Functions.ILike(user.LastName, pattern, "\\")
+                        || EF.Functions.ILike(user.FirstName + " " + user.LastName, pattern, "\\")
+                        || EF.Functions.ILike(user.Username, pattern, "\\")))
+                .Select(user => user.Id)
+                .ToListAsync(cancellationToken);
+
+        var remoteMatches = peerUuids.Count == 0
+            ? new List<Guid>()
+            : await _usersContext.RemoteUsers
+                .AsNoTracking()
+                .Where(user => peerUuids.Contains(user.Uuid)
+                    && !user.IsDeactivated
+                    && (EF.Functions.ILike(user.FirstName ?? string.Empty, pattern, "\\")
+                        || EF.Functions.ILike(user.LastName ?? string.Empty, pattern, "\\")
+                        || EF.Functions.ILike((user.FirstName ?? string.Empty) + " " + (user.LastName ?? string.Empty), pattern, "\\")
+                        || EF.Functions.ILike(user.Username, pattern, "\\")))
+                .Select(user => user.Uuid)
+                .ToListAsync(cancellationToken);
+
+        return (localMatches, remoteMatches);
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task<User?> GetUserByUsername(string username)
     {
@@ -87,7 +127,7 @@ public class UsersStorage
         var users = await _usersContext.Users
             .AsNoTracking()
             .Include(u => u.Contact)
-            .Where(x => ids.Contains(x.Id))
+            .Where(x => ids.Contains(x.Id) && !x.IsDraft)
             .ToListAsync();
 
         return users;
@@ -180,7 +220,7 @@ public class UsersStorage
     /// <param name="pageSize">Размер страницы</param>
     /// <param name="similarityThreshold">Порог схожести (от 0 до 1, рекомендуется 0.3)</param>
     /// <returns>Список пользователей и общее количество найденных пользователей</returns>
-    public async Task<(List<User> Users, int TotalCount)> SearchUsersByTrigram(string searchTerm, int skip = 0, int pageSize = 10, double similarityThreshold = 0.3, long? currentUserId = null, bool respectSearchVisibility = true, bool excludeBots = false, AccountStatus? statusFilter = AccountStatus.Active)
+    public async Task<(List<User> Users, int TotalCount)> SearchUsersByTrigram(string searchTerm, int skip = 0, int pageSize = 10, double similarityThreshold = 0.3, long? currentUserId = null, bool respectSearchVisibility = true, bool excludeBots = false, IReadOnlyCollection<AccountStatus>? statusFilters = null)
     {
         if (string.IsNullOrWhiteSpace(searchTerm))
         {
@@ -196,6 +236,7 @@ public class UsersStorage
             ? @" AND (p.""SearchVisible"" IS NULL OR p.""SearchVisible"" = true OR u.""Id"" = @currentUserId)"
             : string.Empty;
         var botFilter = excludeBots ? @" AND u.""IsBot"" = false" : string.Empty;
+        var statusValues = statusFilters?.Select(status => (int)status).ToArray();
 
         // Один запрос: данные + общий счёт через оконную функцию COUNT(*) OVER().
         // Убирает второй тяжёлый trigram-скан и прежний баг, когда ExecuteSqlRawAsync
@@ -214,7 +255,7 @@ public class UsersStorage
                OR similarity(u.""LastName"", @searchTerm) > @threshold
                OR similarity(u.""Username"", @searchTerm) > @threshold)
             AND u.""IsDraft"" = false
-            AND (@statusFilter IS NULL OR u.""AccountStatus"" = @statusFilter)" + privacyFilter + botFilter + @"
+            AND (@statusFilters IS NULL OR u.""AccountStatus"" = ANY(@statusFilters))" + privacyFilter + botFilter + @"
             ORDER BY GREATEST(
                 similarity(u.""FirstName"", @searchTerm),
                 similarity(u.""LastName"", @searchTerm),
@@ -229,7 +270,7 @@ public class UsersStorage
                 new NpgsqlParameter("@pageSize", pageSize),
                 new NpgsqlParameter("@skip", skip),
                 new NpgsqlParameter("@currentUserId", (object?)currentUserId ?? DBNull.Value),
-                new NpgsqlParameter("@statusFilter", NpgsqlDbType.Integer) { Value = statusFilter.HasValue ? (int)statusFilter.Value : DBNull.Value })
+                new NpgsqlParameter("@statusFilters", NpgsqlDbType.Array | NpgsqlDbType.Integer) { Value = (object?)statusValues ?? DBNull.Value })
             .ToListAsync();
 
         // COUNT(*) OVER() одинаков во всех строках; при пустой выдаче — 0.
@@ -468,429 +509,18 @@ public class UsersStorage
         await _usersContext.SaveChangesAsync();
     }
 
-    // Методы для работы с баджами
-
-    public async Task<List<UserBadge>> GetUserBadgesAsync(long userId, int? limit = null)
-    {
-        var query = _usersContext.UserBadges
-            .Include(ub => ub.Badge)
-            .Where(ub => ub.UserId == userId && ub.Badge.IsActive)
-            .OrderBy(ub => ub.Priority)
-            .ThenBy(ub => ub.AssignedDate);
-
-        if (limit.HasValue)
-        {
-            query = (IOrderedQueryable<UserBadge>)query.Take(limit.Value);
-        }
-
-        return await query.ToListAsync();
-    }
-
-    public async Task<Dictionary<long, List<UserBadge>>> GetBadgesForUsersAsync(List<long> userIds)
-    {
-        if (userIds.Count == 0)
-            return new Dictionary<long, List<UserBadge>>();
-
-        var badges = await _usersContext.UserBadges
-            .Include(ub => ub.Badge)
-            .Where(ub => userIds.Contains(ub.UserId) && ub.Badge.IsActive)
-            .OrderBy(ub => ub.Priority)
-            .ThenBy(ub => ub.AssignedDate)
-            .ToListAsync();
-
-        return badges
-            .GroupBy(ub => ub.UserId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-    }
-
-    public async Task<UserBadge> AssignBadgeToUserAsync(long userId, int badgeId, int priority)
-    {
-        var user = await _usersContext.Users.FirstOrDefaultAsync(x => x.Id == userId);
-        AccountRestrictionGuard.EnsureActive(user);
-        var userBadge = new UserBadge
-        {
-            UserId = userId,
-            BadgeId = badgeId,
-            Priority = priority,
-            AssignedDate = DateTime.UtcNow
-        };
-
-        await _usersContext.UserBadges.AddAsync(userBadge);
-        await _usersContext.SaveChangesAsync();
-
-        // Загружаем связанный бадж для возврата
-        await _usersContext.Entry(userBadge).Reference(ub => ub.Badge).LoadAsync();
-
-        return userBadge;
-    }
-
-    public async Task<bool> RemoveBadgeFromUserAsync(long userId, int badgeId)
-    {
-        var user = await _usersContext.Users.FirstOrDefaultAsync(x => x.Id == userId);
-        AccountRestrictionGuard.EnsureActive(user);
-        var userBadge = await _usersContext.UserBadges
-            .FirstOrDefaultAsync(ub => ub.UserId == userId && ub.BadgeId == badgeId);
-
-        if (userBadge == null)
-        {
-            return false;
-        }
-
-        _usersContext.UserBadges.Remove(userBadge);
-        await _usersContext.SaveChangesAsync();
-
-        return true;
-    }
-
-    public async Task<UserBadge?> SetPrimaryBadgeAsync(long userId, int badgeId, CancellationToken cancellationToken = default)
-    {
-        var user = await _usersContext.Users.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
-        AccountRestrictionGuard.EnsureActive(user);
-
-        if (badgeId == 0)
-        {
-            await _usersContext.UserBadges
-                .Where(ub => ub.UserId == userId && ub.IsPrimary)
-                .ExecuteUpdateAsync(update => update.SetProperty(ub => ub.IsPrimary, false), cancellationToken);
-
-            return null;
-        }
-
-        var strategy = _usersContext.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(() => SetPrimaryBadgeWithRetryAsync(userId, badgeId, cancellationToken));
-    }
-
-    private async Task<UserBadge?> SetPrimaryBadgeWithRetryAsync(long userId, int badgeId, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; attempt <= 2; attempt++)
-        {
-            await using var transaction = await _usersContext.Database.BeginTransactionAsync(cancellationToken);
-            try
-            {
-                // Блокировка строки синхронизирует выбор с параллельной деактивацией бейджа.
-                var activeBadge = await _usersContext.Badges
-                    .FromSqlInterpolated($"SELECT * FROM \"Badges\" WHERE \"Id\" = {badgeId} AND \"IsActive\" = TRUE FOR SHARE")
-                    .AsNoTracking()
-                    .ToListAsync(cancellationToken);
-                if (activeBadge.Count == 0)
-                {
-                    throw new BadgeException(StatusCode.NotFound, "Активный бейдж не найден у пользователя");
-                }
-
-                await _usersContext.UserBadges
-                    .Where(ub => ub.UserId == userId && ub.IsPrimary)
-                    .ExecuteUpdateAsync(update => update.SetProperty(ub => ub.IsPrimary, false), cancellationToken);
-
-                var updated = await _usersContext.UserBadges
-                    .Where(ub => ub.UserId == userId && ub.BadgeId == badgeId && ub.Badge.IsActive)
-                    .ExecuteUpdateAsync(update => update.SetProperty(ub => ub.IsPrimary, true), cancellationToken);
-
-                if (updated == 0)
-                {
-                    throw new BadgeException(StatusCode.NotFound, "Активный бейдж не найден у пользователя");
-                }
-
-                var primaryBadge = await _usersContext.UserBadges
-                    .AsNoTracking()
-                    .Include(ub => ub.Badge)
-                    .SingleAsync(ub => ub.UserId == userId && ub.BadgeId == badgeId, cancellationToken);
-
-                await transaction.CommitAsync(cancellationToken);
-                return primaryBadge;
-            }
-            catch (Exception ex) when (IsPrimaryBadgeUniqueViolation(ex))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                if (attempt == 2)
-                {
-                    throw new BadgeException(StatusCode.Aborted, "Основной бейдж изменился параллельно; повторите запрос");
-                }
-            }
-        }
-
-        throw new BadgeException(StatusCode.Aborted, "Не удалось установить основной бейдж");
-    }
-
-    public async Task<UserBadge?> UpdateUserBadgePriorityAsync(long userId, int badgeId, int newPriority)
-    {
-        var user = await _usersContext.Users.FirstOrDefaultAsync(x => x.Id == userId);
-        AccountRestrictionGuard.EnsureActive(user);
-        var userBadge = await _usersContext.UserBadges
-            .Include(ub => ub.Badge)
-            .FirstOrDefaultAsync(ub => ub.UserId == userId && ub.BadgeId == badgeId);
-
-        if (userBadge == null)
-        {
-            return null;
-        }
-
-        userBadge.Priority = newPriority;
-        await _usersContext.SaveChangesAsync();
-
-        return userBadge;
-    }
-
-    public async Task<Badge> CreateBadgeAsync(Badge badge)
-    {
-        badge.CreatedDate = DateTime.UtcNow;
-        badge.IsActive = true;
-
-        await _usersContext.Badges.AddAsync(badge);
-        await _usersContext.SaveChangesAsync();
-
-        return badge;
-    }
-
-    public async Task<List<Badge>> GetAllBadgesAsync(bool includeInactive = false)
-    {
-        var query = _usersContext.Badges.AsQueryable();
-
-        if (!includeInactive)
-        {
-            query = query.Where(b => b.IsActive);
-        }
-
-        return await query.OrderBy(b => b.Name).ToListAsync();
-    }
-
-    public Task<Badge?> UpdateBadgeAsync(
-        int id,
-        string name,
-        string description,
-        string imageUrl,
-        bool isActive,
-        string? miniImageUrl,
-        CancellationToken cancellationToken = default)
-    {
-        if (!_usersContext.Database.IsRelational())
-        {
-            return UpdateBadgeInMemoryAsync(id, name, description, imageUrl, isActive, miniImageUrl, cancellationToken);
-        }
-
-        var strategy = _usersContext.Database.CreateExecutionStrategy();
-        return strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await _usersContext.Database.BeginTransactionAsync(cancellationToken);
-            // Читаем состояние под блокировкой, чтобы конкурентное обновление не пропустило сброс основного бейджа.
-            var badges = await _usersContext.Badges
-                .FromSqlInterpolated($"SELECT * FROM \"Badges\" WHERE \"Id\" = {id} FOR UPDATE")
-                .AsNoTracking()
-                .ToListAsync(cancellationToken);
-            var badge = badges.SingleOrDefault();
-            if (badge is null)
-            {
-                return null;
-            }
-
-            var activeStateChanged = badge.IsActive != isActive;
-
-            var miniImageUrlToSet = string.IsNullOrWhiteSpace(miniImageUrl) ? null : miniImageUrl;
-            var updated = await _usersContext.Badges
-                .Where(candidate => candidate.Id == id)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(candidate => candidate.Name, name)
-                    .SetProperty(candidate => candidate.Description, description)
-                    .SetProperty(candidate => candidate.ImageUrl, imageUrl)
-                    .SetProperty(candidate => candidate.IsActive, isActive)
-                    .SetProperty(candidate => candidate.MiniImageUrl, candidate => miniImageUrlToSet ?? candidate.MiniImageUrl),
-                    cancellationToken);
-
-            if (updated == 0)
-            {
-                return null;
-            }
-
-            if (activeStateChanged)
-            {
-                await _usersContext.UserBadges
-                    .Where(userBadge => userBadge.BadgeId == id && userBadge.IsPrimary)
-                    .ExecuteUpdateAsync(update => update.SetProperty(userBadge => userBadge.IsPrimary, false), cancellationToken);
-            }
-
-            await transaction.CommitAsync(cancellationToken);
-
-            return await _usersContext.Badges
-                .AsNoTracking()
-                .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        });
-    }
-
-    private async Task<Badge?> UpdateBadgeInMemoryAsync(
-        int id,
-        string name,
-        string description,
-        string imageUrl,
-        bool isActive,
-        string? miniImageUrl,
-        CancellationToken cancellationToken)
-    {
-        // Провайдер InMemory используется для быстрых unit-тестов, не для проверки транзакций PostgreSQL.
-        var badge = await _usersContext.Badges.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        if (badge is null)
-        {
-            return null;
-        }
-
-        var activeStateChanged = badge.IsActive != isActive;
-        badge.Name = name;
-        badge.Description = description;
-        badge.ImageUrl = imageUrl;
-        badge.IsActive = isActive;
-        if (!string.IsNullOrWhiteSpace(miniImageUrl))
-        {
-            badge.MiniImageUrl = miniImageUrl;
-        }
-
-        if (activeStateChanged)
-        {
-            foreach (var userBadge in _usersContext.UserBadges.Where(userBadge => userBadge.BadgeId == id && userBadge.IsPrimary))
-            {
-                userBadge.IsPrimary = false;
-            }
-        }
-
-        await _usersContext.SaveChangesAsync(cancellationToken);
-        return badge;
-    }
-
-    public async Task<bool> DeleteBadgeAsync(int id)
-    {
-        var badge = await _usersContext.Badges.FindAsync(id);
-
-        if (badge is null)
-            return false;
-
-        _usersContext.Badges.Remove(badge);
-        await _usersContext.SaveChangesAsync();
-
-        return true;
-    }
-
-    private static bool IsPrimaryBadgeUniqueViolation(Exception exception)
-    {
-        var postgresException = exception switch
-        {
-            PostgresException postgres => postgres,
-            DbUpdateException { InnerException: PostgresException postgres } => postgres,
-            _ => null
-        };
-
-        return postgresException?.SqlState == PostgresErrorCodes.UniqueViolation &&
-               postgresException.ConstraintName == "IX_UserBadges_UserId_Primary";
-    }
-
-    public async Task<(List<User> Users, int TotalCount)> GetAllUsersDescending(int offset, int size, AccountStatus? statusFilter = null)
+    /// <param name="statusFilters">Набор статусов в выборке; null — без фильтра по статусу. Применяется до Skip/Take и в total.</param>
+    public async Task<(List<User> Users, int TotalCount)> GetAllUsersDescending(int offset, int size, IReadOnlyCollection<AccountStatus>? statusFilters = null)
     {
         var query = _usersContext.Users
             .Include(u => u.Contact)
-            .Where(u => !u.IsDraft && !u.IsBot && (!statusFilter.HasValue || u.AccountStatus == statusFilter.Value))
+            .Where(u => !u.IsDraft && !u.IsBot && (statusFilters == null || statusFilters.Contains(u.AccountStatus)))
             .OrderByDescending(u => u.Id);
 
         var totalCount = await query.CountAsync();
         var users = await query.Skip(offset).Take(size).ToListAsync();
 
         return (users, totalCount);
-    }
-
-    public async Task<List<long>> ClaimAccountsForDeletion(int limit, CancellationToken cancellationToken)
-    {
-        if (limit <= 0)
-            return [];
-
-        // В Program.cs включён EnableRetryOnFailure: пользовательская транзакция допустима
-        // только внутри execution strategy, повтор выполняет весь блок заново.
-        var strategy = _usersContext.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(() => ClaimAccountsForDeletionCore(limit, cancellationToken));
-    }
-
-    private async Task<List<long>> ClaimAccountsForDeletionCore(int limit, CancellationToken cancellationToken)
-    {
-        _usersContext.ChangeTracker.Clear();
-        await using var transaction = await _usersContext.Database.BeginTransactionAsync(cancellationToken);
-        var now = DateTime.UtcNow;
-        var candidateIds = await _usersContext.Users
-            .Where(u => u.AccountStatus == AccountStatus.PendingDeletion && u.DeletionScheduledAt <= now)
-            .OrderBy(u => u.DeletionScheduledAt)
-            .ThenBy(u => u.Id)
-            .Take(limit)
-            .Select(u => u.Id)
-            .ToListAsync(cancellationToken);
-
-        if (candidateIds.Count > 0)
-        {
-            await _usersContext.Users
-                .Where(u => candidateIds.Contains(u.Id)
-                    && u.AccountStatus == AccountStatus.PendingDeletion
-                    && u.DeletionScheduledAt <= now)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(u => u.AccountStatus, AccountStatus.Deleted)
-                    .SetProperty(u => u.PreDeletionAccountStatus, (AccountStatus?)null)
-                    .SetProperty(u => u.PreDeletionRestrictionReason, (string?)null)
-                    .SetProperty(u => u.PreDeletionRestrictedAt, (DateTime?)null)
-                    .SetProperty(u => u.CleanupCompletedAt, (DateTime?)null), cancellationToken);
-        }
-
-        _usersContext.ChangeTracker.Clear();
-
-        var incompleteIds = await _usersContext.Users
-            .Where(u => u.AccountStatus == AccountStatus.Deleted && u.CleanupCompletedAt == null)
-            .Select(u => u.Id)
-            .ToListAsync(cancellationToken);
-
-        if (incompleteIds.Count == 0)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return [];
-        }
-
-        var users = await _usersContext.Users
-            .Where(u => incompleteIds.Contains(u.Id))
-            .ToListAsync(cancellationToken);
-        foreach (var user in users)
-        {
-            user.Username = $"deleted-{user.Uuid:N}";
-            user.FirstName = string.Empty;
-            user.LastName = string.Empty;
-            user.Bio = null;
-            user.ProfilePicture = null;
-            user.ProfilePicturePreviewUrl = null;
-            user.RestrictionReason = null;
-            user.PreDeletionAccountStatus = null;
-            user.PreDeletionRestrictionReason = null;
-            user.PreDeletionRestrictedAt = null;
-            user.StorageLimitGb = 1;
-            user.AcceptedLegalRevision = null;
-            user.AcceptedLegalAt = null;
-        }
-
-        await _usersContext.UserContacts.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.UserSettings.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.Privacies.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.UserPersonalizations.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.UserChatSettings.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.ChatFolders.Where(x => incompleteIds.Contains(x.OwnerUserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.ChatMutes.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.UserBadges.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.UserDevices.Where(x => incompleteIds.Contains(x.UserId)).ExecuteDeleteAsync(cancellationToken);
-        await _usersContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        return incompleteIds;
-    }
-
-    public async Task CompleteAccountCleanup(long userId, CancellationToken cancellationToken)
-    {
-        var user = await _usersContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
-        if (user is null)
-            throw new UserNotFoundException();
-        if (user.AccountStatus != AccountStatus.Deleted)
-            throw new BarkFluff.Shared.Exceptions.Identity.InvalidAccountRestrictionTransitionException();
-        if (user.CleanupCompletedAt.HasValue)
-            return;
-
-        user.CleanupCompletedAt = DateTime.UtcNow;
-        await _usersContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task UpdateStorageLimitGb(long userId, int limitGb)

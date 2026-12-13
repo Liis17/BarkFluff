@@ -36,7 +36,7 @@
                 android:layout_height="match_parent"
                 android:padding="12dp"
                 android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_file"
+                app:srcCompat="@drawable/icon_document"
                 app:tint="?attr/colorOnPrimaryContainer" />
         </com.google.android.material.card.MaterialCardView>
 
@@ -70,10 +70,10 @@
             android:background="@android:color/transparent"
             app:tabIndicator="@drawable/bg_legal_tab_indicator"
             app:tabIndicatorGravity="stretch"
-            app:tabIndicatorColor="?attr/colorSecondaryContainer"
+            app:tabIndicatorColor="?attr/colorPrimary"
             app:tabIndicatorFullWidth="true"
             app:tabMode="fixed"
-            app:tabSelectedTextColor="?attr/colorOnSecondaryContainer"
+            app:tabSelectedTextColor="?attr/colorOnPrimary"
             app:tabTextColor="?attr/colorOnSurfaceVariant">
 
             <com.google.android.material.tabs.TabItem
@@ -171,7 +171,7 @@
                 android:textAppearance="?attr/textAppearanceTitleSmall"
                 android:visibility="gone"
                 app:cornerRadius="@dimen/shape_corner_full"
-                app:icon="@drawable/ic_arrow_forward"
+                app:icon="@drawable/icon_arrow_right"
                 app:iconGravity="textEnd" />
 
         </LinearLayout>

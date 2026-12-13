@@ -104,6 +104,9 @@ public struct Barkfluff_Onliner_SubscribeToOnlineStatusRequest: Sendable {
   /// Идентификаторы пользователей
   public var userIds: [Int64] = []
 
+  /// remote-пользователи (UUID); объединяется с user_ids
+  public var userUuids: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -115,6 +118,9 @@ public struct Barkfluff_Onliner_GetOnlineStatusRequest: Sendable {
   // methods supported on all messages.
 
   public var userIds: [Int64] = []
+
+  /// remote-пользователи (UUID); объединяется с user_ids (этап 4.2)
+  public var userUuids: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -174,6 +180,9 @@ public struct Barkfluff_Onliner_UserOnlineStatus: Sendable {
   /// Clears the value of `lastSeen`. Subsequent reads from it will return its default value.
   public mutating func clearLastSeen() {self._lastSeen = nil}
 
+  /// заполнен для remote-пользователя (тогда user_id = 0)
+  public var userUuid: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -188,6 +197,9 @@ public struct Barkfluff_Onliner_ChangeUsersInSubscriptionRequest: Sendable {
 
   /// Новый массив идентификаторов пользователей
   public var userIds: [Int64] = []
+
+  /// remote-пользователи (UUID); объединяется с user_ids
+  public var userUuids: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -257,6 +269,9 @@ public struct Barkfluff_Onliner_TypingEvent: Sendable {
   /// Действие
   public var action: Barkfluff_Onliner_TypingAction = .unknown
 
+  /// кто печатает, если remote (тогда user_id = 0)
+  public var userUuid: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -285,6 +300,93 @@ public struct Barkfluff_Onliner_ChangeChatsInTypingSubscriptionResponse: Sendabl
   public init() {}
 }
 
+public struct Barkfluff_Onliner_UpsertRemoteStatusRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userUuid: String = String()
+
+  public var status: Barkfluff_Onliner_StatusTypeId = .unknown
+
+  public var lastSeen: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_lastSeen ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_lastSeen = newValue}
+  }
+  /// Returns true if `lastSeen` has been explicitly set.
+  public var hasLastSeen: Bool {self._lastSeen != nil}
+  /// Clears the value of `lastSeen`. Subsequent reads from it will return its default value.
+  public mutating func clearLastSeen() {self._lastSeen = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _lastSeen: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Onliner_UpsertRemoteStatusResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Onliner_InjectRemoteTypingRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var userUuid: String = String()
+
+  public var action: Barkfluff_Onliner_TypingAction = .unknown
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Onliner_InjectRemoteTypingResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Onliner_GetLocalPresenceRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// локальные пользователи, за которыми следит нода-партнёр
+  public var userIds: [Int64] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Onliner_GetLocalPresenceResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// уже отфильтрованы privacy владельца
+  public var statuses: [Barkfluff_Onliner_UserOnlineStatus] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate let _protobuf_package = "barkfluff.onliner"
@@ -299,7 +401,7 @@ extension Barkfluff_Onliner_TypingAction: SwiftProtobuf._ProtoNameProviding {
 
 extension Barkfluff_Onliner_SubscribeToOnlineStatusRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SubscribeToOnlineStatusRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0\u{3}user_uuids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -308,6 +410,7 @@ extension Barkfluff_Onliner_SubscribeToOnlineStatusRequest: SwiftProtobuf.Messag
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedInt64Field(value: &self.userIds) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.userUuids) }()
       default: break
       }
     }
@@ -317,11 +420,15 @@ extension Barkfluff_Onliner_SubscribeToOnlineStatusRequest: SwiftProtobuf.Messag
     if !self.userIds.isEmpty {
       try visitor.visitPackedInt64Field(value: self.userIds, fieldNumber: 1)
     }
+    if !self.userUuids.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.userUuids, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Onliner_SubscribeToOnlineStatusRequest, rhs: Barkfluff_Onliner_SubscribeToOnlineStatusRequest) -> Bool {
     if lhs.userIds != rhs.userIds {return false}
+    if lhs.userUuids != rhs.userUuids {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -329,7 +436,7 @@ extension Barkfluff_Onliner_SubscribeToOnlineStatusRequest: SwiftProtobuf.Messag
 
 extension Barkfluff_Onliner_GetOnlineStatusRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetOnlineStatusRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0\u{3}user_uuids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -338,6 +445,7 @@ extension Barkfluff_Onliner_GetOnlineStatusRequest: SwiftProtobuf.Message, Swift
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedInt64Field(value: &self.userIds) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.userUuids) }()
       default: break
       }
     }
@@ -347,11 +455,15 @@ extension Barkfluff_Onliner_GetOnlineStatusRequest: SwiftProtobuf.Message, Swift
     if !self.userIds.isEmpty {
       try visitor.visitPackedInt64Field(value: self.userIds, fieldNumber: 1)
     }
+    if !self.userUuids.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.userUuids, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Onliner_GetOnlineStatusRequest, rhs: Barkfluff_Onliner_GetOnlineStatusRequest) -> Bool {
     if lhs.userIds != rhs.userIds {return false}
+    if lhs.userUuids != rhs.userUuids {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -427,7 +539,7 @@ extension Barkfluff_Onliner_SetOnlineStatusResponse: SwiftProtobuf.Message, Swif
 
 extension Barkfluff_Onliner_UserOnlineStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UserOnlineStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{1}status\0\u{3}last_seen\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{1}status\0\u{3}last_seen\0\u{3}user_uuid\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -438,6 +550,7 @@ extension Barkfluff_Onliner_UserOnlineStatus: SwiftProtobuf.Message, SwiftProtob
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.status) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._lastSeen) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
       default: break
       }
     }
@@ -457,6 +570,9 @@ extension Barkfluff_Onliner_UserOnlineStatus: SwiftProtobuf.Message, SwiftProtob
     try { if let v = self._lastSeen {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -464,6 +580,7 @@ extension Barkfluff_Onliner_UserOnlineStatus: SwiftProtobuf.Message, SwiftProtob
     if lhs.userID != rhs.userID {return false}
     if lhs.status != rhs.status {return false}
     if lhs._lastSeen != rhs._lastSeen {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -471,7 +588,7 @@ extension Barkfluff_Onliner_UserOnlineStatus: SwiftProtobuf.Message, SwiftProtob
 
 extension Barkfluff_Onliner_ChangeUsersInSubscriptionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChangeUsersInSubscriptionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0\u{3}user_uuids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -480,6 +597,7 @@ extension Barkfluff_Onliner_ChangeUsersInSubscriptionRequest: SwiftProtobuf.Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedInt64Field(value: &self.userIds) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.userUuids) }()
       default: break
       }
     }
@@ -489,11 +607,15 @@ extension Barkfluff_Onliner_ChangeUsersInSubscriptionRequest: SwiftProtobuf.Mess
     if !self.userIds.isEmpty {
       try visitor.visitPackedInt64Field(value: self.userIds, fieldNumber: 1)
     }
+    if !self.userUuids.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.userUuids, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Onliner_ChangeUsersInSubscriptionRequest, rhs: Barkfluff_Onliner_ChangeUsersInSubscriptionRequest) -> Bool {
     if lhs.userIds != rhs.userIds {return false}
+    if lhs.userUuids != rhs.userUuids {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -604,7 +726,7 @@ extension Barkfluff_Onliner_SubscribeToTypingRequest: SwiftProtobuf.Message, Swi
 
 extension Barkfluff_Onliner_TypingEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TypingEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_id\0\u{1}action\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_id\0\u{1}action\0\u{3}user_uuid\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -615,6 +737,7 @@ extension Barkfluff_Onliner_TypingEvent: SwiftProtobuf.Message, SwiftProtobuf._M
       case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
       default: break
       }
     }
@@ -630,6 +753,9 @@ extension Barkfluff_Onliner_TypingEvent: SwiftProtobuf.Message, SwiftProtobuf._M
     if self.action != .unknown {
       try visitor.visitSingularEnumField(value: self.action, fieldNumber: 3)
     }
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -637,6 +763,7 @@ extension Barkfluff_Onliner_TypingEvent: SwiftProtobuf.Message, SwiftProtobuf._M
     if lhs.chatID != rhs.chatID {return false}
     if lhs.userID != rhs.userID {return false}
     if lhs.action != rhs.action {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -686,6 +813,188 @@ extension Barkfluff_Onliner_ChangeChatsInTypingSubscriptionResponse: SwiftProtob
   }
 
   public static func ==(lhs: Barkfluff_Onliner_ChangeChatsInTypingSubscriptionResponse, rhs: Barkfluff_Onliner_ChangeChatsInTypingSubscriptionResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_UpsertRemoteStatusRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpsertRemoteStatusRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_uuid\0\u{1}status\0\u{3}last_seen\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.status) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._lastSeen) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 1)
+    }
+    if self.status != .unknown {
+      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 2)
+    }
+    try { if let v = self._lastSeen {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_UpsertRemoteStatusRequest, rhs: Barkfluff_Onliner_UpsertRemoteStatusRequest) -> Bool {
+    if lhs.userUuid != rhs.userUuid {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs._lastSeen != rhs._lastSeen {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_UpsertRemoteStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpsertRemoteStatusResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_UpsertRemoteStatusResponse, rhs: Barkfluff_Onliner_UpsertRemoteStatusResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_InjectRemoteTypingRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InjectRemoteTypingRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_uuid\0\u{1}action\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 2)
+    }
+    if self.action != .unknown {
+      try visitor.visitSingularEnumField(value: self.action, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_InjectRemoteTypingRequest, rhs: Barkfluff_Onliner_InjectRemoteTypingRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
+    if lhs.action != rhs.action {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_InjectRemoteTypingResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InjectRemoteTypingResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_InjectRemoteTypingResponse, rhs: Barkfluff_Onliner_InjectRemoteTypingResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_GetLocalPresenceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetLocalPresenceRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt64Field(value: &self.userIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.userIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.userIds, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_GetLocalPresenceRequest, rhs: Barkfluff_Onliner_GetLocalPresenceRequest) -> Bool {
+    if lhs.userIds != rhs.userIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Onliner_GetLocalPresenceResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetLocalPresenceResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}statuses\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.statuses) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.statuses.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.statuses, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Onliner_GetLocalPresenceResponse, rhs: Barkfluff_Onliner_GetLocalPresenceResponse) -> Bool {
+    if lhs.statuses != rhs.statuses {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

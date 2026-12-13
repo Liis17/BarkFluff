@@ -1,5 +1,6 @@
 package com.barkfluff.client.domain.model
 
+import barkfluff.shared.Shared
 import com.barkfluff.client.data.ClientColors
 import com.barkfluff.client.grpc.GrpcApiTransport
 import barkfluff.messages.MessagesApiOuterClass
@@ -41,7 +42,26 @@ data class UserProfile(
     val profilePosterFileId: String = "",
     val registrationDate: Long,
     val accountStatus: AccountStatus = AccountStatus.ACTIVE,
+    val isBot: Boolean = false,
 )
+
+data class FederatedUserProfile(
+    val uuid: String,
+    val username: String,
+    val serverName: String,
+    val firstName: String,
+    val lastName: String,
+    val bio: String,
+    val avatarUrl: String,
+    val localUserId: Long = 0,
+) {
+    val displayName: String
+        get() = "$firstName $lastName".trim().ifBlank { "@$username" }
+}
+
+data class FederatedSendReceipt(val message: Shared.Message, val chatId: String)
+
+enum class FederatedChatStatus { UNSPECIFIED, ACTIVE, REJECTED }
 
 data class ChatSummary(
     val id: String,
@@ -63,6 +83,19 @@ data class ChatSummary(
     /** E2E handshake material used only by the private-chat controller. */
     val kdfSalt: ByteArray = byteArrayOf(),
     val passphraseVerifier: ByteArray = byteArrayOf(),
+    val remotePeerUuid: String = "",
+    val remotePeerServerName: String = "",
+    val isFederated: Boolean = false,
+    val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
+    /** Состояние чата в списке текущего пользователя: видно только ему. */
+    val archived: Boolean = false,
+    val pinned: Boolean = false,
+    val pinnedAt: Long = 0L,
+    val markedUnread: Boolean = false,
+    /** Уведомления чата отключены текущим пользователем (по данным сервера на момент чтения). */
+    val muted: Boolean = false,
+    /** До какого времени отключены уведомления, мс; 0 — не задано (навсегда, если [muted]). */
+    val mutedUntil: Long = 0L,
 )
 
 data class LastMessageSummary(
@@ -71,6 +104,7 @@ data class LastMessageSummary(
     val text: String,
     val sentAt: Long,
     val readBy: List<Long>,
+    val senderUuid: String = "",
 )
 
 data class ChatPage(val chats: List<ChatSummary>, val totalCount: Int)
@@ -85,9 +119,19 @@ data class ChatInfo(
     val countUnread: Long,
     val memberIds: List<Long>,
     val muted: Boolean = false,
+    val isFederated: Boolean = false,
+    val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
+    val remotePeerUuid: String = "",
+    val remotePeerServerName: String = "",
 )
 
-data class ChatMember(val userId: Long, val firstName: String, val lastName: String)
+data class ChatMember(
+    val userId: Long,
+    val firstName: String,
+    val lastName: String,
+    val userUuid: String = "",
+    val serverName: String = "",
+)
 
 data class UserPresence(
     val userId: Long,
@@ -101,6 +145,8 @@ data class ChatFolder(
     val folderIcon: String,
     val chatIds: List<String>,
     val sortOrder: Int,
+    /** Имя векторной иконки из пака Icons/; пусто — иконка не задана или папка создана старым клиентом. */
+    val folderIconKey: String = "",
 )
 
 data class MediaUpload(
@@ -143,6 +189,7 @@ internal fun GrpcApiTransport.UserData.toDomain() = UserProfile(
     profilePosterFileId = profilePosterFileId,
     registrationDate = registrationDate,
     accountStatus = accountStatus.toDomain(),
+    isBot = isBot,
 )
 
 internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
@@ -153,7 +200,7 @@ internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
     picturePreviewFileId = picturePreviewFileId,
     isGroupChat = isGroupChat,
     lastMessage = lastMessage?.let {
-        LastMessageSummary(it.id, it.senderId, it.text, it.sentAt, it.readBy)
+        LastMessageSummary(it.id, it.senderId, it.text, it.sentAt, it.readBy, it.senderUuid)
     },
     memberIds = memberIds,
     countUnread = countUnread,
@@ -163,6 +210,16 @@ internal fun GrpcApiTransport.ChatData.toDomain() = ChatSummary(
     privateInviteState = privateInviteState,
     privateInviterUserId = privateInviterUserId,
     hasDraft = hasDraft,
+    remotePeerUuid = remotePeerUuid,
+    remotePeerServerName = remotePeerServerName,
+    isFederated = isFederated,
+    federatedStatus = federatedStatus.toFederatedChatStatus(),
+    archived = archived,
+    pinned = pinned,
+    pinnedAt = pinnedAt,
+    markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = mutedUntil,
 )
 
 internal fun GrpcApiTransport.ChatFolder.toDomain() = ChatFolder(
@@ -171,7 +228,10 @@ internal fun GrpcApiTransport.ChatFolder.toDomain() = ChatFolder(
     folderIcon = folderIcon,
     chatIds = chatIds,
     sortOrder = sortOrder,
+    folderIconKey = folderIconKey,
 )
+
+private fun com.google.protobuf.Timestamp.toEpochMillis(): Long = seconds * 1000L + nanos / 1_000_000L
 
 internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
     id = id,
@@ -188,10 +248,11 @@ internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
                 text = message.content?.text.orEmpty(),
                 sentAt = message.sentAt.seconds * 1000,
                 readBy = message.readByList,
+                senderUuid = message.senderUuid,
             )
         }
     } else null,
-    memberIds = membersList.map { it.userId },
+    memberIds = membersList.map { it.userId }.filter { it > 0L },
     countUnread = countUnread,
     firstUnreadMessageId = firstUnreadMessageId,
     chatType = chatType,
@@ -201,4 +262,20 @@ internal fun MessagesApiOuterClass.Chat.toDomain() = ChatSummary(
     hasDraft = hasDraft,
     kdfSalt = kdfSalt.toByteArray(),
     passphraseVerifier = passphraseVerifier.toByteArray(),
+    remotePeerUuid = membersList.firstOrNull { it.userId <= 0L && it.userUuid.isNotBlank() }?.userUuid.orEmpty(),
+    remotePeerServerName = membersList.firstOrNull { it.userId <= 0L && it.userUuid.isNotBlank() }?.serverName.orEmpty(),
+    isFederated = isFederated,
+    federatedStatus = federatedStatus.number.toFederatedChatStatus(),
+    archived = archived,
+    pinned = pinned,
+    pinnedAt = if (pinned) pinnedAt.toEpochMillis() else 0L,
+    markedUnread = markedUnread,
+    muted = muted,
+    mutedUntil = if (muted && hasMutedUntil()) mutedUntil.toEpochMillis() else 0L,
 )
+
+internal fun Int.toFederatedChatStatus(): FederatedChatStatus = when (this) {
+    1 -> FederatedChatStatus.ACTIVE
+    2 -> FederatedChatStatus.REJECTED
+    else -> FederatedChatStatus.UNSPECIFIED
+}

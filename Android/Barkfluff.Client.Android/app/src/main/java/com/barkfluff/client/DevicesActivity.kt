@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -8,12 +10,13 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.barkfluff.client.adapter.DeviceAdapter
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityDevicesBinding
-import com.barkfluff.client.databinding.BottomSheetDeviceDetailsBinding
+import com.barkfluff.client.databinding.DialogDeviceDetailsBinding
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.domain.model.SessionData
@@ -26,7 +29,6 @@ import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.utils.LogoutHelper
 import com.barkfluff.client.utils.showImeAware
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -48,8 +50,11 @@ class DevicesActivity : AppCompatActivity() {
     private lateinit var deviceAdapter: DeviceAdapter
 
     private var allSessions: List<SessionData> = emptyList()
+    private var activeRenameDeviceId: String? = null
+    private var activeRenameInput: android.widget.EditText? = null
+    private var pendingRenameRestore: Bundle? = null
 
-    private val qrScannerLauncher = registerForActivityResult(
+    private val qrScannerLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -57,7 +62,7 @@ class DevicesActivity : AppCompatActivity() {
         }
     }
 
-    private val cameraPermissionLauncher = registerForActivityResult(
+    private val cameraPermissionLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
@@ -69,12 +74,21 @@ class DevicesActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "DevicesActivity"
+        private const val STATE_RENAME_DEVICE_ID = "devices_rename_device_id"
+        private const val STATE_RENAME_DRAFT = "devices_rename_draft"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityDevicesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
+        pendingRenameRestore = savedInstanceState?.takeIf { it.getString(STATE_RENAME_DEVICE_ID) != null }
 
         globalParam = GlobalParam(this)
 
@@ -82,6 +96,14 @@ class DevicesActivity : AppCompatActivity() {
         setupRecyclerView()
         setupButtons()
         loadSessions()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        activeRenameDeviceId?.let { deviceId ->
+            outState.putString(STATE_RENAME_DEVICE_ID, deviceId)
+            outState.putString(STATE_RENAME_DRAFT, activeRenameInput?.text?.toString().orEmpty())
+        }
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupToolbar() {
@@ -92,7 +114,7 @@ class DevicesActivity : AppCompatActivity() {
 
     private fun setupRecyclerView() {
         deviceAdapter = DeviceAdapter { session ->
-            showDeviceDetailsBottomSheet(session)
+            showDeviceDetails(session)
         }
 
         binding.recyclerDevices.apply {
@@ -104,7 +126,7 @@ class DevicesActivity : AppCompatActivity() {
         // Обработчик клика на текущее устройство
         binding.cardCurrentDevice.setOnClickListener {
             val currentSession = allSessions.find { it.deviceId == globalParam.deviceId }
-            currentSession?.let { showDeviceDetailsBottomSheet(it) }
+            currentSession?.let { showDeviceDetails(it) }
         }
     }
 
@@ -132,6 +154,14 @@ class DevicesActivity : AppCompatActivity() {
             if (result.isSuccess) {
                 allSessions = result.getOrNull() ?: emptyList()
                 updateUI()
+                val stateBundle = pendingRenameRestore
+                val deviceId = stateBundle?.getString(STATE_RENAME_DEVICE_ID)
+                if (deviceId != null) {
+                    allSessions.firstOrNull { it.deviceId == deviceId }?.let { session ->
+                        showRenameDeviceDialog(session, stateBundle.getString(STATE_RENAME_DRAFT).orEmpty())
+                    }
+                }
+                pendingRenameRestore = null
             } else {
                 Log.e(TAG, "Ошибка загрузки сессий", result.exceptionOrNull())
                 Toast.makeText(this@DevicesActivity, R.string.devices_load_error, Toast.LENGTH_SHORT).show()
@@ -169,51 +199,53 @@ class DevicesActivity : AppCompatActivity() {
         deviceAdapter.submitList(otherSessions)
     }
 
-    private fun showDeviceDetailsBottomSheet(session: SessionData) {
-        val bottomSheet = BottomSheetDialog(this)
-        val sheetBinding = BottomSheetDeviceDetailsBinding.inflate(layoutInflater)
-        bottomSheet.setContentView(sheetBinding.root)
+    private fun showDeviceDetails(session: SessionData) {
+        val detailsBinding = DialogDeviceDetailsBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(this).setView(detailsBinding.root).create()
 
         // Отображаем имена устройства
         if (session.customName.isNotEmpty()) {
             // Есть кастомное имя - показываем его в заголовке, оригинальное ниже
-            sheetBinding.textDeviceTitle.text = session.customName
-            sheetBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
-            sheetBinding.textDeviceOriginalName.text = session.originalName
-            sheetBinding.textDeviceOriginalName.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceTitle.text = session.customName
+            detailsBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceOriginalName.text = session.originalName
+            detailsBinding.textDeviceOriginalName.visibility = android.view.View.VISIBLE
         } else {
             // Нет кастомного имени - показываем только оригинальное в заголовке
-            sheetBinding.textDeviceTitle.text = DeviceAdapter.displayName(this, session)
-            sheetBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
-            sheetBinding.textDeviceOriginalName.visibility = android.view.View.GONE
+            detailsBinding.textDeviceTitle.text = DeviceAdapter.displayName(this, session)
+            detailsBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceOriginalName.visibility = android.view.View.GONE
         }
 
-        sheetBinding.textAppName.text = session.appName
-        sheetBinding.textOS.text = session.os
-        sheetBinding.textLocation.text = session.location.ifEmpty { getString(R.string.device_unknown) }
-        sheetBinding.textDeviceId.text = session.deviceId
+        detailsBinding.textAppName.text = session.appName
+        detailsBinding.textOS.text = session.os
+        detailsBinding.textLocation.text = session.location.ifEmpty { getString(R.string.device_unknown) }
+        detailsBinding.textDeviceId.text = session.deviceId
 
         // Кнопка переименования доступна для всех устройств
-        sheetBinding.buttonRename.setOnClickListener {
-            bottomSheet.dismiss()
+        detailsBinding.buttonRename.setOnClickListener {
+            dialog.dismiss()
             showRenameDeviceDialog(session)
         }
 
-        sheetBinding.buttonTerminate.setOnClickListener {
-            bottomSheet.dismiss()
+        detailsBinding.buttonTerminate.setOnClickListener {
+            dialog.dismiss()
             showRemoveSessionDialog(session)
         }
 
-        bottomSheet.show()
+        dialog.show()
     }
 
-    private fun showRenameDeviceDialog(session: SessionData) {
+    private fun showRenameDeviceDialog(session: SessionData, restoredDraft: String? = null) {
         val builder = MaterialAlertDialogBuilder(this)
         builder.setTitle(R.string.device_rename)
 
         val input = android.widget.EditText(this)
         input.hint = getString(R.string.device_rename_hint)
-        input.setText(session.customName.ifEmpty { session.originalName })
+        input.setText(restoredDraft ?: session.customName.ifEmpty { session.originalName })
+        activeRenameDeviceId = session.deviceId
+        activeRenameInput = input
+        input.doAfterTextChanged { activeRenameInput = input }
         builder.setView(input)
 
         builder.setPositiveButton(R.string.btn_save) { _, _ ->
@@ -223,7 +255,13 @@ class DevicesActivity : AppCompatActivity() {
             }
         }
         builder.setNegativeButton(R.string.btn_cancel, null)
-        builder.showImeAware()
+        val dialog = builder.showImeAware()
+        dialog.setOnDismissListener {
+            if (activeRenameDeviceId == session.deviceId) {
+                activeRenameDeviceId = null
+                activeRenameInput = null
+            }
+        }
     }
 
     private fun renameDevice(deviceId: String, customName: String) {

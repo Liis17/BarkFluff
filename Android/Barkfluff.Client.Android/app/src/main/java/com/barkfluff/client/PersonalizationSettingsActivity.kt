@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -9,6 +11,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.util.Log
 import android.view.View
+import android.widget.GridLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -17,7 +20,10 @@ import androidx.recyclerview.widget.GridLayoutManager
 import coil.load
 import com.barkfluff.client.adapter.ChatBackgroundAdapter
 import com.barkfluff.client.adapter.ChatBackgroundItem
+import com.barkfluff.client.chatlist.folderTabStyleOption
+import com.barkfluff.client.data.FolderTabStyle
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.StickerTabsLayout
 import com.barkfluff.client.databinding.ActivityPersonalizationSettingsBinding
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
@@ -74,19 +80,25 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         private const val MAX_COLLAPSED_BACKGROUNDS = 9
     }
 
-    private val pickImageLauncher = registerForActivityResult(
+    private val pickImageLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) uploadBackgroundImage(uri)
     }
 
-    private val pickPosterLauncher = registerForActivityResult(
+    private val backgroundEditorLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) updatePreviewBackground(globalParam.chatBackgroundFileId)
+    }
+
+    private val pickPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) startPosterCrop(uri)
     }
 
-    private val ucropPosterLauncher = registerForActivityResult(
+    private val ucropPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -98,10 +110,21 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) binding.currentIcon.setImageResource(currentLauncherIcon())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPersonalizationSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 
@@ -110,22 +133,23 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
+        binding.launcherIcons.setOnClickListener {
+            startActivity(android.content.Intent(this, LauncherIconsActivity::class.java))
+        }
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
         setupStickerSizeSlider()
+        setupStickerTabsSettings()
         setupBackgroundsGrid()
         loadPersonalizationFromServer()
     }
 
     private fun setupFolderSettings() {
-        binding.switchCompactFolders.isChecked = globalParam.compactFolders
-        binding.switchCompactFolders.setOnCheckedChangeListener { _, isChecked ->
-            globalParam.compactFolders = isChecked
-        }
-        binding.switchFolderTabsNoOutline.isChecked = globalParam.folderTabsNoOutline
-        binding.switchFolderTabsNoOutline.setOnCheckedChangeListener { _, isChecked ->
-            globalParam.folderTabsNoOutline = isChecked
+        renderFolderTabStyleOptions()
+        binding.switchShowEmptyFolders.isChecked = globalParam.showEmptyFolders
+        binding.switchShowEmptyFolders.setOnCheckedChangeListener { _, checked ->
+            globalParam.showEmptyFolders = checked
         }
         binding.switchExcludeFromAll.isChecked = globalParam.excludeFolderChatsFromAll
         binding.switchExcludeFromAll.setOnCheckedChangeListener { _, isChecked ->
@@ -156,6 +180,42 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** Варианты вида вкладок папок с мини-образцами; выбор сохраняется сразу. */
+    private fun renderFolderTabStyleOptions() {
+        val container = binding.folderTabStyleOptions
+        container.removeAllViews()
+        val current = globalParam.folderTabStyle
+        val margin = (4 * resources.displayMetrics.density).toInt()
+        FolderTabStyle.entries.forEach { style ->
+            val option = folderTabStyleOption(
+                context = this,
+                style = style,
+                label = getString(folderTabStyleLabelRes(style)),
+                selected = style == current,
+            ) {
+                globalParam.folderTabStyle = style
+                renderFolderTabStyleOptions()
+            }
+            container.addView(
+                option,
+                GridLayout.LayoutParams(
+                    GridLayout.spec(GridLayout.UNDEFINED),
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                ).apply {
+                    width = 0
+                    setMargins(margin, margin, margin, margin)
+                },
+            )
+        }
+    }
+
+    private fun folderTabStyleLabelRes(style: FolderTabStyle): Int = when (style) {
+        FolderTabStyle.UNDERLINE -> R.string.folder_tab_style_underline
+        FolderTabStyle.ICON_ABOVE -> R.string.folder_tab_style_icon_above
+        FolderTabStyle.ICON_ONLY -> R.string.folder_tab_style_icon_only
+        FolderTabStyle.TILES -> R.string.folder_tab_style_tiles
+    }
+
     private fun setupStickerSizeSlider() {
         val saved = globalParam.chatStickerSizeDp
         binding.stickerSizeSlider.value = saved.toFloat()
@@ -165,6 +225,27 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             val size = value.toInt()
             updateStickerSizePreview(size)
             if (fromUser) globalParam.chatStickerSizeDp = size
+        }
+    }
+
+    private fun setupStickerTabsSettings() {
+        binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
+        binding.stickerTabsToggle.check(
+            when (globalParam.stickerTabsLayout) {
+                StickerTabsLayout.BOTTOM -> binding.stickerTabsBottom.id
+                StickerTabsLayout.SIDE -> binding.stickerTabsSide.id
+                StickerTabsLayout.TOP -> binding.stickerTabsTop.id
+            },
+        )
+        binding.stickerTabsToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                globalParam.stickerTabsLayout = when (checkedId) {
+                    binding.stickerTabsSide.id -> StickerTabsLayout.SIDE
+                    binding.stickerTabsTop.id -> StickerTabsLayout.TOP
+                    else -> StickerTabsLayout.BOTTOM
+                }
+                binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
+            }
         }
     }
 
@@ -196,15 +277,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
                 val result = userProfileGateway.currentUser()
                 if (result.isSuccess) {
                     val userData = result.getOrNull() ?: return@launch
-                    val globalParam = GlobalParam(this@PersonalizationSettingsActivity)
                     val displayName = "${userData.firstName} ${userData.lastName}".trim()
                     currentPosterFileId = userData.profilePosterFileId
-
-                    binding.profilePreviewFullName.text = displayName.ifEmpty { getString(R.string.profile_user_placeholder) }
-                    binding.profilePreviewUsername.text =
-                        if (userData.username.isNotEmpty()) {
-                            getString(R.string.register_username_format, userData.username)
-                        } else ""
 
                     val avatarUrl = userData.profilePictureUrl
                     if (avatarUrl.isNotBlank()) {
@@ -352,6 +426,13 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Загружает фоновую картинку в превью, потом применяет блюр */
     private fun updatePreviewBackground(fileId: String) {
+        val custom = fileId.isNotEmpty()
+        binding.switchBlurBackground.isEnabled = custom
+        binding.blurRadiusSlider.isEnabled = custom
+        binding.dimSlider.isEnabled = custom
+        binding.blurControls.alpha = if (custom) 1f else 0.45f
+        binding.dimControls.alpha = binding.blurControls.alpha
+
         if (fileId.isEmpty()) {
             previewBackgroundImages.forEach { image ->
                 image.visibility = View.GONE
@@ -360,7 +441,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             updatePreviewDim()
             return
         }
-        previewBackgroundImages.forEach { it.visibility = View.VISIBLE }
+        val crop = globalParam.chatBackgroundCrop(fileId)
+        previewBackgroundImages.forEach {
+            it.crop = crop
+            it.visibility = View.VISIBLE
+        }
         lifecycleScope.launch {
             val cached = withContext(Dispatchers.IO) { FileCache.getFile(fileId) }
             val source: Any? = if (cached != null && cached.exists()) {
@@ -393,7 +478,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Обновляет alpha затемняющего оверлея исходя из текущего значения dim (0–100%) */
     private fun updatePreviewDim() {
-        val pct = globalParam.chatBackgroundDim
+        val pct = if (globalParam.chatBackgroundFileId.isEmpty()) 0 else globalParam.chatBackgroundDim
         if (pct == 0) {
             previewDimOverlays.forEach { it.background = null }
         } else {
@@ -487,7 +572,10 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             },
             onDelete = { fileId ->
                 deleteBackground(fileId)
-            }
+            },
+            onEdit = { fileId ->
+                backgroundEditorLauncher.launch(ChatBackgroundEditorActivity.intent(this, fileId))
+            },
         )
         backgroundAdapter.selectedFileId = globalParam.chatBackgroundFileId
 
@@ -552,6 +640,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     private fun deleteBackground(fileId: String) {
         backgroundFileIds.remove(fileId)
+        // Кадрирование локальное: убираем его вместе с картинкой, если её не держит фон отдельного чата.
+        if (fileId !in globalParam.chatBackgroundOverrides.values) globalParam.setChatBackgroundCrop(fileId, null)
         if (globalParam.chatBackgroundFileId == fileId) {
             globalParam.chatBackgroundFileId = ""
             backgroundAdapter.selectedFileId = ""

@@ -26,14 +26,12 @@
             android:layout_gravity="center"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_play_arrow"
+            android:src="@drawable/icon_play"
             app:tint="@color/profile_on_accent" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/galleryVoiceProgress"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:visibility="gone" />
+            style="@style/TransferRing.Download" />
     </FrameLayout>
 
     <com.barkfluff.client.view.VoiceWaveformView

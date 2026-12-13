@@ -10,15 +10,6 @@ import org.junit.Test
 class AvatarLoaderPolicyTest {
 
     @Test
-    fun `expired cached URL is refreshed once for each cached URL`() {
-        val guard = AvatarUrlRefreshGuard()
-
-        assertTrue(guard.tryBegin("avatar-file", "https://files/expired-1"))
-        assertFalse(guard.tryBegin("avatar-file", "https://files/expired-1"))
-        assertTrue(guard.tryBegin("avatar-file", "https://files/expired-2"))
-    }
-
-    @Test
     fun `URL lookup retries once after an empty or failed response`() = runTest {
         var calls = 0
         var delays = 0

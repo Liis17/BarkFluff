@@ -33,7 +33,7 @@
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/ic_close"
+                android:src="@drawable/icon_close"
                 android:importantForAccessibility="no"
                 app:tint="?attr/colorOnSurfaceVariant" />
 
@@ -41,6 +41,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:id="@+id/defaultLabel"
                 android:text="@string/personalization_no_background"
                 android:textAppearance="?attr/textAppearanceLabelSmall"
                 android:textColor="?attr/colorOnSurfaceVariant"

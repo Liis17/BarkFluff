@@ -1,5 +1,5 @@
 /**
- * Web Push + PWA lifecycle. Requires Firebase compat bundle, BF.api and public /pwa-config.js.
+ * Push is optional; the service worker and PWA lifecycle work without Firebase configuration.
  * Exposes: BF.push
  */
 (function () {
@@ -11,15 +11,19 @@
     var registration = null;
     var deferredInstallPrompt = null;
     var initialized = false;
+    var currentAccountId = '';
 
     function config() {
         return window.BF_PWA_CONFIG || null;
     }
 
+    function canRegisterServiceWorker() {
+        return !!(window.isSecureContext && navigator.serviceWorker);
+    }
+
     function isSupported() {
         var c = config();
-        return !!(window.isSecureContext && navigator.serviceWorker && window.Notification && window.firebase &&
-            c && c.firebase && c.vapidKey);
+        return !!(canRegisterServiceWorker() && window.Notification && window.firebase && c && c.firebase && c.vapidKey);
     }
 
     function ensureFirebase() {
@@ -31,12 +35,45 @@
     }
 
     function registerServiceWorker() {
-        if (!isSupported()) return Promise.resolve(null);
+        if (!canRegisterServiceWorker()) return Promise.resolve(null);
         if (registration) return Promise.resolve(registration);
-        return navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).then(function (reg) {
-            registration = reg;
-            watchForUpdate(reg);
-            return reg;
+        return Promise.resolve()
+            .then(function () {
+                return navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
+            })
+            .then(function (reg) {
+                registration = reg;
+                watchForUpdate(reg);
+                return reg;
+            })
+            .catch(function (error) {
+                console.warn('[pwa] service worker registration failed', error);
+                return null;
+            });
+    }
+
+    function postAccountMessage(type, accountId) {
+        return registerServiceWorker().then(function (reg) {
+            var worker = reg && (reg.active || reg.waiting || reg.installing);
+            if (!worker || !window.MessageChannel) return;
+            return new Promise(function (resolve) {
+                var channel = new MessageChannel();
+                var timeout = setTimeout(function () { finish(null); }, 1000);
+                function finish(result) {
+                    clearTimeout(timeout);
+                    channel.port1.onmessage = null;
+                    channel.port1.close();
+                    resolve(result);
+                }
+                channel.port1.onmessage = function (event) {
+                    finish(!!(event.data && event.data.ok));
+                };
+                try {
+                    worker.postMessage({ type: type, accountId: String(accountId || '') }, [channel.port2]);
+                } catch {
+                    finish(false);
+                }
+            });
         });
     }
 
@@ -59,6 +96,7 @@
     function enable() {
         if (!isSupported()) return Promise.resolve(false);
         return registerServiceWorker().then(function (reg) {
+            if (!reg) return false;
             return Notification.requestPermission().then(function (permission) {
                 if (permission !== 'granted') return false;
                 var c = config();
@@ -94,8 +132,11 @@
     }
 
     function clearOnLogout() {
-        if (localStorage.getItem(ENABLED_KEY()) !== '1') return Promise.resolve();
-        return disable();
+        var account = currentAccountId;
+        currentAccountId = '';
+        var clearWorker = account ? postAccountMessage('BF_PUSH_LOGOUT', account).catch(function () {}) : Promise.resolve();
+        var clearPush = localStorage.getItem(ENABLED_KEY()) === '1' ? disable() : Promise.resolve();
+        return Promise.all([clearWorker, clearPush]);
     }
 
     function syncExistingToken(reg) {
@@ -116,20 +157,32 @@
         return localStorage.getItem(ENABLED_KEY()) === '1' ? 'enabled' : 'disabled';
     }
 
-    function init() {
+    function init(userId) {
         if (initialized) return;
         initialized = true;
+        var account = userId == null ? '' : String(userId);
+        currentAccountId = /^[1-9]\d*$/.test(account) ? account : '';
         window.addEventListener('beforeinstallprompt', function (event) {
             event.preventDefault();
             deferredInstallPrompt = event;
             window.dispatchEvent(new CustomEvent('bf-pwa-install-available'));
         });
+        var workerRegistration = registerServiceWorker();
         if (localStorage.getItem(ENABLED_KEY()) === '1' && window.Notification && Notification.permission === 'denied') {
             disable();
         } else {
-            registerServiceWorker().then(syncExistingToken);
+            workerRegistration.then(function (reg) {
+                if (!reg) return;
+                var setAccount = currentAccountId
+                    ? postAccountMessage('BF_PUSH_ACCOUNT', currentAccountId).catch(function () { return null; })
+                    : Promise.resolve(null);
+                return setAccount.then(function (saved) {
+                    if (saved === false) return;
+                    return syncExistingToken(reg);
+                });
+            });
         }
-        navigator.serviceWorker && navigator.serviceWorker.addEventListener('controllerchange', function () {
+        canRegisterServiceWorker() && navigator.serviceWorker.addEventListener('controllerchange', function () {
             window.location.reload();
         });
     }

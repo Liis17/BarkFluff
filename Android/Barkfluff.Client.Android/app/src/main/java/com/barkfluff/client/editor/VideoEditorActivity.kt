@@ -1,5 +1,8 @@
 package com.barkfluff.client.editor
 
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.DeferredCreateTeardown
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,6 +13,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -37,6 +41,12 @@ class VideoEditorActivity : AppCompatActivity() {
 
     private val allUris = mutableListOf<Uri>()
     private val selectedUris = mutableListOf<Uri>()
+    private var restoredPage = 0
+    private var restoredPlaybackPositionMs = 0L
+    private var restorePlaybackPosition = false
+    private var restoredPlaybackUri: Uri? = null
+    private var boundUri: Uri? = null
+    private val failedUris = mutableSetOf<Uri>()
 
     private var player: ExoPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -58,6 +68,12 @@ class VideoEditorActivity : AppCompatActivity() {
         const val EXTRA_RESULT_URIS = "result_uris"
         const val EXTRA_RESULT_CAPTION = "result_caption"
         const val EXTRA_RESULT_SEND = "result_send"
+        private const val STATE_ALL_URIS = "video_editor_all_uris"
+        private const val STATE_SELECTED_URIS = "video_editor_selected_uris"
+        private const val STATE_PAGE = "video_editor_page"
+        private const val STATE_CAPTION = "video_editor_caption"
+        private const val STATE_PLAY_POSITION = "video_editor_play_position"
+        private const val STATE_SPECS = "video_editor_specs"
 
         fun newIntent(
             context: Context,
@@ -76,11 +92,22 @@ class VideoEditorActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityVideoEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        readIntent()
+        restorePlaybackPosition = savedInstanceState != null
+        restoredPlaybackPositionMs = savedInstanceState?.getLong(STATE_PLAY_POSITION) ?: 0L
+        restoredPage = savedInstanceState?.getInt(STATE_PAGE) ?: 0
+        savedInstanceState?.getParcelableArrayList<Bundle>(STATE_SPECS)
+            ?.mapNotNull(::videoSpecFromState)
+            ?.let(VideoEditCache::restore)
+        readIntent(savedInstanceState)
         applyInsets()
         setupPlayer()
         setupViewPager()
@@ -91,14 +118,16 @@ class VideoEditorActivity : AppCompatActivity() {
         setupBackPress()
     }
 
-    private fun readIntent() {
-        val all: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    private fun readIntent(savedInstanceState: Bundle?) {
+        val all: ArrayList<Uri>? = savedInstanceState?.getParcelableArrayList(STATE_ALL_URIS)
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra(EXTRA_ALL_URIS, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra(EXTRA_ALL_URIS)
         }
-        val pre: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val pre: ArrayList<Uri>? = savedInstanceState?.getParcelableArrayList(STATE_SELECTED_URIS)
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra(EXTRA_PRESELECTED_URIS, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
@@ -117,9 +146,29 @@ class VideoEditorActivity : AppCompatActivity() {
         }
         allUris.addAll(all)
         pre?.let { selectedUris.addAll(it) }
-        if (!selectedUris.contains(start)) selectedUris.add(start)
+        if (savedInstanceState == null && !selectedUris.contains(start)) selectedUris.add(start)
 
-        binding.captionEditText.setText(intent.getStringExtra(EXTRA_CAPTION) ?: "")
+        binding.captionEditText.setText(
+            savedInstanceState?.getString(STATE_CAPTION) ?: intent.getStringExtra(EXTRA_CAPTION).orEmpty(),
+        )
+        if (savedInstanceState != null && allUris.isNotEmpty()) {
+            restoredPage = restoredPage.coerceIn(0, allUris.lastIndex)
+            restoredPlaybackUri = allUris.getOrNull(restoredPage)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
+        outState.putParcelableArrayList(STATE_ALL_URIS, ArrayList(allUris))
+        outState.putParcelableArrayList(STATE_SELECTED_URIS, ArrayList(selectedUris))
+        outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
+        outState.putString(STATE_CAPTION, binding.captionEditText.text?.toString().orEmpty())
+        outState.putLong(STATE_PLAY_POSITION, player?.currentPosition ?: 0L)
+        outState.putParcelableArrayList(STATE_SPECS, ArrayList(VideoEditCache.snapshot().map(::videoSpecToState)))
+        super.onSaveInstanceState(outState)
     }
 
     private fun applyInsets() {
@@ -151,11 +200,14 @@ class VideoEditorActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_START_URI)
         }
-        val idx = start?.let { allUris.indexOf(it) } ?: 0
+        val idx = if (restorePlaybackPosition) restoredPage else start?.let { allUris.indexOf(it) } ?: 0
         binding.viewPager.setCurrentItem(idx.coerceAtLeast(0), false)
 
         binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
+                if (restoredPlaybackUri != allUris.getOrNull(position)) {
+                    restorePlaybackPosition = false
+                }
                 bindPlayerToPage(position)
                 updateTopBar()
             }
@@ -171,6 +223,12 @@ class VideoEditorActivity : AppCompatActivity() {
         val vh = rv.findViewHolderForAdapterPosition(position) as? PagerAdapter.PageVh
         val p = player ?: return
         vh?.binding?.playerView?.player = p
+
+        if (boundUri == uri) {
+            updateTopBar()
+            return
+        }
+        boundUri = uri
 
         val spec = VideoEditCache.get(uri) ?: EditedVideoSpec(uri = uri)
         binding.compress480pSwitch.setOnCheckedChangeListener(null)
@@ -189,18 +247,36 @@ class VideoEditorActivity : AppCompatActivity() {
         }
         p.setMediaItem(mediaItemBuilder.build())
         p.prepare()
-        p.playWhenReady = true
+        p.playWhenReady = !restorePlaybackPosition
 
         // Установим продолжительность в trimmer когда плеер прочитает метаданные
         p.addListener(object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == androidx.media3.common.Player.STATE_READY) {
                     val duration = p.duration.coerceAtLeast(0L)
-                    binding.trimmer.setVideo(uri, duration)
+                    val restoredSpec = VideoEditCache.get(uri) ?: EditedVideoSpec(uri = uri)
+                    binding.trimmer.setVideo(
+                        uri,
+                        duration,
+                        startMs = restoredSpec.trimStartMs,
+                        endMs = restoredSpec.trimEndMs,
+                    )
+                    if (restorePlaybackPosition && restoredPlaybackUri == uri) {
+                        p.seekTo(restoredPlaybackPositionMs.coerceIn(0L, duration))
+                        p.playWhenReady = false
+                        restorePlaybackPosition = false
+                    }
                     // НЕ записываем trimEndMs=duration в кеш — оставляем -1 чтобы Transformer
                     // не пытался клиппить до конца файла (frame-drift в последней секунде).
                     p.removeListener(this)
                 }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (failedUris.add(uri)) {
+                    Toast.makeText(this@VideoEditorActivity, R.string.media_load_failed, Toast.LENGTH_LONG).show()
+                }
+                p.removeListener(this)
             }
         })
     }
@@ -280,22 +356,46 @@ class VideoEditorActivity : AppCompatActivity() {
 
     private fun currentUri(): Uri? = allUris.getOrNull(binding.viewPager.currentItem)
 
+    private fun videoSpecToState(spec: EditedVideoSpec): Bundle = Bundle().apply {
+        putString("uri", spec.uri.toString())
+        putLong("trim_start_ms", spec.trimStartMs)
+        putLong("trim_end_ms", spec.trimEndMs)
+        putBoolean("compress_to_480p", spec.compressTo480p)
+    }
+
+    private fun videoSpecFromState(state: Bundle): EditedVideoSpec? =
+        state.getString("uri")?.let(Uri::parse)?.let { uri ->
+            EditedVideoSpec(
+                uri = uri,
+                trimStartMs = state.getLong("trim_start_ms"),
+                trimEndMs = state.getLong("trim_end_ms", -1L),
+                compressTo480p = state.getBoolean("compress_to_480p", true),
+            )
+        }
+
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         mainHandler.post(playPositionTicker)
     }
 
     override fun onPause() {
         super.onPause()
+        if (AppLockGate.isDeferredCreate(this)) return
         mainHandler.removeCallbacks(playPositionTicker)
         player?.pause()
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        mainHandler.removeCallbacks(playPositionTicker)
-        player?.release()
-        player = null
+        DeferredCreateTeardown.run(
+            isDeferredCreate = { AppLockGate.isDeferredCreate(this) },
+            superOnDestroy = { super.onDestroy() },
+            cleanup = {
+                mainHandler.removeCallbacks(playPositionTicker)
+                player?.release()
+                player = null
+            },
+        )
     }
 
     private fun finishWithResult(send: Boolean) {

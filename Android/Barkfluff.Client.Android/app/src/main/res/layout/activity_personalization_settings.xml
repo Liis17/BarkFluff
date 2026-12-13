@@ -20,7 +20,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="64dp"
-            app:navigationIcon="@drawable/ic_back"
+            app:navigationIcon="@drawable/icon_back"
             app:navigationIconTint="?attr/colorOnSurface"
             app:title="@string/personalization_settings_title"
             app:titleTextAppearance="@style/TextAppearance.Barkfluff.Settings2A.Title"
@@ -102,12 +102,13 @@
 
                     </androidx.constraintlayout.widget.ConstraintLayout>
 
-                    <!-- Аватар: перекрывает нижнюю половину постера (marginTop = -60dp) -->
                     <FrameLayout
-                        android:layout_width="120dp"
-                        android:layout_height="120dp"
+                        android:layout_width="124dp"
+                        android:layout_height="124dp"
                         android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="-60dp">
+                        android:layout_marginTop="-78dp"
+                        android:padding="2dp"
+                        android:background="@drawable/bg_poster_avatar">
 
                         <com.google.android.material.imageview.ShapeableImageView
                             android:id="@+id/profilePreviewAvatarImage"
@@ -132,44 +133,18 @@
 
                     </FrameLayout>
 
-                    <!-- Небольшой отступ под аватаром -->
-                    <android.widget.Space
-                        android:layout_width="match_parent"
-                        android:layout_height="8dp" />
-
-                    <!-- Имя -->
-                    <TextView
-                        android:id="@+id/profilePreviewFullName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginBottom="2dp"
-                        android:textAppearance="?attr/textAppearanceTitleLarge"
-                        android:textColor="?attr/colorOnSurface" />
-
-                    <!-- @username -->
-                    <TextView
-                        android:id="@+id/profilePreviewUsername"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginBottom="12dp"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <!-- Кнопка установить новый постер -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/buttonSetPoster"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:text="@string/personalization_set_new_poster"
-                        app:icon="@drawable/ic_palette" />
-
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonSetPoster"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:text="@string/personalization_set_new_poster"
+                app:icon="@drawable/icon_personalization" />
 
             <android.widget.Space
                 android:layout_width="match_parent"
@@ -195,7 +170,7 @@
                     android:clipToPadding="true">
 
                     <!-- Фоновое изображение -->
-                    <ImageView
+                    <com.barkfluff.client.view.ChatBackgroundImageView
                         android:id="@+id/previewBackgroundImage"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
@@ -393,6 +368,7 @@
 
             <!-- ─── Тогл: Размыть фон + слайдер силы ─── -->
             <LinearLayout
+                android:id="@+id/blurControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_settings_item_middle"
@@ -477,6 +453,7 @@
 
             <!-- ─── Затемнение фона ─── -->
             <LinearLayout
+                android:id="@+id/dimControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_settings_item_bottom"
@@ -524,6 +501,35 @@
                 android:layout_width="match_parent"
                 android:layout_height="20dp" />
 
+            <LinearLayout
+                android:id="@+id/launcherIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_settings_item_single"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:drawableStart="@drawable/icon_personalization"
+                    android:drawableTint="@color/profile_settings_icon"
+                    android:drawablePadding="16dp"
+                    android:text="@string/settings_app_icon"
+                    android:textAppearance="@style/TextAppearance.Barkfluff.Profile.Item" />
+
+                <ImageView
+                    android:id="@+id/currentIcon"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:contentDescription="@null" />
+            </LinearLayout>
+
             <!-- ══════════════════════════════════════════════
                  БЛОК 2.1 — Папки
             ══════════════════════════════════════════════ -->
@@ -536,46 +542,28 @@
                 android:text="@string/personalization_folders"
                 android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section" />
 
-            <!-- ─── Тогл: Компактные папки ─── -->
+            <!-- ─── Стиль вкладок папок: выбор с мини-превью ─── -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="58dp"
                 android:background="@drawable/bg_settings_item_top"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:paddingHorizontal="20dp"
-                android:paddingVertical="8dp">
+                android:paddingVertical="12dp">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/personalization_compact_folders"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/profile_settings_on_surface" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/personalization_compact_folders_subtitle"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="@color/profile_settings_on_surface_variant" />
-
-                </LinearLayout>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchCompactFolders"
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    app:thumbTint="@color/settings_switch_thumb"
-                    app:trackTint="@color/settings_switch_track" />
+                    android:text="@string/personalization_folder_tab_style"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/profile_settings_on_surface" />
+
+                <GridLayout
+                    android:id="@+id/folderTabStyleOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:columnCount="2" />
 
             </LinearLayout>
 
@@ -583,52 +571,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="3dp" />
 
-            <!-- ─── Тогл: Убрать обводку у папок ─── -->
-            <LinearLayout
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchShowEmptyFolders"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="58dp"
+                android:layout_marginBottom="3dp"
                 android:background="@drawable/bg_settings_item_middle"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
+                android:minHeight="58dp"
                 android:paddingHorizontal="20dp"
-                android:paddingVertical="8dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/personalization_folder_tabs_no_outline"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/profile_settings_on_surface" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/personalization_folder_tabs_no_outline_subtitle"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="@color/profile_settings_on_surface_variant" />
-
-                </LinearLayout>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchFolderTabsNoOutline"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    app:thumbTint="@color/settings_switch_thumb"
-                    app:trackTint="@color/settings_switch_track" />
-
-            </LinearLayout>
-
-            <android.widget.Space
-                android:layout_width="match_parent"
-                android:layout_height="3dp" />
+                android:text="@string/show_empty_folders"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/profile_settings_on_surface" />
 
             <!-- ─── Тогл: Убирать чаты папок из «Все чаты» ─── -->
             <LinearLayout
@@ -859,13 +812,14 @@
                 <!-- Превью стикера на фоне чата: тот же фон, размытие и затемнение, что и в превью сообщений. -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
-                    android:layout_height="260dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="260dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainer"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
-                <ImageView
+                <com.barkfluff.client.view.ChatBackgroundImageView
                     android:id="@+id/stickerPreviewBackgroundImage"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
@@ -878,15 +832,16 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
 
-                <FrameLayout
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
                     android:padding="12dp">
 
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="top|start"
+                        android:layout_gravity="start"
                         android:layout_marginEnd="56dp"
                         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                         app:cardCornerRadius="@dimen/shape_corner_large_increased"
@@ -924,7 +879,8 @@
                     <FrameLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="bottom|end"
+                        android:layout_gravity="end"
+                        android:layout_marginTop="8dp"
                         android:padding="4dp">
 
                         <com.google.android.material.imageview.ShapeableImageView
@@ -953,7 +909,7 @@
 
                     </FrameLayout>
 
-                </FrameLayout>
+                </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>
 
@@ -990,6 +946,67 @@
                     android:value="160"
                     android:valueFrom="96"
                     android:valueTo="240" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/sticker_tabs_title"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/profile_settings_on_surface" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/stickerTabsToggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsBottom"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_bottom"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsSide"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_side"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsTop"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_top"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
+
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <com.barkfluff.client.stickers.StickerTabsPreview
+                    android:id="@+id/stickerTabsPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="180dp"
+                    android:layout_marginTop="12dp"
+                    android:importantForAccessibility="no" />
 
             </LinearLayout>
 
@@ -1047,7 +1064,7 @@
                     android:layout_height="48dp"
                     android:text="@string/personalization_add_background"
                     android:textAllCaps="false"
-                    app:icon="@drawable/ic_add"
+                    app:icon="@drawable/icon_add"
                     app:iconGravity="textStart"
                     app:cornerRadius="@dimen/shape_corner_full" />
 

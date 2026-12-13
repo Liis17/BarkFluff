@@ -5,7 +5,11 @@ using Grpc.Core;
 
 namespace BarkFluff.Federation.Host;
 
-public sealed class FederationS2SApiService(FederationS2SApiHandler handler)
+public sealed class FederationS2SApiService(
+    FederationS2SApiHandler handler,
+    FetchFileHandler fetchFileHandler,
+    GetUserProfileHandler getUserProfileHandler,
+    DeliverEventsHandler deliverEventsHandler)
     : FederationS2SApi.FederationS2SApiBase
 {
     public override Task<PingResponse> Ping(PingRequest request, ServerCallContext context)
@@ -15,7 +19,7 @@ public sealed class FederationS2SApiService(FederationS2SApiHandler handler)
         => handler.SubscribePresence(request, responseStream, context);
 
     public override Task FetchFile(FetchFileRequest request, IServerStreamWriter<FetchFileChunk> responseStream, ServerCallContext context)
-        => handler.FetchFile(request, responseStream, context);
+        => fetchFileHandler.FetchFile(request, responseStream, context);
 
     public override Task<DeliverTypingResponse> DeliverTyping(DeliverTypingRequest request, ServerCallContext context)
         => handler.DeliverTyping(request, context);
@@ -24,8 +28,8 @@ public sealed class FederationS2SApiService(FederationS2SApiHandler handler)
         => handler.GetServerKeys(request, context);
 
     public override Task<GetUserProfileResponse> GetUserProfile(GetUserProfileRequest request, ServerCallContext context)
-        => handler.GetUserProfile(request, context);
+        => getUserProfileHandler.GetUserProfile(request, context);
 
     public override Task<DeliverEventsResponse> DeliverEvents(DeliverEventsRequest request, ServerCallContext context)
-        => handler.DeliverEvents(request, context);
+        => deliverEventsHandler.DeliverEvents(request, context);
 }

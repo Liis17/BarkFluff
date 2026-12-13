@@ -8,7 +8,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.messages.MessagesApiOuterClass
 import barkfluff.shared.Shared
-import coil.load
 import coil.dispose
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemAttachmentFileBinding
@@ -17,11 +16,11 @@ import com.barkfluff.client.databinding.ItemProfileVoiceBinding
 import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.voice.VoicePlaybackSpeed
 import com.barkfluff.client.utils.FileMediaUrl
-import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.ImageLoadHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +133,9 @@ class AttachmentPreviewAdapter(
             val attachment = item.attachment
             val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
             binding.previewImageView.visibility = View.VISIBLE
-            binding.previewImageView.setImageResource(R.drawable.ic_image_placeholder)
+            binding.previewImageView.setRenderEffect(null)
+            binding.previewImageView.setImageResource(R.drawable.bg_media_placeholder)
+            binding.galleryDownloadProgress.setOnClickListener { autoDownloadViews?.cancelDownload(binding.root) }
             binding.fileIconContainer.visibility = View.GONE
             binding.videoIndicator.visibility = if (isVideo) View.VISIBLE else View.GONE
             binding.galleryDownloadIcon.visibility = View.VISIBLE
@@ -143,22 +144,25 @@ class AttachmentPreviewAdapter(
 
             if (attachment.type == Shared.MessageAttachmentType.STICKER) {
                 binding.galleryDownloadIcon.visibility = View.GONE
-                viewOperations.launch(binding.previewImageView) {
-                    val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
-                    val url = directUrl.ifBlank {
-                        withContext(Dispatchers.IO) { getFileUrl(attachment.previewFileId.ifBlank { attachment.fileId }) }.orEmpty()
-                    }
-                    if (url.isNotBlank()) {
-                        binding.previewImageView.load(url, AvatarLoader.getImageLoader(binding.root.context))
-                    }
-                }
+                val stickerId = attachment.previewFileId.ifBlank { attachment.fileId }
+                val directUrl = FileMediaUrl.rewrite(binding.root.context, attachment.previewUrl)
+                ImageLoadHelper.loadByFileId(binding.previewImageView, stickerId, getUrlCallback = {
+                    directUrl.ifBlank { getFileUrl(stickerId) }.orEmpty()
+                })
             } else {
-                viewOperations.launch(binding.previewImageView) {
-                    if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
-                        binding.galleryDownloadIcon.visibility = View.GONE
+                var previewRequested = false
+                fun showPreview() {
+                    if (previewRequested) return
+                    previewRequested = true
+                    viewOperations.launch(binding.previewImageView) {
+                        if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
+                            binding.galleryDownloadIcon.visibility = View.GONE
+                        }
                     }
                 }
+                if (autoDownloadViews == null) showPreview()
                 autoDownloadViews?.bind(binding.root, attachment) { state ->
+                    if (state !is AttachmentDownloadState.Cached) showPreview()
                     when (state) {
                         is AttachmentDownloadState.Cached -> {
                             viewOperations.cancel(binding.previewImageView)
@@ -170,8 +174,8 @@ class AttachmentPreviewAdapter(
                         is AttachmentDownloadState.Downloading -> {
                             binding.galleryDownloadIcon.visibility = View.GONE
                             binding.galleryDownloadProgress.visibility = View.VISIBLE
-                            binding.galleryDownloadProgress.progress = state.progress
                             binding.galleryDownloadProgress.isIndeterminate = state.progress == 0
+                            binding.galleryDownloadProgress.progress = state.progress
                             binding.root.stateDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
                         }
                         AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> {
@@ -208,13 +212,14 @@ class AttachmentPreviewAdapter(
                 binding.fileSizeTextView.visibility = View.GONE
             }
 
+            binding.galleryFileProgress.setOnClickListener { autoDownloadViews?.cancelDownload(binding.root) }
             autoDownloadViews?.bind(binding.root, attachment) { state ->
                 binding.galleryFileProgress.visibility = if (state is AttachmentDownloadState.Downloading) View.VISIBLE else View.GONE
                 binding.galleryFileDownloadIcon.visibility = if (state == AttachmentDownloadState.Waiting || state == AttachmentDownloadState.Failed) View.VISIBLE else View.GONE
                 if (state is AttachmentDownloadState.Downloading) {
-                    binding.galleryFileProgress.progress = state.progress
                     binding.galleryFileProgress.isIndeterminate = state.progress == 0
-                    binding.galleryFileProgress.contentDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
+                    binding.galleryFileProgress.progress = state.progress
+                    binding.galleryFileProgress.stateDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
                 binding.root.stateDescription = binding.root.context.getString(when (state) {
                     is AttachmentDownloadState.Cached -> R.string.cd_open_file
@@ -270,20 +275,20 @@ class AttachmentPreviewAdapter(
                 val playing = active && state.isPlaying
                 val duration = if (active) state.durationMillis else cachedDuration
                 val position = if (active) state.positionMillis else 0L
-                val cached = FileCache.getFile(fileId) != null
+                val cached = downloadState is AttachmentDownloadState.Cached
                 val downloading = manualDownloading || downloadState is AttachmentDownloadState.Downloading
                 binding.galleryVoiceProgress.visibility = if (downloading) View.VISIBLE else View.GONE
                 binding.galleryVoiceProgress.isIndeterminate = manualDownloading || (downloadState as? AttachmentDownloadState.Downloading)?.progress == 0
                 if (downloadState is AttachmentDownloadState.Downloading && !manualDownloading) {
                     binding.galleryVoiceProgress.progress = (downloadState as AttachmentDownloadState.Downloading).progress
-                    binding.galleryVoiceProgress.contentDescription = context.getString(R.string.cd_auto_download_progress, (downloadState as AttachmentDownloadState.Downloading).progress)
+                    binding.galleryVoiceProgress.stateDescription = context.getString(R.string.cd_auto_download_progress, (downloadState as AttachmentDownloadState.Downloading).progress)
                 }
                 binding.playButton.isEnabled = !downloading
                 binding.playIcon.visibility = if (downloading) View.INVISIBLE else View.VISIBLE
                 binding.playIcon.setImageResource(when {
-                    playing -> R.drawable.ic_pause
-                    active || cached -> R.drawable.ic_play_arrow
-                    else -> R.drawable.ic_download
+                    playing -> R.drawable.icon_pause
+                    active || cached -> R.drawable.icon_play
+                    else -> R.drawable.icon_download
                 })
                 binding.playButton.contentDescription = context.getString(when {
                     playing -> R.string.cd_pause
@@ -317,7 +322,6 @@ class AttachmentPreviewAdapter(
                 }
             }
 
-            FileCache.getFile(fileId)?.let(::loadWaveform)
             autoDownloadViews?.bind(binding.root, item.attachment) { state ->
                 downloadState = state
                 if (state is AttachmentDownloadState.Cached) loadWaveform(state.file)
@@ -325,6 +329,12 @@ class AttachmentPreviewAdapter(
                 render(playback.state.value)
             }
             viewOperations.launch(binding.root) { playback.state.collect(::render) }
+            binding.galleryVoiceProgress.setOnClickListener {
+                autoDownloadViews?.cancelDownload(binding.root)
+                viewOperations.cancel(binding.playButton)
+                manualDownloading = false
+                render(playback.state.value)
+            }
             binding.playButton.setOnClickListener {
                 val state = playback.state.value
                 if (state.track?.fileId == fileId) {
@@ -342,8 +352,9 @@ class AttachmentPreviewAdapter(
                             android.widget.Toast.makeText(context, R.string.profile_download_failed, android.widget.Toast.LENGTH_SHORT).show()
                             return@launch
                         }
+                        downloadState = AttachmentDownloadState.Cached(file)
                         loadWaveform(file)
-                        val sender = if (item.senderId == GlobalParam(context).userId) context.getString(R.string.voice_sender_you)
+                        val sender = if (isLocalSender(item.senderId, GlobalParam(context).userId)) context.getString(R.string.voice_sender_you)
                             else withTimeoutOrNull(1_000L) { resolveSender(item.senderId) }.orEmpty()
                                 .ifBlank { context.getString(R.string.group_member_id, item.senderId) }
                         playback.play(AudioTrack(fileId, playbackChatId, playbackChatTitle, sender, item.messageId, voice,

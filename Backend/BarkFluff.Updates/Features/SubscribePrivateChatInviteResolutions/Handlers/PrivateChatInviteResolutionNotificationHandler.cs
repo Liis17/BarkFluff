@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribePrivateChatInviteResolutions.Handl
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 
 using MediatR;
 
@@ -36,22 +37,18 @@ public class PrivateChatInviteResolutionNotificationHandler : INotificationHandl
             Accepted = notification.Accepted
         };
 
-        var tasks = streams.Select(stream => Task.Run(async () =>
-        {
-            try
-            {
-                await stream.WriteAsync(evt, cancellationToken);
-                _metrics.Increment("private_chat_invite_resolutions_broadcast");
-            }
-            catch (Exception ex)
+        await StreamBroadcast.SendAsync(
+            streams,
+            subscription => subscription,
+            subscription => subscription.WriteAsync(evt, cancellationToken),
+            _ => _metrics.Increment("private_chat_invite_resolutions_broadcast"),
+            (_, exception) =>
             {
                 _metrics.Increment("private_chat_invite_resolutions_broadcast_errors");
-                _logger.LogWarning(ex,
+                _logger.LogWarning(exception,
                     "Не удалось отправить resolution приватного чата {ChatId} инициатору {UserId}",
                     notification.ChatId, notification.InviterUserId);
-            }
-        }, cancellationToken)).ToArray();
-
-        await Task.WhenAll(tasks);
+            },
+            cancellationToken);
     }
 }

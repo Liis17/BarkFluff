@@ -1,4 +1,5 @@
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.BackgroundServices;
 using BarkFluff.GrpcServer.Tracing;
 using System.Diagnostics;
 using BarkFluff.Messages.Persistence;
@@ -52,6 +53,123 @@ public class MessagesStorageOutboxRelationalTests
     }
 
     [Fact]
+    public async Task AddMessageWithOutboxAsync_WakesDispatcherAfterOwnedTransactionCommits()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await storage.AddMessageWithOutboxAsync(
+            CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_AmbientTransactionWakesOnlyAfterCommit()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var tracker = new MessageOutboxWriteTracker();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(
+                new MessageOutboxSaveChangesInterceptor(tracker),
+                new MessageOutboxTransactionInterceptor(tracker, wakeSignal))
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await storage.AddMessageWithOutboxAsync(
+                CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+            wakeSignal.TryConsumeWake().Should().BeFalse();
+            await transaction.CommitAsync();
+        }
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_AmbientRollbackDoesNotWake()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var wakeSignal = new MessageOutboxWakeSignal();
+        var tracker = new MessageOutboxWriteTracker();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(
+                new MessageOutboxSaveChangesInterceptor(tracker),
+                new MessageOutboxTransactionInterceptor(tracker, wakeSignal))
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context), wakeSignal);
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await storage.AddMessageWithOutboxAsync(
+                CreateMessage(Guid.NewGuid()), _ => new NewMessageEvent(), CancellationToken.None);
+            wakeSignal.TryConsumeWake().Should().BeFalse();
+            await transaction.RollbackAsync();
+        }
+
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+        context.ChangeTracker.Clear();
+        (await context.Messages.CountAsync()).Should().Be(0);
+        (await context.MessageOutbox.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public void MessageOutboxWakeSignal_CoalescesPendingWrites()
+    {
+        var wakeSignal = new MessageOutboxWakeSignal();
+
+        for (var index = 0; index < 1000; index++)
+            wakeSignal.Wake();
+
+        wakeSignal.TryConsumeWake().Should().BeTrue();
+        wakeSignal.TryConsumeWake().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EnqueueReliableChatPushAsync_DeduplicatesEventAndMessageAndDistinctPositiveAudience()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection).Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var storage = new MessagesStorage(context, new ChatsStorage(context));
+        var eventId = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+        const long messageId = 51;
+        var payload = new byte[] { 1, 2, 3 };
+
+        await storage.EnqueueReliableChatPushAsync(
+            eventId, chatId, messageId, payload, DateTimeOffset.UtcNow, [1, 1, 2, 0, -1]);
+        await storage.EnqueueReliableChatPushAsync(
+            eventId, chatId, messageId, payload, DateTimeOffset.UtcNow, [1, 2]);
+        await storage.EnqueueReliableChatPushAsync(
+            Guid.NewGuid(), chatId, messageId, payload, DateTimeOffset.UtcNow, [3]);
+
+        var persisted = await context.ReliableChatPushMessages.Include(message => message.Recipients).SingleAsync();
+        persisted.EventId.Should().Be(eventId);
+        persisted.MessagePayload.Should().Equal(payload);
+        persisted.Recipients.Select(recipient => recipient.UserId).Should().BeEquivalentTo([1L, 2L]);
+    }
+
+    [Fact]
     public async Task AddMessageWithOutboxAsync_WhenEventCreationFails_RollsBackMessage()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -71,6 +189,50 @@ public class MessagesStorageOutboxRelationalTests
 
         await action.Should().ThrowAsync<InvalidOperationException>();
         context.ChangeTracker.Clear();
+        (await context.Messages.CountAsync()).Should().Be(0);
+        (await context.MessageOutbox.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AddMessageWithOutboxAsync_WhenFirstFederatedEventCreationFails_RollsBackChatMessageAndOutbox()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new MessagesContext(options);
+        await context.Database.EnsureCreatedAsync();
+        var chatsStorage = new ChatsStorage(context);
+        var storage = new MessagesStorage(context, chatsStorage);
+        var localUuid = Guid.NewGuid();
+        var remoteUuid = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+        var message = CreateMessage(Guid.NewGuid());
+        message.ChatId = chatId;
+        var (uuidLow, uuidHigh) = BarkFluff.Messages.Features.Federation.FederatedUuidPair.Normalize(localUuid, remoteUuid);
+
+        var action = async () => await storage.AddMessageWithOutboxAsync(
+            message,
+            _ => throw new InvalidOperationException("Cannot create first federated event"),
+            CancellationToken.None,
+            async cancellationToken =>
+            {
+                await chatsStorage.CreateFederatedChatAsync(
+                    chatId,
+                    42,
+                    localUuid,
+                    remoteUuid,
+                    "peer.test",
+                    uuidLow,
+                    uuidHigh,
+                    cancellationToken);
+            });
+
+        await action.Should().ThrowAsync<InvalidOperationException>();
+        context.ChangeTracker.Clear();
+        (await context.Chats.CountAsync()).Should().Be(0);
+        (await context.ChatMembers.CountAsync()).Should().Be(0);
         (await context.Messages.CountAsync()).Should().Be(0);
         (await context.MessageOutbox.CountAsync()).Should().Be(0);
     }

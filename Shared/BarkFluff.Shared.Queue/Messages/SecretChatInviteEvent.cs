@@ -19,4 +19,7 @@ public class SecretChatInviteEvent
     public byte[] InitialEnvelope { get; set; } = Array.Empty<byte>();
 
     public DateTime SentAt { get; set; }
+
+    /// <summary>Группа инвайтов на все устройства получателя; пусто для одиночного инвайта.</summary>
+    public string InviteGroupId { get; set; } = string.Empty;
 }

@@ -34,6 +34,12 @@ public class PushNotificationSchedulerHandler : INotificationHandler<NewMessageN
 
     public async Task Handle(NewMessageNotification notification, CancellationToken cancellationToken)
     {
+        if (notification.PushDeliveryVersion > 0)
+        {
+            _metrics.Increment("reliable_chat_push_legacy_push_suppressed");
+            return;
+        }
+
         // Получатели - все участники чата кроме отправителя
         var recipients = notification.Members
             .Where(id => id != notification.Message.SenderId)

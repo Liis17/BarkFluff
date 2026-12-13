@@ -1,5 +1,6 @@
 package com.barkfluff.client.adapter
 
+import com.barkfluff.client.SecretInviteText
 import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.utils.showSavedMessagesAvatar
 import android.content.res.ColorStateList
@@ -16,9 +17,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.shape.ShapeAppearanceModel
 import barkfluff.shared.Shared
 import com.barkfluff.client.R
+import com.barkfluff.client.badges.PrimaryBadgeView
 import com.barkfluff.client.databinding.ItemChatBinding
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
+import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.MarkdownRenderer
 import java.text.SimpleDateFormat
@@ -26,12 +29,33 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** Строка секретного чата: локальная, без серверного чата. Жесты и меню чата для неё не действуют. */
+data class SecretChatListRow(
+    val chatId: String,
+    val peerUserId: Long,
+    val kind: SecretChatRowKind,
+    /** Для входящего приглашения — ID инвайта; для остальных пусто. */
+    val inviteId: String,
+    /** Приветствие входящего приглашения; пусто, если его не было. */
+    val greeting: String,
+)
+
+enum class SecretChatRowKind { INCOMING_INVITE, OUTGOING_PENDING, ACCEPTED }
+
 class ChatAdapter(
     private val onChatClick: (ChatSummary) -> Unit,
-    private val getFileUrl: suspend (String) -> String?
+    private val getFileUrl: suspend (String) -> String?,
+    private val onChatLongClick: (ChatSummary) -> Unit = {},
+    private val onSecretRowClick: (SecretChatListRow) -> Unit = {},
+    private val onSecretAccept: (SecretChatListRow) -> Unit = {},
+    private val onSecretReject: (SecretChatListRow) -> Unit = {},
+    private val onSecretCancel: (SecretChatListRow) -> Unit = {},
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
+
+    /** Элемент списка по позиции для жестов и меню (без спейсера). */
+    fun displayItemAt(position: Int): ChatDisplayItem = getItem(position)
 
     data class ChatDisplayItem(
         val chatData: ChatSummary,
@@ -41,6 +65,8 @@ class ChatAdapter(
         val unreadGroupPosition: UnreadGroupPosition = UnreadGroupPosition.NONE,
         val isFooter: Boolean = false,
         val accountStatus: AccountStatus = AccountStatus.ACTIVE,
+        val secret: SecretChatListRow? = null,
+        val sendFailed: Boolean = false,
     )
 
     enum class UnreadGroupPosition { NONE, SINGLE, FIRST, MIDDLE, LAST }
@@ -114,16 +140,29 @@ class ChatAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: ChatDisplayItem) {
+            val secret = item.secret
+            if (secret != null) {
+                bindSecret(item, secret)
+                return
+            }
             val chat = item.chatData
 
-            // Непрочитанный чат крупнее и заметнее: своя форма, фон, аватар и типографика
-            applyUnreadStyle(item.unreadGroupPosition)
+            applyUnreadStyle(item.unreadGroupPosition, chat.countUnread > 0 || chat.markedUnread)
+            // Переиспользованная строка секретного инвайта не должна сохранить кнопки
+            binding.secretInviteActions.visibility = View.GONE
 
             // Название чата
             val savedMessages = chat.isSavedMessages(currentUserId)
             binding.chatTitle.text = if (savedMessages) binding.root.context.getString(R.string.saved_messages_title) else item.displayTitle.trim()
             val isPrivateChat = chat.chatType == Shared.ChatType.CHAT_TYPE_PRIVATE
             binding.privateChatLock.visibility = if (isPrivateChat) View.VISIBLE else View.GONE
+            binding.privateChatLock.contentDescription = null
+            val badgeUserId = item.otherUserId.takeIf {
+                !savedMessages && !chat.isGroupChat && item.accountStatus == AccountStatus.ACTIVE
+            } ?: 0L
+            PrimaryBadgeView.bind(binding.chatPrimaryBadge, badgeUserId)
+            binding.chatPinnedIcon.visibility = if (chat.pinned) View.VISIBLE else View.GONE
+            binding.chatMutedIcon.visibility = if (chat.muted) View.VISIBLE else View.GONE
 
             // Аватар через AvatarLoader с fileId
             if (savedMessages) {
@@ -188,20 +227,37 @@ class ChatAdapter(
                 binding.messageTime.visibility = View.GONE
             }
 
-            // Непрочитанные
-            if (chat.countUnread > 0) {
-                binding.unreadBadgeCard.visibility = View.VISIBLE
-                binding.unreadBadge.text = when {
-                    chat.countUnread > 99 -> "99+"
-                    else -> chat.countUnread.toString()
+            if (item.sendFailed) {
+                binding.lastMessage.setText(R.string.outgoing_queue_failed)
+                binding.lastMessage.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    binding.root, androidx.appcompat.R.attr.colorError
+                ))
+                binding.lastMessage.visibility = View.VISIBLE
+                binding.privatePreviewSkeleton.visibility = View.GONE
+            }
+
+            // Непрочитанные: счётчик, либо точка для отметки «непрочитанный» без сообщений
+            when {
+                chat.countUnread > 0 -> {
+                    bindUnreadBadgeSize(dot = false)
+                    binding.unreadBadgeCard.visibility = View.VISIBLE
+                    binding.unreadBadge.visibility = View.VISIBLE
+                    binding.unreadBadge.text = when {
+                        chat.countUnread > 99 -> "99+"
+                        else -> chat.countUnread.toString()
+                    }
                 }
-            } else {
-                binding.unreadBadgeCard.visibility = View.GONE
+                chat.markedUnread -> {
+                    bindUnreadBadgeSize(dot = true)
+                    binding.unreadBadgeCard.visibility = View.VISIBLE
+                    binding.unreadBadge.visibility = View.GONE
+                }
+                else -> binding.unreadBadgeCard.visibility = View.GONE
             }
 
             // Статус прочтения (галочки)
             val lastMsg = chat.lastMessage
-            if (!isPrivateChat && !chat.hasDraft && lastMsg != null && lastMsg.senderId == currentUserId) {
+            if (!isPrivateChat && !chat.hasDraft && lastMsg != null && isLocalSender(lastMsg.senderId, currentUserId)) {
                 val readByOthers = lastMsg.readBy.any { it != currentUserId }
                 if (readByOthers) {
                     binding.readStatus.setImageResource(R.drawable.ic_status_read)
@@ -216,17 +272,79 @@ class ChatAdapter(
             binding.root.setOnClickListener {
                 onChatClick(chat)
             }
+            binding.root.setOnLongClickListener {
+                onChatLongClick(chat)
+                true
+            }
         }
 
         /**
-         * Оформление строки по наличию непрочитанных: форма, фон, размер аватара и типографика
+         * Секретный чат в общем списке: замок вместо аватара-статуса, без превью сообщений, галочек и меню.
+         * Входящий инвайт показывает приветствие и кнопки; строка принятого чата открывает его.
+         */
+        private fun bindSecret(item: ChatDisplayItem, secret: SecretChatListRow) {
+            val context = binding.root.context
+            applyUnreadStyle(UnreadGroupPosition.NONE, false)
+            binding.chatTitle.text = item.displayTitle.trim()
+            binding.privateChatLock.visibility = View.VISIBLE
+            binding.privateChatLock.contentDescription = context.getString(R.string.secret_chat_icon_description)
+            PrimaryBadgeView.bind(binding.chatPrimaryBadge, 0L)
+            binding.chatPinnedIcon.visibility = View.GONE
+            binding.chatMutedIcon.visibility = View.GONE
+            AvatarLoader.loadByFileId(
+                imageView = binding.chatAvatar,
+                placeholderView = binding.chatAvatarPlaceholder,
+                fileId = null,
+                displayName = item.displayTitle,
+                userId = item.otherUserId,
+                size = 128
+            ) { null }
+            binding.privatePreviewSkeleton.visibility = View.GONE
+            binding.readStatus.visibility = View.GONE
+            binding.messageTime.visibility = View.GONE
+            binding.unreadBadgeCard.visibility = View.GONE
+            when (secret.kind) {
+                SecretChatRowKind.INCOMING_INVITE -> {
+                    binding.lastMessage.text = SecretInviteText.incomingLine(context, item.displayTitle, secret.greeting)
+                    binding.lastMessage.visibility = View.VISIBLE
+                }
+                SecretChatRowKind.OUTGOING_PENDING -> {
+                    binding.lastMessage.text = context.getString(R.string.secret_invite_waiting)
+                    binding.lastMessage.visibility = View.VISIBLE
+                }
+                SecretChatRowKind.ACCEPTED -> binding.lastMessage.visibility = View.GONE
+            }
+            binding.secretInviteActions.visibility =
+                if (secret.kind == SecretChatRowKind.INCOMING_INVITE) View.VISIBLE else View.GONE
+            binding.secretInviteAccept.setOnClickListener { onSecretAccept(secret) }
+            binding.secretInviteReject.setOnClickListener { onSecretReject(secret) }
+            binding.root.setOnClickListener { onSecretRowClick(secret) }
+            // Долгое нажатие отменяет только собственное ожидающее приглашение; остальные строки его поглощают.
+            binding.root.setOnLongClickListener {
+                if (secret.kind == SecretChatRowKind.OUTGOING_PENDING) onSecretCancel(secret)
+                true
+            }
+        }
+
+        /** Точка для «непрочитанного» — маленький круг; со счётчиком — обычная пилюля. */
+        private fun bindUnreadBadgeSize(dot: Boolean) {
+            val density = binding.root.resources.displayMetrics.density
+            val card = binding.unreadBadgeCard
+            card.updateLayoutParams<ViewGroup.LayoutParams> {
+                width = if (dot) (12 * density).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+                height = if (dot) (12 * density).toInt() else (26 * density).toInt()
+            }
+            card.minimumWidth = if (dot) 0 else (26 * density).toInt()
+        }
+
+        /**
+         * Оформление строки по наличию непрочитанных: форма, фон и типографика
          * (макет M3E, вариант 3).
          */
-        private fun applyUnreadStyle(groupPosition: UnreadGroupPosition) {
+        private fun applyUnreadStyle(groupPosition: UnreadGroupPosition, isUnread: Boolean) {
             val density = binding.root.resources.displayMetrics.density
             fun dp(value: Int) = (value * density).toInt()
 
-            val isUnread = groupPosition != UnreadGroupPosition.NONE
             val card = binding.chatCard
             val largeRadius = dp(if (isUnread) 28 else 20).toFloat()
             val smallRadius = dp(6).toFloat()
@@ -251,25 +369,14 @@ class ChatAdapter(
                     com.google.android.material.color.MaterialColors.getColor(
                         card, com.google.android.material.R.attr.colorPrimaryContainer
                     )
+                } else if (groupPosition != UnreadGroupPosition.NONE) {
+                    com.google.android.material.color.MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurfaceContainer)
                 } else {
                     Color.TRANSPARENT
                 }
             )
             card.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = when (groupPosition) {
-                    UnreadGroupPosition.FIRST, UnreadGroupPosition.MIDDLE -> dp(2)
-                    UnreadGroupPosition.SINGLE, UnreadGroupPosition.LAST -> dp(8)
-                    UnreadGroupPosition.NONE -> 0
-                }
-            }
-
-            val verticalPadding = dp(if (isUnread) 16 else 12)
-            binding.chatRow.setPadding(dp(18), verticalPadding, dp(18), verticalPadding)
-
-            val avatarSize = dp(if (isUnread) 58 else 50)
-            binding.avatarContainer.updateLayoutParams {
-                width = avatarSize
-                height = avatarSize
+                bottomMargin = dp(2)
             }
 
             val onPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
@@ -283,11 +390,11 @@ class ChatAdapter(
             )
             val secondaryColor = if (isUnread) onPrimaryContainer else onSurfaceVariant
 
-            binding.chatTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUnread) 17f else 16f)
-            binding.chatTitle.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 600 else 400, false)
+            binding.chatTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            binding.chatTitle.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 700 else 400, false)
             binding.chatTitle.setTextColor(if (isUnread) onPrimaryContainer else onSurface)
 
-            binding.lastMessage.typeface = Typeface.create(Typeface.SANS_SERIF, if (isUnread) 500 else 400, false)
+            binding.lastMessage.typeface = Typeface.SANS_SERIF
             binding.lastMessage.setTextColor(secondaryColor)
             binding.messageTime.setTextColor(secondaryColor)
             binding.readStatus.imageTintList = ColorStateList.valueOf(secondaryColor)
@@ -341,11 +448,16 @@ class ChatAdapter(
 internal fun assignUnreadGroupPositions(
     items: List<ChatAdapter.ChatDisplayItem>,
 ): List<ChatAdapter.ChatDisplayItem> = items.mapIndexed { index, item ->
-    if (item.isFooter || item.chatData.countUnread <= 0L) {
+    val pinned = item.chatData.pinned
+    fun belongsToGroup(row: ChatAdapter.ChatDisplayItem): Boolean =
+        !row.isFooter && row.secret == null && row.chatData.pinned == pinned &&
+            (pinned || row.chatData.countUnread > 0L || row.chatData.markedUnread)
+
+    if (!belongsToGroup(item)) {
         item.copy(unreadGroupPosition = ChatAdapter.UnreadGroupPosition.NONE)
     } else {
-        val previousUnread = index > 0 && !items[index - 1].isFooter && items[index - 1].chatData.countUnread > 0L
-        val nextUnread = index < items.lastIndex && !items[index + 1].isFooter && items[index + 1].chatData.countUnread > 0L
+        val previousUnread = index > 0 && belongsToGroup(items[index - 1])
+        val nextUnread = index < items.lastIndex && belongsToGroup(items[index + 1])
         val position = when {
             !previousUnread && !nextUnread -> ChatAdapter.UnreadGroupPosition.SINGLE
             !previousUnread -> ChatAdapter.UnreadGroupPosition.FIRST

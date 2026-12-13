@@ -6,7 +6,6 @@ using BarkFluff.Federation.Services;
 using BarkFluff.Federation.Tests.Infrastructure;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Federation;
-using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Onliner;
 using BarkFluff.Proto.Users;
@@ -58,16 +57,13 @@ public class DeliverTypingS2STests
             users.Object,
             messages.Object,
             onliner.Object,
-            context,
+            new OriginBlocklist(context),
             new FederationSwitch(configuration),
             new IncomingPresenceRegistry(),
             options,
-            new FakeFetchFileRateLimiter(),
-            Mock.Of<FilesServerApi.FilesServerApiClient>(),
             rateLimiter ?? new FakeTypingRateLimiter(),
             new TypingValidationCache(options),
             new MetricsCollector(),
-            new FakeChatCreatedQuotaLimiter(),
             NullLogger<FederationS2SApiHandler>.Instance);
 
         return new Harness(service, context, messages, users, onliner);

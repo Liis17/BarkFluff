@@ -59,7 +59,7 @@ public class PrekeyPostgresTests
         {
             await start.Task;
             await using var context = database.CreateContext();
-            return await new UsersStorage(context).ClaimAccountsForDeletion(10, CancellationToken.None);
+            return await new AccountDeletionStorage(context).ClaimAccountsForDeletion(10, CancellationToken.None);
         }
     }
 

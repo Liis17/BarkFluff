@@ -7,6 +7,12 @@ public class NewMessageEvent
     /// <summary>Стабильный ID outbox-события для корреляции at-least-once доставки.</summary>
     public Guid EventId { get; set; }
 
+    /// <summary>Версия отдельной durable push-доставки. Ноль оставляет событие в legacy-пути Updates.</summary>
+    public int PushDeliveryVersion { get; set; }
+
+    /// <summary>Локальное время создания события на origin-ноде; не заменяет федеративный SentAt.</summary>
+    public DateTimeOffset? LocalOriginAt { get; set; }
+
     public Guid ChatId { get; set; }
 
     public List<long> ChatMembers { get; set; }

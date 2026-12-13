@@ -16,6 +16,23 @@
         return localStorage.getItem(MODE_KEY()) === '1' ? sessionStorage : localStorage;
     }
 
+    if (window.addEventListener) window.addEventListener('storage', function (event) {
+        if (event.key !== KEY() || !BF.history) return;
+        if (!event.newValue) {
+            BF.history.stop(false);
+            window.location.href = '/';
+            return;
+        }
+        try {
+            var before = BF.utils.parseJwtPayload(JSON.parse(event.oldValue || '{}').accessToken);
+            var after = BF.utils.parseJwtPayload(JSON.parse(event.newValue).accessToken);
+            if (before && after && String(before['x-user-id']) !== String(after['x-user-id'])) {
+                BF.history.stop(false);
+                window.location.href = '/messenger';
+            }
+        } catch {}
+    });
+
     window.BF.tokens = {
         setTempMode: function (isTemp) {
             if (isTemp) localStorage.setItem(MODE_KEY(), '1');
@@ -35,6 +52,7 @@
         },
 
         clear: function () {
+            if (BF.history) BF.history.stop(true);
             sessionStorage.removeItem(KEY());
             localStorage.removeItem(KEY());
             localStorage.removeItem(MODE_KEY());
@@ -49,6 +67,8 @@
             var d = this.get();
             return d ? d.refreshToken || null : null;
         },
+
+        isTemporary: function () { return localStorage.getItem(MODE_KEY()) === '1'; },
 
         isAccessExpired: function () {
             var d = this.get();

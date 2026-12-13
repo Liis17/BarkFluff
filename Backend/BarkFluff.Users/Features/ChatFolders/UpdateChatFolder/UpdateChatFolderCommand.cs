@@ -17,4 +17,8 @@ public class UpdateChatFolderCommand : IRequest<UpdateChatFolderResponse>, IChat
     public bool UpdateChatList { get; set; }
 
     public Guid[]? ChatList { get; set; }
+
+    public bool UpdateIconKey { get; set; }
+
+    public string? FolderIconKey { get; set; }
 }

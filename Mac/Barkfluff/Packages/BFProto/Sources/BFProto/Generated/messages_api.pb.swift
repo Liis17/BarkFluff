@@ -25,6 +25,124 @@ fileprivate struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobuf.ProtobufAP
   typealias Version = _2
 }
 
+public enum Barkfluff_Messages_MessageSearchAttachmentPresence: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case any // = 0
+  case with // = 1
+  case without // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .any
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .any
+    case 1: self = .with
+    case 2: self = .without
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .any: return 0
+    case .with: return 1
+    case .without: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Messages_MessageSearchAttachmentPresence] = [
+    .any,
+    .with,
+    .without,
+  ]
+
+}
+
+public enum Barkfluff_Messages_FederatedChatStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case active // = 1
+  case rejected // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .active
+    case 2: self = .rejected
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .active: return 1
+    case .rejected: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Messages_FederatedChatStatus] = [
+    .unspecified,
+    .active,
+    .rejected,
+  ]
+
+}
+
+public enum Barkfluff_Messages_ReliableChatPushDeviceOutcome: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case accepted // = 1
+  case transient // = 2
+  case permanent // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .accepted
+    case 2: self = .transient
+    case 3: self = .permanent
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .accepted: return 1
+    case .transient: return 2
+    case .permanent: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Messages_ReliableChatPushDeviceOutcome] = [
+    .unspecified,
+    .accepted,
+    .transient,
+    .permanent,
+  ]
+
+}
+
 /// Итог звонка для системного сообщения. Текст форматирует Messages.
 public enum Barkfluff_Messages_CallSystemResult: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -70,6 +188,66 @@ public enum Barkfluff_Messages_CallSystemResult: SwiftProtobuf.Enum, Swift.CaseI
     .ended,
     .missed,
     .rejected,
+  ]
+
+}
+
+public enum Barkfluff_Messages_MessageHistoryResult: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case snapshot // = 1
+  case unchanged // = 2
+
+  /// Purge scoped cache; never means unchanged
+  case unavailable // = 3
+
+  /// Accessible chat, different scope
+  case resetRequired // = 4
+  case notFormed // = 5
+
+  /// Discard staged incomplete snapshot, retry
+  case revisionChanged // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .snapshot
+    case 2: self = .unchanged
+    case 3: self = .unavailable
+    case 4: self = .resetRequired
+    case 5: self = .notFormed
+    case 6: self = .revisionChanged
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .snapshot: return 1
+    case .unchanged: return 2
+    case .unavailable: return 3
+    case .resetRequired: return 4
+    case .notFormed: return 5
+    case .revisionChanged: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Barkfluff_Messages_MessageHistoryResult] = [
+    .unspecified,
+    .snapshot,
+    .unchanged,
+    .unavailable,
+    .resetRequired,
+    .notFormed,
+    .revisionChanged,
   ]
 
 }
@@ -269,6 +447,84 @@ public struct Barkfluff_Messages_UnpinAllResponse: Sendable {
   public init() {}
 }
 
+public struct Barkfluff_Messages_SetChatArchivedRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — в архив, false — вернуть из архива
+  public var archived: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatArchivedResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatPinnedRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — закрепить, false — открепить
+  public var pinned: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatPinnedResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatMarkedUnreadRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// true — отметить непрочитанным, false — снять отметку
+  public var markedUnread: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SetChatMarkedUnreadResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Barkfluff_Messages_MarkAsReadRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -286,6 +542,32 @@ public struct Barkfluff_Messages_MarkAsReadResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MarkChatAsReadUpToRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var upToMessageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MarkChatAsReadUpToResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var hasMore_p: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -316,6 +598,122 @@ public struct Barkfluff_Messages_KickUserResponse: Sendable {
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+}
+
+public struct Barkfluff_Messages_AddUserRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// Пользователь которого необходимо добавить
+  public var userID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_AddUserResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_DeleteChatRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата (Regular DM или Private)
+  public var chatID: String = String()
+
+  /// "Удалить также для {имя}" — стирает контент сообщений у обоих
+  public var deleteForEveryone: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_DeleteChatResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_LeaveChatRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор группового чата
+  public var chatID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_LeaveChatResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_UpdateGroupChatRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Идентификатор чата
+  public var chatID: String = String()
+
+  /// Новое название (пусто = не менять)
+  public var title: String = String()
+
+  /// Идентификатор нового файла обложки (пусто = не менять)
+  public var pictureFileID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_UpdateGroupChatResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Обновлённый чат
+  public var chat: Barkfluff_Messages_Chat {
+    get {_chat ?? Barkfluff_Messages_Chat()}
+    set {_chat = newValue}
+  }
+  /// Returns true if `chat` has been explicitly set.
+  public var hasChat: Bool {self._chat != nil}
+  /// Clears the value of `chat`. Subsequent reads from it will return its default value.
+  public mutating func clearChat() {self._chat = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _chat: Barkfluff_Messages_Chat? = nil
 }
 
 public struct Barkfluff_Messages_CreateGroupChatRequest: Sendable {
@@ -384,6 +782,15 @@ public struct Barkfluff_Messages_SendMessageRequest: Sendable {
     set {sourceID = .userID(newValue)}
   }
 
+  /// UUID remote-получателя (федеративный DM; Фаза 2)
+  public var userUuid: String {
+    get {
+      if case .userUuid(let v)? = sourceID {return v}
+      return String()
+    }
+    set {sourceID = .userUuid(newValue)}
+  }
+
   /// Отправляемое сообщение
   public var message: Barkfluff_Messages_OutgoingMessage {
     get {_message ?? Barkfluff_Messages_OutgoingMessage()}
@@ -394,6 +801,9 @@ public struct Barkfluff_Messages_SendMessageRequest: Sendable {
   /// Clears the value of `message`. Subsequent reads from it will return its default value.
   public mutating func clearMessage() {self._message = nil}
 
+  /// UUID логической отправки для идемпотентного повтора
+  public var clientOperationID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public enum OneOf_SourceID: Equatable, Sendable {
@@ -401,6 +811,8 @@ public struct Barkfluff_Messages_SendMessageRequest: Sendable {
     case chatID(String)
     /// Идентификатор пользователя (использовать, только если неизвестен id чата)
     case userID(Int64)
+    /// UUID remote-получателя (федеративный DM; Фаза 2)
+    case userUuid(String)
 
   }
 
@@ -423,6 +835,9 @@ public struct Barkfluff_Messages_SendMessageResponse: Sendable {
   public var hasMessage: Bool {self._message != nil}
   /// Clears the value of `message`. Subsequent reads from it will return its default value.
   public mutating func clearMessage() {self._message = nil}
+
+  /// Канонический чат, в который сохранено сообщение
+  public var chatID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -500,6 +915,189 @@ public struct Barkfluff_Messages_ListChatMembersResponse: Sendable {
   public init() {}
 }
 
+/// Поиск по обычным чатам текущего пользователя. Даты: [sent_from, sent_before).
+public struct Barkfluff_Messages_SearchMessagesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var query: String = String()
+
+  public var author: Barkfluff_Messages_SearchMessagesRequest.OneOf_Author? = nil
+
+  public var authorUserID: Int64 {
+    get {
+      if case .authorUserID(let v)? = author {return v}
+      return 0
+    }
+    set {author = .authorUserID(newValue)}
+  }
+
+  public var authorUserUuid: String {
+    get {
+      if case .authorUserUuid(let v)? = author {return v}
+      return String()
+    }
+    set {author = .authorUserUuid(newValue)}
+  }
+
+  public var sentFrom: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_sentFrom ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_sentFrom = newValue}
+  }
+  /// Returns true if `sentFrom` has been explicitly set.
+  public var hasSentFrom: Bool {self._sentFrom != nil}
+  /// Clears the value of `sentFrom`. Subsequent reads from it will return its default value.
+  public mutating func clearSentFrom() {self._sentFrom = nil}
+
+  public var sentBefore: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_sentBefore ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_sentBefore = newValue}
+  }
+  /// Returns true if `sentBefore` has been explicitly set.
+  public var hasSentBefore: Bool {self._sentBefore != nil}
+  /// Clears the value of `sentBefore`. Subsequent reads from it will return its default value.
+  public mutating func clearSentBefore() {self._sentBefore = nil}
+
+  public var attachmentPresence: Barkfluff_Messages_MessageSearchAttachmentPresence = .any
+
+  public var attachmentTypes: [Barkfluff_Shared_MessageAttachmentType] = []
+
+  public var cursor: Barkfluff_Messages_MessageSearchCursor {
+    get {_cursor ?? Barkfluff_Messages_MessageSearchCursor()}
+    set {_cursor = newValue}
+  }
+  /// Returns true if `cursor` has been explicitly set.
+  public var hasCursor: Bool {self._cursor != nil}
+  /// Clears the value of `cursor`. Subsequent reads from it will return its default value.
+  public mutating func clearCursor() {self._cursor = nil}
+
+  public var pageSize: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public enum OneOf_Author: Equatable, Sendable {
+    case authorUserID(Int64)
+    case authorUserUuid(String)
+
+  }
+
+  public init() {}
+
+  fileprivate var _sentFrom: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _sentBefore: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _cursor: Barkfluff_Messages_MessageSearchCursor? = nil
+}
+
+public struct Barkfluff_Messages_MessageSearchCursor: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sentAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_sentAt = newValue}
+  }
+  /// Returns true if `sentAt` has been explicitly set.
+  public var hasSentAt: Bool {self._sentAt != nil}
+  /// Clears the value of `sentAt`. Subsequent reads from it will return its default value.
+  public mutating func clearSentAt() {self._sentAt = nil}
+
+  public var messageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_MessageSearchAuthor: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var userUuid: String = String()
+
+  public var displayName: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MessageSearchHit: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var messageID: Int64 = 0
+
+  public var chatID: String = String()
+
+  public var chatTitle: String = String()
+
+  public var isGroupChat: Bool = false
+
+  public var chatPictureFileID: String = String()
+
+  public var otherUserID: Int64 = 0
+
+  public var author: Barkfluff_Messages_MessageSearchAuthor {
+    get {_author ?? Barkfluff_Messages_MessageSearchAuthor()}
+    set {_author = newValue}
+  }
+  /// Returns true if `author` has been explicitly set.
+  public var hasAuthor: Bool {self._author != nil}
+  /// Clears the value of `author`. Subsequent reads from it will return its default value.
+  public mutating func clearAuthor() {self._author = nil}
+
+  public var sentAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_sentAt = newValue}
+  }
+  /// Returns true if `sentAt` has been explicitly set.
+  public var hasSentAt: Bool {self._sentAt != nil}
+  /// Clears the value of `sentAt`. Subsequent reads from it will return its default value.
+  public mutating func clearSentAt() {self._sentAt = nil}
+
+  public var text: String = String()
+
+  public var attachmentTypes: [Barkfluff_Shared_MessageAttachmentType] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _author: Barkfluff_Messages_MessageSearchAuthor? = nil
+  fileprivate var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_SearchMessagesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var hits: [Barkfluff_Messages_MessageSearchHit] = []
+
+  public var nextCursor: Barkfluff_Messages_MessageSearchCursor {
+    get {_nextCursor ?? Barkfluff_Messages_MessageSearchCursor()}
+    set {_nextCursor = newValue}
+  }
+  /// Returns true if `nextCursor` has been explicitly set.
+  public var hasNextCursor: Bool {self._nextCursor != nil}
+  /// Clears the value of `nextCursor`. Subsequent reads from it will return its default value.
+  public mutating func clearNextCursor() {self._nextCursor = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _nextCursor: Barkfluff_Messages_MessageSearchCursor? = nil
+}
+
 public struct Barkfluff_Messages_ListMessagesRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -570,6 +1168,51 @@ public struct Barkfluff_Messages_ListChatsResponse: Sendable {
 
   /// Общее количество чатов
   public var totalCount: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_GetChatRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SearchChatsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var query: String = String()
+
+  public var pageSize: Int32 = 0
+
+  public var cursor: String = String()
+
+  /// Включает существующий self-chat, если поиск совпал с локализованной меткой «Избранное».
+  public var includeSavedMessages: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SearchChatsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chats: [Barkfluff_Messages_Chat] = []
+
+  public var nextCursor: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -651,6 +1294,94 @@ public struct Barkfluff_Messages_Chat: @unchecked Sendable {
     set {_uniqueStorage()._passphraseVerifier = newValue}
   }
 
+  /// Уведомления этого чата отключены текущим пользователем
+  public var muted: Bool {
+    get {_storage._muted}
+    set {_uniqueStorage()._muted = newValue}
+  }
+
+  /// До какого времени mute (пусто => навсегда, если muted=true)
+  public var mutedUntil: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._mutedUntil ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._mutedUntil = newValue}
+  }
+  /// Returns true if `mutedUntil` has been explicitly set.
+  public var hasMutedUntil: Bool {_storage._mutedUntil != nil}
+  /// Clears the value of `mutedUntil`. Subsequent reads from it will return its default value.
+  public mutating func clearMutedUntil() {_uniqueStorage()._mutedUntil = nil}
+
+  /// Время последней видимой активности. Для PRIVATE не раскрывает содержимое.
+  public var lastActivityAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._lastActivityAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._lastActivityAt = newValue}
+  }
+  /// Returns true if `lastActivityAt` has been explicitly set.
+  public var hasLastActivityAt: Bool {_storage._lastActivityAt != nil}
+  /// Clears the value of `lastActivityAt`. Subsequent reads from it will return its default value.
+  public mutating func clearLastActivityAt() {_uniqueStorage()._lastActivityAt = nil}
+
+  public var privateInviteState: Barkfluff_Shared_PrivateChatInviteState {
+    get {_storage._privateInviteState}
+    set {_uniqueStorage()._privateInviteState = newValue}
+  }
+
+  /// Инициатор приватного инвайта (только PRIVATE и state != ACCEPTED; иначе 0).
+  /// Позволяет клиенту понять роль: получатель показывает «принять/отклонить».
+  public var privateInviterUserID: Int64 {
+    get {_storage._privateInviterUserID}
+    set {_uniqueStorage()._privateInviterUserID = newValue}
+  }
+
+  /// У текущего пользователя есть сохранённый черновик в этом обычном чате.
+  public var hasDraft_p: Bool {
+    get {_storage._hasDraft_p}
+    set {_uniqueStorage()._hasDraft_p = newValue}
+  }
+
+  /// Федеративный DM (между разными нодами BarkFluff). Клиент скрывает чекбокс
+  /// "удалить также для {имя}" в DeleteChat для таких чатов — нет протокола
+  /// синхронного стирания копии на чужой ноде.
+  public var isFederated: Bool {
+    get {_storage._isFederated}
+    set {_uniqueStorage()._isFederated = newValue}
+  }
+
+  public var federatedStatus: Barkfluff_Messages_FederatedChatStatus {
+    get {_storage._federatedStatus}
+    set {_uniqueStorage()._federatedStatus = newValue}
+  }
+
+  /// Чат в архиве текущего пользователя. Чат с включёнными уведомлениями возвращается
+  /// из архива, как только в нём появляется входящее сообщение новее момента архивации;
+  /// заглушённый чат остаётся в архиве.
+  public var archived: Bool {
+    get {_storage._archived}
+    set {_uniqueStorage()._archived = newValue}
+  }
+
+  /// Чат закреплён текущим пользователем. ListChats отдаёт закреплённые чаты первыми,
+  /// по убыванию pinned_at.
+  public var pinned: Bool {
+    get {_storage._pinned}
+    set {_uniqueStorage()._pinned = newValue}
+  }
+
+  /// Момент закрепления (пусто, если pinned=false)
+  public var pinnedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._pinnedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._pinnedAt = newValue}
+  }
+  /// Returns true if `pinnedAt` has been explicitly set.
+  public var hasPinnedAt: Bool {_storage._pinnedAt != nil}
+  /// Clears the value of `pinnedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearPinnedAt() {_uniqueStorage()._pinnedAt = nil}
+
+  /// Пользователь вручную отметил чат непрочитанным. Отметка снимается при чтении чата.
+  public var markedUnread: Bool {
+    get {_storage._markedUnread}
+    set {_uniqueStorage()._markedUnread = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -676,6 +1407,12 @@ public struct Barkfluff_Messages_ChatMember: Sendable {
   /// Clears the value of `joinedAt`. Subsequent reads from it will return its default value.
   public mutating func clearJoinedAt() {self._joinedAt = nil}
 
+  /// UUID участника (пусто для локальных до Фазы 2)
+  public var userUuid: String = String()
+
+  /// Домен ноды участника (пусто = локальный)
+  public var serverName: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -694,8 +1431,16 @@ public struct Barkfluff_Messages_OutgoingMessage: Sendable {
   /// Идентификаторы файлов
   public var filesIds: [String] = []
 
-  /// ID пересылаемого сообщения (0 = не пересылка)
+  /// DEPRECATED: до разделения reply/forward этим полем отправлялись и ответы, и пересылки.
+  /// Оставлено рабочим для клиентов, которые ещё не перешли на поля 4/5 (iOS, macOS, ClientV2.WPF).
+  /// Одновременно с reply_to_message_id или forwarded_message_ids — InvalidArgument.
   public var forwardedMessageID: Int64 = 0
+
+  /// ID сообщения, на которое отвечаем (0 = не ответ). Только из этого же чата
+  public var replyToMessageID: Int64 = 0
+
+  /// Пересылаемые сообщения (до 20), порядок сохраняется
+  public var forwardedMessageIds: [Int64] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -709,6 +1454,9 @@ public struct Barkfluff_Messages_GetPersonChatIdRequest: Sendable {
 
   /// Идентификатор пользователя
   public var userID: Int64 = 0
+
+  /// UUID remote-пользователя; заполнять ЛИБО user_id, ЛИБО user_uuid
+  public var userUuid: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -752,6 +1500,9 @@ public struct Barkfluff_Messages_ListChatAttachmentsRequest: Sendable {
   /// true = новые первыми (по умолчанию)
   public var sortDescending: Bool = false
 
+  /// Подстрока имени; применяется только к Document (пусто = без поиска)
+  public var fileNameQuery: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -775,54 +1526,46 @@ public struct Barkfluff_Messages_ListChatAttachmentsResponse: Sendable {
   public init() {}
 }
 
-public struct Barkfluff_Messages_ChatAttachmentInfo: @unchecked Sendable {
+public struct Barkfluff_Messages_ChatAttachmentInfo: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// ID сообщения для перехода к нему
-  public var messageID: Int64 {
-    get {_storage._messageID}
-    set {_uniqueStorage()._messageID = newValue}
-  }
+  public var messageID: Int64 = 0
 
   /// ID вложения
-  public var attachmentID: Int64 {
-    get {_storage._attachmentID}
-    set {_uniqueStorage()._attachmentID = newValue}
-  }
+  public var attachmentID: Int64 = 0
 
   /// Данные вложения
   public var attachment: Barkfluff_Shared_MessageAttachment {
-    get {_storage._attachment ?? Barkfluff_Shared_MessageAttachment()}
-    set {_uniqueStorage()._attachment = newValue}
+    get {_attachment ?? Barkfluff_Shared_MessageAttachment()}
+    set {_attachment = newValue}
   }
   /// Returns true if `attachment` has been explicitly set.
-  public var hasAttachment: Bool {_storage._attachment != nil}
+  public var hasAttachment: Bool {self._attachment != nil}
   /// Clears the value of `attachment`. Subsequent reads from it will return its default value.
-  public mutating func clearAttachment() {_uniqueStorage()._attachment = nil}
+  public mutating func clearAttachment() {self._attachment = nil}
 
   /// Дата отправки
   public var sentAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_storage._sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_uniqueStorage()._sentAt = newValue}
+    get {_sentAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_sentAt = newValue}
   }
   /// Returns true if `sentAt` has been explicitly set.
-  public var hasSentAt: Bool {_storage._sentAt != nil}
+  public var hasSentAt: Bool {self._sentAt != nil}
   /// Clears the value of `sentAt`. Subsequent reads from it will return its default value.
-  public mutating func clearSentAt() {_uniqueStorage()._sentAt = nil}
+  public mutating func clearSentAt() {self._sentAt = nil}
 
   /// ID отправителя
-  public var senderID: Int64 {
-    get {_storage._senderID}
-    set {_uniqueStorage()._senderID = newValue}
-  }
+  public var senderID: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _attachment: Barkfluff_Shared_MessageAttachment? = nil
+  fileprivate var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public struct Barkfluff_Messages_GetChatInfoRequest: Sendable {
@@ -864,6 +1607,157 @@ public struct Barkfluff_Messages_GetChatInfoResponse: Sendable {
   /// Идентификаторы участников чата
   public var membersID: [Int64] = []
 
+  /// Уведомления этого чата отключены текущим пользователем
+  public var muted: Bool = false
+
+  /// До какого времени mute (пусто => навсегда, если muted=true)
+  public var mutedUntil: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_mutedUntil ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_mutedUntil = newValue}
+  }
+  /// Returns true if `mutedUntil` has been explicitly set.
+  public var hasMutedUntil: Bool {self._mutedUntil != nil}
+  /// Clears the value of `mutedUntil`. Subsequent reads from it will return its default value.
+  public mutating func clearMutedUntil() {self._mutedUntil = nil}
+
+  public var isFederated: Bool = false
+
+  /// UNSPECIFIED на старых или не знающих статус нодах
+  public var federatedStatus: Barkfluff_Messages_FederatedChatStatus = .unspecified
+
+  public var federatedPeerUuid: String = String()
+
+  public var federatedPeerServerName: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _mutedUntil: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_ChatDraftInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var text: String = String()
+
+  /// 0 = reply не выбран
+  public var replyToMessageID: Int64 = 0
+
+  /// UUID, используется для условного удаления после отправки
+  public var revision: String = String()
+
+  public var updatedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_updatedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_updatedAt = newValue}
+  }
+  /// Returns true if `updatedAt` has been explicitly set.
+  public var hasUpdatedAt: Bool {self._updatedAt != nil}
+  /// Clears the value of `updatedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearUpdatedAt() {self._updatedAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _updatedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_GetChatDraftRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_GetChatDraftResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// пусто, если черновика нет
+  public var draft: Barkfluff_Messages_ChatDraftInfo {
+    get {_draft ?? Barkfluff_Messages_ChatDraftInfo()}
+    set {_draft = newValue}
+  }
+  /// Returns true if `draft` has been explicitly set.
+  public var hasDraft: Bool {self._draft != nil}
+  /// Clears the value of `draft`. Subsequent reads from it will return its default value.
+  public mutating func clearDraft() {self._draft = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _draft: Barkfluff_Messages_ChatDraftInfo? = nil
+}
+
+public struct Barkfluff_Messages_UpsertChatDraftRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var text: String = String()
+
+  /// 0 = reply не выбран
+  public var replyToMessageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_UpsertChatDraftResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var draft: Barkfluff_Messages_ChatDraftInfo {
+    get {_draft ?? Barkfluff_Messages_ChatDraftInfo()}
+    set {_draft = newValue}
+  }
+  /// Returns true if `draft` has been explicitly set.
+  public var hasDraft: Bool {self._draft != nil}
+  /// Clears the value of `draft`. Subsequent reads from it will return its default value.
+  public mutating func clearDraft() {self._draft = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _draft: Barkfluff_Messages_ChatDraftInfo? = nil
+}
+
+public struct Barkfluff_Messages_DeleteChatDraftRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var expectedRevision: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_DeleteChatDraftResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deleted: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -902,6 +1796,9 @@ public struct Barkfluff_Messages_CreatePrivateChatResponse: Sendable {
   public var hasChat: Bool {self._chat != nil}
   /// Clears the value of `chat`. Subsequent reads from it will return its default value.
   public mutating func clearChat() {self._chat = nil}
+
+  /// false, если вернулся уже существующий чат этой пары
+  public var created: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1114,6 +2011,30 @@ public struct Barkfluff_Messages_DeletePrivateMessageResponse: Sendable {
   public init() {}
 }
 
+public struct Barkfluff_Messages_MarkPrivateMessagesAsReadRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var lastReadMessageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MarkPrivateMessagesAsReadResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Barkfluff_Messages_SendSecretChatInviteRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1274,6 +2195,461 @@ public struct Barkfluff_Messages_AckSecretMessageResponse: Sendable {
   public init() {}
 }
 
+public struct Barkfluff_Messages_SendMessageServerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// от чьего имени отправка (бот)
+  public var senderUserID: Int64 = 0
+
+  public var sourceID: Barkfluff_Messages_SendMessageServerRequest.OneOf_SourceID? = nil
+
+  /// идентификатор чата
+  public var chatID: String {
+    get {
+      if case .chatID(let v)? = sourceID {return v}
+      return String()
+    }
+    set {sourceID = .chatID(newValue)}
+  }
+
+  /// идентификатор пользователя (личный чат должен уже существовать; авто-создание чата в этом пути запрещено)
+  public var userID: Int64 {
+    get {
+      if case .userID(let v)? = sourceID {return v}
+      return 0
+    }
+    set {sourceID = .userID(newValue)}
+  }
+
+  /// отправляемое сообщение
+  public var message: Barkfluff_Messages_OutgoingMessage {
+    get {_message ?? Barkfluff_Messages_OutgoingMessage()}
+    set {_message = newValue}
+  }
+  /// Returns true if `message` has been explicitly set.
+  public var hasMessage: Bool {self._message != nil}
+  /// Clears the value of `message`. Subsequent reads from it will return its default value.
+  public mutating func clearMessage() {self._message = nil}
+
+  /// разрешить авто-создание личного чата (только системные боты: login-notifier); для обычных ботов всегда false
+  public var allowChatCreation: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public enum OneOf_SourceID: Equatable, Sendable {
+    /// идентификатор чата
+    case chatID(String)
+    /// идентификатор пользователя (личный чат должен уже существовать; авто-создание чата в этом пути запрещено)
+    case userID(Int64)
+
+  }
+
+  public init() {}
+
+  fileprivate var _message: Barkfluff_Messages_OutgoingMessage? = nil
+}
+
+public struct Barkfluff_Messages_EnqueueReliableChatPushRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var eventID: String = String()
+
+  public var chatID: String = String()
+
+  public var messageID: Int64 = 0
+
+  public var audienceUserIds: [Int64] = []
+
+  public var message: Barkfluff_Shared_Message {
+    get {_message ?? Barkfluff_Shared_Message()}
+    set {_message = newValue}
+  }
+  /// Returns true if `message` has been explicitly set.
+  public var hasMessage: Bool {self._message != nil}
+  /// Clears the value of `message`. Subsequent reads from it will return its default value.
+  public mutating func clearMessage() {self._message = nil}
+
+  public var localOriginAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_localOriginAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_localOriginAt = newValue}
+  }
+  /// Returns true if `localOriginAt` has been explicitly set.
+  public var hasLocalOriginAt: Bool {self._localOriginAt != nil}
+  /// Clears the value of `localOriginAt`. Subsequent reads from it will return its default value.
+  public mutating func clearLocalOriginAt() {self._localOriginAt = nil}
+
+  public var attachmentCount: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _message: Barkfluff_Shared_Message? = nil
+  fileprivate var _localOriginAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_EnqueueReliableChatPushResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ClaimReliableChatPushRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var maxRecipients: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ClaimReliableChatPushResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var jobs: [Barkfluff_Messages_ReliableChatPushJob] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var messageID: Int64 = 0
+
+  public var userIds: [Int64] = []
+
+  public var eventID: String = String()
+
+  public var leases: [Barkfluff_Messages_ReliableChatPushLease] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var eligibleUserIds: [Int64] = []
+
+  public var permits: [Barkfluff_Messages_ReliableChatPushPermit] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ReliableChatPushLease: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var leaseToken: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ReliableChatPushPermit: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var leaseToken: String = String()
+
+  public var eligible: Bool = false
+
+  public var leaseUntil: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_leaseUntil ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_leaseUntil = newValue}
+  }
+  /// Returns true if `leaseUntil` has been explicitly set.
+  public var hasLeaseUntil: Bool {self._leaseUntil != nil}
+  /// Clears the value of `leaseUntil`. Subsequent reads from it will return its default value.
+  public mutating func clearLeaseUntil() {self._leaseUntil = nil}
+
+  public var deliveryDeadline: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_deliveryDeadline ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_deliveryDeadline = newValue}
+  }
+  /// Returns true if `deliveryDeadline` has been explicitly set.
+  public var hasDeliveryDeadline: Bool {self._deliveryDeadline != nil}
+  /// Clears the value of `deliveryDeadline`. Subsequent reads from it will return its default value.
+  public mutating func clearDeliveryDeadline() {self._deliveryDeadline = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _leaseUntil: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _deliveryDeadline: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_ReliableChatPushJob: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var eventID: String = String()
+
+  public var chatID: String = String()
+
+  public var messageID: Int64 = 0
+
+  public var localOriginAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_localOriginAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_localOriginAt = newValue}
+  }
+  /// Returns true if `localOriginAt` has been explicitly set.
+  public var hasLocalOriginAt: Bool {self._localOriginAt != nil}
+  /// Clears the value of `localOriginAt`. Subsequent reads from it will return its default value.
+  public mutating func clearLocalOriginAt() {self._localOriginAt = nil}
+
+  public var message: Barkfluff_Shared_Message {
+    get {_message ?? Barkfluff_Shared_Message()}
+    set {_message = newValue}
+  }
+  /// Returns true if `message` has been explicitly set.
+  public var hasMessage: Bool {self._message != nil}
+  /// Clears the value of `message`. Subsequent reads from it will return its default value.
+  public mutating func clearMessage() {self._message = nil}
+
+  public var recipients: [Barkfluff_Messages_ReliableChatPushRecipient] = []
+
+  public var deliveryDeadline: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_deliveryDeadline ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_deliveryDeadline = newValue}
+  }
+  /// Returns true if `deliveryDeadline` has been explicitly set.
+  public var hasDeliveryDeadline: Bool {self._deliveryDeadline != nil}
+  /// Clears the value of `deliveryDeadline`. Subsequent reads from it will return its default value.
+  public mutating func clearDeliveryDeadline() {self._deliveryDeadline = nil}
+
+  public var attachmentCount: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _localOriginAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _message: Barkfluff_Shared_Message? = nil
+  fileprivate var _deliveryDeadline: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_ReliableChatPushRecipient: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var leaseToken: String = String()
+
+  public var deviceStates: [Barkfluff_Messages_ReliableChatPushDeviceState] = []
+
+  public var leaseUntil: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_leaseUntil ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_leaseUntil = newValue}
+  }
+  /// Returns true if `leaseUntil` has been explicitly set.
+  public var hasLeaseUntil: Bool {self._leaseUntil != nil}
+  /// Clears the value of `leaseUntil`. Subsequent reads from it will return its default value.
+  public mutating func clearLeaseUntil() {self._leaseUntil = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _leaseUntil: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_ReliableChatPushDeviceState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deviceID: String = String()
+
+  public var tokenFingerprint: String = String()
+
+  public var status: Int32 = 0
+
+  public var attempts: Int32 = 0
+
+  public var nextAttemptAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_nextAttemptAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_nextAttemptAt = newValue}
+  }
+  /// Returns true if `nextAttemptAt` has been explicitly set.
+  public var hasNextAttemptAt: Bool {self._nextAttemptAt != nil}
+  /// Clears the value of `nextAttemptAt`. Subsequent reads from it will return its default value.
+  public mutating func clearNextAttemptAt() {self._nextAttemptAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _nextAttemptAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public struct Barkfluff_Messages_ReliableChatPushDeviceResult: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var leaseToken: String = String()
+
+  public var deviceID: String = String()
+
+  public var tokenFingerprint: String = String()
+
+  public var outcome: Barkfluff_Messages_ReliableChatPushDeviceOutcome = .unspecified
+
+  public var retryDelaySeconds: Int32 = 0
+
+  public var errorCode: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_RecordReliableChatPushDevicesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var eventID: String = String()
+
+  public var results: [Barkfluff_Messages_ReliableChatPushDeviceResult] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_RecordReliableChatPushDevicesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ReliableChatPushRecipientResult: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var leaseToken: String = String()
+
+  public var currentDeviceIds: [String] = []
+
+  public var suppressed: Bool = false
+
+  public var retryDelaySeconds: Int32 = 0
+
+  public var errorCode: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CompleteReliableChatPushRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var eventID: String = String()
+
+  public var recipients: [Barkfluff_Messages_ReliableChatPushRecipientResult] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CompleteReliableChatPushResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_EditMessageServerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// от чьего имени правка (бот); должен быть автором сообщения
+  public var senderUserID: Int64 = 0
+
+  /// идентификатор редактируемого сообщения
+  public var messageID: Int64 = 0
+
+  /// новый текст (≤4096)
+  public var text: String = String()
+
+  /// новый список файлов (без forwarded — он не редактируется)
+  public var filesIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_DeleteMessageServerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// от чьего имени удаление (бот); должен быть автором сообщения
+  public var senderUserID: Int64 = 0
+
+  /// идентификатор удаляемого сообщения
+  public var messageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Barkfluff_Messages_GetUserAllMessagesRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1404,11 +2780,14 @@ public struct Barkfluff_Messages_CheckChatMembershipRequest: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// проверяемый пользователь
+  /// проверяемый локальный пользователь
   public var userID: Int64 = 0
 
   /// идентификаторы чатов (Guid-строки)
   public var chatIds: [String] = []
+
+  /// проверяемый участник по UUID (remote или локальный);
+  public var userUuid: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1422,6 +2801,43 @@ public struct Barkfluff_Messages_CheckChatMembershipResponse: Sendable {
 
   /// подмножество chat_ids, где пользователь состоит
   public var memberChatIds: [String] = []
+
+  /// только для чатов из member_chat_ids (этап 4.1)
+  public var federatedChats: [Barkfluff_Messages_FederatedChatContext] = []
+
+  /// UUID проверяемого пользователя (пусто, если у него его нет)
+  public var requesterUuid: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Федеративный контекст чата: куда маршрутизировать typing/presence через границу ноды.
+/// Присутствует только для активных федеративных чатов (IsFederated && FederatedStatus == Active).
+public struct Barkfluff_Messages_FederatedChatContext: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  /// remote-участники чата
+  public var peers: [Barkfluff_Messages_FederatedChatPeer] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_FederatedChatPeer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userUuid: String = String()
+
+  public var serverName: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1448,6 +2864,44 @@ public struct Barkfluff_Messages_GetChatMemberIdsResponse: Sendable {
 
   /// идентификаторы участников чата
   public var userIds: [Int64] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_GetChatInfoServerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// идентификатор чата (Guid-строка)
+  public var chatID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_GetChatInfoServerResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// найден ли чат с таким id
+  public var found: Bool = false
+
+  /// название чата (заполнено только для групповых чатов)
+  public var title: String = String()
+
+  /// картинка чата (заполнена только для групповых чатов)
+  public var picture: String = String()
+
+  /// является ли групповым чатом
+  public var isGroupChat: Bool = false
+
+  /// идентификаторы участников чата
+  public var memberIds: [Int64] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1530,12 +2984,673 @@ public struct Barkfluff_Messages_PostCallSystemMessageResponse: Sendable {
   public init() {}
 }
 
+public struct Barkfluff_Messages_FederatedFileRefFlat: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var originServer: String = String()
+
+  public var fileID: String = String()
+
+  public var filename: String = String()
+
+  public var sizeBytes: Int64 = 0
+
+  /// значения barkfluff.shared.MessageAttachmentType
+  public var attachmentType: Int32 = 0
+
+  public var previewFileID: String = String()
+
+  public var imageWidth: Int32 = 0
+
+  public var imageHeight: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Одно событие истории федеративного чата (для ExportChatEvents).
+public struct Barkfluff_Messages_FederatedChatEvent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// "new_message" | "message_edited" | "message_deleted" | "messages_read"
+  public var eventKind: String = String()
+
+  /// unix ms UTC — база LWW
+  public var originTsMs: Int64 = 0
+
+  public var federatedMessageID: String = String()
+
+  public var senderUuid: String = String()
+
+  public var senderUsername: String = String()
+
+  public var senderServerName: String = String()
+
+  /// new_message / message_edited (new_text)
+  public var text: String = String()
+
+  public var attachments: [Barkfluff_Messages_FederatedFileRefFlat] = []
+
+  /// только messages_read
+  public var readerUuid: String = String()
+
+  /// только messages_read
+  public var upToFederatedMessageID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ImportFederatedChatRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Guid — общий для копий на обеих нодах
+  public var chatID: String = String()
+
+  public var initiatorUuid: String = String()
+
+  public var initiatorUsername: String = String()
+
+  public var initiatorServerName: String = String()
+
+  /// UUID локального пользователя-получателя этой ноды (резолвит Federation)
+  public var inviteeUuid: String = String()
+
+  public var originTsMs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ImportFederatedChatResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var imported: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ImportFederatedMessageRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var federatedMessageID: String = String()
+
+  public var senderUuid: String = String()
+
+  public var senderUsername: String = String()
+
+  public var senderServerName: String = String()
+
+  public var text: String = String()
+
+  public var attachments: [Barkfluff_Messages_FederatedFileRefFlat] = []
+
+  public var originTsMs: Int64 = 0
+
+  /// wire-байты подписанного FederationEvent (для catch-up 2.6, не парсится Messages)
+  public var rawEvent: Data = Data()
+
+  /// event_id доставки (LWW tie-break последующих ApplyFederatedEdit/Delete, этап 2.4)
+  public var eventID: String = String()
+
+  /// Ответ приходит межнодовым uuid и резолвится в локальный Messages.Id на приёме. Если оригинал
+  /// ещё не импортирован (дыра, дотянется catch-up), сообщение сохраняется БЕЗ цитаты — цитата
+  /// не должна блокировать доставку самого сообщения.
+  public var replyToFederatedMessageID: String = String()
+
+  /// Пересланные сообщения снапшотом: оригинал может лежать в чате, которого у нас нет.
+  public var forwards: [Barkfluff_Messages_FederatedForwardFlat] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_FederatedForwardFlat: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var authorName: String = String()
+
+  public var text: String = String()
+
+  public var attachments: [Barkfluff_Messages_FederatedFileRefFlat] = []
+
+  public var originalSentAtMs: Int64 = 0
+
+  public var order: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ImportFederatedMessageResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// локальный Id созданного сообщения
+  public var messageID: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedEditRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var federatedMessageID: String = String()
+
+  public var newText: String = String()
+
+  public var attachments: [Barkfluff_Messages_FederatedFileRefFlat] = []
+
+  public var originTsMs: Int64 = 0
+
+  /// x-bf-origin события (проверенный Federation) — для проверки "правит только автор" (P2-02)
+  public var originServer: String = String()
+
+  /// event_id доставки — LWW tie-break при равенстве origin_ts_ms
+  public var eventID: String = String()
+
+  /// wire-байты подписанного FederationEvent (catch-up 2.6, не парсится Messages)
+  public var rawEvent: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedEditResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var applied: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedDeleteRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var federatedMessageID: String = String()
+
+  public var originTsMs: Int64 = 0
+
+  /// x-bf-origin события — см. ApplyFederatedEditRequest
+  public var originServer: String = String()
+
+  /// LWW tie-break — см. ApplyFederatedEditRequest
+  public var eventID: String = String()
+
+  /// см. ApplyFederatedEditRequest
+  public var rawEvent: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedDeleteResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var applied: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedReadRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var readerUuid: String = String()
+
+  public var upToFederatedMessageID: String = String()
+
+  public var originTsMs: Int64 = 0
+
+  /// x-bf-origin события — читатель обязан принадлежать этой ноде (P2-02)
+  public var originServer: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ApplyFederatedReadResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var applied: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ExportChatEventsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  /// отдать события с LastChangeAt > since
+  public var sinceTsMs: Int64 = 0
+
+  public var limit: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ExportChatEventsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var events: [Barkfluff_Messages_FederatedChatEvent] = []
+
+  public var hasMore_p: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFileFederationAccessRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var fileID: String = String()
+
+  public var requestingServer: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFileFederationAccessResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var allowed: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFederatedPresenceAccessRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// нода-подписчик (канонический lowercase/punycode)
+  public var requestingServer: String = String()
+
+  /// UUID НАШИХ пользователей, за которыми хотят следить
+  public var userUuids: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFederatedPresenceAccessResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// подмножество, по которым отдавать статус можно
+  public var allowedUserUuids: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFedFileUserAccessRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var originServer: String = String()
+
+  public var fileID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_CheckFedFileUserAccessResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var allowed: Bool = false
+
+  /// снапшот 3.1 — чтобы скачивание не ходило в Messages второй раз
+  public var fileName: String = String()
+
+  public var sizeBytes: Int64 = 0
+
+  /// значения barkfluff.shared.MessageAttachmentType
+  public var attachmentType: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Chunk IDs are 1-based groups of 50 immutable sequence slots. A group forms only
+/// when at least 20 newer slots exist. The mutable tail therefore has 0..69 slots.
+public struct Barkfluff_Messages_MessageHistoryCursor: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var chatType: Barkfluff_Shared_ChatType = .regular
+
+  /// Store under endpoint + account + chat + type + scope
+  public var scopeID: String = String()
+
+  /// Last FULLY saved formed chunk, never the tail
+  public var lastChunkID: Int64 = 0
+
+  public var lastChunkHash: String = String()
+
+  /// false: bounded recent history; true + id=0: all former tail slots
+  public var hasCache_p: Bool = false
+
+  /// Nonzero for continuation within a snapshot
+  public var expectedRevision: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_SyncMessageHistoryRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 1..100 distinct chat/type scopes
+  public var chats: [Barkfluff_Messages_MessageHistoryCursor] = []
+
+  /// 0 defaults to 2; maximum 4, anchor validation excluded
+  public var maxChunksPerChat: Int32 = 0
+
+  /// After all_complete, emit invalidations until cancellation
+  public var follow: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_ValidateMessageChunkRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var chatType: Barkfluff_Shared_ChatType = .regular
+
+  public var scopeID: String = String()
+
+  public var chunkID: Int64 = 0
+
+  public var knownHash: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MessageHistoryChunkPart: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 0 for mutable tail
+  public var chunkID: Int64 = 0
+
+  public var firstSequence: Int64 = 0
+
+  public var lastSequence: Int64 = 0
+
+  /// Opaque SHA-256 of full canonical content, not a version counter
+  public var hash: String = String()
+
+  public var messages: [Barkfluff_Shared_Message] = []
+
+  public var privateMessages: [Barkfluff_Shared_EncryptedMessage] = []
+
+  public var partIndex: Int32 = 0
+
+  /// Atomically replace only after every part has been persisted
+  public var lastPart: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MessageHistoryFrame: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String {
+    get {_storage._chatID}
+    set {_uniqueStorage()._chatID = newValue}
+  }
+
+  public var chatType: Barkfluff_Shared_ChatType {
+    get {_storage._chatType}
+    set {_uniqueStorage()._chatType = newValue}
+  }
+
+  public var result: Barkfluff_Messages_MessageHistoryResult {
+    get {_storage._result}
+    set {_uniqueStorage()._result = newValue}
+  }
+
+  public var scopeID: String {
+    get {_storage._scopeID}
+    set {_uniqueStorage()._scopeID = newValue}
+  }
+
+  public var revision: Int64 {
+    get {_storage._revision}
+    set {_uniqueStorage()._revision = newValue}
+  }
+
+  public var highWaterSequence: Int64 {
+    get {_storage._highWaterSequence}
+    set {_uniqueStorage()._highWaterSequence = newValue}
+  }
+
+  public var lastFormedChunkID: Int64 {
+    get {_storage._lastFormedChunkID}
+    set {_uniqueStorage()._lastFormedChunkID = newValue}
+  }
+
+  public var chunk: Barkfluff_Messages_MessageHistoryChunkPart {
+    get {_storage._chunk ?? Barkfluff_Messages_MessageHistoryChunkPart()}
+    set {_uniqueStorage()._chunk = newValue}
+  }
+  /// Returns true if `chunk` has been explicitly set.
+  public var hasChunk: Bool {_storage._chunk != nil}
+  /// Clears the value of `chunk`. Subsequent reads from it will return its default value.
+  public mutating func clearChunk() {_uniqueStorage()._chunk = nil}
+
+  /// More formed chunks remain; resume with last fully saved anchor
+  public var nextChunkID: Int64 {
+    get {_storage._nextChunkID}
+    set {_uniqueStorage()._nextChunkID = newValue}
+  }
+
+  /// This chat page ends here; tail authoritative only if next_chunk_id=0
+  public var complete: Bool {
+    get {_storage._complete}
+    set {_uniqueStorage()._complete = newValue}
+  }
+
+  /// Follow hint only; fetch another page, never replace cached content
+  public var invalidated: Bool {
+    get {_storage._invalidated}
+    set {_uniqueStorage()._invalidated = newValue}
+  }
+
+  /// All requested chat pages were sent, not necessarily all history
+  public var allComplete: Bool {
+    get {_storage._allComplete}
+    set {_uniqueStorage()._allComplete = newValue}
+  }
+
+  /// Follow keepalive, no chat/history data
+  public var heartbeat: Bool {
+    get {_storage._heartbeat}
+    set {_uniqueStorage()._heartbeat = newValue}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public struct Barkfluff_Messages_GetMessageReadStatesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  /// Regular or accepted Private
+  public var chatType: Barkfluff_Shared_ChatType = .regular
+
+  /// 1..100 positive IDs; duplicates collapse
+  public var messageIds: [Int64] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_MessageReadState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var messageID: Int64 = 0
+
+  /// Complete current local reader set
+  public var readBy: [Int64] = []
+
+  /// Remote reader UUIDs; Regular only
+  public var federatedReadBy: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Messages_GetMessageReadStatesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var chatID: String = String()
+
+  public var chatType: Barkfluff_Shared_ChatType = .regular
+
+  /// Snapshot or Unavailable, never Unchanged
+  public var result: Barkfluff_Messages_MessageHistoryResult = .unspecified
+
+  /// Missing/foreign/deleted IDs omitted
+  public var readStates: [Barkfluff_Messages_MessageReadState] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate let _protobuf_package = "barkfluff.messages"
 
+extension Barkfluff_Messages_MessageSearchAttachmentPresence: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MESSAGE_SEARCH_ATTACHMENT_PRESENCE_ANY\0\u{1}MESSAGE_SEARCH_ATTACHMENT_PRESENCE_WITH\0\u{1}MESSAGE_SEARCH_ATTACHMENT_PRESENCE_WITHOUT\0")
+}
+
+extension Barkfluff_Messages_FederatedChatStatus: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FEDERATED_CHAT_STATUS_UNSPECIFIED\0\u{1}FEDERATED_CHAT_STATUS_ACTIVE\0\u{1}FEDERATED_CHAT_STATUS_REJECTED\0")
+}
+
+extension Barkfluff_Messages_ReliableChatPushDeviceOutcome: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_UNSPECIFIED\0\u{1}RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_ACCEPTED\0\u{1}RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_TRANSIENT\0\u{1}RELIABLE_CHAT_PUSH_DEVICE_OUTCOME_PERMANENT\0")
+}
+
 extension Barkfluff_Messages_CallSystemResult: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CALL_SYSTEM_RESULT_UNKNOWN\0\u{1}CALL_SYSTEM_RESULT_ENDED\0\u{1}CALL_SYSTEM_RESULT_MISSED\0\u{1}CALL_SYSTEM_RESULT_REJECTED\0")
+}
+
+extension Barkfluff_Messages_MessageHistoryResult: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MESSAGE_HISTORY_RESULT_UNSPECIFIED\0\u{1}MESSAGE_HISTORY_RESULT_SNAPSHOT\0\u{1}MESSAGE_HISTORY_RESULT_UNCHANGED\0\u{1}MESSAGE_HISTORY_RESULT_UNAVAILABLE\0\u{1}MESSAGE_HISTORY_RESULT_RESET_REQUIRED\0\u{1}MESSAGE_HISTORY_RESULT_NOT_FORMED\0\u{1}MESSAGE_HISTORY_RESULT_REVISION_CHANGED\0")
 }
 
 extension Barkfluff_Messages_EditMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -1918,6 +4033,168 @@ extension Barkfluff_Messages_UnpinAllResponse: SwiftProtobuf.Message, SwiftProto
   }
 }
 
+extension Barkfluff_Messages_SetChatArchivedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatArchivedRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}archived\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.archived) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.archived != false {
+      try visitor.visitSingularBoolField(value: self.archived, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatArchivedRequest, rhs: Barkfluff_Messages_SetChatArchivedRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.archived != rhs.archived {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatArchivedResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatArchivedResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatArchivedResponse, rhs: Barkfluff_Messages_SetChatArchivedResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatPinnedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatPinnedRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}pinned\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.pinned) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.pinned != false {
+      try visitor.visitSingularBoolField(value: self.pinned, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatPinnedRequest, rhs: Barkfluff_Messages_SetChatPinnedRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.pinned != rhs.pinned {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatPinnedResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatPinnedResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatPinnedResponse, rhs: Barkfluff_Messages_SetChatPinnedResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatMarkedUnreadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatMarkedUnreadRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}marked_unread\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.markedUnread) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.markedUnread != false {
+      try visitor.visitSingularBoolField(value: self.markedUnread, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatMarkedUnreadRequest, rhs: Barkfluff_Messages_SetChatMarkedUnreadRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.markedUnread != rhs.markedUnread {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SetChatMarkedUnreadResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetChatMarkedUnreadResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SetChatMarkedUnreadResponse, rhs: Barkfluff_Messages_SetChatMarkedUnreadResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Barkfluff_Messages_MarkAsReadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MarkAsReadRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_ids\0")
@@ -1962,6 +4239,71 @@ extension Barkfluff_Messages_MarkAsReadResponse: SwiftProtobuf.Message, SwiftPro
   }
 
   public static func ==(lhs: Barkfluff_Messages_MarkAsReadResponse, rhs: Barkfluff_Messages_MarkAsReadResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MarkChatAsReadUpToRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkChatAsReadUpToRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}up_to_message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.upToMessageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.upToMessageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.upToMessageID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MarkChatAsReadUpToRequest, rhs: Barkfluff_Messages_MarkChatAsReadUpToRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.upToMessageID != rhs.upToMessageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MarkChatAsReadUpToResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkChatAsReadUpToResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}has_more\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.hasMore_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.hasMore_p != false {
+      try visitor.visitSingularBoolField(value: self.hasMore_p, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MarkChatAsReadUpToResponse, rhs: Barkfluff_Messages_MarkChatAsReadUpToResponse) -> Bool {
+    if lhs.hasMore_p != rhs.hasMore_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2016,6 +4358,237 @@ extension Barkfluff_Messages_KickUserResponse: SwiftProtobuf.Message, SwiftProto
   }
 
   public static func ==(lhs: Barkfluff_Messages_KickUserResponse, rhs: Barkfluff_Messages_KickUserResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_AddUserRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AddUserRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_AddUserRequest, rhs: Barkfluff_Messages_AddUserRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.userID != rhs.userID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_AddUserResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AddUserResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_AddUserResponse, rhs: Barkfluff_Messages_AddUserResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_DeleteChatRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteChatRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}delete_for_everyone\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.deleteForEveryone) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.deleteForEveryone != false {
+      try visitor.visitSingularBoolField(value: self.deleteForEveryone, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_DeleteChatRequest, rhs: Barkfluff_Messages_DeleteChatRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.deleteForEveryone != rhs.deleteForEveryone {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_DeleteChatResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteChatResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_DeleteChatResponse, rhs: Barkfluff_Messages_DeleteChatResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_LeaveChatRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LeaveChatRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_LeaveChatRequest, rhs: Barkfluff_Messages_LeaveChatRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_LeaveChatResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LeaveChatResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_LeaveChatResponse, rhs: Barkfluff_Messages_LeaveChatResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_UpdateGroupChatRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpdateGroupChatRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}title\0\u{3}picture_file_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.pictureFileID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
+    }
+    if !self.pictureFileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.pictureFileID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_UpdateGroupChatRequest, rhs: Barkfluff_Messages_UpdateGroupChatRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.pictureFileID != rhs.pictureFileID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_UpdateGroupChatResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpdateGroupChatResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}chat\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._chat) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._chat {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_UpdateGroupChatResponse, rhs: Barkfluff_Messages_UpdateGroupChatResponse) -> Bool {
+    if lhs._chat != rhs._chat {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2097,7 +4670,7 @@ extension Barkfluff_Messages_CreateGroupChatResponse: SwiftProtobuf.Message, Swi
 
 extension Barkfluff_Messages_SendMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_id\0\u{1}message\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}user_id\0\u{1}message\0\u{3}user_uuid\0\u{3}client_operation_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2122,6 +4695,15 @@ extension Barkfluff_Messages_SendMessageRequest: SwiftProtobuf.Message, SwiftPro
         }
       }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._message) }()
+      case 4: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.sourceID != nil {try decoder.handleConflictingOneOf()}
+          self.sourceID = .userUuid(v)
+        }
+      }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.clientOperationID) }()
       default: break
       }
     }
@@ -2141,17 +4723,24 @@ extension Barkfluff_Messages_SendMessageRequest: SwiftProtobuf.Message, SwiftPro
       guard case .userID(let v)? = self.sourceID else { preconditionFailure() }
       try visitor.visitSingularInt64Field(value: v, fieldNumber: 2)
     }()
-    case nil: break
+    default: break
     }
     try { if let v = self._message {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
+    try { if case .userUuid(let v)? = self.sourceID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+    } }()
+    if !self.clientOperationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.clientOperationID, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_SendMessageRequest, rhs: Barkfluff_Messages_SendMessageRequest) -> Bool {
     if lhs.sourceID != rhs.sourceID {return false}
     if lhs._message != rhs._message {return false}
+    if lhs.clientOperationID != rhs.clientOperationID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2159,7 +4748,7 @@ extension Barkfluff_Messages_SendMessageRequest: SwiftProtobuf.Message, SwiftPro
 
 extension Barkfluff_Messages_SendMessageResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}message\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}message\0\u{3}chat_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2168,6 +4757,7 @@ extension Barkfluff_Messages_SendMessageResponse: SwiftProtobuf.Message, SwiftPr
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._message) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
       default: break
       }
     }
@@ -2181,11 +4771,15 @@ extension Barkfluff_Messages_SendMessageResponse: SwiftProtobuf.Message, SwiftPr
     try { if let v = self._message {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
     } }()
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_SendMessageResponse, rhs: Barkfluff_Messages_SendMessageResponse) -> Bool {
     if lhs._message != rhs._message {return false}
+    if lhs.chatID != rhs.chatID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2304,6 +4898,295 @@ extension Barkfluff_Messages_ListChatMembersResponse.DetailedChatMemberInfo: Swi
     if lhs._generalInfo != rhs._generalInfo {return false}
     if lhs.firstName != rhs.firstName {return false}
     if lhs.lastName != rhs.lastName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SearchMessagesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SearchMessagesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}query\0\u{3}author_user_id\0\u{3}author_user_uuid\0\u{3}sent_from\0\u{3}sent_before\0\u{3}attachment_presence\0\u{3}attachment_types\0\u{1}cursor\0\u{3}page_size\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.query) }()
+      case 2: try {
+        var v: Int64?
+        try decoder.decodeSingularInt64Field(value: &v)
+        if let v = v {
+          if self.author != nil {try decoder.handleConflictingOneOf()}
+          self.author = .authorUserID(v)
+        }
+      }()
+      case 3: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.author != nil {try decoder.handleConflictingOneOf()}
+          self.author = .authorUserUuid(v)
+        }
+      }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._sentFrom) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._sentBefore) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.attachmentPresence) }()
+      case 7: try { try decoder.decodeRepeatedEnumField(value: &self.attachmentTypes) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._cursor) }()
+      case 9: try { try decoder.decodeSingularInt32Field(value: &self.pageSize) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.query.isEmpty {
+      try visitor.visitSingularStringField(value: self.query, fieldNumber: 1)
+    }
+    switch self.author {
+    case .authorUserID?: try {
+      guard case .authorUserID(let v)? = self.author else { preconditionFailure() }
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 2)
+    }()
+    case .authorUserUuid?: try {
+      guard case .authorUserUuid(let v)? = self.author else { preconditionFailure() }
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    }()
+    case nil: break
+    }
+    try { if let v = self._sentFrom {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._sentBefore {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    if self.attachmentPresence != .any {
+      try visitor.visitSingularEnumField(value: self.attachmentPresence, fieldNumber: 6)
+    }
+    if !self.attachmentTypes.isEmpty {
+      try visitor.visitPackedEnumField(value: self.attachmentTypes, fieldNumber: 7)
+    }
+    try { if let v = self._cursor {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    if self.pageSize != 0 {
+      try visitor.visitSingularInt32Field(value: self.pageSize, fieldNumber: 9)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SearchMessagesRequest, rhs: Barkfluff_Messages_SearchMessagesRequest) -> Bool {
+    if lhs.query != rhs.query {return false}
+    if lhs.author != rhs.author {return false}
+    if lhs._sentFrom != rhs._sentFrom {return false}
+    if lhs._sentBefore != rhs._sentBefore {return false}
+    if lhs.attachmentPresence != rhs.attachmentPresence {return false}
+    if lhs.attachmentTypes != rhs.attachmentTypes {return false}
+    if lhs._cursor != rhs._cursor {return false}
+    if lhs.pageSize != rhs.pageSize {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageSearchCursor: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageSearchCursor"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sent_at\0\u{3}message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._sentAt) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._sentAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageSearchCursor, rhs: Barkfluff_Messages_MessageSearchCursor) -> Bool {
+    if lhs._sentAt != rhs._sentAt {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageSearchAuthor: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageSearchAuthor"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}user_uuid\0\u{3}display_name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.displayName) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 2)
+    }
+    if !self.displayName.isEmpty {
+      try visitor.visitSingularStringField(value: self.displayName, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageSearchAuthor, rhs: Barkfluff_Messages_MessageSearchAuthor) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
+    if lhs.displayName != rhs.displayName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageSearchHit: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageSearchHit"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}chat_id\0\u{3}chat_title\0\u{3}is_group_chat\0\u{3}chat_picture_file_id\0\u{3}other_user_id\0\u{1}author\0\u{3}sent_at\0\u{1}text\0\u{3}attachment_types\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.chatTitle) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.isGroupChat) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.chatPictureFileID) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.otherUserID) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._author) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sentAt) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 10: try { try decoder.decodeRepeatedEnumField(value: &self.attachmentTypes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 1)
+    }
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
+    if !self.chatTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatTitle, fieldNumber: 3)
+    }
+    if self.isGroupChat != false {
+      try visitor.visitSingularBoolField(value: self.isGroupChat, fieldNumber: 4)
+    }
+    if !self.chatPictureFileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatPictureFileID, fieldNumber: 5)
+    }
+    if self.otherUserID != 0 {
+      try visitor.visitSingularInt64Field(value: self.otherUserID, fieldNumber: 6)
+    }
+    try { if let v = self._author {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    try { if let v = self._sentAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 9)
+    }
+    if !self.attachmentTypes.isEmpty {
+      try visitor.visitPackedEnumField(value: self.attachmentTypes, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageSearchHit, rhs: Barkfluff_Messages_MessageSearchHit) -> Bool {
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.chatTitle != rhs.chatTitle {return false}
+    if lhs.isGroupChat != rhs.isGroupChat {return false}
+    if lhs.chatPictureFileID != rhs.chatPictureFileID {return false}
+    if lhs.otherUserID != rhs.otherUserID {return false}
+    if lhs._author != rhs._author {return false}
+    if lhs._sentAt != rhs._sentAt {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.attachmentTypes != rhs.attachmentTypes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SearchMessagesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SearchMessagesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}hits\0\u{3}next_cursor\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.hits) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._nextCursor) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.hits.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.hits, fieldNumber: 1)
+    }
+    try { if let v = self._nextCursor {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SearchMessagesResponse, rhs: Barkfluff_Messages_SearchMessagesResponse) -> Bool {
+    if lhs.hits != rhs.hits {return false}
+    if lhs._nextCursor != rhs._nextCursor {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2458,9 +5341,119 @@ extension Barkfluff_Messages_ListChatsResponse: SwiftProtobuf.Message, SwiftProt
   }
 }
 
+extension Barkfluff_Messages_GetChatRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetChatRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetChatRequest, rhs: Barkfluff_Messages_GetChatRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SearchChatsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SearchChatsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}query\0\u{3}page_size\0\u{1}cursor\0\u{3}include_saved_messages\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.query) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.pageSize) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.cursor) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.includeSavedMessages) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.query.isEmpty {
+      try visitor.visitSingularStringField(value: self.query, fieldNumber: 1)
+    }
+    if self.pageSize != 0 {
+      try visitor.visitSingularInt32Field(value: self.pageSize, fieldNumber: 2)
+    }
+    if !self.cursor.isEmpty {
+      try visitor.visitSingularStringField(value: self.cursor, fieldNumber: 3)
+    }
+    if self.includeSavedMessages != false {
+      try visitor.visitSingularBoolField(value: self.includeSavedMessages, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SearchChatsRequest, rhs: Barkfluff_Messages_SearchChatsRequest) -> Bool {
+    if lhs.query != rhs.query {return false}
+    if lhs.pageSize != rhs.pageSize {return false}
+    if lhs.cursor != rhs.cursor {return false}
+    if lhs.includeSavedMessages != rhs.includeSavedMessages {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SearchChatsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SearchChatsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}chats\0\u{3}next_cursor\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.chats) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.nextCursor) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chats.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.chats, fieldNumber: 1)
+    }
+    if !self.nextCursor.isEmpty {
+      try visitor.visitSingularStringField(value: self.nextCursor, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SearchChatsResponse, rhs: Barkfluff_Messages_SearchChatsResponse) -> Bool {
+    if lhs.chats != rhs.chats {return false}
+    if lhs.nextCursor != rhs.nextCursor {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Chat"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}last_message\0\u{1}members\0\u{3}count_unread\0\u{3}first_unread_message_id\0\u{3}chat_type\0\u{3}kdf_salt\0\u{3}passphrase_verifier\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}last_message\0\u{1}members\0\u{3}count_unread\0\u{3}first_unread_message_id\0\u{3}chat_type\0\u{3}kdf_salt\0\u{3}passphrase_verifier\0\u{1}muted\0\u{3}muted_until\0\u{3}last_activity_at\0\u{3}private_invite_state\0\u{3}private_inviter_user_id\0\u{3}has_draft\0\u{3}is_federated\0\u{3}federated_status\0\u{1}archived\0\u{1}pinned\0\u{3}pinned_at\0\u{3}marked_unread\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -2474,6 +5467,18 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
     var _chatType: Barkfluff_Shared_ChatType = .regular
     var _kdfSalt: Data = Data()
     var _passphraseVerifier: Data = Data()
+    var _muted: Bool = false
+    var _mutedUntil: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _lastActivityAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _privateInviteState: Barkfluff_Shared_PrivateChatInviteState = .pending
+    var _privateInviterUserID: Int64 = 0
+    var _hasDraft_p: Bool = false
+    var _isFederated: Bool = false
+    var _federatedStatus: Barkfluff_Messages_FederatedChatStatus = .unspecified
+    var _archived: Bool = false
+    var _pinned: Bool = false
+    var _pinnedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _markedUnread: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -2495,6 +5500,18 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
       _chatType = source._chatType
       _kdfSalt = source._kdfSalt
       _passphraseVerifier = source._passphraseVerifier
+      _muted = source._muted
+      _mutedUntil = source._mutedUntil
+      _lastActivityAt = source._lastActivityAt
+      _privateInviteState = source._privateInviteState
+      _privateInviterUserID = source._privateInviterUserID
+      _hasDraft_p = source._hasDraft_p
+      _isFederated = source._isFederated
+      _federatedStatus = source._federatedStatus
+      _archived = source._archived
+      _pinned = source._pinned
+      _pinnedAt = source._pinnedAt
+      _markedUnread = source._markedUnread
     }
   }
 
@@ -2524,6 +5541,18 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
         case 9: try { try decoder.decodeSingularEnumField(value: &_storage._chatType) }()
         case 10: try { try decoder.decodeSingularBytesField(value: &_storage._kdfSalt) }()
         case 11: try { try decoder.decodeSingularBytesField(value: &_storage._passphraseVerifier) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._muted) }()
+        case 13: try { try decoder.decodeSingularMessageField(value: &_storage._mutedUntil) }()
+        case 14: try { try decoder.decodeSingularMessageField(value: &_storage._lastActivityAt) }()
+        case 15: try { try decoder.decodeSingularEnumField(value: &_storage._privateInviteState) }()
+        case 16: try { try decoder.decodeSingularInt64Field(value: &_storage._privateInviterUserID) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._hasDraft_p) }()
+        case 18: try { try decoder.decodeSingularBoolField(value: &_storage._isFederated) }()
+        case 19: try { try decoder.decodeSingularEnumField(value: &_storage._federatedStatus) }()
+        case 20: try { try decoder.decodeSingularBoolField(value: &_storage._archived) }()
+        case 21: try { try decoder.decodeSingularBoolField(value: &_storage._pinned) }()
+        case 22: try { try decoder.decodeSingularMessageField(value: &_storage._pinnedAt) }()
+        case 23: try { try decoder.decodeSingularBoolField(value: &_storage._markedUnread) }()
         default: break
         }
       }
@@ -2569,6 +5598,42 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
       if !_storage._passphraseVerifier.isEmpty {
         try visitor.visitSingularBytesField(value: _storage._passphraseVerifier, fieldNumber: 11)
       }
+      if _storage._muted != false {
+        try visitor.visitSingularBoolField(value: _storage._muted, fieldNumber: 12)
+      }
+      try { if let v = _storage._mutedUntil {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+      } }()
+      try { if let v = _storage._lastActivityAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      } }()
+      if _storage._privateInviteState != .pending {
+        try visitor.visitSingularEnumField(value: _storage._privateInviteState, fieldNumber: 15)
+      }
+      if _storage._privateInviterUserID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._privateInviterUserID, fieldNumber: 16)
+      }
+      if _storage._hasDraft_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasDraft_p, fieldNumber: 17)
+      }
+      if _storage._isFederated != false {
+        try visitor.visitSingularBoolField(value: _storage._isFederated, fieldNumber: 18)
+      }
+      if _storage._federatedStatus != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._federatedStatus, fieldNumber: 19)
+      }
+      if _storage._archived != false {
+        try visitor.visitSingularBoolField(value: _storage._archived, fieldNumber: 20)
+      }
+      if _storage._pinned != false {
+        try visitor.visitSingularBoolField(value: _storage._pinned, fieldNumber: 21)
+      }
+      try { if let v = _storage._pinnedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+      } }()
+      if _storage._markedUnread != false {
+        try visitor.visitSingularBoolField(value: _storage._markedUnread, fieldNumber: 23)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2589,6 +5654,18 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
         if _storage._chatType != rhs_storage._chatType {return false}
         if _storage._kdfSalt != rhs_storage._kdfSalt {return false}
         if _storage._passphraseVerifier != rhs_storage._passphraseVerifier {return false}
+        if _storage._muted != rhs_storage._muted {return false}
+        if _storage._mutedUntil != rhs_storage._mutedUntil {return false}
+        if _storage._lastActivityAt != rhs_storage._lastActivityAt {return false}
+        if _storage._privateInviteState != rhs_storage._privateInviteState {return false}
+        if _storage._privateInviterUserID != rhs_storage._privateInviterUserID {return false}
+        if _storage._hasDraft_p != rhs_storage._hasDraft_p {return false}
+        if _storage._isFederated != rhs_storage._isFederated {return false}
+        if _storage._federatedStatus != rhs_storage._federatedStatus {return false}
+        if _storage._archived != rhs_storage._archived {return false}
+        if _storage._pinned != rhs_storage._pinned {return false}
+        if _storage._pinnedAt != rhs_storage._pinnedAt {return false}
+        if _storage._markedUnread != rhs_storage._markedUnread {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -2600,7 +5677,7 @@ extension Barkfluff_Messages_Chat: SwiftProtobuf.Message, SwiftProtobuf._Message
 
 extension Barkfluff_Messages_ChatMember: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChatMember"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{4}\u{3}joined_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{4}\u{3}joined_at\0\u{3}user_uuid\0\u{3}server_name\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2610,6 +5687,8 @@ extension Barkfluff_Messages_ChatMember: SwiftProtobuf.Message, SwiftProtobuf._M
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
       case 4: try { try decoder.decodeSingularMessageField(value: &self._joinedAt) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.serverName) }()
       default: break
       }
     }
@@ -2626,12 +5705,20 @@ extension Barkfluff_Messages_ChatMember: SwiftProtobuf.Message, SwiftProtobuf._M
     try { if let v = self._joinedAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
     } }()
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 5)
+    }
+    if !self.serverName.isEmpty {
+      try visitor.visitSingularStringField(value: self.serverName, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_ChatMember, rhs: Barkfluff_Messages_ChatMember) -> Bool {
     if lhs.userID != rhs.userID {return false}
     if lhs._joinedAt != rhs._joinedAt {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
+    if lhs.serverName != rhs.serverName {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2639,7 +5726,7 @@ extension Barkfluff_Messages_ChatMember: SwiftProtobuf.Message, SwiftProtobuf._M
 
 extension Barkfluff_Messages_OutgoingMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OutgoingMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{3}files_ids\0\u{3}forwarded_message_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{3}files_ids\0\u{3}forwarded_message_id\0\u{3}reply_to_message_id\0\u{3}forwarded_message_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2650,6 +5737,8 @@ extension Barkfluff_Messages_OutgoingMessage: SwiftProtobuf.Message, SwiftProtob
       case 1: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 2: try { try decoder.decodeRepeatedStringField(value: &self.filesIds) }()
       case 3: try { try decoder.decodeSingularInt64Field(value: &self.forwardedMessageID) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.replyToMessageID) }()
+      case 5: try { try decoder.decodeRepeatedInt64Field(value: &self.forwardedMessageIds) }()
       default: break
       }
     }
@@ -2665,6 +5754,12 @@ extension Barkfluff_Messages_OutgoingMessage: SwiftProtobuf.Message, SwiftProtob
     if self.forwardedMessageID != 0 {
       try visitor.visitSingularInt64Field(value: self.forwardedMessageID, fieldNumber: 3)
     }
+    if self.replyToMessageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.replyToMessageID, fieldNumber: 4)
+    }
+    if !self.forwardedMessageIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.forwardedMessageIds, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2672,6 +5767,8 @@ extension Barkfluff_Messages_OutgoingMessage: SwiftProtobuf.Message, SwiftProtob
     if lhs.text != rhs.text {return false}
     if lhs.filesIds != rhs.filesIds {return false}
     if lhs.forwardedMessageID != rhs.forwardedMessageID {return false}
+    if lhs.replyToMessageID != rhs.replyToMessageID {return false}
+    if lhs.forwardedMessageIds != rhs.forwardedMessageIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2679,7 +5776,7 @@ extension Barkfluff_Messages_OutgoingMessage: SwiftProtobuf.Message, SwiftProtob
 
 extension Barkfluff_Messages_GetPersonChatIdRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetPersonChatIdRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}user_uuid\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2688,6 +5785,7 @@ extension Barkfluff_Messages_GetPersonChatIdRequest: SwiftProtobuf.Message, Swif
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
       default: break
       }
     }
@@ -2697,11 +5795,15 @@ extension Barkfluff_Messages_GetPersonChatIdRequest: SwiftProtobuf.Message, Swif
     if self.userID != 0 {
       try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
     }
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_GetPersonChatIdRequest, rhs: Barkfluff_Messages_GetPersonChatIdRequest) -> Bool {
     if lhs.userID != rhs.userID {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2739,7 +5841,7 @@ extension Barkfluff_Messages_GetPersonChatIdResponse: SwiftProtobuf.Message, Swi
 
 extension Barkfluff_Messages_ListChatAttachmentsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListChatAttachmentsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}pagination\0\u{3}attachment_type\0\u{3}sort_descending\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}pagination\0\u{3}attachment_type\0\u{3}sort_descending\0\u{3}file_name_query\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2751,6 +5853,7 @@ extension Barkfluff_Messages_ListChatAttachmentsRequest: SwiftProtobuf.Message, 
       case 2: try { try decoder.decodeSingularMessageField(value: &self._pagination) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.attachmentType) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.sortDescending) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.fileNameQuery) }()
       default: break
       }
     }
@@ -2773,6 +5876,9 @@ extension Barkfluff_Messages_ListChatAttachmentsRequest: SwiftProtobuf.Message, 
     if self.sortDescending != false {
       try visitor.visitSingularBoolField(value: self.sortDescending, fieldNumber: 4)
     }
+    if !self.fileNameQuery.isEmpty {
+      try visitor.visitSingularStringField(value: self.fileNameQuery, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2781,6 +5887,7 @@ extension Barkfluff_Messages_ListChatAttachmentsRequest: SwiftProtobuf.Message, 
     if lhs._pagination != rhs._pagination {return false}
     if lhs.attachmentType != rhs.attachmentType {return false}
     if lhs.sortDescending != rhs.sortDescending {return false}
+    if lhs.fileNameQuery != rhs.fileNameQuery {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2825,95 +5932,51 @@ extension Barkfluff_Messages_ChatAttachmentInfo: SwiftProtobuf.Message, SwiftPro
   public static let protoMessageName: String = _protobuf_package + ".ChatAttachmentInfo"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}attachment_id\0\u{1}attachment\0\u{3}sent_at\0\u{3}sender_id\0")
 
-  fileprivate class _StorageClass {
-    var _messageID: Int64 = 0
-    var _attachmentID: Int64 = 0
-    var _attachment: Barkfluff_Shared_MessageAttachment? = nil
-    var _sentAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-    var _senderID: Int64 = 0
-
-      // This property is used as the initial default value for new instances of the type.
-      // The type itself is protecting the reference to its storage via CoW semantics.
-      // This will force a copy to be made of this reference when the first mutation occurs;
-      // hence, it is safe to mark this as `nonisolated(unsafe)`.
-      static nonisolated(unsafe) let defaultInstance = _StorageClass()
-
-    private init() {}
-
-    init(copying source: _StorageClass) {
-      _messageID = source._messageID
-      _attachmentID = source._attachmentID
-      _attachment = source._attachment
-      _sentAt = source._sentAt
-      _senderID = source._senderID
-    }
-  }
-
-  fileprivate mutating func _uniqueStorage() -> _StorageClass {
-    if !isKnownUniquelyReferenced(&_storage) {
-      _storage = _StorageClass(copying: _storage)
-    }
-    return _storage
-  }
-
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    _ = _uniqueStorage()
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      while let fieldNumber = try decoder.nextFieldNumber() {
-        // The use of inline closures is to circumvent an issue where the compiler
-        // allocates stack space for every case branch when no optimizations are
-        // enabled. https://github.com/apple/swift-protobuf/issues/1034
-        switch fieldNumber {
-        case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._messageID) }()
-        case 2: try { try decoder.decodeSingularInt64Field(value: &_storage._attachmentID) }()
-        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._attachment) }()
-        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._sentAt) }()
-        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._senderID) }()
-        default: break
-        }
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.attachmentID) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._attachment) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._sentAt) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.senderID) }()
+      default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every if/case branch local when no optimizations
-      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-      // https://github.com/apple/swift-protobuf/issues/1182
-      if _storage._messageID != 0 {
-        try visitor.visitSingularInt64Field(value: _storage._messageID, fieldNumber: 1)
-      }
-      if _storage._attachmentID != 0 {
-        try visitor.visitSingularInt64Field(value: _storage._attachmentID, fieldNumber: 2)
-      }
-      try { if let v = _storage._attachment {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-      } }()
-      try { if let v = _storage._sentAt {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      } }()
-      if _storage._senderID != 0 {
-        try visitor.visitSingularInt64Field(value: _storage._senderID, fieldNumber: 5)
-      }
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 1)
+    }
+    if self.attachmentID != 0 {
+      try visitor.visitSingularInt64Field(value: self.attachmentID, fieldNumber: 2)
+    }
+    try { if let v = self._attachment {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._sentAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if self.senderID != 0 {
+      try visitor.visitSingularInt64Field(value: self.senderID, fieldNumber: 5)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_ChatAttachmentInfo, rhs: Barkfluff_Messages_ChatAttachmentInfo) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._messageID != rhs_storage._messageID {return false}
-        if _storage._attachmentID != rhs_storage._attachmentID {return false}
-        if _storage._attachment != rhs_storage._attachment {return false}
-        if _storage._sentAt != rhs_storage._sentAt {return false}
-        if _storage._senderID != rhs_storage._senderID {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.attachmentID != rhs.attachmentID {return false}
+    if lhs._attachment != rhs._attachment {return false}
+    if lhs._sentAt != rhs._sentAt {return false}
+    if lhs.senderID != rhs.senderID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2951,7 +6014,7 @@ extension Barkfluff_Messages_GetChatInfoRequest: SwiftProtobuf.Message, SwiftPro
 
 extension Barkfluff_Messages_GetChatInfoResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatInfoResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}last_message_id\0\u{3}first_unread_message_id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}count_unread\0\u{3}members_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}last_message_id\0\u{3}first_unread_message_id\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}count_unread\0\u{3}members_id\0\u{1}muted\0\u{3}muted_until\0\u{3}is_federated\0\u{3}federated_status\0\u{3}federated_peer_uuid\0\u{3}federated_peer_server_name\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2966,12 +6029,22 @@ extension Barkfluff_Messages_GetChatInfoResponse: SwiftProtobuf.Message, SwiftPr
       case 5: try { try decoder.decodeSingularBoolField(value: &self.isGroupChat) }()
       case 6: try { try decoder.decodeSingularInt64Field(value: &self.countUnread) }()
       case 7: try { try decoder.decodeRepeatedInt64Field(value: &self.membersID) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.muted) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._mutedUntil) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.isFederated) }()
+      case 11: try { try decoder.decodeSingularEnumField(value: &self.federatedStatus) }()
+      case 12: try { try decoder.decodeSingularStringField(value: &self.federatedPeerUuid) }()
+      case 13: try { try decoder.decodeSingularStringField(value: &self.federatedPeerServerName) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.lastMessageID != 0 {
       try visitor.visitSingularInt64Field(value: self.lastMessageID, fieldNumber: 1)
     }
@@ -2993,6 +6066,24 @@ extension Barkfluff_Messages_GetChatInfoResponse: SwiftProtobuf.Message, SwiftPr
     if !self.membersID.isEmpty {
       try visitor.visitPackedInt64Field(value: self.membersID, fieldNumber: 7)
     }
+    if self.muted != false {
+      try visitor.visitSingularBoolField(value: self.muted, fieldNumber: 8)
+    }
+    try { if let v = self._mutedUntil {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    if self.isFederated != false {
+      try visitor.visitSingularBoolField(value: self.isFederated, fieldNumber: 10)
+    }
+    if self.federatedStatus != .unspecified {
+      try visitor.visitSingularEnumField(value: self.federatedStatus, fieldNumber: 11)
+    }
+    if !self.federatedPeerUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedPeerUuid, fieldNumber: 12)
+    }
+    if !self.federatedPeerServerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedPeerServerName, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3004,6 +6095,264 @@ extension Barkfluff_Messages_GetChatInfoResponse: SwiftProtobuf.Message, SwiftPr
     if lhs.isGroupChat != rhs.isGroupChat {return false}
     if lhs.countUnread != rhs.countUnread {return false}
     if lhs.membersID != rhs.membersID {return false}
+    if lhs.muted != rhs.muted {return false}
+    if lhs._mutedUntil != rhs._mutedUntil {return false}
+    if lhs.isFederated != rhs.isFederated {return false}
+    if lhs.federatedStatus != rhs.federatedStatus {return false}
+    if lhs.federatedPeerUuid != rhs.federatedPeerUuid {return false}
+    if lhs.federatedPeerServerName != rhs.federatedPeerServerName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ChatDraftInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChatDraftInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{3}reply_to_message_id\0\u{1}revision\0\u{3}updated_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.replyToMessageID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.revision) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._updatedAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 1)
+    }
+    if self.replyToMessageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.replyToMessageID, fieldNumber: 2)
+    }
+    if !self.revision.isEmpty {
+      try visitor.visitSingularStringField(value: self.revision, fieldNumber: 3)
+    }
+    try { if let v = self._updatedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ChatDraftInfo, rhs: Barkfluff_Messages_ChatDraftInfo) -> Bool {
+    if lhs.text != rhs.text {return false}
+    if lhs.replyToMessageID != rhs.replyToMessageID {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs._updatedAt != rhs._updatedAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetChatDraftRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetChatDraftRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetChatDraftRequest, rhs: Barkfluff_Messages_GetChatDraftRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetChatDraftResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetChatDraftResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}draft\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._draft) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._draft {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetChatDraftResponse, rhs: Barkfluff_Messages_GetChatDraftResponse) -> Bool {
+    if lhs._draft != rhs._draft {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_UpsertChatDraftRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpsertChatDraftRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}text\0\u{3}reply_to_message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.replyToMessageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 2)
+    }
+    if self.replyToMessageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.replyToMessageID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_UpsertChatDraftRequest, rhs: Barkfluff_Messages_UpsertChatDraftRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.replyToMessageID != rhs.replyToMessageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_UpsertChatDraftResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".UpsertChatDraftResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}draft\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._draft) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._draft {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_UpsertChatDraftResponse, rhs: Barkfluff_Messages_UpsertChatDraftResponse) -> Bool {
+    if lhs._draft != rhs._draft {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_DeleteChatDraftRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteChatDraftRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}expected_revision\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.expectedRevision) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.expectedRevision.isEmpty {
+      try visitor.visitSingularStringField(value: self.expectedRevision, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_DeleteChatDraftRequest, rhs: Barkfluff_Messages_DeleteChatDraftRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.expectedRevision != rhs.expectedRevision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_DeleteChatDraftResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteChatDraftResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}deleted\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.deleted) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.deleted != false {
+      try visitor.visitSingularBoolField(value: self.deleted, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_DeleteChatDraftResponse, rhs: Barkfluff_Messages_DeleteChatDraftResponse) -> Bool {
+    if lhs.deleted != rhs.deleted {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3051,7 +6400,7 @@ extension Barkfluff_Messages_CreatePrivateChatRequest: SwiftProtobuf.Message, Sw
 
 extension Barkfluff_Messages_CreatePrivateChatResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreatePrivateChatResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}chat\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}chat\0\u{1}created\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3060,6 +6409,7 @@ extension Barkfluff_Messages_CreatePrivateChatResponse: SwiftProtobuf.Message, S
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._chat) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.created) }()
       default: break
       }
     }
@@ -3073,11 +6423,15 @@ extension Barkfluff_Messages_CreatePrivateChatResponse: SwiftProtobuf.Message, S
     try { if let v = self._chat {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
     } }()
+    if self.created != false {
+      try visitor.visitSingularBoolField(value: self.created, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_CreatePrivateChatResponse, rhs: Barkfluff_Messages_CreatePrivateChatResponse) -> Bool {
     if lhs._chat != rhs._chat {return false}
+    if lhs.created != rhs.created {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3478,6 +6832,60 @@ extension Barkfluff_Messages_DeletePrivateMessageResponse: SwiftProtobuf.Message
   }
 }
 
+extension Barkfluff_Messages_MarkPrivateMessagesAsReadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkPrivateMessagesAsReadRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}last_read_message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.lastReadMessageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.lastReadMessageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.lastReadMessageID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MarkPrivateMessagesAsReadRequest, rhs: Barkfluff_Messages_MarkPrivateMessagesAsReadRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.lastReadMessageID != rhs.lastReadMessageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MarkPrivateMessagesAsReadResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkPrivateMessagesAsReadResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MarkPrivateMessagesAsReadResponse, rhs: Barkfluff_Messages_MarkPrivateMessagesAsReadResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Barkfluff_Messages_SendSecretChatInviteRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendSecretChatInviteRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}recipient_user_id\0\u{3}recipient_device_id\0\u{3}initial_envelope\0")
@@ -3788,6 +7196,870 @@ extension Barkfluff_Messages_AckSecretMessageResponse: SwiftProtobuf.Message, Sw
   }
 }
 
+extension Barkfluff_Messages_SendMessageServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SendMessageServerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sender_user_id\0\u{3}chat_id\0\u{3}user_id\0\u{1}message\0\u{3}allow_chat_creation\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.senderUserID) }()
+      case 2: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.sourceID != nil {try decoder.handleConflictingOneOf()}
+          self.sourceID = .chatID(v)
+        }
+      }()
+      case 3: try {
+        var v: Int64?
+        try decoder.decodeSingularInt64Field(value: &v)
+        if let v = v {
+          if self.sourceID != nil {try decoder.handleConflictingOneOf()}
+          self.sourceID = .userID(v)
+        }
+      }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._message) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.allowChatCreation) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.senderUserID != 0 {
+      try visitor.visitSingularInt64Field(value: self.senderUserID, fieldNumber: 1)
+    }
+    switch self.sourceID {
+    case .chatID?: try {
+      guard case .chatID(let v)? = self.sourceID else { preconditionFailure() }
+      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+    }()
+    case .userID?: try {
+      guard case .userID(let v)? = self.sourceID else { preconditionFailure() }
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 3)
+    }()
+    case nil: break
+    }
+    try { if let v = self._message {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if self.allowChatCreation != false {
+      try visitor.visitSingularBoolField(value: self.allowChatCreation, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SendMessageServerRequest, rhs: Barkfluff_Messages_SendMessageServerRequest) -> Bool {
+    if lhs.senderUserID != rhs.senderUserID {return false}
+    if lhs.sourceID != rhs.sourceID {return false}
+    if lhs._message != rhs._message {return false}
+    if lhs.allowChatCreation != rhs.allowChatCreation {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_EnqueueReliableChatPushRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EnqueueReliableChatPushRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_id\0\u{3}chat_id\0\u{3}message_id\0\u{3}audience_user_ids\0\u{1}message\0\u{3}local_origin_at\0\u{3}attachment_count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 4: try { try decoder.decodeRepeatedInt64Field(value: &self.audienceUserIds) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._message) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._localOriginAt) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.attachmentCount) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 1)
+    }
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 3)
+    }
+    if !self.audienceUserIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.audienceUserIds, fieldNumber: 4)
+    }
+    try { if let v = self._message {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._localOriginAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
+    if self.attachmentCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachmentCount, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_EnqueueReliableChatPushRequest, rhs: Barkfluff_Messages_EnqueueReliableChatPushRequest) -> Bool {
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.audienceUserIds != rhs.audienceUserIds {return false}
+    if lhs._message != rhs._message {return false}
+    if lhs._localOriginAt != rhs._localOriginAt {return false}
+    if lhs.attachmentCount != rhs.attachmentCount {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_EnqueueReliableChatPushResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EnqueueReliableChatPushResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_EnqueueReliableChatPushResponse, rhs: Barkfluff_Messages_EnqueueReliableChatPushResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ClaimReliableChatPushRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ClaimReliableChatPushRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}max_recipients\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.maxRecipients) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.maxRecipients != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxRecipients, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ClaimReliableChatPushRequest, rhs: Barkfluff_Messages_ClaimReliableChatPushRequest) -> Bool {
+    if lhs.maxRecipients != rhs.maxRecipients {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ClaimReliableChatPushResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ClaimReliableChatPushResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}jobs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.jobs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.jobs.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.jobs, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ClaimReliableChatPushResponse, rhs: Barkfluff_Messages_ClaimReliableChatPushResponse) -> Bool {
+    if lhs.jobs != rhs.jobs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ValidateReliableChatPushRecipientsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}message_id\0\u{3}user_ids\0\u{3}event_id\0\u{1}leases\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 3: try { try decoder.decodeRepeatedInt64Field(value: &self.userIds) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.leases) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 2)
+    }
+    if !self.userIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.userIds, fieldNumber: 3)
+    }
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 4)
+    }
+    if !self.leases.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.leases, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest, rhs: Barkfluff_Messages_ValidateReliableChatPushRecipientsRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.userIds != rhs.userIds {return false}
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.leases != rhs.leases {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ValidateReliableChatPushRecipientsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}eligible_user_ids\0\u{1}permits\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt64Field(value: &self.eligibleUserIds) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.permits) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.eligibleUserIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.eligibleUserIds, fieldNumber: 1)
+    }
+    if !self.permits.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.permits, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse, rhs: Barkfluff_Messages_ValidateReliableChatPushRecipientsResponse) -> Bool {
+    if lhs.eligibleUserIds != rhs.eligibleUserIds {return false}
+    if lhs.permits != rhs.permits {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushLease: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushLease"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}lease_token\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.leaseToken) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.leaseToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.leaseToken, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushLease, rhs: Barkfluff_Messages_ReliableChatPushLease) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.leaseToken != rhs.leaseToken {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushPermit: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushPermit"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}lease_token\0\u{1}eligible\0\u{3}lease_until\0\u{3}delivery_deadline\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.leaseToken) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.eligible) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._leaseUntil) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._deliveryDeadline) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.leaseToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.leaseToken, fieldNumber: 2)
+    }
+    if self.eligible != false {
+      try visitor.visitSingularBoolField(value: self.eligible, fieldNumber: 3)
+    }
+    try { if let v = self._leaseUntil {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._deliveryDeadline {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushPermit, rhs: Barkfluff_Messages_ReliableChatPushPermit) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.leaseToken != rhs.leaseToken {return false}
+    if lhs.eligible != rhs.eligible {return false}
+    if lhs._leaseUntil != rhs._leaseUntil {return false}
+    if lhs._deliveryDeadline != rhs._deliveryDeadline {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushJob: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushJob"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_id\0\u{3}chat_id\0\u{3}message_id\0\u{3}local_origin_at\0\u{1}message\0\u{1}recipients\0\u{3}delivery_deadline\0\u{3}attachment_count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._localOriginAt) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._message) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.recipients) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._deliveryDeadline) }()
+      case 8: try { try decoder.decodeSingularInt32Field(value: &self.attachmentCount) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 1)
+    }
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 2)
+    }
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 3)
+    }
+    try { if let v = self._localOriginAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._message {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    if !self.recipients.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.recipients, fieldNumber: 6)
+    }
+    try { if let v = self._deliveryDeadline {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    if self.attachmentCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachmentCount, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushJob, rhs: Barkfluff_Messages_ReliableChatPushJob) -> Bool {
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs._localOriginAt != rhs._localOriginAt {return false}
+    if lhs._message != rhs._message {return false}
+    if lhs.recipients != rhs.recipients {return false}
+    if lhs._deliveryDeadline != rhs._deliveryDeadline {return false}
+    if lhs.attachmentCount != rhs.attachmentCount {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushRecipient: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushRecipient"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}lease_token\0\u{3}device_states\0\u{3}lease_until\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.leaseToken) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.deviceStates) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._leaseUntil) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.leaseToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.leaseToken, fieldNumber: 2)
+    }
+    if !self.deviceStates.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.deviceStates, fieldNumber: 3)
+    }
+    try { if let v = self._leaseUntil {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushRecipient, rhs: Barkfluff_Messages_ReliableChatPushRecipient) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.leaseToken != rhs.leaseToken {return false}
+    if lhs.deviceStates != rhs.deviceStates {return false}
+    if lhs._leaseUntil != rhs._leaseUntil {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushDeviceState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushDeviceState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{3}token_fingerprint\0\u{1}status\0\u{1}attempts\0\u{3}next_attempt_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.tokenFingerprint) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.status) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.attempts) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._nextAttemptAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 1)
+    }
+    if !self.tokenFingerprint.isEmpty {
+      try visitor.visitSingularStringField(value: self.tokenFingerprint, fieldNumber: 2)
+    }
+    if self.status != 0 {
+      try visitor.visitSingularInt32Field(value: self.status, fieldNumber: 3)
+    }
+    if self.attempts != 0 {
+      try visitor.visitSingularInt32Field(value: self.attempts, fieldNumber: 4)
+    }
+    try { if let v = self._nextAttemptAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushDeviceState, rhs: Barkfluff_Messages_ReliableChatPushDeviceState) -> Bool {
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.tokenFingerprint != rhs.tokenFingerprint {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs.attempts != rhs.attempts {return false}
+    if lhs._nextAttemptAt != rhs._nextAttemptAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushDeviceResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushDeviceResult"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}lease_token\0\u{3}device_id\0\u{3}token_fingerprint\0\u{1}outcome\0\u{3}retry_delay_seconds\0\u{3}error_code\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.leaseToken) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.tokenFingerprint) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.outcome) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.retryDelaySeconds) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.leaseToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.leaseToken, fieldNumber: 2)
+    }
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 3)
+    }
+    if !self.tokenFingerprint.isEmpty {
+      try visitor.visitSingularStringField(value: self.tokenFingerprint, fieldNumber: 4)
+    }
+    if self.outcome != .unspecified {
+      try visitor.visitSingularEnumField(value: self.outcome, fieldNumber: 5)
+    }
+    if self.retryDelaySeconds != 0 {
+      try visitor.visitSingularInt32Field(value: self.retryDelaySeconds, fieldNumber: 6)
+    }
+    if !self.errorCode.isEmpty {
+      try visitor.visitSingularStringField(value: self.errorCode, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushDeviceResult, rhs: Barkfluff_Messages_ReliableChatPushDeviceResult) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.leaseToken != rhs.leaseToken {return false}
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.tokenFingerprint != rhs.tokenFingerprint {return false}
+    if lhs.outcome != rhs.outcome {return false}
+    if lhs.retryDelaySeconds != rhs.retryDelaySeconds {return false}
+    if lhs.errorCode != rhs.errorCode {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_RecordReliableChatPushDevicesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RecordReliableChatPushDevicesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_id\0\u{1}results\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.results) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 1)
+    }
+    if !self.results.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.results, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_RecordReliableChatPushDevicesRequest, rhs: Barkfluff_Messages_RecordReliableChatPushDevicesRequest) -> Bool {
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.results != rhs.results {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_RecordReliableChatPushDevicesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RecordReliableChatPushDevicesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_RecordReliableChatPushDevicesResponse, rhs: Barkfluff_Messages_RecordReliableChatPushDevicesResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ReliableChatPushRecipientResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReliableChatPushRecipientResult"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}lease_token\0\u{3}current_device_ids\0\u{1}suppressed\0\u{3}retry_delay_seconds\0\u{3}error_code\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.leaseToken) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.currentDeviceIds) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.suppressed) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.retryDelaySeconds) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.leaseToken.isEmpty {
+      try visitor.visitSingularStringField(value: self.leaseToken, fieldNumber: 2)
+    }
+    if !self.currentDeviceIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.currentDeviceIds, fieldNumber: 3)
+    }
+    if self.suppressed != false {
+      try visitor.visitSingularBoolField(value: self.suppressed, fieldNumber: 4)
+    }
+    if self.retryDelaySeconds != 0 {
+      try visitor.visitSingularInt32Field(value: self.retryDelaySeconds, fieldNumber: 5)
+    }
+    if !self.errorCode.isEmpty {
+      try visitor.visitSingularStringField(value: self.errorCode, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ReliableChatPushRecipientResult, rhs: Barkfluff_Messages_ReliableChatPushRecipientResult) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.leaseToken != rhs.leaseToken {return false}
+    if lhs.currentDeviceIds != rhs.currentDeviceIds {return false}
+    if lhs.suppressed != rhs.suppressed {return false}
+    if lhs.retryDelaySeconds != rhs.retryDelaySeconds {return false}
+    if lhs.errorCode != rhs.errorCode {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CompleteReliableChatPushRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CompleteReliableChatPushRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_id\0\u{1}recipients\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.recipients) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 1)
+    }
+    if !self.recipients.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.recipients, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CompleteReliableChatPushRequest, rhs: Barkfluff_Messages_CompleteReliableChatPushRequest) -> Bool {
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.recipients != rhs.recipients {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CompleteReliableChatPushResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CompleteReliableChatPushResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CompleteReliableChatPushResponse, rhs: Barkfluff_Messages_CompleteReliableChatPushResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_EditMessageServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EditMessageServerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sender_user_id\0\u{3}message_id\0\u{1}text\0\u{3}files_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.senderUserID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.filesIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.senderUserID != 0 {
+      try visitor.visitSingularInt64Field(value: self.senderUserID, fieldNumber: 1)
+    }
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 2)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 3)
+    }
+    if !self.filesIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.filesIds, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_EditMessageServerRequest, rhs: Barkfluff_Messages_EditMessageServerRequest) -> Bool {
+    if lhs.senderUserID != rhs.senderUserID {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.filesIds != rhs.filesIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_DeleteMessageServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteMessageServerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sender_user_id\0\u{3}message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.senderUserID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.senderUserID != 0 {
+      try visitor.visitSingularInt64Field(value: self.senderUserID, fieldNumber: 1)
+    }
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_DeleteMessageServerRequest, rhs: Barkfluff_Messages_DeleteMessageServerRequest) -> Bool {
+    if lhs.senderUserID != rhs.senderUserID {return false}
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Barkfluff_Messages_GetUserAllMessagesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetUserAllMessagesRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0")
@@ -4029,7 +8301,7 @@ extension Barkfluff_Messages_ExportChat: SwiftProtobuf.Message, SwiftProtobuf._M
 
 extension Barkfluff_Messages_CheckChatMembershipRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CheckChatMembershipRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}chat_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}chat_ids\0\u{3}user_uuid\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4039,6 +8311,7 @@ extension Barkfluff_Messages_CheckChatMembershipRequest: SwiftProtobuf.Message, 
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
       case 2: try { try decoder.decodeRepeatedStringField(value: &self.chatIds) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
       default: break
       }
     }
@@ -4051,12 +8324,16 @@ extension Barkfluff_Messages_CheckChatMembershipRequest: SwiftProtobuf.Message, 
     if !self.chatIds.isEmpty {
       try visitor.visitRepeatedStringField(value: self.chatIds, fieldNumber: 2)
     }
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_CheckChatMembershipRequest, rhs: Barkfluff_Messages_CheckChatMembershipRequest) -> Bool {
     if lhs.userID != rhs.userID {return false}
     if lhs.chatIds != rhs.chatIds {return false}
+    if lhs.userUuid != rhs.userUuid {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4064,7 +8341,7 @@ extension Barkfluff_Messages_CheckChatMembershipRequest: SwiftProtobuf.Message, 
 
 extension Barkfluff_Messages_CheckChatMembershipResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CheckChatMembershipResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}member_chat_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}member_chat_ids\0\u{3}federated_chats\0\u{3}requester_uuid\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4073,6 +8350,8 @@ extension Barkfluff_Messages_CheckChatMembershipResponse: SwiftProtobuf.Message,
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedStringField(value: &self.memberChatIds) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.federatedChats) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.requesterUuid) }()
       default: break
       }
     }
@@ -4082,11 +8361,89 @@ extension Barkfluff_Messages_CheckChatMembershipResponse: SwiftProtobuf.Message,
     if !self.memberChatIds.isEmpty {
       try visitor.visitRepeatedStringField(value: self.memberChatIds, fieldNumber: 1)
     }
+    if !self.federatedChats.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.federatedChats, fieldNumber: 2)
+    }
+    if !self.requesterUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.requesterUuid, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Barkfluff_Messages_CheckChatMembershipResponse, rhs: Barkfluff_Messages_CheckChatMembershipResponse) -> Bool {
     if lhs.memberChatIds != rhs.memberChatIds {return false}
+    if lhs.federatedChats != rhs.federatedChats {return false}
+    if lhs.requesterUuid != rhs.requesterUuid {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_FederatedChatContext: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FederatedChatContext"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}peers\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.peers) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.peers.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.peers, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_FederatedChatContext, rhs: Barkfluff_Messages_FederatedChatContext) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.peers != rhs.peers {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_FederatedChatPeer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FederatedChatPeer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_uuid\0\u{3}server_name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.userUuid) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.serverName) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.userUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.userUuid, fieldNumber: 1)
+    }
+    if !self.serverName.isEmpty {
+      try visitor.visitSingularStringField(value: self.serverName, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_FederatedChatPeer, rhs: Barkfluff_Messages_FederatedChatPeer) -> Bool {
+    if lhs.userUuid != rhs.userUuid {return false}
+    if lhs.serverName != rhs.serverName {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4147,6 +8504,86 @@ extension Barkfluff_Messages_GetChatMemberIdsResponse: SwiftProtobuf.Message, Sw
 
   public static func ==(lhs: Barkfluff_Messages_GetChatMemberIdsResponse, rhs: Barkfluff_Messages_GetChatMemberIdsResponse) -> Bool {
     if lhs.userIds != rhs.userIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetChatInfoServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetChatInfoServerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetChatInfoServerRequest, rhs: Barkfluff_Messages_GetChatInfoServerRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetChatInfoServerResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetChatInfoServerResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}found\0\u{1}title\0\u{1}picture\0\u{3}is_group_chat\0\u{3}member_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.found) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.picture) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.isGroupChat) }()
+      case 5: try { try decoder.decodeRepeatedInt64Field(value: &self.memberIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.found != false {
+      try visitor.visitSingularBoolField(value: self.found, fieldNumber: 1)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
+    }
+    if !self.picture.isEmpty {
+      try visitor.visitSingularStringField(value: self.picture, fieldNumber: 3)
+    }
+    if self.isGroupChat != false {
+      try visitor.visitSingularBoolField(value: self.isGroupChat, fieldNumber: 4)
+    }
+    if !self.memberIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.memberIds, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetChatInfoServerResponse, rhs: Barkfluff_Messages_GetChatInfoServerResponse) -> Bool {
+    if lhs.found != rhs.found {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.picture != rhs.picture {return false}
+    if lhs.isGroupChat != rhs.isGroupChat {return false}
+    if lhs.memberIds != rhs.memberIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4289,6 +8726,1440 @@ extension Barkfluff_Messages_PostCallSystemMessageResponse: SwiftProtobuf.Messag
 
   public static func ==(lhs: Barkfluff_Messages_PostCallSystemMessageResponse, rhs: Barkfluff_Messages_PostCallSystemMessageResponse) -> Bool {
     if lhs.posted != rhs.posted {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_FederatedFileRefFlat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FederatedFileRefFlat"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}origin_server\0\u{3}file_id\0\u{1}filename\0\u{3}size_bytes\0\u{3}attachment_type\0\u{3}preview_file_id\0\u{3}image_width\0\u{3}image_height\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.originServer) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.fileID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.filename) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.sizeBytes) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.attachmentType) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.previewFileID) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.imageWidth) }()
+      case 8: try { try decoder.decodeSingularInt32Field(value: &self.imageHeight) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.originServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.originServer, fieldNumber: 1)
+    }
+    if !self.fileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.fileID, fieldNumber: 2)
+    }
+    if !self.filename.isEmpty {
+      try visitor.visitSingularStringField(value: self.filename, fieldNumber: 3)
+    }
+    if self.sizeBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.sizeBytes, fieldNumber: 4)
+    }
+    if self.attachmentType != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachmentType, fieldNumber: 5)
+    }
+    if !self.previewFileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.previewFileID, fieldNumber: 6)
+    }
+    if self.imageWidth != 0 {
+      try visitor.visitSingularInt32Field(value: self.imageWidth, fieldNumber: 7)
+    }
+    if self.imageHeight != 0 {
+      try visitor.visitSingularInt32Field(value: self.imageHeight, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_FederatedFileRefFlat, rhs: Barkfluff_Messages_FederatedFileRefFlat) -> Bool {
+    if lhs.originServer != rhs.originServer {return false}
+    if lhs.fileID != rhs.fileID {return false}
+    if lhs.filename != rhs.filename {return false}
+    if lhs.sizeBytes != rhs.sizeBytes {return false}
+    if lhs.attachmentType != rhs.attachmentType {return false}
+    if lhs.previewFileID != rhs.previewFileID {return false}
+    if lhs.imageWidth != rhs.imageWidth {return false}
+    if lhs.imageHeight != rhs.imageHeight {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_FederatedChatEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FederatedChatEvent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_kind\0\u{3}origin_ts_ms\0\u{3}federated_message_id\0\u{3}sender_uuid\0\u{3}sender_username\0\u{3}sender_server_name\0\u{1}text\0\u{1}attachments\0\u{3}reader_uuid\0\u{3}up_to_federated_message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.eventKind) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.federatedMessageID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.senderUuid) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.senderUsername) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.senderServerName) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.readerUuid) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.upToFederatedMessageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.eventKind.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventKind, fieldNumber: 1)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 2)
+    }
+    if !self.federatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedMessageID, fieldNumber: 3)
+    }
+    if !self.senderUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderUuid, fieldNumber: 4)
+    }
+    if !self.senderUsername.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderUsername, fieldNumber: 5)
+    }
+    if !self.senderServerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderServerName, fieldNumber: 6)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 7)
+    }
+    if !self.attachments.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 8)
+    }
+    if !self.readerUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.readerUuid, fieldNumber: 9)
+    }
+    if !self.upToFederatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.upToFederatedMessageID, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_FederatedChatEvent, rhs: Barkfluff_Messages_FederatedChatEvent) -> Bool {
+    if lhs.eventKind != rhs.eventKind {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.federatedMessageID != rhs.federatedMessageID {return false}
+    if lhs.senderUuid != rhs.senderUuid {return false}
+    if lhs.senderUsername != rhs.senderUsername {return false}
+    if lhs.senderServerName != rhs.senderServerName {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.readerUuid != rhs.readerUuid {return false}
+    if lhs.upToFederatedMessageID != rhs.upToFederatedMessageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ImportFederatedChatRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ImportFederatedChatRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}initiator_uuid\0\u{3}initiator_username\0\u{3}initiator_server_name\0\u{3}invitee_uuid\0\u{3}origin_ts_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.initiatorUuid) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.initiatorUsername) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.initiatorServerName) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.inviteeUuid) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.initiatorUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.initiatorUuid, fieldNumber: 2)
+    }
+    if !self.initiatorUsername.isEmpty {
+      try visitor.visitSingularStringField(value: self.initiatorUsername, fieldNumber: 3)
+    }
+    if !self.initiatorServerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.initiatorServerName, fieldNumber: 4)
+    }
+    if !self.inviteeUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.inviteeUuid, fieldNumber: 5)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ImportFederatedChatRequest, rhs: Barkfluff_Messages_ImportFederatedChatRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.initiatorUuid != rhs.initiatorUuid {return false}
+    if lhs.initiatorUsername != rhs.initiatorUsername {return false}
+    if lhs.initiatorServerName != rhs.initiatorServerName {return false}
+    if lhs.inviteeUuid != rhs.inviteeUuid {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ImportFederatedChatResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ImportFederatedChatResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}imported\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.imported) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.imported != false {
+      try visitor.visitSingularBoolField(value: self.imported, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ImportFederatedChatResponse, rhs: Barkfluff_Messages_ImportFederatedChatResponse) -> Bool {
+    if lhs.imported != rhs.imported {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ImportFederatedMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ImportFederatedMessageRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}federated_message_id\0\u{3}sender_uuid\0\u{3}sender_username\0\u{3}sender_server_name\0\u{1}text\0\u{1}attachments\0\u{3}origin_ts_ms\0\u{3}raw_event\0\u{3}event_id\0\u{3}reply_to_federated_message_id\0\u{1}forwards\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.federatedMessageID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.senderUuid) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.senderUsername) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.senderServerName) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 8: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      case 9: try { try decoder.decodeSingularBytesField(value: &self.rawEvent) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 11: try { try decoder.decodeSingularStringField(value: &self.replyToFederatedMessageID) }()
+      case 12: try { try decoder.decodeRepeatedMessageField(value: &self.forwards) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.federatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedMessageID, fieldNumber: 2)
+    }
+    if !self.senderUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderUuid, fieldNumber: 3)
+    }
+    if !self.senderUsername.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderUsername, fieldNumber: 4)
+    }
+    if !self.senderServerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.senderServerName, fieldNumber: 5)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 6)
+    }
+    if !self.attachments.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 7)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 8)
+    }
+    if !self.rawEvent.isEmpty {
+      try visitor.visitSingularBytesField(value: self.rawEvent, fieldNumber: 9)
+    }
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 10)
+    }
+    if !self.replyToFederatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.replyToFederatedMessageID, fieldNumber: 11)
+    }
+    if !self.forwards.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.forwards, fieldNumber: 12)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ImportFederatedMessageRequest, rhs: Barkfluff_Messages_ImportFederatedMessageRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.federatedMessageID != rhs.federatedMessageID {return false}
+    if lhs.senderUuid != rhs.senderUuid {return false}
+    if lhs.senderUsername != rhs.senderUsername {return false}
+    if lhs.senderServerName != rhs.senderServerName {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.rawEvent != rhs.rawEvent {return false}
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.replyToFederatedMessageID != rhs.replyToFederatedMessageID {return false}
+    if lhs.forwards != rhs.forwards {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_FederatedForwardFlat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FederatedForwardFlat"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}author_name\0\u{1}text\0\u{1}attachments\0\u{3}original_sent_at_ms\0\u{1}order\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.authorName) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.originalSentAtMs) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.order) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.authorName.isEmpty {
+      try visitor.visitSingularStringField(value: self.authorName, fieldNumber: 1)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 2)
+    }
+    if !self.attachments.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 3)
+    }
+    if self.originalSentAtMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originalSentAtMs, fieldNumber: 4)
+    }
+    if self.order != 0 {
+      try visitor.visitSingularInt32Field(value: self.order, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_FederatedForwardFlat, rhs: Barkfluff_Messages_FederatedForwardFlat) -> Bool {
+    if lhs.authorName != rhs.authorName {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.originalSentAtMs != rhs.originalSentAtMs {return false}
+    if lhs.order != rhs.order {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ImportFederatedMessageResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ImportFederatedMessageResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ImportFederatedMessageResponse, rhs: Barkfluff_Messages_ImportFederatedMessageResponse) -> Bool {
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedEditRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedEditRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}federated_message_id\0\u{3}new_text\0\u{1}attachments\0\u{3}origin_ts_ms\0\u{3}origin_server\0\u{3}event_id\0\u{3}raw_event\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.federatedMessageID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.newText) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.originServer) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 8: try { try decoder.decodeSingularBytesField(value: &self.rawEvent) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.federatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedMessageID, fieldNumber: 2)
+    }
+    if !self.newText.isEmpty {
+      try visitor.visitSingularStringField(value: self.newText, fieldNumber: 3)
+    }
+    if !self.attachments.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 4)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 5)
+    }
+    if !self.originServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.originServer, fieldNumber: 6)
+    }
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 7)
+    }
+    if !self.rawEvent.isEmpty {
+      try visitor.visitSingularBytesField(value: self.rawEvent, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedEditRequest, rhs: Barkfluff_Messages_ApplyFederatedEditRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.federatedMessageID != rhs.federatedMessageID {return false}
+    if lhs.newText != rhs.newText {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.originServer != rhs.originServer {return false}
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.rawEvent != rhs.rawEvent {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedEditResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedEditResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}applied\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.applied) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.applied != false {
+      try visitor.visitSingularBoolField(value: self.applied, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedEditResponse, rhs: Barkfluff_Messages_ApplyFederatedEditResponse) -> Bool {
+    if lhs.applied != rhs.applied {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedDeleteRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedDeleteRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}federated_message_id\0\u{3}origin_ts_ms\0\u{3}origin_server\0\u{3}event_id\0\u{3}raw_event\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.federatedMessageID) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.originServer) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.eventID) }()
+      case 6: try { try decoder.decodeSingularBytesField(value: &self.rawEvent) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.federatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.federatedMessageID, fieldNumber: 2)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 3)
+    }
+    if !self.originServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.originServer, fieldNumber: 4)
+    }
+    if !self.eventID.isEmpty {
+      try visitor.visitSingularStringField(value: self.eventID, fieldNumber: 5)
+    }
+    if !self.rawEvent.isEmpty {
+      try visitor.visitSingularBytesField(value: self.rawEvent, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedDeleteRequest, rhs: Barkfluff_Messages_ApplyFederatedDeleteRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.federatedMessageID != rhs.federatedMessageID {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.originServer != rhs.originServer {return false}
+    if lhs.eventID != rhs.eventID {return false}
+    if lhs.rawEvent != rhs.rawEvent {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedDeleteResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedDeleteResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}applied\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.applied) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.applied != false {
+      try visitor.visitSingularBoolField(value: self.applied, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedDeleteResponse, rhs: Barkfluff_Messages_ApplyFederatedDeleteResponse) -> Bool {
+    if lhs.applied != rhs.applied {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedReadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedReadRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}reader_uuid\0\u{3}up_to_federated_message_id\0\u{3}origin_ts_ms\0\u{3}origin_server\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.readerUuid) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.upToFederatedMessageID) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.originTsMs) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.originServer) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.readerUuid.isEmpty {
+      try visitor.visitSingularStringField(value: self.readerUuid, fieldNumber: 2)
+    }
+    if !self.upToFederatedMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.upToFederatedMessageID, fieldNumber: 3)
+    }
+    if self.originTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.originTsMs, fieldNumber: 4)
+    }
+    if !self.originServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.originServer, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedReadRequest, rhs: Barkfluff_Messages_ApplyFederatedReadRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.readerUuid != rhs.readerUuid {return false}
+    if lhs.upToFederatedMessageID != rhs.upToFederatedMessageID {return false}
+    if lhs.originTsMs != rhs.originTsMs {return false}
+    if lhs.originServer != rhs.originServer {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ApplyFederatedReadResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplyFederatedReadResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}applied\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.applied) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.applied != false {
+      try visitor.visitSingularBoolField(value: self.applied, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ApplyFederatedReadResponse, rhs: Barkfluff_Messages_ApplyFederatedReadResponse) -> Bool {
+    if lhs.applied != rhs.applied {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ExportChatEventsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ExportChatEventsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}since_ts_ms\0\u{1}limit\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.sinceTsMs) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.limit) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.sinceTsMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.sinceTsMs, fieldNumber: 2)
+    }
+    if self.limit != 0 {
+      try visitor.visitSingularInt32Field(value: self.limit, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ExportChatEventsRequest, rhs: Barkfluff_Messages_ExportChatEventsRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.sinceTsMs != rhs.sinceTsMs {return false}
+    if lhs.limit != rhs.limit {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ExportChatEventsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ExportChatEventsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}events\0\u{3}has_more\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.events) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.hasMore_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.events.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.events, fieldNumber: 1)
+    }
+    if self.hasMore_p != false {
+      try visitor.visitSingularBoolField(value: self.hasMore_p, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ExportChatEventsResponse, rhs: Barkfluff_Messages_ExportChatEventsResponse) -> Bool {
+    if lhs.events != rhs.events {return false}
+    if lhs.hasMore_p != rhs.hasMore_p {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFileFederationAccessRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFileFederationAccessRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}file_id\0\u{3}requesting_server\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.fileID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.requestingServer) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.fileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.fileID, fieldNumber: 1)
+    }
+    if !self.requestingServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.requestingServer, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFileFederationAccessRequest, rhs: Barkfluff_Messages_CheckFileFederationAccessRequest) -> Bool {
+    if lhs.fileID != rhs.fileID {return false}
+    if lhs.requestingServer != rhs.requestingServer {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFileFederationAccessResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFileFederationAccessResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}allowed\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.allowed) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.allowed != false {
+      try visitor.visitSingularBoolField(value: self.allowed, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFileFederationAccessResponse, rhs: Barkfluff_Messages_CheckFileFederationAccessResponse) -> Bool {
+    if lhs.allowed != rhs.allowed {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFederatedPresenceAccessRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFederatedPresenceAccessRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}requesting_server\0\u{3}user_uuids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.requestingServer) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.userUuids) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.requestingServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.requestingServer, fieldNumber: 1)
+    }
+    if !self.userUuids.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.userUuids, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFederatedPresenceAccessRequest, rhs: Barkfluff_Messages_CheckFederatedPresenceAccessRequest) -> Bool {
+    if lhs.requestingServer != rhs.requestingServer {return false}
+    if lhs.userUuids != rhs.userUuids {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFederatedPresenceAccessResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFederatedPresenceAccessResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}allowed_user_uuids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedStringField(value: &self.allowedUserUuids) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.allowedUserUuids.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.allowedUserUuids, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFederatedPresenceAccessResponse, rhs: Barkfluff_Messages_CheckFederatedPresenceAccessResponse) -> Bool {
+    if lhs.allowedUserUuids != rhs.allowedUserUuids {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFedFileUserAccessRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFedFileUserAccessRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{3}origin_server\0\u{3}file_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.originServer) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.fileID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if !self.originServer.isEmpty {
+      try visitor.visitSingularStringField(value: self.originServer, fieldNumber: 2)
+    }
+    if !self.fileID.isEmpty {
+      try visitor.visitSingularStringField(value: self.fileID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFedFileUserAccessRequest, rhs: Barkfluff_Messages_CheckFedFileUserAccessRequest) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.originServer != rhs.originServer {return false}
+    if lhs.fileID != rhs.fileID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_CheckFedFileUserAccessResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckFedFileUserAccessResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}allowed\0\u{3}file_name\0\u{3}size_bytes\0\u{3}attachment_type\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.allowed) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.fileName) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.sizeBytes) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.attachmentType) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.allowed != false {
+      try visitor.visitSingularBoolField(value: self.allowed, fieldNumber: 1)
+    }
+    if !self.fileName.isEmpty {
+      try visitor.visitSingularStringField(value: self.fileName, fieldNumber: 2)
+    }
+    if self.sizeBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.sizeBytes, fieldNumber: 3)
+    }
+    if self.attachmentType != 0 {
+      try visitor.visitSingularInt32Field(value: self.attachmentType, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_CheckFedFileUserAccessResponse, rhs: Barkfluff_Messages_CheckFedFileUserAccessResponse) -> Bool {
+    if lhs.allowed != rhs.allowed {return false}
+    if lhs.fileName != rhs.fileName {return false}
+    if lhs.sizeBytes != rhs.sizeBytes {return false}
+    if lhs.attachmentType != rhs.attachmentType {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageHistoryCursor: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageHistoryCursor"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}chat_type\0\u{3}scope_id\0\u{3}last_chunk_id\0\u{3}last_chunk_hash\0\u{3}has_cache\0\u{3}expected_revision\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.chatType) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.scopeID) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.lastChunkID) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.lastChunkHash) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.hasCache_p) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.expectedRevision) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.chatType != .regular {
+      try visitor.visitSingularEnumField(value: self.chatType, fieldNumber: 2)
+    }
+    if !self.scopeID.isEmpty {
+      try visitor.visitSingularStringField(value: self.scopeID, fieldNumber: 3)
+    }
+    if self.lastChunkID != 0 {
+      try visitor.visitSingularInt64Field(value: self.lastChunkID, fieldNumber: 4)
+    }
+    if !self.lastChunkHash.isEmpty {
+      try visitor.visitSingularStringField(value: self.lastChunkHash, fieldNumber: 5)
+    }
+    if self.hasCache_p != false {
+      try visitor.visitSingularBoolField(value: self.hasCache_p, fieldNumber: 6)
+    }
+    if self.expectedRevision != 0 {
+      try visitor.visitSingularInt64Field(value: self.expectedRevision, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageHistoryCursor, rhs: Barkfluff_Messages_MessageHistoryCursor) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.chatType != rhs.chatType {return false}
+    if lhs.scopeID != rhs.scopeID {return false}
+    if lhs.lastChunkID != rhs.lastChunkID {return false}
+    if lhs.lastChunkHash != rhs.lastChunkHash {return false}
+    if lhs.hasCache_p != rhs.hasCache_p {return false}
+    if lhs.expectedRevision != rhs.expectedRevision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_SyncMessageHistoryRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncMessageHistoryRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}chats\0\u{3}max_chunks_per_chat\0\u{1}follow\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.chats) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.maxChunksPerChat) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.follow) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chats.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.chats, fieldNumber: 1)
+    }
+    if self.maxChunksPerChat != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxChunksPerChat, fieldNumber: 2)
+    }
+    if self.follow != false {
+      try visitor.visitSingularBoolField(value: self.follow, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_SyncMessageHistoryRequest, rhs: Barkfluff_Messages_SyncMessageHistoryRequest) -> Bool {
+    if lhs.chats != rhs.chats {return false}
+    if lhs.maxChunksPerChat != rhs.maxChunksPerChat {return false}
+    if lhs.follow != rhs.follow {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_ValidateMessageChunkRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ValidateMessageChunkRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}chat_type\0\u{3}scope_id\0\u{3}chunk_id\0\u{3}known_hash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.chatType) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.scopeID) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.chunkID) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.knownHash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.chatType != .regular {
+      try visitor.visitSingularEnumField(value: self.chatType, fieldNumber: 2)
+    }
+    if !self.scopeID.isEmpty {
+      try visitor.visitSingularStringField(value: self.scopeID, fieldNumber: 3)
+    }
+    if self.chunkID != 0 {
+      try visitor.visitSingularInt64Field(value: self.chunkID, fieldNumber: 4)
+    }
+    if !self.knownHash.isEmpty {
+      try visitor.visitSingularStringField(value: self.knownHash, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_ValidateMessageChunkRequest, rhs: Barkfluff_Messages_ValidateMessageChunkRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.chatType != rhs.chatType {return false}
+    if lhs.scopeID != rhs.scopeID {return false}
+    if lhs.chunkID != rhs.chunkID {return false}
+    if lhs.knownHash != rhs.knownHash {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageHistoryChunkPart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageHistoryChunkPart"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chunk_id\0\u{3}first_sequence\0\u{3}last_sequence\0\u{1}hash\0\u{1}messages\0\u{3}private_messages\0\u{3}part_index\0\u{3}last_part\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.chunkID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.firstSequence) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.lastSequence) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.hash) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.messages) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.privateMessages) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.partIndex) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.lastPart) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.chunkID != 0 {
+      try visitor.visitSingularInt64Field(value: self.chunkID, fieldNumber: 1)
+    }
+    if self.firstSequence != 0 {
+      try visitor.visitSingularInt64Field(value: self.firstSequence, fieldNumber: 2)
+    }
+    if self.lastSequence != 0 {
+      try visitor.visitSingularInt64Field(value: self.lastSequence, fieldNumber: 3)
+    }
+    if !self.hash.isEmpty {
+      try visitor.visitSingularStringField(value: self.hash, fieldNumber: 4)
+    }
+    if !self.messages.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.messages, fieldNumber: 5)
+    }
+    if !self.privateMessages.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.privateMessages, fieldNumber: 6)
+    }
+    if self.partIndex != 0 {
+      try visitor.visitSingularInt32Field(value: self.partIndex, fieldNumber: 7)
+    }
+    if self.lastPart != false {
+      try visitor.visitSingularBoolField(value: self.lastPart, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageHistoryChunkPart, rhs: Barkfluff_Messages_MessageHistoryChunkPart) -> Bool {
+    if lhs.chunkID != rhs.chunkID {return false}
+    if lhs.firstSequence != rhs.firstSequence {return false}
+    if lhs.lastSequence != rhs.lastSequence {return false}
+    if lhs.hash != rhs.hash {return false}
+    if lhs.messages != rhs.messages {return false}
+    if lhs.privateMessages != rhs.privateMessages {return false}
+    if lhs.partIndex != rhs.partIndex {return false}
+    if lhs.lastPart != rhs.lastPart {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageHistoryFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageHistoryFrame"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}chat_type\0\u{1}result\0\u{3}scope_id\0\u{1}revision\0\u{3}high_water_sequence\0\u{3}last_formed_chunk_id\0\u{1}chunk\0\u{3}next_chunk_id\0\u{1}complete\0\u{1}invalidated\0\u{3}all_complete\0\u{1}heartbeat\0")
+
+  fileprivate class _StorageClass {
+    var _chatID: String = String()
+    var _chatType: Barkfluff_Shared_ChatType = .regular
+    var _result: Barkfluff_Messages_MessageHistoryResult = .unspecified
+    var _scopeID: String = String()
+    var _revision: Int64 = 0
+    var _highWaterSequence: Int64 = 0
+    var _lastFormedChunkID: Int64 = 0
+    var _chunk: Barkfluff_Messages_MessageHistoryChunkPart? = nil
+    var _nextChunkID: Int64 = 0
+    var _complete: Bool = false
+    var _invalidated: Bool = false
+    var _allComplete: Bool = false
+    var _heartbeat: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _chatID = source._chatID
+      _chatType = source._chatType
+      _result = source._result
+      _scopeID = source._scopeID
+      _revision = source._revision
+      _highWaterSequence = source._highWaterSequence
+      _lastFormedChunkID = source._lastFormedChunkID
+      _chunk = source._chunk
+      _nextChunkID = source._nextChunkID
+      _complete = source._complete
+      _invalidated = source._invalidated
+      _allComplete = source._allComplete
+      _heartbeat = source._heartbeat
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._chatID) }()
+        case 2: try { try decoder.decodeSingularEnumField(value: &_storage._chatType) }()
+        case 3: try { try decoder.decodeSingularEnumField(value: &_storage._result) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._scopeID) }()
+        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._revision) }()
+        case 6: try { try decoder.decodeSingularInt64Field(value: &_storage._highWaterSequence) }()
+        case 7: try { try decoder.decodeSingularInt64Field(value: &_storage._lastFormedChunkID) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._chunk) }()
+        case 9: try { try decoder.decodeSingularInt64Field(value: &_storage._nextChunkID) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._complete) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._invalidated) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._allComplete) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._heartbeat) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._chatID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._chatID, fieldNumber: 1)
+      }
+      if _storage._chatType != .regular {
+        try visitor.visitSingularEnumField(value: _storage._chatType, fieldNumber: 2)
+      }
+      if _storage._result != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._result, fieldNumber: 3)
+      }
+      if !_storage._scopeID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._scopeID, fieldNumber: 4)
+      }
+      if _storage._revision != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._revision, fieldNumber: 5)
+      }
+      if _storage._highWaterSequence != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._highWaterSequence, fieldNumber: 6)
+      }
+      if _storage._lastFormedChunkID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._lastFormedChunkID, fieldNumber: 7)
+      }
+      try { if let v = _storage._chunk {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      if _storage._nextChunkID != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._nextChunkID, fieldNumber: 9)
+      }
+      if _storage._complete != false {
+        try visitor.visitSingularBoolField(value: _storage._complete, fieldNumber: 10)
+      }
+      if _storage._invalidated != false {
+        try visitor.visitSingularBoolField(value: _storage._invalidated, fieldNumber: 11)
+      }
+      if _storage._allComplete != false {
+        try visitor.visitSingularBoolField(value: _storage._allComplete, fieldNumber: 12)
+      }
+      if _storage._heartbeat != false {
+        try visitor.visitSingularBoolField(value: _storage._heartbeat, fieldNumber: 13)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageHistoryFrame, rhs: Barkfluff_Messages_MessageHistoryFrame) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._chatID != rhs_storage._chatID {return false}
+        if _storage._chatType != rhs_storage._chatType {return false}
+        if _storage._result != rhs_storage._result {return false}
+        if _storage._scopeID != rhs_storage._scopeID {return false}
+        if _storage._revision != rhs_storage._revision {return false}
+        if _storage._highWaterSequence != rhs_storage._highWaterSequence {return false}
+        if _storage._lastFormedChunkID != rhs_storage._lastFormedChunkID {return false}
+        if _storage._chunk != rhs_storage._chunk {return false}
+        if _storage._nextChunkID != rhs_storage._nextChunkID {return false}
+        if _storage._complete != rhs_storage._complete {return false}
+        if _storage._invalidated != rhs_storage._invalidated {return false}
+        if _storage._allComplete != rhs_storage._allComplete {return false}
+        if _storage._heartbeat != rhs_storage._heartbeat {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetMessageReadStatesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetMessageReadStatesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}chat_type\0\u{3}message_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.chatType) }()
+      case 3: try { try decoder.decodeRepeatedInt64Field(value: &self.messageIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.chatType != .regular {
+      try visitor.visitSingularEnumField(value: self.chatType, fieldNumber: 2)
+    }
+    if !self.messageIds.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.messageIds, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetMessageReadStatesRequest, rhs: Barkfluff_Messages_GetMessageReadStatesRequest) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.chatType != rhs.chatType {return false}
+    if lhs.messageIds != rhs.messageIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_MessageReadState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageReadState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}read_by\0\u{3}federated_read_by\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.messageID) }()
+      case 2: try { try decoder.decodeRepeatedInt64Field(value: &self.readBy) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.federatedReadBy) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.messageID != 0 {
+      try visitor.visitSingularInt64Field(value: self.messageID, fieldNumber: 1)
+    }
+    if !self.readBy.isEmpty {
+      try visitor.visitPackedInt64Field(value: self.readBy, fieldNumber: 2)
+    }
+    if !self.federatedReadBy.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.federatedReadBy, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_MessageReadState, rhs: Barkfluff_Messages_MessageReadState) -> Bool {
+    if lhs.messageID != rhs.messageID {return false}
+    if lhs.readBy != rhs.readBy {return false}
+    if lhs.federatedReadBy != rhs.federatedReadBy {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Messages_GetMessageReadStatesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetMessageReadStatesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{3}chat_type\0\u{1}result\0\u{3}read_states\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.chatType) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.result) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.readStates) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if self.chatType != .regular {
+      try visitor.visitSingularEnumField(value: self.chatType, fieldNumber: 2)
+    }
+    if self.result != .unspecified {
+      try visitor.visitSingularEnumField(value: self.result, fieldNumber: 3)
+    }
+    if !self.readStates.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.readStates, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Messages_GetMessageReadStatesResponse, rhs: Barkfluff_Messages_GetMessageReadStatesResponse) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.chatType != rhs.chatType {return false}
+    if lhs.result != rhs.result {return false}
+    if lhs.readStates != rhs.readStates {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

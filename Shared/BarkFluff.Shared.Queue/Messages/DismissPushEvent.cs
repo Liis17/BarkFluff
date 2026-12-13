@@ -12,4 +12,7 @@ public class DismissPushEvent
 
     /// <summary>Прочитанная граница; 0 сохраняет legacy отмену всего чата.</summary>
     public long MessageId { get; set; }
+
+    /// <summary>Точные прочитанные ID; пустой список сохраняет legacy MessageId семантику.</summary>
+    public List<long> ExactMessageIds { get; set; } = [];
 }

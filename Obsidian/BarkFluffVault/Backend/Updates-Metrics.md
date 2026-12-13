@@ -9,4 +9,4 @@ Updates регистрирует общий `MetricsCollector` в режиме `
 - Broadcast в streams: счётчики доставки/ошибок по событиям; secret envelopes различают доставку только в буфер и активный stream.
 - Pipeline отложенных push notifications и gauge времени старта сервиса.
 
-Источники точных ключей: `Host/UpdatesApiService.cs`, `Consumers/`, `Features/Subscribe*/Handlers/`, `Features/PushNotifications/`. Метрики, заданные через `MetricsCollector.Set`, — gauges; `Increment`/`Add` — counters. Общая реализация: `Backend/BarkFluff.GrpcServer/Metrics/`.
+Источники точных ключей: `Host/UpdatesApiService.cs`, `Consumers/`, `Features/Subscribe*/Handlers/`, `Features/PushNotifications/`. Reliable route считает `reliable_chat_push_legacy_push_suppressed` для каждого обработанного marked event. Метрики, заданные через `MetricsCollector.Set`, — gauges; `Increment`/`Add` — counters. Общая реализация: `Backend/BarkFluff.GrpcServer/Metrics/`.

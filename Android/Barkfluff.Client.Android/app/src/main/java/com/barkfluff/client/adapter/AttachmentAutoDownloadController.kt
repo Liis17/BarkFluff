@@ -25,6 +25,7 @@ sealed interface AttachmentDownloadState {
 class AttachmentAutoDownloadController(
     private val loader: AttachmentLoader,
     private val scope: CoroutineScope,
+    private val readCache: suspend (String) -> File? = { loader.cached(it) },
 ) {
     private var settings = AutoDownloadSettings()
     private var network = AutoDownloadNetwork.UNAVAILABLE
@@ -43,31 +44,44 @@ class AttachmentAutoDownloadController(
         val attachment: Shared.MessageAttachment,
         private val onState: (AttachmentDownloadState) -> Unit,
     ) {
+        internal var lookup: Job? = null
         internal var visible = false
         internal var manualDownloading = false
+        internal var stopped = false
+
+        fun cancelDownload() {
+            val id = attachment.fileId
+            bindings.filter { it.attachment.fileId == id }.forEach {
+                it.stopped = true
+                it.emit(AttachmentDownloadState.Waiting)
+            }
+            downloads[id]?.job?.cancel()
+        }
+
         internal var attempted: Pair<AutoDownloadSettings, AutoDownloadNetwork>? = null
         private var lastState: AttachmentDownloadState? = null
 
         fun setManualDownloading(value: Boolean) {
             manualDownloading = value
-            refresh()
+            refreshFile(attachment.fileId)
         }
 
         fun setVisible(value: Boolean) {
             if (visible == value) return
             visible = value
             if (!value) {
+                lookup?.cancel()
                 attempted = null
                 cancelUnobserved(attachment.fileId)
-            }
-            refresh()
+            } else tryStart(this)
         }
 
         fun close() {
+            lookup?.cancel()
             bindings.remove(this)
             visible = false
             cancelUnobserved(attachment.fileId)
-            refresh()
+            if (manualDownloading) refreshFile(attachment.fileId)
         }
 
         internal fun emit(state: AttachmentDownloadState) {
@@ -80,7 +94,6 @@ class AttachmentAutoDownloadController(
     fun bind(attachment: Shared.MessageAttachment, onState: (AttachmentDownloadState) -> Unit): Binding =
         Binding(attachment, onState).also {
             bindings.add(it)
-            tryStart(it)
         }
 
     fun setActive(value: Boolean) {
@@ -99,13 +112,26 @@ class AttachmentAutoDownloadController(
         bindings.toList().forEach(::tryStart)
     }
 
+    private fun refreshFile(fileId: String) {
+        bindings.filter { it.attachment.fileId == fileId }.forEach(::tryStart)
+    }
+
     private fun tryStart(binding: Binding) {
+        binding.lookup?.cancel()
+        if (!active || !binding.visible) return
+        val id = binding.attachment.fileId
+        binding.lookup = scope.launch {
+            val file = readCache(id)
+            if (!isActive || !binding.visible || !active) return@launch
+            if (file != null) binding.emit(AttachmentDownloadState.Cached(file))
+            else startIfAllowed(binding)
+        }
+    }
+
+    private fun startIfAllowed(binding: Binding) {
         val attachment = binding.attachment
         val fileId = attachment.fileId
-        loader.cached(fileId)?.let {
-            binding.emit(AttachmentDownloadState.Cached(it))
-            return
-        }
+        if (binding.stopped) return
         downloads[fileId]?.let {
             if (!it.started && (!active || !hasEligibleConsumer(fileId) || isManualDownloading(fileId))) {
                 it.job?.cancel()
@@ -138,7 +164,7 @@ class AttachmentAutoDownloadController(
                     notify(fileId, transfer.state)
                     val file = loader.downloadAuto(fileId, snapshot.maxBytes) { progress ->
                         scope.launch {
-                            if (downloads[fileId] === transfer) {
+                            if (downloads[fileId] === transfer && transfer.job?.isActive == true) {
                                 transfer.state = AttachmentDownloadState.Downloading(progress)
                                 notify(fileId, transfer.state)
                             }
@@ -166,11 +192,11 @@ class AttachmentAutoDownloadController(
         if (downloads[fileId] !== transfer) return
         if (cancelled) bindings.filter { it.attachment.fileId == fileId }.forEach { it.attempted = null }
         downloads.remove(fileId)
-        refresh()
+        if (cancelled || !transfer.started) refreshFile(fileId)
     }
 
     private fun hasEligibleConsumer(fileId: String): Boolean = bindings.any {
-        it.visible && it.attachment.fileId == fileId &&
+        !it.stopped && it.visible && it.attachment.fileId == fileId &&
             AutoDownloadPolicy.mayStart(settings, it.attachment.type, it.attachment.attachmentSize, network)
     }
 
@@ -179,10 +205,13 @@ class AttachmentAutoDownloadController(
     }
 
     private fun notify(fileId: String, state: AttachmentDownloadState) {
-        bindings.filter { it.attachment.fileId == fileId }.forEach { it.emit(state) }
+        bindings.filter { it.attachment.fileId == fileId && it.visible }.forEach {
+            if (state is AttachmentDownloadState.Cached) it.lookup?.cancel()
+            if (!it.stopped || state is AttachmentDownloadState.Cached) it.emit(state)
+        }
     }
 
     private fun cancelUnobserved(fileId: String) {
-        if (bindings.none { it.visible && it.attachment.fileId == fileId }) downloads[fileId]?.job?.cancel()
+        if (bindings.none { !it.stopped && it.visible && it.attachment.fileId == fileId }) downloads[fileId]?.job?.cancel()
     }
 }

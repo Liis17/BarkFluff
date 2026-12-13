@@ -20,4 +20,39 @@ object AuthenticationSecurityPolicy {
         telegramOtpEnabled = telegramOtpEnabled,
         fastAuthTelegramEnabled = settings.fastAuthTelegramEnabled,
     )
+
+    /**
+     * The second factor Identity accepts for "password and second factor": the preferred factor while it
+     * stays enabled, otherwise the first enabled one. Null means no factor is enabled yet.
+     */
+    fun secondFactor(
+        settings: SecuritySettings,
+        telegramOtpEnabled: Boolean = settings.telegramOtpEnabled,
+    ): AuthenticationFactor? {
+        val available = buildList {
+            if (settings.authenticatorEnabled) add(AuthenticationFactor.AUTHENTICATOR)
+            if (settings.emailEnabled && settings.verifiedEmail.isNotBlank()) add(AuthenticationFactor.EMAIL)
+            if (settings.telegramLinked && settings.telegramEnabled && telegramOtpEnabled) add(AuthenticationFactor.TELEGRAM)
+        }
+        return settings.preferredFactor.takeIf { it in available } ?: available.firstOrNull()
+    }
+
+    /**
+     * Toggles Telegram codes. The preferred factor follows the remaining enabled factors, and turning off
+     * the last one falls back to password sign-in, since Identity rejects a second-factor mode without one.
+     */
+    fun telegramOtp(settings: SecuritySettings, enabled: Boolean): SecuritySettingsUpdate {
+        val factor = secondFactor(settings, telegramOtpEnabled = enabled)
+        val loginMode = if (settings.loginMode == AuthenticationLoginMode.PASSWORD_SECOND_FACTOR && factor == null) {
+            AuthenticationLoginMode.PASSWORD
+        } else {
+            settings.loginMode
+        }
+        return update(
+            settings,
+            loginMode = loginMode,
+            preferredFactor = factor ?: settings.preferredFactor,
+            telegramOtpEnabled = enabled,
+        )
+    }
 }

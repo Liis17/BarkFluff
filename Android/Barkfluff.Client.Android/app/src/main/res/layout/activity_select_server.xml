@@ -6,7 +6,18 @@
     android:background="?attr/colorSurface"
     android:fitsSystemWindows="true">
 
-    <androidx.core.widget.NestedScrollView
+    <com.google.android.material.loadingindicator.LoadingIndicator
+        android:id="@+id/refreshIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:contentDescription="@string/server_list_loading"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <com.barkfluff.client.NodeScrollView
+        android:id="@+id/nodeScroll"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginBottom="12dp"
@@ -44,15 +55,6 @@
                 android:text="@string/server_subtitle"
                 android:textAppearance="?attr/textAppearanceBodyLarge"
                 android:textColor="?attr/colorOnSurfaceVariant" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/proxySettingsButton"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/bft_proxy_welcome_link"
-                android:textAllCaps="false" />
 
             <TextView
                 android:id="@+id/publicNodesLabel"
@@ -122,149 +124,33 @@
 
             </LinearLayout>
 
-            <!-- «Своя нода» — раскрывает поле ручного ввода -->
-            <com.google.android.material.card.MaterialCardView
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/customServerRow"
+                style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:minHeight="72dp"
-                app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                app:cardCornerRadius="@dimen/shape_corner_extra_large"
-                app:cardElevation="0dp"
-                app:rippleColor="?attr/colorPrimaryContainer"
-                app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                android:layout_marginTop="16dp"
+                android:text="@string/server_custom_row_title"
+                app:icon="@drawable/icon_link"
+                app:iconGravity="textStart" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:id="@+id/customServerHeader"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="72dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
-
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_link"
-                            app:tint="?attr/colorPrimary" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/server_custom_row_title"
-                                android:textAppearance="?attr/textAppearanceTitleMedium"
-                                android:textColor="?attr/colorOnSurface" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/server_custom_row_subtitle"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-
-                        </LinearLayout>
-
-                        <ImageView
-                            android:id="@+id/customServerChevron"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_arrow_down"
-                            app:tint="?attr/colorPrimary" />
-
-                    </LinearLayout>
-
-                    <!-- Форма остаётся внутри карточки: при раскрытии растёт единая поверхность. -->
-                    <LinearLayout
-                        android:id="@+id/customServerPanel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="20dp"
-                        android:paddingBottom="20dp"
-                        android:visibility="gone">
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/serverAddressInputLayout"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:hint="@string/hint_server_address_example"
-                            app:boxCornerRadiusBottomEnd="@dimen/shape_corner_large_increased"
-                            app:boxCornerRadiusBottomStart="@dimen/shape_corner_large_increased"
-                            app:boxCornerRadiusTopEnd="@dimen/shape_corner_large_increased"
-                            app:boxCornerRadiusTopStart="@dimen/shape_corner_large_increased"
-                            app:helperText="@string/server_custom_address_helper"
-                            app:hintTextColor="?attr/colorPrimary"
-                            app:startIconDrawable="@drawable/ic_location"
-                            app:startIconTint="?attr/colorPrimary">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/serverAddressEditText"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="textUri"
-                                android:maxLines="1"
-                                android:textColor="?attr/colorOnSurface" />
-
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/connectButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="@dimen/server_card_cta_height"
-                            android:layout_marginTop="12dp"
-                            android:text="@string/btn_connect"
-                            android:textAllCaps="false"
-                            android:textAppearance="?attr/textAppearanceTitleSmall"
-                            android:textColor="?attr/colorOnPrimary"
-                            app:backgroundTint="?attr/colorPrimary"
-                            app:cornerRadius="@dimen/shape_corner_large_increased"
-                            app:icon="@drawable/ic_arrow_forward"
-                            app:iconGravity="textEnd"
-                            app:iconPadding="10dp"
-                            app:iconTint="?attr/colorOnPrimary" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/forgetTrustedCertificateButton"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center_horizontal"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/tls_forget_certificate"
-                            android:textAllCaps="false" />
-
-                    </LinearLayout>
-
-                </LinearLayout>
-
-            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/proxySettingsButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/bft_proxy_welcome_link"
+                android:textAllCaps="false" />
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </com.barkfluff.client.NodeScrollView>
 
     <!-- Нижняя информационная панель -->
     <com.google.android.material.card.MaterialCardView
@@ -299,7 +185,7 @@
                     android:layout_height="20dp"
                     android:layout_marginTop="1dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_info"
+                    android:src="@drawable/icon_info"
                     app:tint="?attr/colorPrimary" />
 
                 <TextView
@@ -313,15 +199,6 @@
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
             </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="32dp"
-                android:layout_marginTop="10dp"
-                android:text="@string/server_help_hint"
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
 
         </LinearLayout>
 

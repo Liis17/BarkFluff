@@ -7,18 +7,18 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
-import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.ServerAdapter
 import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxySessionPolicy
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.data.ServerDataElement
 import com.barkfluff.client.databinding.ActivitySelectServerBinding
+import com.barkfluff.client.databinding.DialogCustomServerBinding
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.ServerDiscoveryGateway
 import com.barkfluff.client.domain.model.ServerInfo
@@ -27,7 +27,6 @@ import com.barkfluff.client.security.TlsCertificateProbe
 import com.barkfluff.client.security.TlsTrustStore
 import com.barkfluff.client.utils.TlsEndpointSecurityException
 import com.barkfluff.client.utils.TlsServerCertificatePreflight
-import com.barkfluff.client.utils.applyImeInsetsToBottomPadding
 import com.barkfluff.client.utils.applyServerInfo
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -59,8 +58,12 @@ class SelectServerActivity : AppCompatActivity() {
         private const val SERVER_CONNECTION_TIMEOUT_MS = 10_000L
         private const val SERVER_PROBE_TIMEOUT_MS = 3_000L
         private const val PROXY_BEACON_ENDPOINT = "https://bft.internal:443"
-        private const val CHEVRON_SPRING_STIFFNESS = 1_400f
-        private const val CHEVRON_SPRING_DAMPING = 0.9f
+        private const val STATE_PENDING_ADDRESS = "server_pending_address"
+        private const val STATE_PENDING_FILES_ENDPOINT = "server_pending_files_endpoint"
+        private const val STATE_CUSTOM_ADDRESS = "custom_address"
+        private const val STATE_CUSTOM_PANEL_EXPANDED = "server_custom_panel_expanded"
+        private const val STATE_LIST_POSITION = "server_list_position"
+        private const val STATE_LIST_OFFSET = "server_list_offset"
     }
 
     private lateinit var binding: ActivitySelectServerBinding
@@ -74,8 +77,19 @@ class SelectServerActivity : AppCompatActivity() {
 
     private var isConnecting = false
     private val beaconOperationMutex = Mutex()
-    private var customServerChevronAnimation: SpringAnimation? = null
+    private val custom by lazy { DialogCustomServerBinding.inflate(layoutInflater) }
+    private val customDialog by lazy {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.server_custom_row_title)
+            .setView(custom.root)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+    }
     private var currentServerListState = ServerListState.LOADING
+    private var pendingServerAddress: String? = null
+    private var pendingFilesEndpoint: String = ""
+    private var restoredListPosition: Int? = null
+    private var restoredListOffset = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
@@ -83,18 +97,7 @@ class SelectServerActivity : AppCompatActivity() {
 
         binding = ActivitySelectServerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.root.applyImeInsetsToBottomPadding()
-        // При открытой клавиатуре плавающая карточка перекрывала бы поле адреса и кнопку подключения.
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.infoPanel) { panel, insets ->
-            panel.visibility = if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) {
-                android.view.View.GONE
-            } else {
-                android.view.View.VISIBLE
-            }
-            insets
-        }
         applyAdaptiveContentWidth()
-        updateCustomServerAccessibility(expanded = false)
 
         // Инициализация
         globalParam = GlobalParam(this)
@@ -108,7 +111,15 @@ class SelectServerActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupClickListeners()
-        setupBackNavigation()
+        savedInstanceState?.let { state ->
+            restoredListPosition = state.getInt(STATE_LIST_POSITION, -1).takeIf { it >= 0 }
+            restoredListOffset = state.getInt(STATE_LIST_OFFSET)
+            pendingServerAddress = state.getString(STATE_PENDING_ADDRESS)
+            pendingFilesEndpoint = state.getString(STATE_PENDING_FILES_ENDPOINT).orEmpty()
+            val expanded = state.getBoolean(STATE_CUSTOM_PANEL_EXPANDED)
+            custom.serverAddressEditText.setText(state.getString(STATE_CUSTOM_ADDRESS))
+            if (expanded) customDialog.show()
+        }
         val proxyEnabled = BftProxyManager.get(applicationContext).isEnabled
         if (proxyEnabled) {
             binding.titleText.setText(R.string.bft_proxy_selecting_node_title)
@@ -117,21 +128,37 @@ class SelectServerActivity : AppCompatActivity() {
             binding.serverListRecyclerView.visibility = View.GONE
             binding.serverListState.visibility = View.GONE
             binding.customServerRow.visibility = View.GONE
-            connectToServer(PROXY_BEACON_ENDPOINT)
         } else {
+            setupRefresh()
             loadServerList()
         }
 
-        if (!proxyEnabled) {
+        val addressToConnect = pendingServerAddress ?: if (proxyEnabled) {
+            PROXY_BEACON_ENDPOINT
+        } else {
             intent.getStringExtra(EXTRA_TRUST_REVIEW_ADDRESS)
                 ?.let(::normalizeServerAddress)
-                ?.let { address ->
-                    binding.serverAddressEditText.setText(address)
-                    connectToServer(address)
-                }
         }
-    }
+        if (addressToConnect != null) {
+            custom.serverAddressEditText.setText(addressToConnect)
+            connectToServer(addressToConnect, pendingFilesEndpoint)
+        }
+        }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_ADDRESS, pendingServerAddress.takeIf { isConnecting })
+        outState.putString(STATE_PENDING_FILES_ENDPOINT, pendingFilesEndpoint)
+        outState.putBoolean(STATE_CUSTOM_PANEL_EXPANDED, customDialog.isShowing)
+        outState.putString(STATE_CUSTOM_ADDRESS, custom.serverAddressEditText.text.toString())
+        val layoutManager = binding.serverListRecyclerView.layoutManager as? LinearLayoutManager
+        val firstPosition = layoutManager?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        outState.putInt(STATE_LIST_POSITION, firstPosition)
+        outState.putInt(
+            STATE_LIST_OFFSET,
+            if (firstPosition != RecyclerView.NO_POSITION) layoutManager?.findViewByPosition(firstPosition)?.top ?: 0 else 0,
+        )
+        super.onSaveInstanceState(outState)
+    }
     override fun onStart() {
         super.onStart()
         if (::serverAdapter.isInitialized && !isConnecting && !BftProxyManager.get(applicationContext).isEnabled) {
@@ -173,26 +200,26 @@ class SelectServerActivity : AppCompatActivity() {
             startActivity(Intent(this, ProxySettingsActivity::class.java))
         }
 
-        // Шапка «Своей ноды» разворачивает встроенную форму ручного ввода.
-        binding.customServerHeader.setOnClickListener { toggleCustomServerPanel() }
+        binding.customServerRow.setOnClickListener { customDialog.show() }
 
         // Кнопка подключения
-        binding.serverAddressEditText.doAfterTextChanged {
-            binding.serverAddressInputLayout.error = null
+        custom.serverAddressEditText.doAfterTextChanged {
+            custom.serverAddressInputLayout.error = null
         }
-        binding.connectButton.setOnClickListener {
-            binding.serverAddressInputLayout.error = null
-            val address = binding.serverAddressEditText.text.toString().trim()
+        custom.connectButton.setOnClickListener {
+            custom.serverAddressInputLayout.error = null
+            val address = custom.serverAddressEditText.text.toString().trim()
             val normalized = normalizeServerAddress(address)
             if (normalized == null) {
-                binding.serverAddressInputLayout.error = getString(R.string.tls_invalid_endpoint)
-                binding.serverAddressEditText.requestFocus()
+                custom.serverAddressInputLayout.error = getString(R.string.tls_invalid_endpoint)
+                custom.serverAddressEditText.requestFocus()
             } else {
+                customDialog.dismiss()
                 connectToServer(normalized)
             }
         }
-        binding.forgetTrustedCertificateButton.setOnClickListener {
-            val address = binding.serverAddressEditText.text.toString().trim()
+        custom.forgetTrustedCertificateButton.setOnClickListener {
+            val address = custom.serverAddressEditText.text.toString().trim()
             val normalized = normalizeServerAddress(address) ?: return@setOnClickListener
             val host = URI(normalized).host ?: return@setOnClickListener
             tlsTrustStore.removePin(host)
@@ -203,43 +230,17 @@ class SelectServerActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleCustomServerPanel() {
-        val expanded = binding.customServerPanel.visibility != View.VISIBLE
-        binding.customServerPanel.visibility = if (expanded) View.VISIBLE else View.GONE
-        updateCustomServerAccessibility(expanded)
-        customServerChevronAnimation?.cancel()
-        customServerChevronAnimation = SpringAnimation(
-            binding.customServerChevron,
-            SpringAnimation.ROTATION,
-            if (expanded) 180f else 0f,
-        ).apply {
-            spring.stiffness = CHEVRON_SPRING_STIFFNESS
-            spring.dampingRatio = CHEVRON_SPRING_DAMPING
-            start()
+    private fun setupRefresh() {
+        binding.nodeScroll.onPull = { fraction, released ->
+            if (!isConnecting && currentServerListState != ServerListState.LOADING) {
+                val indicator = binding.refreshIndicator
+                indicator.visibility = if (fraction > 0 || released) View.VISIBLE else View.GONE
+                indicator.scaleX = if (released) 1f else fraction
+                indicator.scaleY = indicator.scaleX
+                binding.contentPanel.translationY = indicator.scaleX * 60.dpToPx()
+                if (released) loadServerList(refresh = true)
+            }
         }
-    }
-
-    private fun updateCustomServerAccessibility(expanded: Boolean) {
-        binding.customServerHeader.stateDescription = getString(
-            if (expanded) {
-                R.string.server_custom_row_expanded
-            } else {
-                R.string.server_custom_row_collapsed
-            }
-        )
-    }
-
-    private fun setupBackNavigation() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (binding.customServerPanel.visibility == View.VISIBLE) {
-                    toggleCustomServerPanel()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                }
-            }
-        })
     }
 
     /** На Medium/Expanded ограничиваем потоковый контент шириной 600dp и центрируем его. */
@@ -259,8 +260,15 @@ class SelectServerActivity : AppCompatActivity() {
         binding.contentPanel.layoutParams = layoutParams
     }
 
-    private fun loadServerList() {
-        renderServerListState(ServerListState.LOADING)
+    private fun loadServerList(refresh: Boolean = false) {
+        if (refresh) {
+            cancelVisibleServerProbes()
+            binding.customServerRow.isEnabled = false
+            binding.serverListRetryButton.isEnabled = false
+            currentServerListState = ServerListState.LOADING
+        } else {
+            renderServerListState(ServerListState.LOADING)
+        }
 
         lifecycleScope.launch {
             try {
@@ -286,7 +294,7 @@ class SelectServerActivity : AppCompatActivity() {
                 val state = ServerSelectionPolicy.listState(result)
                 if (state == ServerListState.CONTENT) {
                     val servers = result.getOrNull().orEmpty()
-                    serverAdapter.submitList(servers)
+                    serverAdapter.submitList(servers) { restoreServerListPosition() }
                     renderServerListState(state)
                     Log.d(TAG, "Загружено ${servers.size} серверов")
                 } else {
@@ -302,11 +310,20 @@ class SelectServerActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 showServerListError("Ошибка загрузки списка серверов", e)
+            } finally {
+                binding.customServerRow.isEnabled = true
+                binding.serverListRetryButton.isEnabled = true
+                if (refresh && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    serverAdapter.setProbingEnabled(true)
+                }
+                binding.refreshIndicator.visibility = View.GONE
+                binding.contentPanel.translationY = 0f
             }
         }
     }
 
     private fun showServerListError(message: String, error: Throwable? = null) {
+        if (isDestroyed || isFinishing) return
         serverAdapter.submitList(emptyList())
         renderServerListState(ServerListState.ERROR)
         if (error == null) {
@@ -324,13 +341,15 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     private fun connectToServer(address: String, navigatorFilesMediaEndpoint: String = "") {
-        if (isConnecting) {
+        if (isConnecting || binding.refreshIndicator.visibility == View.VISIBLE) {
             return
         }
 
         cancelVisibleServerProbes()
+        pendingServerAddress = address
+        pendingFilesEndpoint = navigatorFilesMediaEndpoint
         isConnecting = true
-        binding.connectButton.isEnabled = false
+        custom.connectButton.isEnabled = false
         showLoading(true)
 
         lifecycleScope.launch {
@@ -432,9 +451,19 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     private fun resetConnectionState() {
+        if (isDestroyed || isFinishing) return
         isConnecting = false
-        binding.connectButton.isEnabled = true
+        pendingServerAddress = null
+        pendingFilesEndpoint = ""
+        custom.connectButton.isEnabled = true
         showLoading(false)
+    }
+
+    private fun restoreServerListPosition() {
+        val position = restoredListPosition ?: return
+        restoredListPosition = null
+        (binding.serverListRecyclerView.layoutManager as? LinearLayoutManager)
+            ?.scrollToPositionWithOffset(position, restoredListOffset)
     }
 
     private fun cancelVisibleServerProbes() {
@@ -471,6 +500,7 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     private suspend fun approveCertificateIfEligible(certificate: TlsCertificateInfo): Boolean {
+        if (isDestroyed || isFinishing) return false
         val existingPin = tlsTrustStore.pinFor(certificate.host)
         if (existingPin?.spkiSha256 == certificate.spkiSha256) return true
         if (existingPin == null && !certificate.isSelfSigned) return false
@@ -564,7 +594,9 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     private fun showError(message: String) {
+        if (isDestroyed || isFinishing) return
         runOnUiThread {
+            if (isDestroyed || isFinishing) return@runOnUiThread
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.error)
                 .setMessage(message)
@@ -574,6 +606,9 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     private fun openMainActivity() {
+        if (isDestroyed || isFinishing) return
+        pendingServerAddress = null
+        pendingFilesEndpoint = ""
         val intent = Intent(this, LoginActivity::class.java).apply {
             if (getBooleanExtra(EXTRA_RETURN_TO_LOGIN, false)) {
                 // Пересоздаём Login с адресами уже выбранной ноды, не оставляя старый экран в стеке.
@@ -585,6 +620,7 @@ class SelectServerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        customDialog.dismiss()
         super.onDestroy()
     }
 

@@ -82,12 +82,15 @@ public sealed class StubS2SApi : FederationS2SApi.FederationS2SApiBase
 {
     public Action<DeliverEventsRequest, ServerCallContext>? ObserveDelivery { get; set; }
     public Func<DeliverEventsRequest, DeliverEventsResponse>? OnDeliverEvents { get; set; }
+    public Func<DeliverEventsRequest, CancellationToken, Task<DeliverEventsResponse>>? OnDeliverEventsAsync { get; set; }
     public Func<GetUserProfileRequest, GetUserProfileResponse>? OnGetUserProfile { get; set; }
 
-    public override Task<DeliverEventsResponse> DeliverEvents(DeliverEventsRequest request, ServerCallContext context)
+    public override async Task<DeliverEventsResponse> DeliverEvents(DeliverEventsRequest request, ServerCallContext context)
     {
         ObserveDelivery?.Invoke(request, context);
-        return Task.FromResult(OnDeliverEvents?.Invoke(request) ?? new DeliverEventsResponse());
+        if (OnDeliverEventsAsync is not null)
+            return await OnDeliverEventsAsync(request, context.CancellationToken);
+        return OnDeliverEvents?.Invoke(request) ?? new DeliverEventsResponse();
     }
 
     public override Task<GetUserProfileResponse> GetUserProfile(GetUserProfileRequest request, ServerCallContext context)

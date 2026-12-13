@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -19,6 +21,7 @@ import com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.SwipeToDismissHelper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +36,6 @@ import java.io.File
  */
 @AndroidEntryPoint
 class ImageViewerActivity : AppCompatActivity() {
-
     private lateinit var binding: ActivityImageViewerBinding
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
 
@@ -46,7 +48,7 @@ class ImageViewerActivity : AppCompatActivity() {
     private lateinit var swipeHelper: SwipeToDismissHelper
 
     companion object {
-
+        private const val STATE_PAGE = "image_viewer_page"
         private const val EXTRA_FILE_IDS = "file_ids"
         private const val EXTRA_PREVIEW_URLS = "preview_urls"
         private const val EXTRA_START_POSITION = "start_position"
@@ -72,7 +74,12 @@ class ImageViewerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityImageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -80,7 +87,8 @@ class ImageViewerActivity : AppCompatActivity() {
         previewUrls = intent.getStringArrayListExtra(EXTRA_PREVIEW_URLS) ?: emptyList()
         fileNames = intent.getStringArrayListExtra(EXTRA_FILE_NAMES) ?: emptyList()
         sourceMessageIds = intent.getLongArrayExtra(EXTRA_SOURCE_MESSAGE_IDS)?.toList() ?: emptyList()
-        startPosition = intent.getIntExtra(EXTRA_START_POSITION, 0)
+        startPosition = (savedInstanceState?.getInt(STATE_PAGE)
+            ?: intent.getIntExtra(EXTRA_START_POSITION, 0)).coerceIn(0, fileIds.lastIndex.coerceAtLeast(0))
 
         if (fileIds.isEmpty()) {
             finish()
@@ -134,8 +142,11 @@ class ImageViewerActivity : AppCompatActivity() {
 
     private fun copyCurrentImageToClipboard() {
         val currentPosition = binding.viewPager.currentItem
+        val fileId = fileIds.getOrNull(currentPosition) ?: return
+        val scopeId = FileCache.currentScopeId() ?: return
+        val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return
         lifecycleScope.launch {
-            val source = getImageFile(fileIds[currentPosition])
+            val source = getImageFile(fileId, scopeId)
             if (source == null) {
                 Toast.makeText(this@ImageViewerActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -144,28 +155,22 @@ class ImageViewerActivity : AppCompatActivity() {
             try {
                 val fileName = getFileName(currentPosition)
                 val ext = fileName.substringAfterLast('.', "").lowercase().ifBlank { "jpg" }
-                val tempFile = withContext(Dispatchers.IO) {
-                    val tempDir = File(cacheDir, "clipboard").apply { if (!exists()) mkdirs() }
-                    File(tempDir, "img_${System.currentTimeMillis()}.$ext").also { target ->
-                        source.inputStream().use { input ->
-                            target.outputStream().use { input.copyTo(it) }
-                        }
-                    }
-                }
-                val uri = FileProvider.getUriForFile(
-                    this@ImageViewerActivity,
-                    "${packageName}.fileprovider",
-                    tempFile
+                val shareFile = OfflineMediaShareFile.providerFile(
+                    this@ImageViewerActivity, source, fileId, fileName, scopeId, sessionToken, forceCopy = true,
                 )
                 val mime = FileSaveUtils.getMimeType("image.$ext").takeIf { it.startsWith("image/") }
                     ?: "image/jpeg"
-                val clipData = ClipData(
-                    ClipDescription("BarkFluff image", arrayOf(mime)),
-                    ClipData.Item(uri)
-                )
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(clipData)
-                Toast.makeText(this@ImageViewerActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                OfflineMediaShareFile.withCurrent(this@ImageViewerActivity, shareFile) { uri ->
+                    val clipData = ClipData(
+                        ClipDescription("BarkFluff image", arrayOf(mime)),
+                        ClipData.Item(uri)
+                    )
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(clipData)
+                    Toast.makeText(this@ImageViewerActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Toast.makeText(this@ImageViewerActivity, R.string.message_copy_failed, Toast.LENGTH_SHORT).show()
             }
@@ -201,8 +206,8 @@ class ImageViewerActivity : AppCompatActivity() {
             .show(supportFragmentManager, "forward_image")
     }
 
-    private suspend fun getImageFile(fileId: String): File? {
-        return FileCache.getFile(fileId) ?: fileMediaGateway.download(fileId)
+    private suspend fun getImageFile(fileId: String, scopeId: String? = FileCache.currentScopeId()): File? {
+        return FileCache.getFile(fileId, scopeId) ?: fileMediaGateway.download(fileId)
     }
 
     private fun getFileName(position: Int): String {
@@ -212,6 +217,15 @@ class ImageViewerActivity : AppCompatActivity() {
 
     private fun updateForwardAvailability(position: Int) {
         binding.forwardButton.isEnabled = sourceMessageIds.getOrNull(position)?.let { it != 0L } == true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (!this::binding.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
+        outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

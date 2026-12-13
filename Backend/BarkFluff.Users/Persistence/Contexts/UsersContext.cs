@@ -38,6 +38,8 @@ public class UsersContext : DbContext
 
     public DbSet<RemoteUser> RemoteUsers { get; set; }
 
+    public DbSet<RecentProfile> RecentProfiles { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>()
@@ -161,6 +163,25 @@ public class UsersContext : DbContext
         modelBuilder.Entity<ChatMute>()
             .HasIndex(m => new { m.UserId, m.ChatId })
             .IsUnique();
+
+        modelBuilder.Entity<RecentProfile>()
+            .HasOne(profile => profile.OwnerUser)
+            .WithMany()
+            .HasForeignKey(profile => profile.OwnerUserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<RecentProfile>()
+            .HasOne(profile => profile.TargetUser)
+            .WithMany()
+            .HasForeignKey(profile => profile.TargetUserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<RecentProfile>()
+            .HasIndex(profile => new { profile.OwnerUserId, profile.TargetUserId })
+            .IsUnique();
+
+        modelBuilder.Entity<RecentProfile>()
+            .HasIndex(profile => new { profile.OwnerUserId, profile.OpenedAt });
 
         // DevicePrekeyBundle (1:1 с UserDevice; PK = DeviceId)
         modelBuilder.Entity<DevicePrekeyBundle>()

@@ -98,6 +98,71 @@ public enum Barkfluff_Files_FilesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetStickerPackByFile" metadata.
+        public enum GetStickerPackByFile: Sendable {
+            /// Request type for "GetStickerPackByFile".
+            public typealias Input = Barkfluff_Files_GetStickerPackByFileRequest
+            /// Response type for "GetStickerPackByFile".
+            public typealias Output = Barkfluff_Files_GetStickerPackResponse
+            /// Descriptor for "GetStickerPackByFile".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesApi"),
+                method: "GetStickerPackByFile",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetStickerPackByName" metadata.
+        public enum GetStickerPackByName: Sendable {
+            /// Request type for "GetStickerPackByName".
+            public typealias Input = Barkfluff_Files_GetStickerPackByNameRequest
+            /// Response type for "GetStickerPackByName".
+            public typealias Output = Barkfluff_Files_GetStickerPackResponse
+            /// Descriptor for "GetStickerPackByName".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesApi"),
+                method: "GetStickerPackByName",
+                type: .unary
+            )
+        }
+        /// Namespace for "ListMyStickerPacks" metadata.
+        public enum ListMyStickerPacks: Sendable {
+            /// Request type for "ListMyStickerPacks".
+            public typealias Input = Barkfluff_Files_ListMyStickerPacksRequest
+            /// Response type for "ListMyStickerPacks".
+            public typealias Output = Barkfluff_Files_ListMyStickerPacksResponse
+            /// Descriptor for "ListMyStickerPacks".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesApi"),
+                method: "ListMyStickerPacks",
+                type: .unary
+            )
+        }
+        /// Namespace for "AddMyStickerPack" metadata.
+        public enum AddMyStickerPack: Sendable {
+            /// Request type for "AddMyStickerPack".
+            public typealias Input = Barkfluff_Files_AddMyStickerPackRequest
+            /// Response type for "AddMyStickerPack".
+            public typealias Output = Barkfluff_Files_AddMyStickerPackResponse
+            /// Descriptor for "AddMyStickerPack".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesApi"),
+                method: "AddMyStickerPack",
+                type: .unary
+            )
+        }
+        /// Namespace for "RemoveMyStickerPack" metadata.
+        public enum RemoveMyStickerPack: Sendable {
+            /// Request type for "RemoveMyStickerPack".
+            public typealias Input = Barkfluff_Files_RemoveMyStickerPackRequest
+            /// Response type for "RemoveMyStickerPack".
+            public typealias Output = Barkfluff_Files_RemoveMyStickerPackResponse
+            /// Descriptor for "RemoveMyStickerPack".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesApi"),
+                method: "RemoveMyStickerPack",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.files.FilesApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetUploadUrl.descriptor,
@@ -105,7 +170,12 @@ public enum Barkfluff_Files_FilesApi: Sendable {
             CheckFileHash.descriptor,
             GetUserStorageInfo.descriptor,
             ListStickerPacks.descriptor,
-            GetStickerPack.descriptor
+            GetStickerPack.descriptor,
+            GetStickerPackByFile.descriptor,
+            GetStickerPackByName.descriptor,
+            ListMyStickerPacks.descriptor,
+            AddMyStickerPack.descriptor,
+            RemoveMyStickerPack.descriptor
         ]
     }
 }
@@ -222,6 +292,7 @@ extension Barkfluff_Files_FilesApi {
         /// > Source IDL Documentation:
         /// >
         /// > Стикерпаки (клиентский доступ, только чтение)
+        /// > Устарело: все стикерпаки ноды. Клиенты показывают только наборы пользователя — ListMyStickerPacks.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Barkfluff_Files_ListStickerPacksRequest` message.
@@ -261,6 +332,121 @@ extension Barkfluff_Files_FilesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetStickerPackResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetStickerPackByFile" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стикерпак по file_id стикера (клик по стикеру в чате)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByFileRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetStickerPackByFileRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getStickerPackByFile<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByFileRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetStickerPackByFileRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetStickerPackResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetStickerPackByName" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стикерпак по короткому имени из ссылки /addstickers/<short_name>
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByNameRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetStickerPackByNameRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getStickerPackByName<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByNameRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetStickerPackByNameRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetStickerPackResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ListMyStickerPacks" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Наборы стикеров пользователя
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_ListMyStickerPacksRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_ListMyStickerPacksRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_ListMyStickerPacksResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func listMyStickerPacks<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_ListMyStickerPacksRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_ListMyStickerPacksRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_ListMyStickerPacksResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_ListMyStickerPacksResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "AddMyStickerPack" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Добавить набор себе (идемпотентно)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_AddMyStickerPackRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_AddMyStickerPackRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_AddMyStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func addMyStickerPack<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_AddMyStickerPackRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_AddMyStickerPackRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_AddMyStickerPackResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_AddMyStickerPackResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "RemoveMyStickerPack" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Убрать набор у себя (идемпотентно)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_RemoveMyStickerPackRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_RemoveMyStickerPackRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_RemoveMyStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func removeMyStickerPack<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_RemoveMyStickerPackRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_RemoveMyStickerPackRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_RemoveMyStickerPackResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_RemoveMyStickerPackResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -421,6 +607,7 @@ extension Barkfluff_Files_FilesApi {
         /// > Source IDL Documentation:
         /// >
         /// > Стикерпаки (клиентский доступ, только чтение)
+        /// > Устарело: все стикерпаки ноды. Клиенты показывают только наборы пользователя — ListMyStickerPacks.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Barkfluff_Files_ListStickerPacksRequest` message.
@@ -477,6 +664,176 @@ extension Barkfluff_Files_FilesApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Files_FilesApi.Method.GetStickerPack.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetStickerPackByFile" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стикерпак по file_id стикера (клик по стикеру в чате)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByFileRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetStickerPackByFileRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getStickerPackByFile<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByFileRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetStickerPackByFileRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetStickerPackResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesApi.Method.GetStickerPackByFile.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetStickerPackByName" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стикерпак по короткому имени из ссылки /addstickers/<short_name>
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByNameRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetStickerPackByNameRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getStickerPackByName<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByNameRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetStickerPackByNameRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetStickerPackResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesApi.Method.GetStickerPackByName.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ListMyStickerPacks" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Наборы стикеров пользователя
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_ListMyStickerPacksRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_ListMyStickerPacksRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_ListMyStickerPacksResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func listMyStickerPacks<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_ListMyStickerPacksRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_ListMyStickerPacksRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_ListMyStickerPacksResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_ListMyStickerPacksResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesApi.Method.ListMyStickerPacks.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "AddMyStickerPack" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Добавить набор себе (идемпотентно)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_AddMyStickerPackRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_AddMyStickerPackRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_AddMyStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func addMyStickerPack<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_AddMyStickerPackRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_AddMyStickerPackRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_AddMyStickerPackResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_AddMyStickerPackResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesApi.Method.AddMyStickerPack.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "RemoveMyStickerPack" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Убрать набор у себя (идемпотентно)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_RemoveMyStickerPackRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_RemoveMyStickerPackRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_RemoveMyStickerPackResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func removeMyStickerPack<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_RemoveMyStickerPackRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_RemoveMyStickerPackRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_RemoveMyStickerPackResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_RemoveMyStickerPackResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesApi.Method.RemoveMyStickerPack.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -610,6 +967,7 @@ extension Barkfluff_Files_FilesApi.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > Стикерпаки (клиентский доступ, только чтение)
+    /// > Устарело: все стикерпаки ноды. Клиенты показывают только наборы пользователя — ListMyStickerPacks.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Barkfluff_Files_ListStickerPacksRequest` message.
@@ -658,6 +1016,151 @@ extension Barkfluff_Files_FilesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_GetStickerPackRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_GetStickerPackResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetStickerPackByFile" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стикерпак по file_id стикера (клик по стикеру в чате)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByFileRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getStickerPackByFile<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByFileRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getStickerPackByFile(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_GetStickerPackByFileRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_GetStickerPackResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetStickerPackByName" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стикерпак по короткому имени из ссылки /addstickers/<short_name>
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_GetStickerPackByNameRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getStickerPackByName<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByNameRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getStickerPackByName(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_GetStickerPackByNameRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_GetStickerPackResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListMyStickerPacks" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Наборы стикеров пользователя
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_ListMyStickerPacksRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listMyStickerPacks<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_ListMyStickerPacksRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_ListMyStickerPacksResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.listMyStickerPacks(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_ListMyStickerPacksRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_ListMyStickerPacksResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "AddMyStickerPack" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Добавить набор себе (идемпотентно)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_AddMyStickerPackRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func addMyStickerPack<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_AddMyStickerPackRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_AddMyStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.addMyStickerPack(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_AddMyStickerPackRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_AddMyStickerPackResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RemoveMyStickerPack" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Убрать набор у себя (идемпотентно)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_RemoveMyStickerPackRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func removeMyStickerPack<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_RemoveMyStickerPackRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_RemoveMyStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.removeMyStickerPack(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_RemoveMyStickerPackRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_RemoveMyStickerPackResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -804,6 +1307,7 @@ extension Barkfluff_Files_FilesApi.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > Стикерпаки (клиентский доступ, только чтение)
+    /// > Устарело: все стикерпаки ноды. Клиенты показывают только наборы пользователя — ListMyStickerPacks.
     ///
     /// - Parameters:
     ///   - message: request message to send.
@@ -859,6 +1363,171 @@ extension Barkfluff_Files_FilesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.getStickerPack(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetStickerPackByFile" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стикерпак по file_id стикера (клик по стикеру в чате)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getStickerPackByFile<Result>(
+        _ message: Barkfluff_Files_GetStickerPackByFileRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByFileRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getStickerPackByFile(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetStickerPackByName" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стикерпак по короткому имени из ссылки /addstickers/<short_name>
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getStickerPackByName<Result>(
+        _ message: Barkfluff_Files_GetStickerPackByNameRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_GetStickerPackByNameRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getStickerPackByName(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListMyStickerPacks" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Наборы стикеров пользователя
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listMyStickerPacks<Result>(
+        _ message: Barkfluff_Files_ListMyStickerPacksRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_ListMyStickerPacksResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_ListMyStickerPacksRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.listMyStickerPacks(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "AddMyStickerPack" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Добавить набор себе (идемпотентно)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func addMyStickerPack<Result>(
+        _ message: Barkfluff_Files_AddMyStickerPackRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_AddMyStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_AddMyStickerPackRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.addMyStickerPack(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "RemoveMyStickerPack" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Убрать набор у себя (идемпотентно)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func removeMyStickerPack<Result>(
+        _ message: Barkfluff_Files_RemoveMyStickerPackRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_RemoveMyStickerPackResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_RemoveMyStickerPackRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.removeMyStickerPack(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -950,6 +1619,32 @@ public enum Barkfluff_Files_FilesServerApi: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
                 method: "UploadPosterServer",
+                type: .unary
+            )
+        }
+        /// Namespace for "UploadFileServer" metadata.
+        public enum UploadFileServer: Sendable {
+            /// Request type for "UploadFileServer".
+            public typealias Input = Barkfluff_Files_UploadFileServerRequest
+            /// Response type for "UploadFileServer".
+            public typealias Output = Barkfluff_Files_UploadFileServerResponse
+            /// Descriptor for "UploadFileServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
+                method: "UploadFileServer",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetTempDownloadUrlServer" metadata.
+        public enum GetTempDownloadUrlServer: Sendable {
+            /// Request type for "GetTempDownloadUrlServer".
+            public typealias Input = Barkfluff_Files_GetTempDownloadUrlRequest
+            /// Response type for "GetTempDownloadUrlServer".
+            public typealias Output = Barkfluff_Files_GetTempDownloadUrlResponse
+            /// Descriptor for "GetTempDownloadUrlServer".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
+                method: "GetTempDownloadUrlServer",
                 type: .unary
             )
         }
@@ -1083,6 +1778,45 @@ public enum Barkfluff_Files_FilesServerApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "FetchFileStream" metadata.
+        public enum FetchFileStream: Sendable {
+            /// Request type for "FetchFileStream".
+            public typealias Input = Barkfluff_Files_FetchFileStreamRequest
+            /// Response type for "FetchFileStream".
+            public typealias Output = Barkfluff_Files_FileStreamChunk
+            /// Descriptor for "FetchFileStream".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
+                method: "FetchFileStream",
+                type: .serverStreaming
+            )
+        }
+        /// Namespace for "CheckFedAvatarAccess" metadata.
+        public enum CheckFedAvatarAccess: Sendable {
+            /// Request type for "CheckFedAvatarAccess".
+            public typealias Input = Barkfluff_Files_CheckFedAvatarAccessRequest
+            /// Response type for "CheckFedAvatarAccess".
+            public typealias Output = Barkfluff_Files_CheckFedAvatarAccessResponse
+            /// Descriptor for "CheckFedAvatarAccess".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
+                method: "CheckFedAvatarAccess",
+                type: .unary
+            )
+        }
+        /// Namespace for "DeleteUserProfileImages" metadata.
+        public enum DeleteUserProfileImages: Sendable {
+            /// Request type for "DeleteUserProfileImages".
+            public typealias Input = Barkfluff_Files_DeleteUserProfileImagesRequest
+            /// Response type for "DeleteUserProfileImages".
+            public typealias Output = Barkfluff_Files_DeleteUserProfileImagesResponse
+            /// Descriptor for "DeleteUserProfileImages".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.files.FilesServerApi"),
+                method: "DeleteUserProfileImages",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.files.FilesServerApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetFileData.descriptor,
@@ -1091,6 +1825,8 @@ public enum Barkfluff_Files_FilesServerApi: Sendable {
             GetUserStorageInfoServer.descriptor,
             UploadAvatarServer.descriptor,
             UploadPosterServer.descriptor,
+            UploadFileServer.descriptor,
+            GetTempDownloadUrlServer.descriptor,
             CreateStickerPack.descriptor,
             UpdateStickerPack.descriptor,
             DeleteStickerPack.descriptor,
@@ -1100,7 +1836,10 @@ public enum Barkfluff_Files_FilesServerApi: Sendable {
             RemoveSticker.descriptor,
             UpdateSticker.descriptor,
             GetStickers.descriptor,
-            UploadStickerImage.descriptor
+            UploadStickerImage.descriptor,
+            FetchFileStream.descriptor,
+            CheckFedAvatarAccess.descriptor,
+            DeleteUserProfileImages.descriptor
         ]
     }
 }
@@ -1256,6 +1995,52 @@ extension Barkfluff_Files_FilesServerApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_UploadPosterServerResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadPosterServerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "UploadFileServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Загрузить файл от имени пользователя (для сервиса Bots; полный пайплайн: детекция типа, компрессия, превью)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_UploadFileServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_UploadFileServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_UploadFileServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func uploadFileServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_UploadFileServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_UploadFileServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_UploadFileServerResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadFileServerResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetTempDownloadUrlServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Временные ссылки на скачивание файлов (для сервиса Bots; вложения по прямому file_id не отдаются)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetTempDownloadUrlRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetTempDownloadUrlRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetTempDownloadUrlResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getTempDownloadUrlServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetTempDownloadUrlRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetTempDownloadUrlRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetTempDownloadUrlResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetTempDownloadUrlResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "CreateStickerPack" method.
@@ -1458,6 +2243,77 @@ extension Barkfluff_Files_FilesServerApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_UploadStickerImageResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadStickerImageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "FetchFileStream" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стриминг содержимого файла с поддержкой Range (этап 3.2). Зовёт Federation при отдаче
+        /// > файла ноде-партнёру: авторизацию уже выполнил вызывающий, whitelist типов здесь не применяется.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_FetchFileStreamRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_FetchFileStreamRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_FileStreamChunk` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func fetchFileStream<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_FetchFileStreamRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_FetchFileStreamRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_FileStreamChunk>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Files_FileStreamChunk>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "CheckFedAvatarAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Разрешено ли отдать аватар в федерацию (этап 3.4): файл существует, это UserAvatar,
+        /// > и его владелец не скрыл аватар настройкой приватности.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_CheckFedAvatarAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_CheckFedAvatarAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_CheckFedAvatarAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func checkFedAvatarAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_CheckFedAvatarAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_CheckFedAvatarAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_CheckFedAvatarAccessResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_CheckFedAvatarAccessResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "DeleteUserProfileImages" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить профильные изображения пользователя, не затрагивая вложения сообщений.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_DeleteUserProfileImagesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_DeleteUserProfileImagesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_DeleteUserProfileImagesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func deleteUserProfileImages<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_DeleteUserProfileImagesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_DeleteUserProfileImagesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_DeleteUserProfileImagesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_DeleteUserProfileImagesResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -1674,6 +2530,74 @@ extension Barkfluff_Files_FilesServerApi {
             try await self.client.unary(
                 request: request,
                 descriptor: Barkfluff_Files_FilesServerApi.Method.UploadPosterServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "UploadFileServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Загрузить файл от имени пользователя (для сервиса Bots; полный пайплайн: детекция типа, компрессия, превью)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_UploadFileServerRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_UploadFileServerRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_UploadFileServerResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func uploadFileServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_UploadFileServerRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_UploadFileServerRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_UploadFileServerResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadFileServerResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesServerApi.Method.UploadFileServer.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "GetTempDownloadUrlServer" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Временные ссылки на скачивание файлов (для сервиса Bots; вложения по прямому file_id не отдаются)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_GetTempDownloadUrlRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_GetTempDownloadUrlRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_GetTempDownloadUrlResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getTempDownloadUrlServer<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_GetTempDownloadUrlRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_GetTempDownloadUrlRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_GetTempDownloadUrlResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetTempDownloadUrlResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesServerApi.Method.GetTempDownloadUrlServer.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1992,6 +2916,108 @@ extension Barkfluff_Files_FilesServerApi {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "FetchFileStream" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Стриминг содержимого файла с поддержкой Range (этап 3.2). Зовёт Federation при отдаче
+        /// > файла ноде-партнёру: авторизацию уже выполнил вызывающий, whitelist типов здесь не применяется.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_FetchFileStreamRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_FetchFileStreamRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_FileStreamChunk` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func fetchFileStream<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_FetchFileStreamRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_FetchFileStreamRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_FileStreamChunk>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Files_FileStreamChunk>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.serverStreaming(
+                request: request,
+                descriptor: Barkfluff_Files_FilesServerApi.Method.FetchFileStream.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "CheckFedAvatarAccess" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Разрешено ли отдать аватар в федерацию (этап 3.4): файл существует, это UserAvatar,
+        /// > и его владелец не скрыл аватар настройкой приватности.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_CheckFedAvatarAccessRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_CheckFedAvatarAccessRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_CheckFedAvatarAccessResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func checkFedAvatarAccess<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_CheckFedAvatarAccessRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_CheckFedAvatarAccessRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_CheckFedAvatarAccessResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_CheckFedAvatarAccessResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesServerApi.Method.CheckFedAvatarAccess.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "DeleteUserProfileImages" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Удалить профильные изображения пользователя, не затрагивая вложения сообщений.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Files_DeleteUserProfileImagesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Files_DeleteUserProfileImagesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Files_DeleteUserProfileImagesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func deleteUserProfileImages<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Files_DeleteUserProfileImagesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Files_DeleteUserProfileImagesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Files_DeleteUserProfileImagesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_DeleteUserProfileImagesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Files_FilesServerApi.Method.DeleteUserProfileImages.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -2167,6 +3193,64 @@ extension Barkfluff_Files_FilesServerApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_UploadPosterServerRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_UploadPosterServerResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UploadFileServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Загрузить файл от имени пользователя (для сервиса Bots; полный пайплайн: детекция типа, компрессия, превью)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_UploadFileServerRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func uploadFileServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_UploadFileServerRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadFileServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.uploadFileServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_UploadFileServerRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_UploadFileServerResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetTempDownloadUrlServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Временные ссылки на скачивание файлов (для сервиса Bots; вложения по прямому file_id не отдаются)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_GetTempDownloadUrlRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getTempDownloadUrlServer<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_GetTempDownloadUrlRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetTempDownloadUrlResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getTempDownloadUrlServer(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_GetTempDownloadUrlRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_GetTempDownloadUrlResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -2433,6 +3517,93 @@ extension Barkfluff_Files_FilesServerApi.ClientProtocol {
             onResponse: handleResponse
         )
     }
+
+    /// Call the "FetchFileStream" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стриминг содержимого файла с поддержкой Range (этап 3.2). Зовёт Federation при отдаче
+    /// > файла ноде-партнёру: авторизацию уже выполнил вызывающий, whitelist типов здесь не применяется.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_FetchFileStreamRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func fetchFileStream<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_FetchFileStreamRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Files_FileStreamChunk>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.fetchFileStream(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_FetchFileStreamRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_FileStreamChunk>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFedAvatarAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Разрешено ли отдать аватар в федерацию (этап 3.4): файл существует, это UserAvatar,
+    /// > и его владелец не скрыл аватар настройкой приватности.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_CheckFedAvatarAccessRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFedAvatarAccess<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_CheckFedAvatarAccessRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_CheckFedAvatarAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.checkFedAvatarAccess(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_CheckFedAvatarAccessRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_CheckFedAvatarAccessResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteUserProfileImages" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить профильные изображения пользователя, не затрагивая вложения сообщений.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Files_DeleteUserProfileImagesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteUserProfileImages<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Files_DeleteUserProfileImagesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_DeleteUserProfileImagesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.deleteUserProfileImages(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Files_DeleteUserProfileImagesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Files_DeleteUserProfileImagesResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
 }
 
 // Helpers providing sugared APIs for 'ClientProtocol' methods.
@@ -2630,6 +3801,72 @@ extension Barkfluff_Files_FilesServerApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.uploadPosterServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "UploadFileServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Загрузить файл от имени пользователя (для сервиса Bots; полный пайплайн: детекция типа, компрессия, превью)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func uploadFileServer<Result>(
+        _ message: Barkfluff_Files_UploadFileServerRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_UploadFileServerResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_UploadFileServerRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.uploadFileServer(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetTempDownloadUrlServer" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Временные ссылки на скачивание файлов (для сервиса Bots; вложения по прямому file_id не отдаются)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getTempDownloadUrlServer<Result>(
+        _ message: Barkfluff_Files_GetTempDownloadUrlRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_GetTempDownloadUrlResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_GetTempDownloadUrlRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getTempDownloadUrlServer(
             request: request,
             options: options,
             onResponse: handleResponse
@@ -2932,6 +4169,105 @@ extension Barkfluff_Files_FilesServerApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.uploadStickerImage(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "FetchFileStream" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Стриминг содержимого файла с поддержкой Range (этап 3.2). Зовёт Federation при отдаче
+    /// > файла ноде-партнёру: авторизацию уже выполнил вызывающий, whitelist типов здесь не применяется.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func fetchFileStream<Result>(
+        _ message: Barkfluff_Files_FetchFileStreamRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Barkfluff_Files_FileStreamChunk>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_FetchFileStreamRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.fetchFileStream(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "CheckFedAvatarAccess" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Разрешено ли отдать аватар в федерацию (этап 3.4): файл существует, это UserAvatar,
+    /// > и его владелец не скрыл аватар настройкой приватности.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func checkFedAvatarAccess<Result>(
+        _ message: Barkfluff_Files_CheckFedAvatarAccessRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_CheckFedAvatarAccessResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_CheckFedAvatarAccessRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.checkFedAvatarAccess(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteUserProfileImages" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Удалить профильные изображения пользователя, не затрагивая вложения сообщений.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteUserProfileImages<Result>(
+        _ message: Barkfluff_Files_DeleteUserProfileImagesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Files_DeleteUserProfileImagesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Files_DeleteUserProfileImagesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.deleteUserProfileImages(
             request: request,
             options: options,
             onResponse: handleResponse

@@ -16,7 +16,7 @@ public class SetPrimaryBadgeCommandHandlerTests : IAsyncDisposable
     public async Task Handle_NegativeBadgeId_ReturnsInvalidArgument()
     {
         var handler = new SetPrimaryBadgeCommandHandler(
-            _helper.UsersStorage,
+            _helper.BadgeStorage,
             _helper.CreateUserContext(1234),
             TestHelper.CreateLogger<SetPrimaryBadgeCommandHandler>());
 
@@ -37,7 +37,7 @@ public class SetPrimaryBadgeCommandHandlerTests : IAsyncDisposable
         user.AccountStatus = status;
         await _helper.DbContext.SaveChangesAsync();
         var handler = new SetPrimaryBadgeCommandHandler(
-            _helper.UsersStorage,
+            _helper.BadgeStorage,
             _helper.CreateUserContext(user.Id),
             TestHelper.CreateLogger<SetPrimaryBadgeCommandHandler>());
 

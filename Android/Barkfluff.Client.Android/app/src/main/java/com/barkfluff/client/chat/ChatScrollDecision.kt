@@ -16,16 +16,40 @@ internal data class ChatScrollDecision(
     /** Единственный случай прокрутки вниз: первое наполнение или новый хвост по правилу якоря. */
     val scrollToBottom: Boolean,
 ) {
+    fun pendingIncoming(
+        rows: List<MessageItem>,
+        oldTail: Long?,
+        currentUserId: Long,
+        tracked: Set<Long>,
+        preserveAnchor: Boolean,
+    ): MutableMap<Long, Int> {
+        val boundary = when {
+            unreadAppeared -> rows.indexOfFirst { it.type == MessageType.UNREAD_SEPARATOR }
+            preserveAnchor || scrollToBottom || oldTail == null -> -1
+            else -> rows.indexOfLast { it.messageId == oldTail }
+        }
+        val result = mutableMapOf<Long, Int>()
+        if (tracked.isEmpty() && (boundary < 0 || boundary == rows.lastIndex)) return result
+        rows.forEachIndexed { index, row ->
+            if (row.type == MessageType.MESSAGE && row.messageId > 0 && !row.isOwnMessage(currentUserId) &&
+                (row.messageId in tracked || (boundary >= 0 && index > boundary))) {
+                result[row.messageId] = index
+            }
+        }
+        return result
+    }
+
     companion object {
         fun decide(
             committed: List<MessageItem>,
             next: List<MessageItem>,
             currentUserId: Long,
             wasAtBottom: Boolean,
+            preserveScrollAnchor: Boolean = false,
         ): ChatScrollDecision = ChatScrollDecision(
-            unreadAppeared = next.any { it.type == MessageType.UNREAD_SEPARATOR } &&
+            unreadAppeared = !preserveScrollAnchor && next.any { it.type == MessageType.UNREAD_SEPARATOR } &&
                 committed.none { it.type == MessageType.UNREAD_SEPARATOR },
-            scrollToBottom = shouldScrollToBottom(committed, next, currentUserId, wasAtBottom),
+            scrollToBottom = !preserveScrollAnchor && shouldScrollToBottom(committed, next, currentUserId, wasAtBottom),
         )
 
         /**
@@ -62,7 +86,7 @@ internal data class ChatScrollDecision(
             if (!hasNewContentBeyondOldTail) return false
 
             val newTail = next[newTailIndex]
-            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.senderId == currentUserId
+            val ownNewTail = newTail.type == MessageType.MESSAGE && newTail.isOwnMessage(currentUserId)
             return ownNewTail || wasAtBottom
         }
 

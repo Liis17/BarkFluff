@@ -34,12 +34,80 @@
 
     // --- State ---
     var chats = [];
+    var resolvedChatMetadata = new Map();
+    var chatOpenIntentVersion = 0;
     var currentChatId = null;
     var currentChatInfo = null;
     var currentChatType = 0; // ChatType: 0=REGULAR, 1=PRIVATE
     var currentChatPeerIsBot = false;
     var currentChatPeerIsRestricted = false;
     var messages = [];
+
+    function getChatMetadata(chatId) {
+        var id = String(chatId);
+        var loaded = chats.find(function (chat) { return String(chat.id) === id; });
+        var resolved = resolvedChatMetadata.get(id);
+        if (loaded && resolved) return Object.assign({}, resolved, loaded);
+        return loaded || resolved || null;
+    }
+
+    function setServerChats(value) {
+        chats = value;
+        if (BF.history) chats.forEach(BF.history.register);
+        if (BF.history) BF.history.refreshCatalog();
+        chats.forEach(function (chat) {
+            var resolved = resolvedChatMetadata.get(String(chat.id));
+            if (resolved) Object.assign(resolved, chat);
+        });
+    }
+
+    function getKnownChats() {
+        var known = chats.slice();
+        resolvedChatMetadata.forEach(function (chat, id) {
+            if (!known.some(function (item) { return String(item.id) === id; })) known.push(chat);
+        });
+        return known;
+    }
+
+    function moveLoadedChatToFront(chatId) {
+        var chatIndex = chats.findIndex(function (chat) { return String(chat.id) === String(chatId); });
+        if (chatIndex > 0) chats.unshift(chats.splice(chatIndex, 1)[0]);
+        else if (chatIndex < 0) loadChats(true);
+    }
+
+    function updateChatMetadata(chat) {
+        if (!chat || chat.id == null) return null;
+        var id = String(chat.id);
+        var existing = getChatMetadata(id) || {};
+        var updated = Object.assign({}, existing, chat);
+        var loadedIndex = chats.findIndex(function (item) { return String(item.id) === id; });
+        if (loadedIndex >= 0) Object.assign(chats[loadedIndex], updated);
+        resolvedChatMetadata.set(id, updated);
+        if (BF.history) BF.history.register(updated);
+        return updated;
+    }
+
+    function forgetChatMetadata(chatId) {
+        resolvedChatMetadata.delete(String(chatId));
+    }
+
+    function removeChatMetadata(chatId) {
+        var removed = getChatMetadata(chatId);
+        if (BF.history && removed) BF.history.remove(chatId, Number(removed.chatType || 0));
+        forgetChatMetadata(chatId);
+        if (BF.chatList && BF.chatList.removeChat) BF.chatList.removeChat(chatId);
+    }
+
+    function beginChatOpenIntent() {
+        chatOpenIntentVersion++;
+        if (BF.deepLink) BF.deepLink.cancelPending();
+        return chatOpenIntentVersion;
+    }
+
+    function openPersonChat(chatId, focusMessageId, options) {
+        var openOptions = Object.assign({}, options || {}, { allowEmptyRegular: true });
+        openChat(chatId, focusMessageId, openOptions);
+    }
     // --- DOM refs ---
     var $ = function (sel) { return document.querySelector(sel); };
     var chatHeader = $('#chatHeader');
@@ -50,6 +118,7 @@
     var messagesArea = $('#messagesArea');
     var messagesInner = $('#messagesInner');
     var loadingMessages = $('#loadingMessages');
+    var feedSkeleton = u.createFeedSkeleton(messagesInner);
     var inputBar = $('#inputBar');
     var soonToastEl = $('#soonToast');
     var chatReadOnlyBanner = $('#chatReadOnlyBanner');
@@ -58,6 +127,8 @@
     var attachButton = $('#attachBtn');
     var stickerButton = $('#stickerBtn');
     var fileInput = $('#fileInput');
+    var deepLinkStatus = null;
+    var deepLinkRetry = null;
 
     // Settings and confirm overlays are managed by BF.settings module
 
@@ -109,10 +180,51 @@
         }
     }
 
+    function ensureDeepLinkStatus() {
+        if (deepLinkStatus) return;
+        var card = chatEmpty.querySelector('.chat-empty-card');
+        deepLinkStatus = document.createElement('div');
+        deepLinkStatus.className = 'chat-empty-text';
+        deepLinkStatus.hidden = true;
+        deepLinkRetry = document.createElement('button');
+        deepLinkRetry.type = 'button';
+        deepLinkRetry.className = 'btn-secondary';
+        deepLinkRetry.textContent = BF.i18n.t('search.retry');
+        deepLinkRetry.hidden = true;
+        card.appendChild(deepLinkStatus);
+        card.appendChild(deepLinkRetry);
+    }
+
+    function setDeepLinkLoading(loading) {
+        ensureDeepLinkStatus();
+        deepLinkStatus.hidden = !loading;
+        deepLinkRetry.hidden = true;
+        deepLinkRetry.onclick = null;
+        if (loading) {
+            deepLinkStatus.textContent = BF.i18n.t('common.loading');
+            if (currentChatId == null && BF.mobileNavigation) BF.mobileNavigation.showPending();
+            else if (currentChatId != null) showToast(BF.i18n.t('common.loading'));
+        } else if (BF.mobileNavigation) {
+            BF.mobileNavigation.clearPending();
+        }
+    }
+
+    function showDeepLinkError(error, retry) {
+        ensureDeepLinkStatus();
+        var updateNeeded = error && (error.code === 12 || /UNIMPLEMENTED/i.test(error.message || ''));
+        deepLinkStatus.textContent = BF.i18n.t(updateNeeded ? 'chat.openUpdateNeeded' : 'common.loadError');
+        deepLinkStatus.hidden = false;
+        deepLinkRetry.textContent = BF.i18n.t('search.retry');
+        deepLinkRetry.hidden = typeof retry !== 'function' || updateNeeded;
+        deepLinkRetry.onclick = typeof retry === 'function' && !updateNeeded ? retry : null;
+        if (currentChatId != null) showToast(deepLinkStatus.textContent, true);
+        else if (BF.mobileNavigation) BF.mobileNavigation.showPending();
+    }
+
     // ========== TAB TITLE, FAVICON, NOTIFICATIONS ==========
 
     BF.attention.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
         getCurrentChatId: function () { return currentChatId; }
     });
     var chatTabTitle = BF.attention.chatTabTitle;
@@ -125,9 +237,14 @@
 
     BF.chatList.init({
         getChats: function () { return chats; },
-        setChats: function (value) { chats = value; },
+        setChats: setServerChats,
         getCurrentChatId: function () { return currentChatId; },
         getMyUserId: function () { return myUserId; },
+        onChatRemoved: function (id) {
+            var chat = getChatMetadata(id);
+            if (BF.history && chat) BF.history.remove(id, Number(chat.chatType || 0));
+            forgetChatMetadata(id);
+        },
         getCachedUser: function (userId) { return userCache.get(userId); },
         getUser: getUser,
         isUserOnline: BF.presence.isOnline,
@@ -145,7 +262,7 @@
     // ========== PRESENCE (online statuses, typing indicator) ==========
 
     BF.presence.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
         getCurrentChatId: function () { return currentChatId; },
         getCurrentChatInfo: function () { return currentChatInfo; },
         getPeerIsBot: function () { return currentChatPeerIsBot; },
@@ -157,6 +274,10 @@
     // ========== OPEN CHAT ==========
 
     function updateOpenChatUrl(chatId) {
+        if (BF.mobileNavigation && BF.mobileNavigation.syncUrl) {
+            BF.mobileNavigation.syncUrl(chatId);
+            return;
+        }
         var url = new URL(window.location.href);
         if (chatId == null) url.searchParams.delete('chat');
         else url.searchParams.set('chat', chatId);
@@ -164,7 +285,9 @@
         window.history.replaceState({}, '', url.pathname + url.search + url.hash);
     }
 
-    function closeCurrentChat() {
+    function closeCurrentChat(options) {
+        options = options || {};
+        beginChatOpenIntent();
         if (currentChatId == null) return;
 
         if (currentChatType === 0 && BF.drafts) BF.drafts.flush(currentChatId);
@@ -180,12 +303,13 @@
         currentChatPeerIsBot = false;
         currentChatPeerIsRestricted = false;
         messages = [];
-        updateOpenChatUrl(null);
+        if (options.fromHistory) updateOpenChatUrl(null);
         BF.feed.reset();
         clearPendingReply(false);
         clearPendingEdit();
         closeContextMenu();
 
+        feedSkeleton.clear();
         messagesInner.innerHTML = '';
         loadingMessages.classList.remove('visible');
         chatHeader.classList.remove('visible');
@@ -200,12 +324,44 @@
         BF.chatCalls.hideJoinBanner();
         setChatReadOnly(null);
         resetChatTabContext();
-        if (window.__mobileShowList) window.__mobileShowList();
+        if (BF.mobileNavigation) {
+            if (!options.fromHistory) BF.mobileNavigation.closeToList();
+            else BF.mobileNavigation.showList();
+        } else if (window.__mobileShowList) window.__mobileShowList();
+    }
+
+    // «Избранное» в шапке: своё название и иконка вместо собственного аватара.
+    function setSavedMessagesHeader(saved) {
+        chatHeaderAvatar.classList.toggle('saved', saved);
+        if (!saved) return;
+        chatHeaderName.textContent = BF.i18n.t('savedMessages.title');
+        chatHeaderAvatar.innerHTML = BF.icons.html('bookmark');
+    }
+
+    function openSavedMessages() {
+        var intent = beginChatOpenIntent();
+        BF.api
+            .getPersonChatId(myUserId)
+            .then(function (d) {
+                if (intent !== chatOpenIntentVersion || !d || !d.chatId) return;
+                openPersonChat(d.chatId, null, { intentId: intent });
+                if (window.__mobileShowChat) window.__mobileShowChat();
+            })
+            .catch(function () {
+                showToast(BF.i18n.t('common.loadError'), true);
+            });
     }
 
     // focusMessageId — прыжок к сообщению после открытия (результат поиска сообщений).
-    function openChat(chatId, focusMessageId) {
+    function openChat(chatId, focusMessageId, options) {
+        options = options || {};
+        if (options.intentId != null && options.intentId !== chatOpenIntentVersion) return;
+        // «Звонки» и «Настройки» занимают место чата: выбор чата возвращает к нему.
+        BF.pages.closeAll();
+        if (options.fromDeepLink) chatOpenIntentVersion++;
+        else if (!options.fromHistory && options.intentId == null) beginChatOpenIntent();
         if (chatId === currentChatId) {
+            if (!options.fromHistory && BF.mobileNavigation) BF.mobileNavigation.openChat(chatId, options);
             if (focusMessageId) scrollToMessage(focusMessageId);
             return;
         }
@@ -214,8 +370,30 @@
         BF.presence.resetTyping();
         BF.chatCalls.hideJoinBanner();
 
-        var chatMeta = chats.find(function (c) { return c.id === chatId; });
-        if (chatMeta && chatMeta.chatType === 1) { openPrivateChat(chatMeta); return; }
+        var chatMeta = getChatMetadata(chatId);
+        if (!chatMeta && options.allowEmptyRegular) {
+            chatMeta = updateChatMetadata({
+                id: String(chatId),
+                chatType: 0,
+                isGroupChat: false,
+                title: '',
+                picture: '',
+                members: [],
+                countUnread: 0,
+                muted: false,
+                lastMessage: null
+            });
+        }
+        if (!chatMeta) {
+            BF.deepLink.openFromPush(chatId, focusMessageId);
+            return;
+        }
+        if (!options.fromHistory && BF.mobileNavigation) BF.mobileNavigation.openChat(chatId, options);
+        setSavedMessagesHeader(false);
+        if (chatMeta && chatMeta.chatType === 1) {
+            openPrivateChat(chatMeta, focusMessageId);
+            return;
+        }
 
         if (BF.pinned && BF.pinned.openForChat) BF.pinned.openForChat(chatId);
 
@@ -240,10 +418,17 @@
         messagesInner.innerHTML = '';
         inputBar.classList.add('visible');
         inputBar.classList.remove('private-chat');
-        loadingMessages.classList.add('visible');
+        feedSkeleton.schedule(function () {
+            return chatId === currentChatId;
+        });
         chatHeaderStatus.hidden = false;
         chatHeaderStatus.textContent = '';
         chatHeaderStatus.classList.remove('online');
+        // Шапка сразу показывает чат из списка; getChatInfo уточнит название и аватар.
+        chatHeaderName.textContent = chatMeta ? chatMeta.title || BF.i18n.t('common.chat') : '';
+        if (chatMeta && chatMeta.picture) chatHeaderAvatar.innerHTML = '<img src="' + u.escapeHtml(chatMeta.picture) + '" alt="">';
+        else chatHeaderAvatar.textContent = chatMeta ? (chatMeta.title || '?')[0].toUpperCase() : '';
+        if (BF.chatList.isSavedMessages(chatMeta, myUserId)) setSavedMessagesHeader(true);
         setChatCallButtonsVisible(true);
 
         // Reset unread count for the opened chat
@@ -255,16 +440,43 @@
 
         renderChatList();
 
+        var historyMode = BF.history && BF.history.enabled(currentChatType);
+        var openIntent = chatOpenIntentVersion;
+        function showInitialMessages(data) {
+            if (chatId !== currentChatId || openIntent !== chatOpenIntentVersion) return;
+            feedSkeleton.clear();
+            if (!data || !data.messages) return;
+            if (BF.feed.adoptWindow) BF.feed.adoptWindow(data);
+            messages = data.messages;
+            BF.sendQueue.mergePendingUploadsIntoMessages(chatId);
+            var unreadId = currentChatInfo && currentChatInfo.firstUnreadMessageId;
+            return renderMessages().then(function () {
+                if (focusMessageId) scrollToMessage(focusMessageId);
+                else settleScroll(unreadId);
+                if (BF.feed.restoreHistoryReads) BF.feed.restoreHistoryReads();
+                BF.markRead.schedule();
+                restoreChatDraft(chatId);
+            });
+        }
+        if (historyMode) {
+            currentChatInfo = chatMeta;
+            BF.feed.loadPage(chatId, focusMessageId || chatMeta.firstUnreadMessageId || 0, 30, 10)
+                .then(showInitialMessages).catch(function () { if (chatId === currentChatId) feedSkeleton.clear(); });
+        }
         BF.api.getChatInfo(chatId).then(function (info) {
             if (chatId !== currentChatId) return null;
-            if (!info || info.error) { loadingMessages.classList.remove('visible'); return; }
+            if (!info || info.error) { feedSkeleton.clear(); return; }
             currentChatInfo = info;
 
             chatHeaderName.textContent = info.title || BF.i18n.t('common.chat');
             if (info.picture) chatHeaderAvatar.innerHTML = '<img src="' + u.escapeHtml(info.picture) + '" alt="">';
             else chatHeaderAvatar.textContent = (info.title || '?')[0].toUpperCase();
-
-            if (!info.isGroupChat && info.membersId && info.membersId.length > 0) {
+            if (BF.chatList.isSavedMessages(info, myUserId)) {
+                setSavedMessagesHeader(true);
+                chatHeaderStatus.hidden = true;
+                setChatCallButtonsVisible(false);
+                resetChatTabContext();
+            } else if (!info.isGroupChat && info.membersId && info.membersId.length > 0) {
                 var peerId = info.membersId.find(function (id) { return id !== myUserId; });
                 if (peerId) {
                     getUser(peerId).then(function (peer) {
@@ -275,6 +487,7 @@
                         currentChatPeerIsBot = !!peer.isBot;
                         setChatCallButtonsVisible(!currentChatPeerIsBot);
                         setChatReadOnly(peer);
+                        if (!currentChatPeerIsRestricted) chatHeaderName.appendChild(BF.userBadges.createSlot(peerId));
                         if (currentChatPeerIsBot) {
                             chatHeaderStatus.hidden = true;
                             return;
@@ -304,25 +517,13 @@
                 resetChatTabContext();
             }
 
+            if (historyMode) return null;
             var fromId = info.firstUnreadMessageId || 0;
             return BF.api.listMessages(chatId, fromId, 30, 10);
         }).then(function (data) {
-            if (chatId !== currentChatId) return;
-            loadingMessages.classList.remove('visible');
-            if (data && data.messages) {
-                messages = data.messages;
-                BF.sendQueue.mergePendingUploadsIntoMessages(chatId);
-                var unreadId = currentChatInfo && currentChatInfo.firstUnreadMessageId;
-                renderMessages().then(function () {
-                    // scrollToMessage сам догрузит окно вокруг цели, если её нет в первой странице.
-                    if (focusMessageId) scrollToMessage(focusMessageId);
-                    else settleScroll(unreadId);
-                });
-                BF.markRead.schedule();
-                restoreChatDraft(chatId);
-            }
+            if (!historyMode) return showInitialMessages(data);
         }).catch(function () {
-            if (chatId === currentChatId) loadingMessages.classList.remove('visible');
+            if (chatId === currentChatId) feedSkeleton.clear();
         });
     }
 
@@ -341,6 +542,7 @@
         onPendingCancel: BF.sendQueue.cancelPendingSend,
         onPendingRetry: BF.sendQueue.retryPendingSend,
         decryptPrivateBatch: BF.privateChatUI.decryptMessages,
+        getCachedUser: function (id) { return userCache.get(id); },
         showToast: showToast
     });
     var renderMessages = BF.feed.render;
@@ -357,6 +559,8 @@
         getCurrentChatType: function () { return currentChatType; },
         getMyUserId: function () { return myUserId; },
         getChats: function () { return chats; },
+        getChatMetadata: getChatMetadata,
+        updateChatMetadata: updateChatMetadata,
         getMessages: function () { return messages; },
         canSend: function () { return !currentChatPeerIsRestricted; },
         renderChatList: renderChatList,
@@ -395,7 +599,10 @@
     // ========== MESSAGE EVENTS (incoming, read, edited, deleted, pinned) ==========
 
     BF.messageEvents.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
+        getChatMetadata: getChatMetadata,
+        updateChatMetadata: updateChatMetadata,
+        reorderChat: moveLoadedChatToFront,
         getCurrentChatId: function () { return currentChatId; },
         getMyUserId: function () { return myUserId; },
         getMessages: function () { return messages; },
@@ -437,11 +644,14 @@
     // ========== SEARCH ==========
 
     BF.search.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
+        updateChatMetadata: updateChatMetadata,
         getCachedUser: function (userId) { return userCache.get(userId); },
         getMyUserId: function () { return myUserId; },
+        beginOpenIntent: beginChatOpenIntent,
         showToast: showToast,
-        openChat: openChat
+        openChat: openChat,
+        openPersonChat: openPersonChat
     });
 
     // ========== PROFILE OVERLAY ==========
@@ -492,6 +702,29 @@
 
     // ========== GROUP INFO PANEL ==========
 
+    // Пункт навигации отражает открытый раздел: «Звонки» и «Настройки» открываются
+    // оверлеями и закрываются разными путями (кнопка, фон, Escape), поэтому следим за классом.
+    function syncNavWithOverlays() {
+        var callsOverlay = $('#callHistoryOverlay');
+        var settingsOverlay = $('#settingsOverlay');
+        var items = { navChats: $('#navChats'), navCalls: $('#navCalls'), navSettings: $('#navSettings') };
+        function sync() {
+            var current = settingsOverlay.classList.contains('visible') ? 'navSettings'
+                : callsOverlay.classList.contains('visible') ? 'navCalls'
+                : 'navChats';
+            Object.keys(items).forEach(function (id) {
+                var active = id === current;
+                items[id].classList.toggle('active', active);
+                if (active) items[id].setAttribute('aria-current', 'page');
+                else items[id].removeAttribute('aria-current');
+            });
+        }
+        var observer = new MutationObserver(sync);
+        observer.observe(callsOverlay, { attributes: true, attributeFilter: ['class'] });
+        observer.observe(settingsOverlay, { attributes: true, attributeFilter: ['class'] });
+        sync();
+    }
+
     function showToast(text, isError) {
         if (!soonToastEl) return;
         if (showToast._t) clearTimeout(showToast._t);
@@ -516,19 +749,30 @@
     BF.sidebarResize.init();
     if (BF.pendingSends) {
         BF.pendingSends.init(myUserId);
+        if (BF.pendingFiles) BF.pendingFiles.init(myUserId);
         BF.sendQueue.restorePendingSends();
     }
     if (BF.drafts) BF.drafts.init(myUserId);
     if (BF.imageEditor) BF.imageEditor.init();
-    $('#navChats').addEventListener('click', function () { /* already on chats page */ });
+    $('#navChats').addEventListener('click', function () {
+        if (!BF.pages.isOpen()) return;
+        BF.pages.closeAll();
+        // На мобильном список чатов — основной экран: раздел закрывается к нему, а не к чату под ним.
+        if (window.__mobileShowList) window.__mobileShowList();
+    });
+    $('#savedMessagesBtn').addEventListener('click', openSavedMessages);
     $('#navSettings').addEventListener('click', function () { BF.settings.open(); });
     BF.callHistory.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
         getUser: getUser,
+        beginOpenIntent: beginChatOpenIntent,
+        isOpenIntentCurrent: function (intentId) { return intentId === chatOpenIntentVersion; },
         openChat: openChat,
+        openPersonChat: openPersonChat,
         showToast: showToast
     });
     $('#navCalls').addEventListener('click', function () { BF.callHistory.open(); });
+    syncNavWithOverlays();
 
     // ========== STICKER PICKER ==========
 
@@ -536,7 +780,7 @@
     function onStickerSent(sentChatId, msg) {
         if (sentChatId === currentChatId && !messages.some(function (m) { return m.id === msg.id; })) {
             messages.push(msg);
-            appendMessageToView(msg).then(scrollToBottom);
+            appendMessageToView(msg, null, { animate: true }).then(scrollToBottom);
         }
         var chatIdx = chats.findIndex(function (c) { return c.id === sentChatId; });
         if (chatIdx >= 0) {
@@ -559,7 +803,7 @@
     // ========== FORWARD DIALOG ==========
 
     BF.forward.init({
-        getChats: function () { return chats; },
+        getChats: getKnownChats,
         showToast: showToast
     });
 
@@ -589,14 +833,30 @@
     // ========== DEEP-LINK (cookie, ?chat=, push) ==========
 
     BF.deepLink.init({
-        getChats: function () { return chats; },
-        loadChats: loadChats,
-        openChat: openChat
+        getChats: getKnownChats,
+        getChat: BF.api.getChat,
+        addChat: updateChatMetadata,
+        openChat: openChat,
+        openAuthorizedChat: openPersonChat,
+        setLoading: setDeepLinkLoading,
+        onLoadError: showDeepLinkError
+    });
+
+    BF.mobileNavigation.init({
+        app: $('.app'),
+        backButton: $('#btnBackToList'),
+        chatHeader: chatHeader,
+        getCurrentChatId: function () { return currentChatId; },
+        openChat: function (chatId, options) { openChat(chatId, null, options); },
+        closeChat: closeCurrentChat,
+        cancelPendingOpen: beginChatOpenIntent,
+        window: window,
+        document: document
     });
 
     // ========== INIT ==========
 
-    if (BF.push && BF.push.init) BF.push.init();
+    if (BF.push && BF.push.init) BF.push.init(payload && payload['x-user-id']);
 
     BF.privateChatUI.init({
         getCurrentChatId: function () { return currentChatId; },
@@ -608,6 +868,10 @@
         setChatReadOnly: setChatReadOnly,
         getMyUserId: function () { return myUserId; },
         getChats: function () { return chats; },
+        getChatMetadata: getChatMetadata,
+        updateChatMetadata: updateChatMetadata,
+        removeChatMetadata: removeChatMetadata,
+        closeCurrentChat: closeCurrentChat,
         getMessages: function () { return messages; },
         setMessages: function (value) { messages = value; BF.feed.clearNewerGap(true); },
         setNoMoreOlder: BF.feed.setNoMoreOlder,
@@ -648,6 +912,54 @@
         });
     }
 
+    if (BF.history) BF.history.start({
+        endpoint: BF.node.origin(), account: payload && payload['x-user-id'],
+        temporary: BF.tokens.isTemporary && BF.tokens.isTemporary(),
+        getVisibleChat: function () { return currentChatId; },
+        getVisibleMessages: function () { return messages; },
+        onDegraded: function (error) {
+            console.warn(error && error.message === 'history_browser_proto_outdated'
+                ? '[history] Browser protocol bundle outdated; using legacy history until update.'
+                : '[history] Persistent history unavailable; using session memory.');
+        },
+        onChange: function (chatId, type) {
+            if (type === 1 && !BF.privateChat.hasKey(chatId)) return;
+            if (String(currentChatId) === chatId && currentChatType === type) BF.feed.refreshHistory();
+        },
+        onCatalog: function (items, cached) {
+            BF.i18n.ready.then(function () {
+                var changed = false;
+                items.forEach(function (chat) {
+                    var previous = getChatMetadata(chat.id);
+                    if (cached && previous) return;
+                    if (previous && previous.lastMessage && chat.lastMessage && previous.lastMessage.serverSequence > chat.lastMessage.serverSequence) {
+                        chat = Object.assign({}, chat, { lastMessage: previous.lastMessage, countUnread: previous.countUnread });
+                    }
+                    if (String(currentChatId) === String(chat.id)) chat = Object.assign({}, chat, { countUnread: 0 });
+                    resolvedChatMetadata.set(String(chat.id), chat);
+                    var loaded = chats.find(function (item) { return String(item.id) === String(chat.id); });
+                    if (!cached && loaded && JSON.stringify(loaded) !== JSON.stringify(chat)) {
+                        Object.assign(loaded, chat);
+                        changed = true;
+                    }
+                });
+                if (cached && !chats.length) {
+                    chats = items.slice(0, 50);
+                    changed = true;
+                }
+                if (changed) {
+                    renderChatList();
+                    updateTitleBadge();
+                }
+            });
+        },
+        onUnavailable: function (chatId, type) {
+            resolvedChatMetadata.delete(chatId);
+            if (BF.chatList && BF.chatList.removeChat) BF.chatList.removeChat(chatId);
+            if (String(currentChatId) === chatId && currentChatType === type) closeCurrentChat();
+        }
+    });
+
     // Первый рендер — только после загрузки словаря, иначе список успеет отрисоваться на ключах.
     BF.i18n.ready.then(function () {
         if (BF.folders && BF.folders.init) {
@@ -657,7 +969,11 @@
             });
         }
         return loadChats(true);
-    }).then(updateTitleBadge).then(BF.deepLink.openFromCookie).then(BF.deepLink.openFromUrl).then(BF.deepLink.openPending);
+    }).then(updateTitleBadge).then(BF.deepLink.openFromCookie).then(function () {
+        BF.deepLink.openFromUrl();
+        var initialChatId = BF.mobileNavigation.takeInitialChatId();
+        if (initialChatId) BF.deepLink.openFromPush(initialChatId);
+    }).then(BF.deepLink.openPending);
 
     // Смена языка в настройках — перерисовать динамические части интерфейса.
     BF.i18n.onChange(function () {
@@ -666,7 +982,7 @@
         if (BF.folders && BF.folders.renderTabs) BF.folders.renderTabs();
         if (currentChatId) {
             if (currentChatType === 1) {
-                var chat = chats.find(function (c) { return c.id === currentChatId; });
+                var chat = getChatMetadata(currentChatId);
                 if (chat) openPrivateChat(chat);
             } else {
                 openChat(currentChatId);
@@ -684,7 +1000,11 @@
     if (BF.newchat && BF.newchat.init) {
         BF.newchat.init({
             openChat: openChat,
+            openPersonChat: openPersonChat,
+            beginOpenIntent: beginChatOpenIntent,
             getMyUserId: function () { return myUserId; },
+            getChats: function () { return chats; },
+            getCachedUser: function (userId) { return userCache.get(userId); },
             showToast: showToast,
             upsertChat: function (chat) {
                 var idx = chats.findIndex(function (c) { return c.id === chat.id; });
@@ -707,7 +1027,7 @@
     }
 
     if (BF.stickerPack && BF.stickerPack.init) {
-        BF.stickerPack.init({ onStickerSend: BF.stickerPicker.send });
+        BF.stickerPack.init({ onStickerSend: BF.stickerPicker.send, showToast: showToast });
     }
 
     BF.realtime.startAll();

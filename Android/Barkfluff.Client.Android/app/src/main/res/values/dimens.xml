@@ -121,7 +121,7 @@
     <dimen name="welcome_decor_circle_large">260dp</dimen>
     <dimen name="welcome_decor_circle_small">180dp</dimen>
     <dimen name="feature_chip_height">40dp</dimen>
-    <dimen name="welcome_cta_height">62dp</dimen>
+    <dimen name="welcome_cta_height">48dp</dimen>
     <dimen name="welcome_content_max_width">600dp</dimen>
     <dimen name="welcome_medium_window_margin">24dp</dimen>
     <dimen name="server_content_max_width">600dp</dimen>

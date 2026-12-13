@@ -28,6 +28,10 @@ SwiftUI-клиент для iPhone и iPad. Исходники приложен�
 - В Settings → Personalization доступны постер профиля и список фонов. Фоны загружаются как messageAttachmentImage, постер — как userProfilePoster. UpdatePersonalization принимает posterFileID и весь backgroundFileIDs вместе; при изменении фонов передавайте текущий постер.
 - Локальный radius/blur/dim/background selection хранится в UserDefaults. Профиль, папки чатов, privacy settings и остальные серверные модели используют общие BFCore/BFNetworking services.
 
+## Формат времени последнего присутствия
+
+Settings → Общие содержит выбор относительного (по умолчанию) или точного времени. Настройка локальная, сохраняется через `@AppStorage` по общему с macOS ключу `presence.lastSeenFormat` и остаётся после logout. Заголовок открытого чата, `ConversationHeaderView` и профиль используют общий форматтер BFCore `OnlineStatus.displayText`: сегодня — точное время, в другие дни — дата и время с учётом локали и часового пояса устройства. Изменение применяется сразу; отсутствие известного времени не раскрывается настройкой.
+
 ## Отличия функций от macOS
 
 - FastAuth: iOS выступает авторизованным сканером QR, не генератором. Сканер получает confirmationCode и данные нового устройства; Accept/Reject RPC отправляются с авторизованным клиентом. Генерация QR и получение результата входа выполняются на новой desktop/web-сессии.
@@ -39,7 +43,7 @@ SwiftUI-клиент для iPhone и iPad. Исходники приложен�
 
 ## Локализация
 
-Каталог iOS/Barkfluff/Barkfluff/Localizable.xcstrings содержит переводы ru/en. LocalizationSettings предлагает system, ru, en, es, zh-Hans и de; для es/zh/de каталога нет, поэтому текстовые ключи откатываются на английский source. SwiftUI получает locale из корневого WindowGroup в BarkfluffApp.swift. Logout сбрасывает выбор на system.
+Каталог iOS/Barkfluff/Barkfluff/Localizable.xcstrings содержит переводы ru/en/es/zh-Hans/de. LocalizationSettings предлагает system, ru, en, es, zh-Hans и de; для отсутствующих переводов отдельных ключей используется английский source fallback. SwiftUI получает locale из корневого WindowGroup в BarkfluffApp.swift. Logout сбрасывает выбор на system.
 
 ## Сборка
 

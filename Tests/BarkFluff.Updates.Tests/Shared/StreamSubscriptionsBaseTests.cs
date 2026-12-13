@@ -25,7 +25,7 @@ public class UserStreamSubscriptionsBaseTests
         subs.RegisterSubscription(1, stream);
 
         subs.ActiveCount.Should().Be(1);
-        subs.GetUserStreams(1).Should().ContainSingle().Which.Should().BeSameAs(stream);
+        subs.GetUserStreams(1).Should().ContainSingle().Which.Stream.Should().BeSameAs(stream);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class UserStreamSubscriptionsBaseTests
         subs.RegisterSubscription(1, s1);
         subs.RegisterSubscription(1, s2);
 
-        subs.GetUserStreams(1).Should().BeEquivalentTo(new[] { s1, s2 });
+        subs.GetUserStreams(1).Select(subscription => subscription.Stream).Should().BeEquivalentTo(new[] { s1, s2 });
         subs.ActiveCount.Should().Be(2);
     }
 
@@ -95,7 +95,7 @@ public class UserStreamSubscriptionsBaseTests
         subs.RegisterSubscription(1, s1);
 
         subs.GetUserStreams(2).Should().BeEmpty();
-        subs.GetUserStreams(1).Should().ContainSingle().Which.Should().BeSameAs(s1);
+        subs.GetUserStreams(1).Should().ContainSingle().Which.Stream.Should().BeSameAs(s1);
     }
 
     [Fact]
@@ -107,6 +107,21 @@ public class UserStreamSubscriptionsBaseTests
 
         subs.ActiveCount.Should().Be(200);
         subs.GetUserStreams(1).Should().HaveCount(200);
+    }
+
+    [Fact]
+    public void ConcurrentRegisterRemoveAndReconnect_PreservesActiveCount()
+    {
+        var subs = new TestUserSubscriptions();
+
+        Parallel.For(0, 5_000, _ =>
+        {
+            var subscriptionId = subs.RegisterSubscription(1, Stream());
+            subs.RemoveSubscription(1, subscriptionId);
+        });
+
+        subs.ActiveCount.Should().Be(0);
+        subs.GetUserStreams(1).Should().BeEmpty();
     }
 }
 
@@ -126,7 +141,7 @@ public class DeviceStreamSubscriptionsBaseTests
         subs.RegisterSubscription(1, DeviceA, stream);
 
         subs.ActiveCount.Should().Be(1);
-        subs.GetDeviceStreams(1, DeviceA).Should().ContainSingle().Which.Should().BeSameAs(stream);
+        subs.GetDeviceStreams(1, DeviceA).Should().ContainSingle().Which.Stream.Should().BeSameAs(stream);
     }
 
     [Fact]
@@ -153,7 +168,7 @@ public class DeviceStreamSubscriptionsBaseTests
 
         subs.GetDeviceStreams(1, DeviceB).Should().BeEmpty();
         subs.HasActiveStreams(1, DeviceB).Should().BeFalse();
-        subs.GetDeviceStreams(1, DeviceA).Should().ContainSingle().Which.Should().BeSameAs(streamA);
+        subs.GetDeviceStreams(1, DeviceA).Should().ContainSingle().Which.Stream.Should().BeSameAs(streamA);
     }
 
     [Fact]

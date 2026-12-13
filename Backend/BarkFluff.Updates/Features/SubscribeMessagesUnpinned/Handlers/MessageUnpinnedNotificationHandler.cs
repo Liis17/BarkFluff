@@ -2,6 +2,7 @@ namespace BarkFluff.Updates.Features.SubscribeMessagesUnpinned.Handlers;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Updates;
+using BarkFluff.Updates.Features.Shared;
 using BarkFluff.Updates.Features.SubscribeMessagesUnpinned;
 
 using MediatR;
@@ -32,40 +33,30 @@ public class MessageUnpinnedNotificationHandler : INotificationHandler<MessageUn
         _logger.LogDebug("Processing message-unpinned notification for chat {ChatId} with {MemberCount} members",
             notification.ChatId, notification.Members.Count);
 
-        var sendTasks = new List<Task>();
+        var targets = notification.Members
+            .SelectMany(memberId => _subscriptionsManager.GetUserStreams(memberId)
+                .Select(subscription => (MemberId: memberId, Subscription: subscription)));
 
-        foreach (var memberId in notification.Members)
-        {
-            var streams = _subscriptionsManager.GetUserStreams(memberId);
-
-            foreach (var stream in streams)
+        await StreamBroadcast.SendAsync(
+            targets,
+            target => target.Subscription,
+            target => target.Subscription.WriteAsync(new MessageUnpinnedEvent
             {
-                sendTasks.Add(Task.Run(async () =>
-                {
-                    try
-                    {
-                        var unpinnedEvent = new MessageUnpinnedEvent
-                        {
-                            ChatId = notification.ChatId.ToString(),
-                            MessageId = notification.MessageId
-                        };
-                        await stream.WriteAsync(unpinnedEvent, cancellationToken);
-
-                        _metrics.Increment("messages_unpinned_broadcast");
-
-                        _logger.LogDebug("Successfully sent unpinned message {MessageId} to user {UserId}",
-                            notification.MessageId, memberId);
-                    }
-                    catch (Exception ex)
-                    {
-                        _metrics.Increment("messages_unpinned_broadcast_errors");
-                        _logger.LogWarning(ex, "Failed to send unpinned message {MessageId} to user {UserId} stream",
-                            notification.MessageId, memberId);
-                    }
-                }, cancellationToken));
-            }
-        }
-
-        await Task.WhenAll(sendTasks);
+                ChatId = notification.ChatId.ToString(),
+                MessageId = notification.MessageId
+            }, cancellationToken),
+            target =>
+            {
+                _metrics.Increment("messages_unpinned_broadcast");
+                _logger.LogDebug("Successfully sent unpinned message {MessageId} to user {UserId}",
+                    notification.MessageId, target.MemberId);
+            },
+            (target, exception) =>
+            {
+                _metrics.Increment("messages_unpinned_broadcast_errors");
+                _logger.LogWarning(exception, "Failed to send unpinned message {MessageId} to user {UserId} stream",
+                    notification.MessageId, target.MemberId);
+            },
+            cancellationToken);
     }
 }

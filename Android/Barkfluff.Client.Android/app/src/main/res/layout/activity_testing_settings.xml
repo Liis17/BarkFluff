@@ -15,7 +15,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="64dp"
-            app:navigationIcon="@drawable/ic_back"
+            app:navigationIcon="@drawable/icon_back"
             app:title="@string/testing_settings_title"
             app:titleTextAppearance="@style/TextAppearance.Barkfluff.Settings2A.Title"
             app:titleTextColor="@color/profile_settings_on_surface" />
@@ -47,7 +47,7 @@
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_science"
+                    android:src="@drawable/icon_science"
                     app:tint="@color/profile_settings_on_tonal_container" />
                 <TextView
                     android:layout_width="0dp"
@@ -88,7 +88,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_info"
+                        android:src="@drawable/icon_info"
                         app:tint="@color/profile_settings_icon" />
 
                     <LinearLayout
@@ -140,7 +140,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_hood"
+                        android:src="@drawable/icon_private"
                         app:tint="@color/profile_settings_icon" />
 
                     <LinearLayout
@@ -192,7 +192,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_lock"
+                        android:src="@drawable/icon_lock"
                         app:tint="@color/profile_settings_icon" />
 
                     <LinearLayout
@@ -229,6 +229,57 @@
 
                 <Space android:layout_width="match_parent" android:layout_height="3dp" />
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="58dp"
+                    android:background="@drawable/bg_settings_item_middle"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="20dp"
+                    android:paddingVertical="8dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/icon_info"
+                        app:tint="@color/profile_settings_icon" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/testing_technical_info"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textColor="@color/profile_settings_on_surface" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/testing_technical_info_subtitle"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="@color/profile_settings_on_surface_variant" />
+
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchTechnicalInfo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:thumbTint="@color/settings_switch_thumb"
+                        app:trackTint="@color/settings_switch_track" />
+
+                </LinearLayout>
+
+                <Space android:layout_width="match_parent" android:layout_height="3dp" />
+
                 <!-- Адреса микросервисов -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -244,7 +295,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_link"
+                        android:src="@drawable/icon_link"
                         app:tint="@color/profile_settings_icon" />
 
                     <LinearLayout

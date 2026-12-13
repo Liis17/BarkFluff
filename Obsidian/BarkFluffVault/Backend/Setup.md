@@ -16,6 +16,8 @@
 
 Docker/nightly/barkfluff/docker-compose.setup.yml публикует SETUP_PORT (default 7032) только на 127.0.0.1, включает Settings setup mode и передаёт общий Docker secret в Setup и Settings. После настройки обычный Docker/nightly/barkfluff/docker-compose.yml выключает SETTINGS_SETUP_MODE.
 
+Релизный аналог для операторов — комплект /selfhosted/kit ([[Backend/WebServer]]): Setup на 127.0.0.1, доступ к нему по SSH-туннелю.
+
 Docker/setup/settings-setup.nginx.conf — шаблон внешнего HTTPS reverse proxy; перед установкой нужно задать домен/сертификат и проксировать на localhost:7032. Setup имеет собственный GET /health/live; общий readiness из GrpcServer не используется.
 
 Setup использует локальные root-level logging flags (`ConsoleOutput`, `SeqEnable`, `LognaraEnable`),

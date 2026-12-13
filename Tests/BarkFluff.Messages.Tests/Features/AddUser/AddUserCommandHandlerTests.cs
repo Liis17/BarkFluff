@@ -18,6 +18,7 @@ public class AddUserCommandHandlerTests
         _usersClient = new Mock<UsersServerApi.UsersServerApiClient>();
         _queueSender = new MessageQueueSender(_h.PublishEndpointMock.Object);
         SetupUsersClient();
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings());
     }
 
     private AddUserCommandHandler CreateHandler(long userId)
@@ -60,6 +61,22 @@ public class AddUserCommandHandlerTests
         var act = () => handler.Handle(new AddUserCommand { ChatId = chat.Id, UserId = addedId }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserUnavailableException>();
+        (await _h.ChatsStorage.GetChatMembers(chat.Id, 0, int.MaxValue)).Should().NotContain(m => m.UserId == addedId);
+    }
+
+    [Fact]
+    public async Task Handle_UserForbidsGroupInvites_IsNotAddedToGroup()
+    {
+        var adminId = 1L;
+        var addedId = 99L;
+        var chat = await _h.SeedChat(isGroupChat: true, memberUserIds: [adminId, 2]);
+        await _h.SeedGroupChatInfo(chat.Id, adminId, [adminId]);
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings { GroupInvitePermission = ProfileFieldVisibility.None });
+        var handler = CreateHandler(adminId);
+
+        var act = () => handler.Handle(new AddUserCommand { ChatId = chat.Id, UserId = addedId }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserPrivacyRestrictedException>();
         (await _h.ChatsStorage.GetChatMembers(chat.Id, 0, int.MaxValue)).Should().NotContain(m => m.UserId == addedId);
     }
 

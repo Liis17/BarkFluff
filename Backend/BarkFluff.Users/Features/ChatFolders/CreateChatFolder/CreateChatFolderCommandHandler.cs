@@ -40,7 +40,9 @@ public class CreateChatFolderCommandHandler : IRequestHandler<CreateChatFolderCo
             icon = null;
         }
 
-        var folder = await _chatFolderStorage.CreateAsync(_userContext.UserId, name, icon);
+        var iconKey = ChatFolderIconKey.Normalize(request.FolderIconKey);
+
+        var folder = await _chatFolderStorage.CreateAsync(_userContext.UserId, name, icon, iconKey);
 
         _logger.LogInformation("Создана папка чатов {FolderId} для пользователя {UserId}", folder.FolderId, _userContext.UserId);
 

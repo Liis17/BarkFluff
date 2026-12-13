@@ -19,7 +19,7 @@ public class AssignUserBadgeCommandHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser();
         var badge = await _h.SeedBadge();
-        var handler = new AssignUserBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<AssignUserBadgeCommandHandler>());
+        var handler = new AssignUserBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<AssignUserBadgeCommandHandler>());
 
         var result = await handler.Handle(new AssignUserBadgeCommand { UserId = user.Id, BadgeId = badge.Id }, CancellationToken.None);
 
@@ -32,7 +32,7 @@ public class AssignUserBadgeCommandHandlerTests : IAsyncDisposable
     {
         var user = await _h.SeedUser();
         var badge = await _h.SeedBadge();
-        var handler = new AssignUserBadgeCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<AssignUserBadgeCommandHandler>());
+        var handler = new AssignUserBadgeCommandHandler(_h.BadgeStorage, TestHelper.CreateLogger<AssignUserBadgeCommandHandler>());
 
         var result = await handler.Handle(new AssignUserBadgeCommand { UserId = user.Id, BadgeId = badge.Id, Priority = 5 }, CancellationToken.None);
 

@@ -42,6 +42,7 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<AllMessagesUnpinnedConsumer>();
     x.AddConsumer<ChatHiddenConsumer>();
     x.AddConsumer<ChatFoldersChangedConsumer>();
+    x.AddConsumer<ChatListStateChangedConsumer>();
     x.AddConsumer<NewEncryptedMessageConsumer>();
     x.AddConsumer<EncryptedMessageEditedConsumer>();
     x.AddConsumer<EncryptedMessageDeletedConsumer>();
@@ -50,15 +51,12 @@ builder.Services.AddMassTransit(x =>
     x.AddConsumer<PrivateChatInviteResolutionConsumer>();
     x.AddConsumer<SecretChatInviteConsumer>();
     x.AddConsumer<SecretChatInviteResolutionConsumer>();
+    x.AddConsumer<SecretChatInviteResolvedElsewhereConsumer>();
     x.AddConsumer<NewSecretMessageConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-        {
-            h.Username(builder.Configuration["RabbitMQ:Username"]);
-            h.Password(builder.Configuration["RabbitMQ:Password"]);
-        });
+        cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
         // Все стрим-эндпоинты — fan-out: уникальная очередь на инстанс, чтобы каждый инстанс получал
         // копию события и доставлял её своим локальным подписчикам gRPC-стримов (см. updates.md).
@@ -125,6 +123,13 @@ builder.Services.AddMassTransit(x =>
             e.ConfigureConsumer<ChatHiddenConsumer>(context);
         });
 
+        cfg.ReceiveEndpoint($"chat-list-state-changed-updates-{InstanceId.Current}", e =>
+        {
+            e.AutoDelete = true;
+            e.Durable = false;
+            e.ConfigureConsumer<ChatListStateChangedConsumer>(context);
+        });
+
         cfg.ReceiveEndpoint($"chat-folders-changed-updates-{InstanceId.Current}", e =>
         {
             e.AutoDelete = true;
@@ -188,6 +193,13 @@ builder.Services.AddMassTransit(x =>
             e.ConfigureConsumer<SecretChatInviteResolutionConsumer>(context);
         });
 
+        cfg.ReceiveEndpoint($"secret-chat-invite-resolved-elsewhere-updates-{InstanceId.Current}", e =>
+        {
+            e.AutoDelete = true;
+            e.Durable = false;
+            e.ConfigureConsumer<SecretChatInviteResolvedElsewhereConsumer>(context);
+        });
+
         cfg.ReceiveEndpoint($"new-secret-messages-updates-{InstanceId.Current}", e =>
         {
             e.AutoDelete = true;
@@ -198,6 +210,7 @@ builder.Services.AddMassTransit(x =>
 });
 
 builder.Services.AddBarkFluffHealth();
+builder.Services.AddBarkFluffStartupGate();
 
 var app = builder.Build();
 if (app.Environment.IsDevelopment())
@@ -211,7 +224,7 @@ app.MapGrpcService<UpdatesApiService>();
 
 // Стартовые gauges для метрик
 var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+startupMetrics.SetServiceStartedUnix();
 startupMetrics.Set("new_messages_subscriptions_active", 0);
 startupMetrics.Set("read_by_subscriptions_active", 0);
 startupMetrics.Set("messages_edited_subscriptions_active", 0);

@@ -405,9 +405,37 @@ class GrpcUserDirectoryGateway(private val grpc: GrpcApiTransport) : UserDirecto
     override suspend fun search(query: String, offset: Int, size: Int): Result<List<UserProfile>> =
         grpc.searchUsers(query, offset, size).map { users -> users.map { it.toDomain() } }
 
+    override suspend fun addRecentProfile(userId: Long): Result<Unit> = grpc.addRecentProfile(userId)
+    override suspend fun getRecentProfiles(limit: Int): Result<List<UserProfile>> =
+        grpc.getRecentProfiles(limit).map { users -> users.map { it.toDomain() } }
+    override suspend fun removeRecentProfile(userId: Long): Result<Unit> = grpc.removeRecentProfile(userId)
+    override suspend fun clearRecentProfiles(): Result<Unit> = grpc.clearRecentProfiles()
+
     override suspend fun checkEmail(email: String): Result<Boolean> = grpc.checkEmail(email)
     override suspend fun checkUsername(username: String): Result<Boolean> = grpc.checkUsername(username)
     override suspend fun personChatId(userId: Long): Result<String> = grpc.getPersonChatId(userId)
+    override suspend fun personChatId(userUuid: String): Result<String> = grpc.getPersonChatId(userUuid)
+    override suspend fun resolveFederatedUser(fid: String): Result<FederatedUserProfile?> =
+        grpc.resolveFederatedUser(fid).map { response ->
+            if (!response.found || response.uuid.isBlank() || response.username.isBlank() || response.serverName.isBlank()) {
+                null
+            } else {
+                FederatedUserProfile(
+                    uuid = response.uuid,
+                    username = response.username,
+                    serverName = response.serverName,
+                    firstName = response.firstName,
+                    lastName = response.lastName,
+                    bio = response.bio,
+                    avatarUrl = if (response.localUserId > 0L) {
+                        response.avatarUrl
+                    } else {
+                        response.avatarUrl.takeIf { it.startsWith("https://") }.orEmpty()
+                    },
+                    localUserId = response.localUserId,
+                )
+            }
+        }
     override suspend fun peerDevices(userId: Long): Result<List<barkfluff.users.UsersApiOuterClass.PeerDeviceInfo>> = grpc.listPeerDevices(userId)
 }
 
@@ -430,6 +458,14 @@ class GrpcPresenceGateway(
 }
 
 class GrpcChatDirectoryGateway(private val grpc: GrpcApiTransport) : ChatDirectoryGateway {
+    override suspend fun setArchived(chatId: String, archived: Boolean): Result<Unit> = grpc.setChatArchived(chatId, archived)
+    override suspend fun setPinned(chatId: String, pinned: Boolean): Result<Unit> = grpc.setChatPinned(chatId, pinned)
+    override suspend fun setMarkedUnread(chatId: String, markedUnread: Boolean): Result<Unit> =
+        grpc.setChatMarkedUnread(chatId, markedUnread)
+    override suspend fun deleteChat(chatId: String, deleteForEveryone: Boolean): Result<Unit> =
+        grpc.deleteChat(chatId, deleteForEveryone)
+    override suspend fun leaveChat(chatId: String): Result<Unit> = grpc.leaveChat(chatId)
+
     override suspend fun chats(offset: Int, size: Int): Result<ChatPage> =
         grpc.getChatsPage(offset, size).map { page ->
             ChatPage(page.chats.map { it.toDomain() }, page.totalCount)
@@ -476,6 +512,12 @@ class GrpcMessageGateway(
         clientOperationId,
     )
 
+    override suspend fun sendFirstFederatedMessage(
+        userUuid: String,
+        text: String,
+        clientOperationId: String,
+    ): Result<FederatedSendReceipt> = repository.sendFirstFederatedMessage(userUuid, text, clientOperationId)
+
     override suspend fun editMessage(messageId: Long, text: String, fileIds: List<String>): Result<Shared.Message> =
         repository.editMessage(messageId, text, fileIds)
 
@@ -494,6 +536,10 @@ class GrpcMessageGateway(
             countUnread = value.countUnread,
             memberIds = value.memberIds,
             muted = value.muted,
+            isFederated = value.isFederated,
+            federatedStatus = value.federatedStatus.toFederatedChatStatus(),
+            remotePeerUuid = value.remotePeerUuid,
+            remotePeerServerName = value.remotePeerServerName,
         )
     }
 
@@ -525,9 +571,15 @@ class GrpcMessageGateway(
 
 class GrpcChatFolderGateway(private val grpc: GrpcApiTransport) : ChatFolderGateway {
     override suspend fun folders(): Result<List<ChatFolder>> = grpc.getChatFolders().map { folders -> folders.map { it.toDomain() } }
-    override suspend fun create(name: String, icon: String): Result<ChatFolder> = grpc.createChatFolder(name, icon).map { it.toDomain() }
-    override suspend fun update(folderId: String, name: String, icon: String, chatIds: List<String>): Result<ChatFolder> =
-        grpc.updateChatFolder(folderId, name, icon, chatIds).map { it.toDomain() }
+    override suspend fun create(name: String, icon: String, iconKey: String): Result<ChatFolder> =
+        grpc.createChatFolder(name, icon, iconKey).map { it.toDomain() }
+    override suspend fun update(
+        folderId: String,
+        name: String,
+        icon: String,
+        chatIds: List<String>,
+        iconKey: String?,
+    ): Result<ChatFolder> = grpc.updateChatFolder(folderId, name, icon, chatIds, iconKey).map { it.toDomain() }
     override suspend fun delete(folderId: String): Result<Unit> = grpc.deleteChatFolder(folderId)
     override suspend fun addChat(folderId: String, chatId: String): Result<ChatFolder> = grpc.addChatToFolder(folderId, chatId).map { it.toDomain() }
     override suspend fun removeChat(folderId: String, chatId: String): Result<ChatFolder> = grpc.removeChatFromFolder(folderId, chatId).map { it.toDomain() }
@@ -554,13 +606,20 @@ class GrpcFileMediaGateway(private val repository: ChatRepository) : FileMediaGa
 }
 
 class GrpcStickerGateway(private val grpc: GrpcApiTransport) : StickerGateway {
-    override suspend fun packs(offset: Int, size: Int): Result<List<FilesApiOuterClass.StickerPackInfo>> =
-        grpc.listStickerPacks(offset, size)?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("Sticker packs are unavailable"))
+    override suspend fun myPacks(): Result<List<FilesApiOuterClass.StickerPackContent>> = grpc.listMyStickerPacks()
 
-    override suspend fun stickerPack(packId: String): Result<List<FilesApiOuterClass.StickerInfo>> =
-        grpc.getStickerPack(packId)?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("Sticker pack is unavailable"))
+    override suspend fun packById(packId: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPack(packId)
+
+    override suspend fun packByFile(fileId: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPackByFile(fileId)
+
+    override suspend fun packByShortName(shortName: String): Result<FilesApiOuterClass.GetStickerPackResponse> =
+        grpc.getStickerPackByName(shortName)
+
+    override suspend fun addPack(packId: String): Result<Unit> = grpc.addMyStickerPack(packId)
+
+    override suspend fun removePack(packId: String): Result<Unit> = grpc.removeMyStickerPack(packId)
 }
 
 private fun toDomain(value: GrpcApiTransport.SessionData): SessionData = SessionData(

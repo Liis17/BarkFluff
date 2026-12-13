@@ -2,7 +2,7 @@
  * Send queue: optimistic pending messages (text and file uploads), their durable metadata restore on
  * reload, reconciliation with the server echo, retry/cancel, and the attach button / file input wiring.
  * Requires: BF.api, BF.composer, BF.drafts, BF.feed, BF.files, BF.i18n, BF.messageEvents, BF.messages,
- *           BF.pendingSends, BF.privateChatUI, BF.sound, BF.utils
+ *           BF.pendingFiles (optional), BF.pendingSends, BF.privateChatUI, BF.sound, BF.utils
  * Exposes: BF.sendQueue
  */
 (function () {
@@ -21,6 +21,8 @@
     var GENERIC_MESSAGE_TYPE = 1;
     var IMAGE_UPLOAD_TYPE = 2;
     var GIF_UPLOAD_TYPE = 4;
+    var IMAGE_PROBE_TIMEOUT_MS = 150;
+    var MEDIA_DECODE_TIMEOUT_MS = 3000;
 
     function newOperationId() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
@@ -38,11 +40,56 @@
         entry.previewUrls = [];
     }
 
+    function forgetStoredSend(entry) {
+        if (!entry.operationId) return;
+        if (BF.pendingSends) BF.pendingSends.remove(entry.operationId);
+        if (BF.pendingFiles) BF.pendingFiles.remove(entry.operationId);
+    }
+
+    function attachRuntimePreview(entry, upload, file) {
+        var attachment = entry.localMessage.content.attachments[upload.index];
+        if (attachment && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE)) {
+            var previewUrl = URL.createObjectURL(file);
+            entry.previewUrls.push(previewUrl);
+            attachment.localPreviewUrl = previewUrl;
+        }
+    }
+
+    function hasUploadWithoutFile(entry) {
+        return entry.uploads.some(function (upload) {
+            return upload.state !== 'completed' && !(entry.runtimeFiles && entry.runtimeFiles[upload.index]);
+        });
+    }
+
+    // After a reload, picks up the bytes BF.pendingFiles kept for the send. Entries whose every unfinished
+    // upload has its file back become retryable without a file picker; the retry itself re-checks the
+    // reserved slot and reuses the operation IDs, so the server deduplicates an already accepted upload/send.
+    function loadStoredFiles(entry) {
+        entry.storedFilesLoad = BF.pendingFiles
+            .get(entry.operationId)
+            .then(function (files) {
+                if (!files || entry.settled || entry.runtimeFiles) return;
+                entry.runtimeFiles = new Array(entry.uploads.length);
+                entry.uploads.forEach(function (upload) {
+                    var file = files[upload.index];
+                    if (upload.state === 'completed' || !file || !BF.files.matchesPendingUpload(upload, file)) return;
+                    entry.runtimeFiles[upload.index] = file;
+                    attachRuntimePreview(entry, upload, file);
+                });
+                if (hasUploadWithoutFile(entry)) refreshPendingElement(entry);
+                else setPendingState(entry, 'unknown');
+            })
+            .catch(function () {})
+            .then(function () {
+                entry.storedFilesLoad = null;
+            });
+    }
+
     function removePendingUpload(entry) {
         if (!entry || entry.settled) return;
         entry.settled = true;
         pendingUploads.delete(entry.localId);
-        if (BF.pendingSends && entry.operationId) BF.pendingSends.remove(entry.operationId);
+        forgetStoredSend(entry);
         releasePendingPreviews(entry);
 
         var messages = deps.getMessages();
@@ -101,7 +148,7 @@
             if (serverMessage) {
                 entry.settled = true;
                 pendingUploads.delete(entry.localId);
-                if (BF.pendingSends && entry.operationId) BF.pendingSends.remove(entry.operationId);
+                forgetStoredSend(entry);
                 if (BF.drafts && entry.draftSnapshot) BF.drafts.clearSent(entry.chatId, entry.draftSnapshot);
                 releasePendingPreviews(entry);
             } else {
@@ -121,6 +168,35 @@
         return found;
     }
 
+    // Серверные файлы без закешированной ссылки получают её до сборки: иначе картинка построится с пустым src.
+    function prefetchMessageFiles(msg) {
+        var fileIds = ((msg.content && msg.content.attachments) || [])
+            .filter(function (a) {
+                return a.fileId && !BF.files.getCachedFileUrl(a.fileId);
+            })
+            .map(function (a) {
+                return a.fileId;
+            });
+        if (fileIds.length === 0) return Promise.resolve();
+        return BF.files.getFileUrls(fileIds).catch(function () {});
+    }
+
+    // Новый элемент подменяет pending-элемент, когда его картинки декодированы, иначе на месте пустой кадр.
+    // Ожидание ограничено по времени; ошибка декодирования тоже не задерживает подмену.
+    function waitForDecodedMedia(el) {
+        var decodes = Array.prototype.map.call(el.querySelectorAll('img'), function (img) {
+            img.loading = 'eager';
+            return typeof img.decode === 'function' ? img.decode().catch(function () {}) : Promise.resolve();
+        });
+        var timer;
+        var timeout = new Promise(function (resolve) {
+            timer = setTimeout(resolve, MEDIA_DECODE_TIMEOUT_MS);
+        });
+        return Promise.race([Promise.all(decodes), timeout]).then(function () {
+            clearTimeout(timer);
+        });
+    }
+
     function replacePendingElement(entry, msg) {
         var oldEl = BF.feed.findGroup(entry.localId);
         if (!oldEl) {
@@ -128,12 +204,16 @@
             return;
         }
 
-        BF.feed
-            .buildElement(msg)
+        prefetchMessageFiles(msg)
+            .then(function () {
+                return BF.feed.buildElement(msg);
+            })
             .then(function (newEl) {
                 newEl.dataset.date = BF.utils.formatDate(msg.sentAt);
-                if (oldEl.isConnected) BF.feed.replaceElement(oldEl, newEl);
-                releasePendingPreviews(entry);
+                return waitForDecodedMedia(newEl).then(function () {
+                    if (oldEl.isConnected) BF.feed.replaceElement(oldEl, newEl);
+                    releasePendingPreviews(entry);
+                });
             })
             .catch(function () {
                 BF.feed.render().then(function () {
@@ -148,7 +228,7 @@
 
         entry.settled = true;
         pendingUploads.delete(entry.localId);
-        if (BF.pendingSends && entry.operationId) BF.pendingSends.remove(entry.operationId);
+        forgetStoredSend(entry);
         if (BF.drafts && entry.draftSnapshot) BF.drafts.clearSent(entry.chatId, entry.draftSnapshot);
 
         if (String(chatId) !== String(deps.getCurrentChatId())) {
@@ -287,9 +367,78 @@
                 previewUrls: [],
                 abortController: null,
                 retrying: false,
+                storedFilesLoad: null,
                 settled: false
             });
         });
+        if (!BF.pendingFiles) return;
+        BF.pendingFiles.prune(
+            BF.pendingSends.all().map(function (stored) {
+                return stored.operationId;
+            })
+        );
+        pendingUploads.forEach(function (entry) {
+            if (hasUploadWithoutFile(entry)) loadStoredFiles(entry);
+        });
+    }
+
+    function imageSizeFromUrl(url) {
+        return new Promise(function (resolve) {
+            if (!url || !window.Image) {
+                resolve(null);
+                return;
+            }
+            var image = new window.Image();
+            image.onload = function () {
+                resolve(image.naturalWidth > 0 ? { width: image.naturalWidth, height: image.naturalHeight } : null);
+            };
+            image.onerror = function () {
+                resolve(null);
+            };
+            image.src = url;
+        });
+    }
+
+    // Размер картинки из файла (с учётом EXIF-поворота). Декодирование ограничено по времени (не тормозим показ отправки): без размеров
+    // сообщение всё равно уходит. Превью для запасного пути уже создано при подготовке отправки.
+    function probeImageSize(file, previewUrl) {
+        var decoded = window.createImageBitmap
+            ? Promise.resolve()
+                  .then(function () {
+                      return window.createImageBitmap(file, { imageOrientation: 'from-image' });
+                  })
+                  .then(function (bitmap) {
+                      var size = bitmap.width > 0 ? { width: bitmap.width, height: bitmap.height } : null;
+                      bitmap.close();
+                      return size;
+                  })
+            : imageSizeFromUrl(previewUrl);
+        var sized = decoded.catch(function () {
+            return imageSizeFromUrl(previewUrl);
+        });
+        var timer;
+        var timeout = new Promise(function (resolve) {
+            timer = setTimeout(function () {
+                resolve(null);
+            }, IMAGE_PROBE_TIMEOUT_MS);
+        });
+        return Promise.race([sized, timeout]).then(function (size) {
+            clearTimeout(timer);
+            return size;
+        });
+    }
+
+    function probeLocalImageSizes(entry, files) {
+        return Promise.all(
+            entry.localMessage.content.attachments.map(function (attachment, index) {
+                if (!attachment.localPreviewUrl) return null;
+                return probeImageSize(files[index], attachment.localPreviewUrl).then(function (size) {
+                    if (!size) return;
+                    attachment.imageWidth = size.width;
+                    attachment.imageHeight = size.height;
+                });
+            })
+        );
     }
 
     function createPendingSend(files, asDocuments, text, caption) {
@@ -364,7 +513,7 @@
         pendingUploads.set(entry.localId, entry);
         if (String(entry.chatId) === String(deps.getCurrentChatId())) {
             deps.getMessages().push(entry.localMessage);
-            BF.feed.append(entry.localMessage).then(BF.feed.scrollToBottom);
+            BF.feed.append(entry.localMessage, null, { animate: true }).then(BF.feed.scrollToBottom);
         }
     }
 
@@ -382,17 +531,23 @@
             .then(function (resp) {
                 if (!resp || !resp.message) throw new Error('send_invalid_response');
                 var msg = resp.message;
+                if (BF.history && BF.history.enabled(0)) BF.history.invalidate(entry.chatId, 0, msg.historyRevision);
                 reconcilePendingUpload(entry.chatId, msg, entry);
                 var chats = deps.getChats();
                 var chatIdx = chats.findIndex(function (chat) {
-                    return chat.id === entry.chatId;
+                    return String(chat.id) === String(entry.chatId);
                 });
-                if (chatIdx >= 0) {
-                    var chat = chats[chatIdx];
+                var chat =
+                    chatIdx >= 0 ? chats[chatIdx] : deps.getChatMetadata ? deps.getChatMetadata(entry.chatId) : null;
+                if (chat) {
                     chat.lastMessage = msg;
-                    chats.splice(chatIdx, 1);
-                    chats.unshift(chat);
-                    deps.renderChatList();
+                    if (deps.updateChatMetadata) chat = deps.updateChatMetadata(chat) || chat;
+                    if (chatIdx >= 0) {
+                        chats[chatIdx] = chat;
+                        chats.splice(chatIdx, 1);
+                        chats.unshift(chat);
+                        deps.renderChatList();
+                    }
                 }
                 BF.sound.play('tick');
             })
@@ -483,16 +638,22 @@
     function retryPendingSend(localId) {
         var entry = pendingUploads.get(localId);
         if (!entry || entry.settled || entry.retrying) return;
-        var hasIncompleteUpload = entry.uploads.some(function (upload) {
-            return upload.state !== 'completed';
-        });
-        if (hasIncompleteUpload && (!entry.runtimeFiles || entry.runtimeFiles.length === 0)) {
+        if (entry.storedFilesLoad) {
+            entry.retrying = true;
+            entry.storedFilesLoad.then(function () {
+                entry.retrying = false;
+                retryPendingSend(localId);
+            });
+            return;
+        }
+        if (hasUploadWithoutFile(entry)) {
             entry.retrying = true;
             var needsFile = false;
             var stillProcessing = false;
             var checks = entry.uploads.reduce(function (chain, upload, index) {
                 return chain.then(function () {
                     if (upload.state === 'completed' && upload.resultFileId) return;
+                    if (entry.runtimeFiles && entry.runtimeFiles[index]) return;
                     if (!upload.reservedFileId) {
                         needsFile = true;
                         return;
@@ -611,9 +772,12 @@
             deps.showToast(BF.i18n.t('error.pendingStorage'), false);
             return;
         }
+        if (BF.pendingFiles) BF.pendingFiles.put(entry.operationId, files);
         BF.composer.clearForSend();
-        showPendingSend(entry);
-        runPendingSend(entry, false);
+        probeLocalImageSizes(entry, files).then(function () {
+            showPendingSend(entry);
+            runPendingSend(entry, false);
+        });
     }
 
     function init(options) {
@@ -639,7 +803,10 @@
 
             if (retryEntry && !retryEntry.settled) {
                 var incomplete = retryEntry.uploads.filter(function (upload) {
-                    return upload.state !== 'completed';
+                    return (
+                        upload.state !== 'completed' &&
+                        !(retryEntry.runtimeFiles && retryEntry.runtimeFiles[upload.index])
+                    );
                 });
                 var matches =
                     files.length === incomplete.length &&
@@ -652,19 +819,10 @@
                     return;
                 }
 
-                retryEntry.runtimeFiles = new Array(retryEntry.uploads.length);
+                retryEntry.runtimeFiles = retryEntry.runtimeFiles || new Array(retryEntry.uploads.length);
                 incomplete.forEach(function (upload, index) {
-                    var file = files[index];
-                    retryEntry.runtimeFiles[upload.index] = file;
-                    var attachment = retryEntry.localMessage.content.attachments[upload.index];
-                    if (
-                        attachment &&
-                        (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE)
-                    ) {
-                        var previewUrl = URL.createObjectURL(file);
-                        retryEntry.previewUrls.push(previewUrl);
-                        attachment.localPreviewUrl = previewUrl;
-                    }
+                    retryEntry.runtimeFiles[upload.index] = files[index];
+                    attachRuntimePreview(retryEntry, upload, files[index]);
                 });
                 refreshPendingElement(retryEntry);
                 retryEntry.retrying = true;

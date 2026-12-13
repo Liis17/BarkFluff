@@ -20,7 +20,7 @@ public class GetAllBadgesQueryHandlerTests : IAsyncDisposable
         await _h.SeedBadge("Active1", isActive: true);
         await _h.SeedBadge("Inactive1", isActive: false);
 
-        var handler = new GetAllBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
+        var handler = new GetAllBadgesQueryHandler(_h.BadgeStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetAllBadgesQuery { IncludeInactive = false }, CancellationToken.None);
 
@@ -33,7 +33,7 @@ public class GetAllBadgesQueryHandlerTests : IAsyncDisposable
         await _h.SeedBadge("Active1", isActive: true);
         await _h.SeedBadge("Inactive1", isActive: false);
 
-        var handler = new GetAllBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
+        var handler = new GetAllBadgesQueryHandler(_h.BadgeStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetAllBadgesQuery { IncludeInactive = true }, CancellationToken.None);
 
@@ -43,7 +43,7 @@ public class GetAllBadgesQueryHandlerTests : IAsyncDisposable
     [Fact]
     public async Task Handle_NoBadges_ReturnsEmpty()
     {
-        var handler = new GetAllBadgesQueryHandler(_h.UsersStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
+        var handler = new GetAllBadgesQueryHandler(_h.BadgeStorage, TestHelper.CreateLogger<GetAllBadgesQueryHandler>());
 
         var result = await handler.Handle(new GetAllBadgesQuery { IncludeInactive = false }, CancellationToken.None);
 

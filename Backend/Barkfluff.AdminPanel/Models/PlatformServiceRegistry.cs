@@ -27,7 +27,7 @@ public static class PlatformServiceRegistry
         new("BarkFluff.FastAuth",       "fast-auth",        "FastAuthService:Host",        "http://fast-auth:7008"),
         new("BarkFluff.Onliner",        "onliner",          "OnlinerService:Host",         "http://onliner:7009"),
         new("BarkFluff.Federation",     "federation",       "FederationService:Host",      "http://federation:7030"),
-        new("BarkFluff.CloudMessaging", "cloud-messaging"),
+        new("BarkFluff.CloudMessaging", "cloud-messaging", "CloudMessagingService:Host", "http://cloud-messaging:7011"),
         new("BarkFluff.Web",            "web",              "WebService:Host",             "http://web:7016",       true),
         new("BarkFluff.Settings",       "settings",         "SettingsService:Host",        "http://settings:7003"),
         new("BarkFluff.Developers",     "developers",       "DevelopersService:Host",      "http://developers:7020", true),

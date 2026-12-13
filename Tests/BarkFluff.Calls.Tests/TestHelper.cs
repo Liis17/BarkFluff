@@ -3,6 +3,7 @@ using System.Security.Claims;
 using BarkFluff.Calls.Domain;
 using BarkFluff.Calls.Persistence;
 using BarkFluff.Calls.Features.CallLifecycle;
+using BarkFluff.Calls.Host;
 using BarkFluff.Calls.Services;
 using BarkFluff.Calls.Settings;
 using BarkFluff.GrpcServer.Metrics;
@@ -24,7 +25,7 @@ namespace BarkFluff.Calls.Tests;
 
 /// <summary>
 /// Общие фабрики для тестов Calls: in-memory CDR, UserContext из claims, готовый
-/// <see cref="CallLifecycleHandler"/> с реальными store/subscriptions и замоканной периферией.
+/// <see cref="CallsApiService"/> с реальными store/subscriptions и замоканной периферией.
 /// </summary>
 public static class TestHelper
 {
@@ -59,7 +60,7 @@ public static class TestHelper
         return new UserContext(accessor.Object);
     }
 
-    public static CallLifecycleHandler CreateService(
+    public static CallsApiService CreateService(
         CallsContext db,
         long actingUserId,
         CallEventSubscriptionsManager subscriptions,
@@ -90,18 +91,28 @@ public static class TestHelper
             usersClient = usersMock.Object;
         }
 
-        return new CallLifecycleHandler(
-            db,
-            new LiveKitTokenService(settings),
-            new LocalCallEventDispatcher(subscriptions),
-            quality,
-            messagesClient ?? Mock.Of<MessagesServerApi.MessagesServerApiClient>(),
-            usersClient,
-            Mock.Of<IPublishEndpoint>(),
-            CreateUserContext(actingUserId, deviceId),
-            new MetricsCollector(),
-            NullLogger<CallLifecycleHandler>.Instance);
+        var tokens = new LiveKitTokenService(settings);
+        var dispatcher = new LocalCallEventDispatcher(subscriptions);
+        var messages = messagesClient ?? Mock.Of<MessagesServerApi.MessagesServerApiClient>();
+        var publish = Mock.Of<IPublishEndpoint>();
+        var userContext = CreateUserContext(actingUserId, deviceId);
+        var metrics = new MetricsCollector();
+        var access = new CallAccess(db, messages, usersClient, userContext);
+        var notifications = new CallNotifications(dispatcher, quality, messages, publish, metrics,
+            NullLogger<CallNotifications>.Instance, access);
+
+        return new CallsApiService(
+            new InitiateCallHandler(db, tokens, dispatcher, quality, publish, userContext, metrics,
+                NullLogger<InitiateCallHandler>.Instance, access, notifications),
+            new CallParticipationHandler(db, tokens, dispatcher, quality, userContext, metrics,
+                NullLogger<CallParticipationHandler>.Instance, access, notifications),
+            new CallTerminationHandler(db, dispatcher, userContext, metrics,
+                NullLogger<CallTerminationHandler>.Instance, access, notifications),
+            new CallQueriesHandler(db, messages, userContext),
+            subscriptions, userContext, metrics);
     }
+
+    public static ServerCallContext CreateCallContext() => Mock.Of<ServerCallContext>();
 
     public static CallSession AddDirectCall(CallsContext db, long caller, long callee, CallStatus status)
     {
@@ -125,7 +136,7 @@ public static class TestHelper
 
 /// <summary>
 /// Тестовый диспетчер: доставляет события напрямую в локальный менеджер (без RabbitMQ),
-/// чтобы тесты проверяли доменную логику CallLifecycleHandler (кому какое событие), а не транспорт.
+/// чтобы тесты проверяли сценарии звонков (кому какое событие), а не транспорт.
 /// </summary>
 public sealed class LocalCallEventDispatcher(CallEventSubscriptionsManager subscriptions) : ICallEventDispatcher
 {

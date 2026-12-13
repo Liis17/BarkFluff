@@ -16,7 +16,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="@drawable/ic_back"
+            app:navigationIcon="@drawable/icon_back"
             app:title="@string/update_settings_title"
             app:titleTextAppearance="@style/TextAppearance.Barkfluff.Settings2A.Title"
             app:titleTextColor="@color/profile_settings_on_surface" />
@@ -173,6 +173,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <android.widget.Space
+                android:id="@+id/spaceBeforeDev"
                 android:layout_width="match_parent"
                 android:layout_height="12dp" />
 
@@ -269,6 +270,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <android.widget.Space
+                android:id="@+id/spaceBeforeNightly"
                 android:layout_width="match_parent"
                 android:layout_height="12dp" />
 
@@ -458,7 +460,7 @@
                             android:layout_height="20dp"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_info"
+                            android:src="@drawable/icon_info"
                             app:tint="?attr/colorOnSurfaceVariant" />
 
                         <TextView

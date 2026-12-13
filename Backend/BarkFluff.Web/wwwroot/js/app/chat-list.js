@@ -1,7 +1,7 @@
 /**
  * Sidebar chat list: paged loading, windowed (virtualized) rendering, keyboard listbox navigation,
  * quiet catch-up refresh and the chat context menu (folders, delete chat / leave group).
- * Requires: BF.api, BF.folders, BF.drafts, BF.i18n, BF.icons, BF.utils, BF.realtime
+ * Requires: BF.api, BF.folders, BF.drafts, BF.i18n, BF.icons, BF.utils, BF.realtime, BF.userBadges
  * Exposes: BF.chatList
  */
 (function () {
@@ -29,10 +29,13 @@
     var chatListLoading = false;
     var chatListRequest = null;
     var chatListPageRequest = null;
+    var chatListSettled = false; // был ли первый ответ listChats; до него показываем заглушки
+    var chatListSkeleton = null;
     var refreshAfterCurrentRequest = false;
     var loadAfterCurrentRequest = false;
     var resetAfterCurrentRequest = false;
     var removedChatIds = new Set();
+    var removedChatActivity = new Map();
     var chatCmTargetId = null;
     var chatCmShownAt = 0;
     var chatCmReturnChatId = null; // открыто с клавиатуры: фокус вернётся на строку чата
@@ -41,7 +44,9 @@
 
     // Оконная виртуализация: в DOM только строки видимой области ± OVERSCAN (высота строки фиксирована).
     var OVERSCAN = 8;
+    var MOVE_MS = 220; // переезд строки при изменении порядка (см. .chat-item.is-moving в messenger.css)
     var ROW = 75; // --chat-row-height
+    var CHAT_SKELETON_ROWS = 8;
     var NAV = 0; // нижний padding списка под плавающую навигацию
     var spacer;
     var visibleChats = []; // после фильтра папок и дедупа по id
@@ -56,6 +61,17 @@
     }
 
     function filterRemovedChats(chats, totalCount, removedIdsAtRequest, totalKnownAtRequest) {
+        chats.forEach(function (chat) {
+            var id = String(chat.id);
+            if (
+                removedIdsAtRequest.has(id) &&
+                removedChatActivity.has(id) &&
+                removedChatActivity.get(id) !== activityVersion(chat)
+            ) {
+                removedChatIds.delete(id);
+                removedChatActivity.delete(id);
+            }
+        });
         var removedDuringRequest = [];
         removedChatIds.forEach(function (id) {
             if (!removedIdsAtRequest.has(id)) removedDuringRequest.push(id);
@@ -82,6 +98,11 @@
         };
     }
 
+    function activityVersion(chat) {
+        var message = chat && chat.lastMessage;
+        return JSON.stringify([message && (message.serverSequence || message.id), chat && chat.lastActivityAt]);
+    }
+
     function rememberServerCountedChats(chats, reset) {
         if (reset) serverCountedChatIds.clear();
         chats.forEach(function (chat) {
@@ -89,7 +110,35 @@
         });
     }
 
+    // До первого ответа список пуст: строки-заглушки лежат после spacer и вне option-строк (aria-hidden).
+    function showChatListSkeleton() {
+        if (chatListSkeleton) return;
+        var rows = '';
+        for (var i = 0; i < CHAT_SKELETON_ROWS; i++) {
+            rows +=
+                '<div class="chat-skeleton-row"><span class="skeleton chat-skeleton-avatar"></span>' +
+                '<span class="chat-skeleton-info"><span class="skeleton chat-skeleton-name"></span>' +
+                '<span class="skeleton chat-skeleton-text"></span></span></div>';
+        }
+        chatListSkeleton = document.createElement('div');
+        chatListSkeleton.className = 'chat-list-skeleton';
+        chatListSkeleton.setAttribute('aria-hidden', 'true');
+        chatListSkeleton.innerHTML = rows;
+        chatListEl.appendChild(chatListSkeleton);
+        chatListEl.setAttribute('aria-busy', 'true');
+    }
+
+    function hideChatListSkeleton() {
+        if (chatListSkeleton) chatListSkeleton.remove();
+        chatListSkeleton = null;
+        chatListEl.removeAttribute('aria-busy');
+    }
+
     function completeListRequest(request, result) {
+        if (!chatListSettled) {
+            chatListSettled = true;
+            hideChatListSkeleton();
+        }
         var shouldRefresh = false;
         var shouldLoad = false;
         var shouldReset = false;
@@ -139,6 +188,7 @@
         chatListLoading = true;
         var removedIdsAtRequest = new Set(removedChatIds);
         var totalKnownAtRequest = chatListTotalKnown;
+        if (!chatListSettled) showChatListSkeleton();
         var pageRequest = !reset && chatListOffset > 0 ? { invalidated: false } : null;
         chatListPageRequest = pageRequest;
         if (reset) {
@@ -176,6 +226,15 @@
                 return true;
             })
             .catch(function () {
+                if (BF.history && BF.history.cachedCatalog && !deps.getChats().length) {
+                    var cached = BF.history.cachedCatalog().filter(function (chat) {
+                        return !removedChatIds.has(String(chat.id));
+                    });
+                    if (cached.length) {
+                        deps.setChats(cached);
+                        render();
+                    }
+                }
                 return false;
             })
             .then(function (result) {
@@ -198,7 +257,16 @@
         if (!removed && !wasOpen && alreadyRemoved) return false;
 
         if (!alreadyRemoved) {
+            removedChatActivity.set(
+                id,
+                activityVersion(
+                    chats.find(function (chat) {
+                        return String(chat.id) === id;
+                    })
+                )
+            );
             removedChatIds.add(id);
+            if (deps.onChatRemoved) deps.onChatRemoved(id);
             if (removed && wasCountedByServer && chatListTotalKnown) chatListTotal = Math.max(0, chatListTotal - 1);
         }
         if (removed) {
@@ -262,8 +330,39 @@
             });
     }
 
+    // «Избранное» — обычный личный чат, все участники которого — сам пользователь (как на Android).
+    // Принимает строку списка (members) и ответ GetChatInfo (membersId).
+    function isSavedMessages(chat, myUserId) {
+        if (!chat || chat.isGroupChat || (chat.chatType || 0) !== 0 || !myUserId) return false;
+        var ids =
+            chat.membersId ||
+            (chat.members || []).map(function (member) {
+                return member.userId;
+            });
+        return (
+            ids.length > 0 &&
+            ids.every(function (id) {
+                return id === myUserId;
+            })
+        );
+    }
+
+    // Положение непрочитанного чата в группе соседних непрочитанных: строки группы
+    // рисуются одной карточкой со скруглением только по краям (как на Android).
+    function unreadGroupPosition(index) {
+        if (!(visibleChats[index].countUnread > 0)) return null;
+        var prev = index > 0 && visibleChats[index - 1].countUnread > 0;
+        var next = index < visibleChats.length - 1 && visibleChats[index + 1].countUnread > 0;
+        if (!prev && !next) return 'single';
+        if (!prev) return 'first';
+        return next ? 'middle' : 'last';
+    }
+
+    var UNREAD_GROUP_CLASSES = ['unread-single', 'unread-first', 'unread-middle', 'unread-last'];
+
     function rowHtml(chat) {
         var myUserId = deps.getMyUserId();
+        var saved = isSavedMessages(chat, myUserId);
         var isPrivate = chat.chatType === 1;
         var lm = chat.lastMessage;
         var hasDraft = chat.chatType === 0 && (chat.hasDraft === true || (BF.drafts && BF.drafts.has(chat.id)));
@@ -304,6 +403,7 @@
         var time = timeTs ? u.formatChatListTime(timeTs) : '';
         var unread = chat.countUnread || 0;
         var unreadText = unread > 99 ? '99+' : unread;
+        var muted = !!(BF.attention && BF.attention.isChatMuted(chat));
 
         var peerUserId = null;
         if (!chat.isGroupChat && chat.members && chat.members.length > 0) {
@@ -315,10 +415,18 @@
         var peerUser = peerUserId ? deps.getCachedUser(peerUserId) : null;
         var isBot = !!(peerUser && peerUser.isBot);
         var restricted = u.isRestrictedUser(peerUser);
-        var title = restricted ? u.restrictedUserName(peerUser) : chat.title || BF.i18n.t('common.chat');
-        var picture = restricted ? '' : chat.picture;
+        var title = saved
+            ? BF.i18n.t('savedMessages.title')
+            : restricted
+              ? u.restrictedUserName(peerUser)
+              : chat.title || BF.i18n.t('common.chat');
+        var picture = restricted || saved ? '' : chat.picture;
         var avatarInitial = (title || '?')[0].toUpperCase();
-        var avatarHtml = picture ? '<img src="' + u.escapeHtml(picture) + '" alt="">' : avatarInitial;
+        var avatarHtml = saved
+            ? BF.icons.html('bookmark')
+            : picture
+              ? '<img src="' + u.escapeHtml(picture) + '" alt="">'
+              : avatarInitial;
         var onlineDot =
             peerUser && !isBot && !restricted
                 ? '<div class="online-dot' +
@@ -329,9 +437,15 @@
                 : '';
 
         return (
-            '<div class="chat-avatar">' +
+            '<div class="chat-avatar' +
+            (saved ? ' saved' : '') +
+            '">' +
             avatarHtml +
             onlineDot +
+            // Счётчик на аватаре — для узкой панели, где строка без текста (виден только там, см. CSS).
+            (unread > 0
+                ? '<span class="chat-avatar-unread' + (muted ? ' muted' : '') + '">' + unreadText + '</span>'
+                : '') +
             '</div>' +
             '<div class="chat-info"><div class="chat-info-top">' +
             '<span class="chat-name">' +
@@ -342,8 +456,11 @@
                   BF.icons.html('security') +
                   '</span>'
                 : '') +
+            '<span class="chat-name-text">' +
             u.escapeHtml(title) +
+            '</span>' +
             (isBot ? deps.botBadgeMarkup() : '') +
+            (peerUser && !restricted ? BF.userBadges.slotHtml(peerUserId) : '') +
             '</span>' +
             '<span class="chat-time">' +
             time +
@@ -353,7 +470,7 @@
             '</span>' +
             '<span class="chat-unread' +
             (unread > 0 ? ' visible' : '') +
-            (BF.attention && BF.attention.isChatMuted(chat) ? ' muted' : '') +
+            (muted ? ' muted' : '') +
             '">' +
             unreadText +
             '</span></div></div>'
@@ -362,7 +479,8 @@
 
     // Метка option для скринридера: название, непрочитанные, превью и время.
     function rowLabel(el, chat) {
-        var parts = [chat.title || BF.i18n.t('common.chat')];
+        var title = el.querySelector('.chat-name-text');
+        var parts = [(title && title.textContent) || chat.title || BF.i18n.t('common.chat')];
         var unread = chat.countUnread || 0;
         if (unread > 0) parts.push(BF.i18n.tp('a11y.chat.unread', unread));
         var preview = el.querySelector('.chat-preview');
@@ -394,6 +512,7 @@
         var focusedKey = focusedRowKey();
         var focusedIndex = focusedKey !== null ? indexById.get(focusedKey) : undefined;
 
+        var prevIndexById = indexById;
         visibleChats = [];
         indexById = new Map();
         filtered.forEach(function (chat) {
@@ -402,6 +521,12 @@
             indexById.set(key, visibleChats.length);
             visibleChats.push(chat);
         });
+        // Тот же набор чатов (новое сообщение переставило порядок) — строки переезжают; смена папки или состава — без переезда.
+        var sameSet =
+            prevIndexById.size === indexById.size &&
+            Array.from(indexById.keys()).every(function (key) {
+                return prevIndexById.has(key);
+            });
 
         var currentChatId = deps.getCurrentChatId();
         var activeKey = currentChatId == null ? null : String(currentChatId);
@@ -428,7 +553,7 @@
             }
         }
 
-        renderWindow();
+        renderWindow(sameSet);
         if (refocus) focusRow(indexById.get(roverId));
     }
 
@@ -447,10 +572,13 @@
         }
     }
 
+    // Источник — прокрутка или изменение размеров: переезд строк здесь не анимируется.
     function scheduleWindow() {
         if (windowFramePending) return;
         windowFramePending = true;
-        requestAnimationFrame(renderWindow);
+        requestAnimationFrame(function () {
+            renderWindow(false);
+        });
     }
 
     function createRow() {
@@ -461,9 +589,23 @@
         return el;
     }
 
+    // is-moving включает transition у переезжающей строки; снимается таймером после MOVE_MS.
+    function setMoving(row, moving) {
+        clearTimeout(row.moveTimer);
+        row.moveTimer = null;
+        row.el.classList.toggle('is-moving', moving);
+        if (moving) {
+            row.moveTimer = setTimeout(function () {
+                row.moveTimer = null;
+                row.el.classList.remove('is-moving');
+            }, MOVE_MS + 40);
+        }
+    }
+
     // Синхронизирует DOM с окном прокрутки. Узлы строк переиспользуются по chat.id;
     // строка с фокусом не удаляется и не переносится (перенос узла снимает фокус).
-    function renderWindow() {
+    // animateMoves: true только при изменении данных с тем же набором чатов (render), не при прокрутке и фокусе.
+    function renderWindow(animateMoves) {
         windowFramePending = false;
         var n = visibleChats.length;
         spacer.style.height = n * ROW + 'px';
@@ -500,19 +642,25 @@
             var key = String(chat.id);
             var row = rows.get(key);
             if (!row) {
-                row = { el: createRow(), html: null, top: -1, index: -1 };
+                row = { el: createRow(), html: null, top: -1, index: -1, unread: null, moveTimer: null };
                 rows.set(key, row);
             }
             var el = row.el;
             el.dataset.chatId = chat.id;
             var html = rowHtml(chat);
+            var unread = chat.countUnread || 0;
             if (html !== row.html) {
                 el.innerHTML = html;
+                // Рост счётчика — pop бейджа; первый рендер строки и уменьшение счётчика — без анимации.
+                el.classList.toggle('unread-up', row.unread !== null && unread > row.unread);
                 row.html = html;
                 el.setAttribute('aria-label', rowLabel(el, chat));
             }
+            row.unread = unread;
             var top = index * ROW;
             if (top !== row.top) {
+                // Переезд только у строк, уже бывших в DOM; новые строки из окна появляются сразу.
+                setMoving(row, animateMoves === true && row.top !== -1);
                 el.style.transform = 'translateY(' + top + 'px)';
                 row.top = top;
             }
@@ -521,6 +669,11 @@
                 row.index = index;
             }
             el.setAttribute('aria-setsize', String(n));
+            var group = unreadGroupPosition(index);
+            UNREAD_GROUP_CLASSES.forEach(function (name) {
+                el.classList.toggle(name, name === 'unread-' + group);
+            });
+            el.classList.toggle('is-unread', group !== null);
             var isActive = key === activeKey;
             el.classList.toggle('active', isActive);
             el.setAttribute('aria-selected', isActive ? 'true' : 'false');
@@ -538,7 +691,7 @@
         if (!chat) return;
         roverId = String(chat.id);
         revealIndex(index, false);
-        renderWindow();
+        renderWindow(false);
         var row = rows.get(roverId);
         if (row) row.el.focus({ preventScroll: true });
     }
@@ -1050,6 +1203,8 @@
         init: init,
         load: load,
         render: render,
-        refreshQuiet: refreshQuiet
+        removeChat: removeChat,
+        refreshQuiet: refreshQuiet,
+        isSavedMessages: isSavedMessages
     };
 })();

@@ -23,6 +23,29 @@ namespace Barkfluff.WebServer.Controllers
             { "site-landing.js", "text/javascript" },
         };
 
+        // Комплект файлов self-hosted ноды для /selfhosted: compose-файлы, общий .env и конфиг LiveKit.
+        private static readonly HashSet<string> _selfhostedKitFiles = new()
+        {
+            "docker-compose.yml",
+            "docker-compose.setup.yml",
+            "env.example",
+            "livekit.yaml",
+        };
+
+        [HttpGet("/selfhosted/kit/{filename}")]
+        public IActionResult GetSelfhostedKitFile(string filename)
+        {
+            if (!_selfhostedKitFiles.Contains(filename))
+                return NotFound();
+
+            var filePath = Path.Combine(AppContext.BaseDirectory, "files", "selfhosted", filename);
+
+            if (!System.IO.File.Exists(filePath))
+                return NotFound();
+
+            return PhysicalFile(filePath, "text/plain; charset=utf-8");
+        }
+
         [HttpGet("/assets/{filename}")]
         public IActionResult GetAsset(string filename)
         {

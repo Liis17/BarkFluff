@@ -25,11 +25,14 @@
             android:layout_height="match_parent"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_attachment"
+            android:src="@drawable/icon_attach_file"
             android:padding="10dp"
             android:scaleType="center"
             app:tint="?attr/colorOnSurfaceVariant" />
 
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/galleryFileProgress"
+            style="@style/TransferRing.Download" />
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Имя и размер файла -->
@@ -59,13 +62,6 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             tools:text="1.2 МБ" />
 
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/galleryFileProgress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:visibility="gone" />
-
     </LinearLayout>
 
     <ImageView
@@ -73,7 +69,7 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:padding="12dp"
-        android:src="@drawable/ic_download"
+        android:src="@drawable/icon_download"
         android:contentDescription="@null"
         android:importantForAccessibility="no"
         app:tint="?attr/colorOnSurfaceVariant" />

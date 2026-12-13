@@ -41,6 +41,9 @@ public static class SettingsSetupValidation
                 ? SetupValidationResult.Failure("Секретное значение не может быть пустым.")
                 : SetupValidationResult.Success(value),
             "public-https-origin" => ValidateHttpsOrigin(value),
+            "optional-public-https-origin" => string.IsNullOrWhiteSpace(value)
+                ? SetupValidationResult.Success(string.Empty)
+                : ValidateHttpsOrigin(value),
             "federation-server-name" => ValidateFederationServerName(value),
             "spki-sha256" => ValidateSpkiList(value),
             "rotation-days" => ValidateInteger(value, 1, 3650, "Окно ротации должно быть от 1 до 3650 дней."),

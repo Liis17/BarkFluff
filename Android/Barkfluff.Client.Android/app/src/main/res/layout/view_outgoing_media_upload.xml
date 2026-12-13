@@ -13,12 +13,12 @@
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/outgoingUploadProgress"
+            style="@style/TransferRing"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="center"
             android:indeterminate="true"
             app:indicatorColor="@android:color/white"
-            app:indicatorSize="44dp"
             app:trackColor="#66FFFFFF"
             app:trackThickness="3dp" />
 
@@ -30,7 +30,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/btn_cancel"
             android:padding="15dp"
-            android:src="@drawable/ic_close"
+            android:src="@drawable/icon_close"
             app:tint="@android:color/white" />
     </FrameLayout>
 </FrameLayout>

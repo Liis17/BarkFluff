@@ -37,14 +37,15 @@ public class DismissPushPublisher : INotificationHandler<ReadByNotification>
                 userId,
                 notification.ChatId,
                 notification.MessageId,
-                async (messageId, token) =>
+                async (messageIds, token) =>
                 {
                     await _publishEndpoint.Publish(
                         new DismissPushEvent
                         {
                             ChatId = notification.ChatId,
                             UserId = userId,
-                            MessageId = messageId
+                            MessageId = messageIds.DefaultIfEmpty(0).Max(),
+                            ExactMessageIds = [.. messageIds]
                         },
                         token);
 

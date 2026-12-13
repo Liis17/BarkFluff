@@ -49,6 +49,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="start"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingHorizontal="28dp">
 
@@ -87,10 +89,11 @@
                  фиксированная высота сжимала текст с иконкой. -->
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/featureChipsGroup"
-                android:layout_width="wrap_content"
+                android:clipChildren="false"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:chipSpacingHorizontal="8dp"
-                app:singleLine="false">
+                app:singleLine="true">
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipFast"
@@ -98,7 +101,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/welcome_chip_fast"
-                    app:chipIcon="@drawable/ic_bolt" />
+                    app:chipIcon="@drawable/icon_bolt" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipPrivate"
@@ -106,7 +109,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/welcome_chip_private"
-                    app:chipIcon="@drawable/ic_lock" />
+                    app:chipIcon="@drawable/icon_lock" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipOwnPack"
@@ -114,7 +117,15 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/welcome_chip_own_pack"
-                    app:chipIcon="@drawable/ic_pets" />
+                    app:chipIcon="@drawable/icon_pets" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipIncoming"
+                    style="@style/Widget.Barkfluff.Welcome.FeatureChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:visibility="invisible" />
 
             </com.google.android.material.chip.ChipGroup>
 
@@ -140,17 +151,16 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/proxySettingsButton"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="@dimen/welcome_cta_height"
                 android:layout_marginTop="4dp"
                 android:text="@string/bft_proxy_welcome_link"
                 android:textAllCaps="false" />
 
-            <!-- Фиксированная область: раскрытие ссылок не двигает hero и CTA. -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="96dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:orientation="vertical">
 
@@ -166,8 +176,9 @@
                     app:tint="?attr/colorOnSurfaceVariant" />
 
                 <FrameLayout
+                    android:id="@+id/legalViewport"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="0dp"
                     android:clipChildren="true">
 
                     <LinearLayout

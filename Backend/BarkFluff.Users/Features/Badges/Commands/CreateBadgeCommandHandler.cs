@@ -10,12 +10,12 @@ namespace BarkFluff.Users.Features.Badges.Commands;
 
 public class CreateBadgeCommandHandler : IRequestHandler<CreateBadgeCommand, CreateBadgeResponse>
 {
-    private readonly UsersStorage _usersStorage;
+    private readonly BadgeStorage _badgeStorage;
     private readonly ILogger<CreateBadgeCommandHandler> _logger;
 
-    public CreateBadgeCommandHandler(UsersStorage usersStorage, ILogger<CreateBadgeCommandHandler> logger)
+    public CreateBadgeCommandHandler(BadgeStorage badgeStorage, ILogger<CreateBadgeCommandHandler> logger)
     {
-        _usersStorage = usersStorage;
+        _badgeStorage = badgeStorage;
         _logger = logger;
     }
 
@@ -35,7 +35,7 @@ public class CreateBadgeCommandHandler : IRequestHandler<CreateBadgeCommand, Cre
             MiniImageUrl = string.IsNullOrWhiteSpace(request.MiniImageUrl) ? null : request.MiniImageUrl
         };
 
-        var createdBadge = await _usersStorage.CreateBadgeAsync(badge);
+        var createdBadge = await _badgeStorage.CreateBadgeAsync(badge);
 
         _logger.LogInformation(
             "Бейдж '{Name}' успешно создан. BadgeId: {BadgeId}",

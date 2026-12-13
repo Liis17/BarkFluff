@@ -79,6 +79,7 @@ using (var scope = app.Services.CreateScope())
     ctx.Database.EnsureCreated();
     EnsureServersColumn(ctx, "WebEndpoint", "TEXT NULL");
     EnsureServersColumn(ctx, "FilesMediaEndpoint", "TEXT NULL");
+    EnsureServersColumn(ctx, "StatusEndpoint", "TEXT NULL");
     EnsureServersColumn(ctx, "IsManual", "INTEGER NOT NULL DEFAULT 0");
 }
 
@@ -160,6 +161,7 @@ app.MapGet("/admin/api/servers", async (ServersStorage serversStorage, Cancellat
             beaconPort = server.BeaconPort,
             webEndpoint = server.WebEndpoint ?? string.Empty,
             filesMediaEndpoint = server.FilesMediaEndpoint ?? string.Empty,
+            statusEndpoint = server.StatusEndpoint ?? string.Empty,
             server.LastSeenAt,
             isManual = server.IsManual,
             color = server.ColorMainHex
@@ -180,6 +182,7 @@ app.MapGet("/api/servers", async (ServersStorage serversStorage, CancellationTok
             server.Description,
             server.Location,
             webEndpoint = server.WebEndpoint ?? string.Empty,
+            statusEndpoint = server.StatusEndpoint ?? string.Empty,
             isManual = server.IsManual,
             color = server.ColorMainHex
         }));
@@ -210,6 +213,7 @@ app.MapPost("/admin/api/servers", async (
         ColorHardHex = color,
         WebEndpoint = string.IsNullOrWhiteSpace(request.WebEndpoint) ? null : request.WebEndpoint.Trim(),
         FilesMediaEndpoint = string.IsNullOrWhiteSpace(request.FilesMediaEndpoint) ? null : request.FilesMediaEndpoint.Trim(),
+        StatusEndpoint = string.IsNullOrWhiteSpace(request.StatusEndpoint) ? null : request.StatusEndpoint.Trim(),
         AddedBy = user.Identity?.Name ?? "admin"
     }, cancellationToken);
 
@@ -248,7 +252,8 @@ file sealed record ManualServerRequest(
     string? BeaconHost,
     int? BeaconPort,
     string? WebEndpoint,
-    string? FilesMediaEndpoint);
+    string? FilesMediaEndpoint,
+    string? StatusEndpoint);
 
 // Правила те же, что у gRPC-регистрации (RegisterServerCommandHandler), но ошибки — 400 с текстом.
 file static class ManualServerValidation
@@ -302,6 +307,11 @@ file static class ManualServerValidation
             && (request.FilesMediaEndpoint.Trim().Length > MaxPublicEndpointLength
                 || !RegisterServerCommandHandler.IsValidPublicEndpoint(request.FilesMediaEndpoint.Trim())))
             return "Некорректный файловый адрес (нужен абсолютный http/https-URI)";
+
+        if (!string.IsNullOrWhiteSpace(request.StatusEndpoint)
+            && (request.StatusEndpoint.Trim().Length > MaxPublicEndpointLength
+                || !RegisterServerCommandHandler.IsValidPublicEndpoint(request.StatusEndpoint.Trim())))
+            return "Некорректный адрес страницы статуса (нужен абсолютный http/https-URI)";
 
         if (!RegisterServerCommandHandler.IsValidHexColor(request.Color?.Trim() ?? string.Empty))
             return "Цвет должен быть HEX-значением (например, #8c351c)";

@@ -1,4 +1,5 @@
 using BarkFluff.Messages.Features.AcceptPrivateChat;
+using BarkFluff.Messages.Features.MessageHistory;
 using BarkFluff.Messages.Features.AcceptSecretChatInvite;
 using BarkFluff.Messages.Features.AckSecretMessage;
 using BarkFluff.Messages.Features.AddUser;
@@ -11,6 +12,7 @@ using BarkFluff.Messages.Features.DeletePrivateMessage;
 using BarkFluff.Messages.Features.EditMessage;
 using BarkFluff.Messages.Features.EditPrivateMessage;
 using BarkFluff.Messages.Features.GetChatInfo;
+using BarkFluff.Messages.Features.GetChat;
 using BarkFluff.Messages.Features.GetChatDraft;
 using BarkFluff.Messages.Features.GetPersonChatId;
 using BarkFluff.Messages.Features.KickUser;
@@ -25,13 +27,19 @@ using BarkFluff.Messages.Features.MarkAsRead;
 using BarkFluff.Messages.Features.MarkPrivateMessagesAsRead;
 using BarkFluff.Messages.Features.PinMessage;
 using BarkFluff.Messages.Features.RejectPrivateChat;
+using BarkFluff.Messages.Features.ListPendingSecretChatInvites;
 using BarkFluff.Messages.Features.RejectSecretChatInvite;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.SearchMessages;
+using BarkFluff.Messages.Features.SearchChats;
 using BarkFluff.Messages.Persistence.Services.Dtos;
 using BarkFluff.Messages.Features.SendPrivateMessage;
 using BarkFluff.Messages.Features.SendSecretChatInvite;
+using BarkFluff.Messages.Features.SendSecretChatUserInvite;
 using BarkFluff.Messages.Features.SendSecretMessage;
+using BarkFluff.Messages.Features.SetChatArchived;
+using BarkFluff.Messages.Features.SetChatMarkedUnread;
+using BarkFluff.Messages.Features.SetChatPinned;
 using BarkFluff.Messages.Features.UnpinAll;
 using BarkFluff.Messages.Features.UnpinMessage;
 using BarkFluff.Messages.Features.UpdateGroupChat;
@@ -65,6 +73,21 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         _mediator = mediator;
         _configuration = configuration;
     }
+
+    public override async Task SyncMessageHistory(SyncMessageHistoryRequest request, IServerStreamWriter<MessageHistoryFrame> responseStream, ServerCallContext context)
+    {
+        await foreach (var frame in _mediator.CreateStream(new SyncMessageHistoryQuery(request), context.CancellationToken))
+            await responseStream.WriteAsync(frame, context.CancellationToken);
+    }
+
+    public override async Task ValidateMessageChunk(ValidateMessageChunkRequest request, IServerStreamWriter<MessageHistoryFrame> responseStream, ServerCallContext context)
+    {
+        var frames = await _mediator.Send(new ValidateMessageChunkQuery(request), context.CancellationToken);
+        foreach (var frame in frames) await responseStream.WriteAsync(frame, context.CancellationToken);
+    }
+
+    public override Task<GetMessageReadStatesResponse> GetMessageReadStates(GetMessageReadStatesRequest request, ServerCallContext context) =>
+        _mediator.Send(new GetMessageReadStatesQuery(request), context.CancellationToken);
 
     public override Task<SearchMessagesResponse> SearchMessages(SearchMessagesRequest request, ServerCallContext context)
     {
@@ -143,6 +166,18 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
 
         return await _mediator.Send(command);
     }
+
+    public override Task<Chat> GetChat(GetChatRequest request, ServerCallContext context) =>
+        _mediator.Send(new GetChatQuery(request.ChatId), context.CancellationToken);
+
+    public override Task<SearchChatsResponse> SearchChats(SearchChatsRequest request, ServerCallContext context) =>
+        _mediator.Send(new SearchChatsQuery
+        {
+            Query = request.Query,
+            PageSize = request.PageSize,
+            Cursor = request.Cursor,
+            IncludeSavedMessages = request.IncludeSavedMessages,
+        }, context.CancellationToken);
 
     public override async Task<ListMessagesResponse> ListMessages(ListMessagesRequest request, ServerCallContext context)
     {
@@ -287,6 +322,39 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         await _mediator.Send(command);
 
         return new AddUserResponse();
+    }
+
+    public override async Task<SetChatArchivedResponse> SetChatArchived(SetChatArchivedRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatArchivedCommand { ChatId = chatId, Archived = request.Archived });
+        return new SetChatArchivedResponse();
+    }
+
+    public override async Task<SetChatPinnedResponse> SetChatPinned(SetChatPinnedRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatPinnedCommand { ChatId = chatId, Pinned = request.Pinned });
+        return new SetChatPinnedResponse();
+    }
+
+    public override async Task<SetChatMarkedUnreadResponse> SetChatMarkedUnread(SetChatMarkedUnreadRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.ChatId, out var chatId))
+        {
+            throw new ChatIdNotValidException();
+        }
+
+        await _mediator.Send(new SetChatMarkedUnreadCommand { ChatId = chatId, MarkedUnread = request.MarkedUnread });
+        return new SetChatMarkedUnreadResponse();
     }
 
     public override async Task<DeleteChatResponse> DeleteChat(DeleteChatRequest request, ServerCallContext context)
@@ -746,6 +814,33 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         };
 
         return await _mediator.Send(command);
+    }
+
+    public override async Task<SendSecretChatUserInviteResponse> SendSecretChatUserInvite(SendSecretChatUserInviteRequest request, ServerCallContext context)
+    {
+        var envelopes = new List<SecretInviteDeviceEnvelope>(request.Envelopes.Count);
+        foreach (var envelope in request.Envelopes)
+        {
+            if (!Guid.TryParse(envelope.RecipientDeviceId, out var recipientDeviceId))
+            {
+                throw new DeviceIdRequiredException();
+            }
+
+            envelopes.Add(new SecretInviteDeviceEnvelope(recipientDeviceId, envelope.InitialEnvelope.ToByteArray()));
+        }
+
+        var command = new SendSecretChatUserInviteCommand
+        {
+            RecipientUserId = request.RecipientUserId,
+            Envelopes = envelopes
+        };
+
+        return await _mediator.Send(command);
+    }
+
+    public override async Task<ListPendingSecretChatInvitesResponse> ListPendingSecretChatInvites(ListPendingSecretChatInvitesRequest request, ServerCallContext context)
+    {
+        return await _mediator.Send(new ListPendingSecretChatInvitesQuery());
     }
 
     public override async Task<SendSecretMessageResponse> SendSecretMessage(SendSecretMessageRequest request, ServerCallContext context)

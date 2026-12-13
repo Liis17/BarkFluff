@@ -97,7 +97,7 @@
 | `RegisterServer` | `server: ServerInfo` | *(пусто)* |
 | `GetServerByName` | `server_name: string` | `found: bool`, `server: ServerInfo` |
 
-`ServerInfo`: `name, description, server_public_name, location: string`, `accounts_count: int64`, `beacon_uri: ServiceEndpoint{host,port}`, `color: ServerColor{lite_hex,main_hex,hard_hex}`, `server_name: string` (DNS-домен), `federation_endpoint: string`, `signing_keys: NavigatorSigningKey[]`, `tls_spki_sha256: string[]`, `federation_protocol_versions: int32[]`, `web_endpoint, files_media_endpoint: string`.
+`ServerInfo`: `name, description, server_public_name, location: string`, `accounts_count: int64`, `beacon_uri: ServiceEndpoint{host,port}`, `color: ServerColor{lite_hex,main_hex,hard_hex}`, `server_name: string` (DNS-домен), `federation_endpoint: string`, `signing_keys: NavigatorSigningKey[]`, `tls_spki_sha256: string[]`, `federation_protocol_versions: int32[]`, `web_endpoint, files_media_endpoint, status_endpoint: string` (`status_endpoint` — необязательная страница статуса ноды).
 
 ### 1.3 Beacon (порт 7002)
 

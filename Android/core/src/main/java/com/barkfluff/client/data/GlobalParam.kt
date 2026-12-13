@@ -24,6 +24,11 @@ class GlobalParam(private val context: Context) {
     private val securePreferences: SharedPreferences
         get() = securePreferences(context)
 
+    /** Keystore-backed storage for local lock grants and notification snapshots. */
+    val appLockSecurePreferences: SharedPreferences by lazy {
+        appLockSecurePreferences(context)
+    }
+
     // Приложение
     var autoDownloadSettings: AutoDownloadSettings
         get() = AutoDownloadSettings(
@@ -294,20 +299,49 @@ class GlobalParam(private val context: Context) {
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, 10)
         set(value) = sharedPreferences.edit().putInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, value).apply()
 
+    /** Локальное кадрирование картинки фона [fileId]; не синхронизируется между устройствами. */
+    fun chatBackgroundCrop(fileId: String): ChatBackgroundCrop =
+        if (fileId.isBlank()) ChatBackgroundCrop.DEFAULT
+        else ChatBackgroundCrop.decode(sharedPreferences.getString(KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId, null))
+
+    /** Сохраняет кадрирование; кадрирование по умолчанию или null удаляет запись. */
+    fun setChatBackgroundCrop(fileId: String, crop: ChatBackgroundCrop?) {
+        if (fileId.isBlank()) return
+        val key = KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId
+        if (crop == null || crop == ChatBackgroundCrop.DEFAULT) sharedPreferences.edit().remove(key).apply()
+        else sharedPreferences.edit().putString(key, crop.encode()).apply()
+    }
+
     /** Затемнение фона чата, 0..100 (%). 0 = прозрачно, 100 = чёрный. По умолчанию 0. */
     var chatBackgroundDim: Int
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_DIM, 0)
         set(value) = sharedPreferences.edit().putInt(KEY_CHAT_BACKGROUND_DIM, value).apply()
 
-    /** Компактные папки: показывать только иконку без имени. По умолчанию false. */
-    var compactFolders: Boolean
-        get() = sharedPreferences.getBoolean(KEY_COMPACT_FOLDERS, false)
-        set(value) = sharedPreferences.edit().putBoolean(KEY_COMPACT_FOLDERS, value).apply()
+    /**
+     * Стиль вкладок папок. При первом чтении без сохранённого значения переносит старый
+     * переключатель компактных папок и удаляет оба legacy-ключа.
+     */
+    var folderTabStyle: FolderTabStyle
+        get() {
+            sharedPreferences.getString(KEY_FOLDER_TAB_STYLE, null)?.let { return FolderTabStyle.fromStorage(it) }
+            val legacyCompact = if (sharedPreferences.contains(KEY_COMPACT_FOLDERS)) {
+                sharedPreferences.getBoolean(KEY_COMPACT_FOLDERS, false)
+            } else {
+                null
+            }
+            val migrated = migrateFolderTabStyle(legacyCompact)
+            sharedPreferences.edit()
+                .putString(KEY_FOLDER_TAB_STYLE, migrated.storageValue)
+                .remove(KEY_COMPACT_FOLDERS)
+                .remove(KEY_FOLDER_TABS_NO_OUTLINE)
+                .apply()
+            return migrated
+        }
+        set(value) = sharedPreferences.edit().putString(KEY_FOLDER_TAB_STYLE, value.storageValue).apply()
 
-    /** Убирать обводку у неактивных вкладок папок. По умолчанию false. */
-    var folderTabsNoOutline: Boolean
-        get() = sharedPreferences.getBoolean(KEY_FOLDER_TABS_NO_OUTLINE, false)
-        set(value) = sharedPreferences.edit().putBoolean(KEY_FOLDER_TABS_NO_OUTLINE, value).apply()
+    var showEmptyFolders: Boolean
+        get() = sharedPreferences.getBoolean(KEY_SHOW_EMPTY_FOLDERS, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_SHOW_EMPTY_FOLDERS, value).apply()
 
     /** Убирать чаты, входящие хотя бы в одну папку, из вкладки «Все чаты». По умолчанию false. */
     var excludeFolderChatsFromAll: Boolean
@@ -341,6 +375,19 @@ class GlobalParam(private val context: Context) {
             .putInt(KEY_CHAT_STICKER_SIZE_DP, value.coerceIn(MIN_STICKER_SIZE_DP, MAX_STICKER_SIZE_DP))
             .apply()
 
+    /**
+     * Вкладки наборов стикеров в панели: снизу (по умолчанию) или слева.
+     * Прежний булев ключ [KEY_STICKER_TABS_SIDE] читается, пока новый ключ не записан.
+     */
+    var stickerTabsLayout: StickerTabsLayout
+        get() {
+            sharedPreferences.getString(KEY_STICKER_TABS_LAYOUT, null)?.let { stored ->
+                return runCatching { StickerTabsLayout.valueOf(stored) }.getOrDefault(StickerTabsLayout.BOTTOM)
+            }
+            return if (sharedPreferences.getBoolean(KEY_STICKER_TABS_SIDE, false)) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+        }
+        set(value) = sharedPreferences.edit().putString(KEY_STICKER_TABS_LAYOUT, value.name).apply()
+
     /** Язык приложения: "system" (по умолчанию) — использовать локаль устройства, "ru" / "en" / "de" / "es" / "zh-CN" — переопределение. */
     var appLanguage: String
         get() = sharedPreferences.getString(KEY_APP_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
@@ -366,6 +413,10 @@ class GlobalParam(private val context: Context) {
     var showServerAddressesInAbout: Boolean
         get() = sharedPreferences.getBoolean(KEY_TESTING_SHOW_SERVER_ADDRESSES, false)
         set(value) = sharedPreferences.edit().putBoolean(KEY_TESTING_SHOW_SERVER_ADDRESSES, value).apply()
+
+    var showTechnicalInfo: Boolean
+        get() = sharedPreferences.getBoolean(KEY_TESTING_TECHNICAL_INFO, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_TESTING_TECHNICAL_INFO, value).apply()
 
     /** Флаг для отложенного secret-chat flow. Пункт UI пока намеренно не показывается. */
     var secretChatsEnabled: Boolean
@@ -442,6 +493,8 @@ class GlobalParam(private val context: Context) {
 
         // Полная очистка зашифрованных настроек (токены)
         securePreferences.edit().clear().apply()
+        // A logout revokes local access grants without deleting per-account lock preferences.
+        runCatching { appLockSecurePreferences.edit().clear().commit() }
     }
 
     companion object {
@@ -449,6 +502,9 @@ class GlobalParam(private val context: Context) {
         // created ad hoc in many places, so one instance per process avoids repeating that on every read.
         @Volatile
         private var sharedSecurePreferences: SharedPreferences? = null
+
+        @Volatile
+        private var sharedAppLockSecurePreferences: SharedPreferences? = null
 
         private fun securePreferences(context: Context): SharedPreferences =
             sharedSecurePreferences ?: synchronized(this) {
@@ -459,6 +515,17 @@ class GlobalParam(private val context: Context) {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 ).also { sharedSecurePreferences = it }
+            }
+
+        private fun appLockSecurePreferences(context: Context): SharedPreferences =
+            sharedAppLockSecurePreferences ?: synchronized(this) {
+                sharedAppLockSecurePreferences ?: EncryptedSharedPreferences.create(
+                    "barkfluff_app_lock_secure_prefs",
+                    MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+                    context.applicationContext,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                ).also { sharedAppLockSecurePreferences = it }
             }
 
         const val KEY_AUTO_DOWNLOAD_PREFIX = "auto_download_"
@@ -511,14 +578,19 @@ class GlobalParam(private val context: Context) {
         private const val KEY_CHAT_BACKGROUND_BLUR = "chat_background_blur"
         private const val KEY_CHAT_BACKGROUND_BLUR_RADIUS = "chat_background_blur_radius"
         private const val KEY_CHAT_BACKGROUND_DIM = "chat_background_dim"
+        private const val KEY_CHAT_BACKGROUND_CROP_PREFIX = "chat_background_crop_"
         private const val KEY_COMPACT_FOLDERS = "folders_compact"
         private const val KEY_FOLDER_TABS_NO_OUTLINE = "folders_no_outline"
+        private const val KEY_FOLDER_TAB_STYLE = "folder_tab_style"
+        private const val KEY_SHOW_EMPTY_FOLDERS = "show_empty_folders"
         private const val KEY_EXCLUDE_FOLDER_CHATS_FROM_ALL = "folders_exclude_from_all"
         private const val KEY_MAIN_TAB_CHATS_VISIBLE = "main_tab_chats_visible"
         private const val KEY_MAIN_TAB_CALLS_VISIBLE = "main_tab_calls_visible"
         private const val KEY_MAIN_TAB_PROFILE_VISIBLE = "main_tab_profile_visible"
         private const val KEY_RELATIVE_ONLINE_TIME = "relative_online_time"
         private const val KEY_CHAT_STICKER_SIZE_DP = "chat_sticker_size_dp"
+        private const val KEY_STICKER_TABS_SIDE = "sticker_tabs_side"
+        private const val KEY_STICKER_TABS_LAYOUT = "sticker_tabs_layout"
 
         const val MIN_STICKER_SIZE_DP = 96
         const val DEFAULT_STICKER_SIZE_DP = 160
@@ -526,6 +598,7 @@ class GlobalParam(private val context: Context) {
 
         // Тестирование
         private const val KEY_TESTING_SHOW_IDS = "testing_show_ids_in_profile"
+        private const val KEY_TESTING_TECHNICAL_INFO = "testing_show_technical_info"
         private const val KEY_TESTING_SHOW_SERVER_ADDRESSES = "testing_show_server_addresses_in_about"
         private const val KEY_TESTING_SECRET_CHATS = "testing_secret_chats_enabled"
         private const val KEY_TESTING_PRIVATE_CHATS = "testing_private_chats_enabled"

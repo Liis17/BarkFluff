@@ -309,7 +309,8 @@ class BarkFluffSignalStore(
 
     fun forgetSecretChats() = mutate { state ->
         state.entries.keys.filter {
-            it.startsWith("$METADATA_PREFIX$SECRET_CHAT_NAMESPACE")
+            it.startsWith("$METADATA_PREFIX$SECRET_CHAT_NAMESPACE") ||
+                it.startsWith("$METADATA_PREFIX$SECRET_SESSION_BINDING_NAMESPACE")
         }
             .forEach(state.entries::remove)
     }
@@ -646,6 +647,7 @@ class BarkFluffSignalStore(
         private const val REPLAY_PREFIX = "replay::"
         private const val METADATA_PREFIX = "metadata::"
         private const val SECRET_CHAT_NAMESPACE = "secret_chat::"
+        private const val SECRET_SESSION_BINDING_NAMESPACE = "secret_session_binding::"
         private const val PREFIX_MANAGER = "manager::"
         private const val KEY_LEGACY_MIGRATED = "legacy_migrated"
         private const val KEY_LEGACY_CLEANUP = "legacy_unscoped_files"

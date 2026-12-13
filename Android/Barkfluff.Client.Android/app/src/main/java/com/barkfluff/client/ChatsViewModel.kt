@@ -5,31 +5,58 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import barkfluff.shared.Shared
+import com.barkfluff.client.R
 import com.barkfluff.client.adapter.ChatAdapter
+import com.barkfluff.client.adapter.SecretChatListRow
+import com.barkfluff.client.adapter.SecretChatRowKind
+import com.barkfluff.client.repository.SecretChatRepository
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.CachedChatDisplay
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.ChatReadConfirmed
+import com.barkfluff.client.cache.ChatReadMessages
+import com.barkfluff.client.cache.ChatReadRejected
+import com.barkfluff.client.cache.LocalReadBadgeOwner
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.drafts.ChatDraftRepository
 import com.barkfluff.client.grpc.RealtimeService
+import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.grpc.TokenValidity
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.ChatFolderGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
+import com.barkfluff.client.domain.gateway.UserSettingsGateway
 import com.barkfluff.client.domain.model.ChatFolder
+import com.barkfluff.client.domain.model.ChatListActionUnsupportedException
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.domain.model.PinnedChatLimitException
+import com.barkfluff.client.chatlist.chatUnreadBadgeCount
+import com.barkfluff.client.chatlist.chatsForPage
+import com.barkfluff.client.chatlist.ChatListActionTarget
+import com.barkfluff.client.chatlist.ChatStatePatch
+import com.barkfluff.client.chatlist.archiveReturnOnNewMessage
+import com.barkfluff.client.chatlist.chatStateFromRemote
+import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.matchesStoredMediaSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,14 +75,29 @@ data class ChatsUiState(
     val folders: List<ChatFolder> = emptyList(),
     val selectedFolderId: String? = null,
     val totalChatsCount: Int = 0,
+    /** Список выбранной страницы (тот же, что в [pageDisplayItems] под её ключом). */
     val displayItems: List<ChatAdapter.ChatDisplayItem> = emptyList(),
+    /** Списки всех страниц: ключ — id папки, null — «Все». */
+    val pageDisplayItems: Map<String?, List<ChatAdapter.ChatDisplayItem>> = emptyMap(),
     val syncStatus: ChatsSyncStatus? = null,
     val isRealtimeReconnecting: Boolean = false,
     val unreadCount: Int = 0,
     /** false, пока нет ни кэша, ни серверного списка — UI показывает скелетон. */
     val contentAvailable: Boolean = false,
     val isLoadingNextPage: Boolean = false,
+    /** Архив: количество загруженных архивных чатов и их счётчик непрочитанного (для строки «Архив»). */
+    val archivedCount: Int = 0,
+    val archivedUnreadCount: Int = 0,
+    /** Имена первых загруженных архивных чатов для второй строки «Архив»; неразрешённые имена пропускаются. */
+    val archivedPreview: String = "",
 )
+
+/** Строка сообщения о неудачном действии над чатом в списке (главный список и архив). */
+internal fun chatActionFailureMessageRes(error: Throwable): Int = when (error) {
+    is ChatListActionUnsupportedException -> R.string.chat_list_action_unsupported
+    is PinnedChatLimitException -> R.string.chat_pin_limit
+    else -> R.string.chat_action_failed
+}
 
 sealed interface ChatsEvent {
     data object NavigateToLogin : ChatsEvent
@@ -64,6 +106,11 @@ sealed interface ChatsEvent {
     /** Аватар/профиль могли подтянуться при первом входе — перерисовать шапку. */
     data object RefreshUserAvatar : ChatsEvent
     data class ChatLoadError(val message: String) : ChatsEvent
+    /** Действие над чатом в списке не выполнено: показать сообщение и откатить изменение. */
+    data class ChatArchived(val chatId: String) : ChatsEvent
+    data class ChatActionFailed(val messageRes: Int) : ChatsEvent
+    /** Входящий секретный инвайт принят: открыть созданный чат. */
+    data class OpenSecretChat(val chatId: String) : ChatsEvent
 }
 
 internal fun validChatSummaries(chats: List<ChatSummary>): List<ChatSummary> =
@@ -71,6 +118,14 @@ internal fun validChatSummaries(chats: List<ChatSummary>): List<ChatSummary> =
 
 internal val chatSummaryOrder: Comparator<ChatSummary> =
     compareByDescending<ChatSummary> { it.lastActivityAt }
+        .thenByDescending { it.lastMessage?.id ?: 0L }
+        .thenBy { it.id }
+
+/** Порядок показа: закреплённые сверху (позже закреплённые выше), остальные — как в [chatSummaryOrder]. */
+internal val chatDisplayOrder: Comparator<ChatSummary> =
+    compareByDescending<ChatSummary> { it.pinned }
+        .thenByDescending { it.pinnedAt }
+        .thenByDescending { it.lastActivityAt }
         .thenByDescending { it.lastMessage?.id ?: 0L }
         .thenBy { it.id }
 
@@ -97,6 +152,65 @@ internal fun reconcileChatList(
     return sortChatSummaries(candidates.associateBy { it.id }.values)
 }
 
+internal fun chatReadOverlayEventForScope(
+    event: com.barkfluff.client.cache.ChatReadOverlayEvent,
+    scopeId: String?,
+): ChatListRealtimeEvent? {
+    if (scopeId == null) return null
+    return when (event) {
+        is ChatReadMessages -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadMessages(
+            scopeId = event.scopeId,
+            chatId = event.chatId,
+            messageIds = event.messageIds,
+            locallyAdjustedMessageIds = event.locallyAdjustedMessageIds,
+            occurredAtMillis = event.occurredAtMillis,
+        ) else null
+        is ChatReadConfirmed -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadConfirmed(
+            event.scopeId, event.chatId, event.messageId, event.occurredAtMillis, event.requiresListRefresh,
+        ) else null
+        is ChatReadRejected -> if (event.scopeId == scopeId) ChatListRealtimeEvent.ReadRejected(
+            scopeId = event.scopeId,
+            chatId = event.chatId,
+            messageIds = event.messageIds,
+            locallyAdjustedMessageIds = event.locallyAdjustedMessageIds,
+            occurredAtMillis = event.occurredAtMillis,
+        ) else null
+    }
+}
+
+internal fun filterReadEventsForSnapshot(
+    events: List<ChatListRealtimeEvent>,
+    scopeId: String,
+    requestStartedAtMillis: Long,
+    authoritativeChatIds: Set<String>? = null,
+): List<ChatListRealtimeEvent> {
+    fun shouldKeepReadEvent(eventScopeId: String, chatId: String, occurredAtMillis: Long): Boolean =
+        eventScopeId == scopeId &&
+            (authoritativeChatIds?.contains(chatId) == false || occurredAtMillis >= requestStartedAtMillis)
+    return events.mapNotNull { event ->
+        when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            is ChatListRealtimeEvent.ReadConfirmed -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            is ChatListRealtimeEvent.ReadRejected -> event.takeIf {
+                shouldKeepReadEvent(it.scopeId, it.chatId, it.occurredAtMillis)
+            }
+            else -> event
+        }
+    }
+}
+
+internal fun hiddenChatIds(events: List<ChatListRealtimeEvent>): Set<String> =
+    events.filterIsInstance<ChatListRealtimeEvent.Hidden>().mapTo(LinkedHashSet()) { it.chatId }
+
+internal fun retainLocalReadBadgeOwnersForUnlistedChats(
+    owners: Set<LocalReadBadgeOwner>,
+    authoritativeChatIds: Set<String>,
+): Set<LocalReadBadgeOwner> = owners.filterTo(linkedSetOf()) { it.chatId !in authoritativeChatIds }
+
 internal sealed interface ChatListRealtimeEvent {
     val chatId: String
 
@@ -106,6 +220,7 @@ internal sealed interface ChatListRealtimeEvent {
         val messageId: Long,
         val text: String,
         val sentAtMillis: Long,
+        val senderUuid: String = "",
     ) : ChatListRealtimeEvent
 
     data class PrivateMessage(
@@ -116,7 +231,31 @@ internal sealed interface ChatListRealtimeEvent {
     ) : ChatListRealtimeEvent
 
     data class Read(override val chatId: String, val throughMessageId: Long = 0L) : ChatListRealtimeEvent
+    data class ReadMessages(
+        val scopeId: String,
+        override val chatId: String,
+        val messageIds: List<Long>,
+        val locallyAdjustedMessageIds: List<Long> = messageIds,
+        val occurredAtMillis: Long = System.currentTimeMillis(),
+    ) : ChatListRealtimeEvent
+    data class ReadConfirmed(
+        val scopeId: String,
+        override val chatId: String,
+        val messageId: Long,
+        val occurredAtMillis: Long,
+        val requiresListRefresh: Boolean = false,
+    ) : ChatListRealtimeEvent
+    data class ReadRejected(
+        val scopeId: String,
+        override val chatId: String,
+        val messageIds: List<Long>,
+        val locallyAdjustedMessageIds: List<Long>,
+        val occurredAtMillis: Long = System.currentTimeMillis(),
+    ) : ChatListRealtimeEvent
     data class Hidden(override val chatId: String) : ChatListRealtimeEvent
+
+    /** Состояние чата в списке: с сервера (ChatListStateChanged) или локальное, оптимистичное и откат. */
+    data class ChatStateChanged(override val chatId: String, val patch: ChatStatePatch) : ChatListRealtimeEvent
 }
 
 internal class ChatListEventJournal(initialEvents: List<ChatListRealtimeEvent> = emptyList()) {
@@ -145,17 +284,44 @@ internal fun applyChatListRealtimeEvents(
     initialChats: List<ChatSummary>,
     events: List<ChatListRealtimeEvent>,
     currentUserId: Long,
-): List<ChatSummary> {
+): List<ChatSummary> = reduceChatListRealtimeEvents(initialChats, events, currentUserId).chats
+
+internal data class ChatListEventReduction(
+    val chats: List<ChatSummary>,
+    val localReadBadgeOwners: Set<LocalReadBadgeOwner>,
+)
+
+internal fun reduceChatListRealtimeEvents(
+    initialChats: List<ChatSummary>,
+    events: List<ChatListRealtimeEvent>,
+    currentUserId: Long,
+    initialLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet(),
+): ChatListEventReduction {
     val chats = initialChats.associateBy { it.id }.toMutableMap()
     val hiddenChatIds = mutableSetOf<String>()
     val readThroughByChat = mutableMapOf<String, Long>()
     val seenMessageIds = mutableMapOf<String, MutableSet<Long>>()
+    val readMessageIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val confirmedReadIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val locallyAppliedBadgeIds = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val rejectedMessageIdsByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    val activeLocalReadBadgeOwners = initialLocalReadBadgeOwners.toMutableSet()
+    initialLocalReadBadgeOwners.forEach { owner ->
+        locallyAppliedBadgeIds.getOrPut(owner.scopeId to owner.chatId) { mutableSetOf() }.add(owner.messageId)
+    }
 
     events.forEach { event ->
         when (event) {
             is ChatListRealtimeEvent.Hidden -> {
                 hiddenChatIds += event.chatId
                 chats.remove(event.chatId)
+                activeLocalReadBadgeOwners.removeAll { it.chatId == event.chatId }
+                locallyAppliedBadgeIds.keys.removeAll { it.second == event.chatId }
+            }
+
+            is ChatListRealtimeEvent.ChatStateChanged -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                chats[event.chatId] = event.patch.applyTo(chat)
             }
 
             is ChatListRealtimeEvent.Read -> {
@@ -170,6 +336,87 @@ internal fun applyChatListRealtimeEvents(
                     if (chat != null) {
                         chats[event.chatId] = chat.copy(countUnread = 0L, firstUnreadMessageId = 0L)
                     }
+                    if (event.throughMessageId > 0L) {
+                        val clearedOwners = activeLocalReadBadgeOwners.filter {
+                            it.chatId == event.chatId && it.messageId <= event.throughMessageId
+                        }
+                        clearedOwners.forEach { owner ->
+                            activeLocalReadBadgeOwners.remove(owner)
+                            locallyAppliedBadgeIds[owner.scopeId to owner.chatId]?.remove(owner.messageId)
+                        }
+                    }
+                }
+            }
+
+            is ChatListRealtimeEvent.ReadMessages -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val seen = readMessageIdsByChat.getOrPut(key) { mutableSetOf() }
+                val newlyReadIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { id -> seen.add(id) }
+                    .toList()
+                if (newlyReadIds.isEmpty()) return@forEach
+                var current = chat
+                newlyReadIds.forEach { id ->
+                    if (id in event.locallyAdjustedMessageIds && current.countUnread > 0L &&
+                        current.firstUnreadMessageId == id && id !in locallyAppliedBadgeIds[key].orEmpty()
+                    ) {
+                        locallyAppliedBadgeIds.getOrPut(key) { mutableSetOf() }.add(id)
+                        activeLocalReadBadgeOwners += LocalReadBadgeOwner(event.scopeId, event.chatId, id)
+                        current = current.copy(
+                            countUnread = current.countUnread - 1L,
+                            firstUnreadMessageId = 0L,
+                        )
+                    }
+                    rejectedMessageIdsByChat.getOrPut(key) { mutableSetOf() }.remove(id)
+                }
+                chats[event.chatId] = current
+            }
+
+            is ChatListRealtimeEvent.ReadConfirmed -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val seen = confirmedReadIdsByChat.getOrPut(key) { mutableSetOf() }
+                if (!seen.add(event.messageId) || event.messageId in locallyAppliedBadgeIds[key].orEmpty()) {
+                    return@forEach
+                }
+                if (chat.countUnread > 0L && chat.firstUnreadMessageId == event.messageId) {
+                    chats[event.chatId] = chat.copy(
+                        countUnread = chat.countUnread - 1L,
+                        firstUnreadMessageId = 0L,
+                    )
+                }
+            }
+
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val chat = chats[event.chatId] ?: return@forEach
+                val key = event.scopeId to event.chatId
+                val newlyRejectedIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { id -> rejectedMessageIdsByChat.getOrPut(key) { mutableSetOf() }.add(id) }
+                    .toList()
+                if (newlyRejectedIds.isEmpty()) return@forEach
+                val appliedIds = locallyAppliedBadgeIds.getOrPut(key) { mutableSetOf() }
+                val alreadyReadThrough = readThroughByChat[event.chatId] ?: 0L
+                val restorableIds = newlyRejectedIds.filter { id ->
+                    id in appliedIds && id > alreadyReadThrough
+                }
+                restorableIds.forEach { id ->
+                    appliedIds.remove(id)
+                    activeLocalReadBadgeOwners.remove(LocalReadBadgeOwner(event.scopeId, event.chatId, id))
+                    readMessageIdsByChat.getOrPut(key) { mutableSetOf() }.remove(id)
+                }
+                if (restorableIds.isNotEmpty()) {
+                    val firstUnread = if (chat.firstUnreadMessageId > 0L) {
+                        minOf(chat.firstUnreadMessageId, restorableIds.min())
+                    } else restorableIds.min()
+                    chats[event.chatId] = chat.copy(
+                        countUnread = (chat.countUnread + restorableIds.size).coerceAtMost(Long.MAX_VALUE),
+                        firstUnreadMessageId = firstUnread,
+                    )
                 }
             }
 
@@ -182,7 +429,9 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
+                    remotePeerUuid = event.senderUuid.takeIf { event.senderId <= 0L }.orEmpty(),
+                    isFederated = event.senderId <= 0L && event.senderUuid.isNotBlank(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                 )
@@ -190,7 +439,7 @@ internal fun applyChatListRealtimeEvents(
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
                     seenMessageIds.getOrPut(event.chatId) { mutableSetOf() }.add(event.messageId)
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val readThrough = readThroughByChat[event.chatId]
                 val isAfterRead = readThrough != null && event.messageId > readThrough
                 val unread = if (isIncoming && messageIsNew &&
@@ -203,6 +452,7 @@ internal fun applyChatListRealtimeEvents(
                         text = event.text,
                         sentAt = event.sentAtMillis,
                         readBy = listOf(event.senderId),
+                        senderUuid = event.senderUuid,
                     )
                 } else {
                     chat.lastMessage
@@ -228,12 +478,12 @@ internal fun applyChatListRealtimeEvents(
                     picture = "",
                     isGroupChat = false,
                     lastMessage = null,
-                    memberIds = listOf(currentUserId, event.senderId).distinct(),
+                    memberIds = listOf(currentUserId, event.senderId).filter { it > 0L }.distinct(),
                     countUnread = 0L,
                     firstUnreadMessageId = 0L,
                     chatType = Shared.ChatType.CHAT_TYPE_PRIVATE,
                 )
-                val isIncoming = event.senderId != currentUserId
+                val isIncoming = !isLocalSender(event.senderId, currentUserId)
                 val previousMessageId = chat.lastMessage?.id ?: 0L
                 val isNewer = event.messageId > previousMessageId || event.sentAtMillis > chat.lastActivityAt
                 val messageIsNew = event.messageId > previousMessageId &&
@@ -271,7 +521,10 @@ internal fun applyChatListRealtimeEvents(
         }
     }
 
-    return sortChatSummaries(chats.values.filterNot { it.id in hiddenChatIds })
+    return ChatListEventReduction(
+        chats = sortChatSummaries(chats.values.filterNot { it.id in hiddenChatIds }),
+        localReadBadgeOwners = activeLocalReadBadgeOwners,
+    )
 }
 
 private fun incrementUnread(count: Long): Long =
@@ -465,10 +718,15 @@ class ChatsViewModel @Inject constructor(
     private val realtimeService: RealtimeService,
     private val chatCacheRepository: ChatCacheRepository,
     private val chatDraftRepository: ChatDraftRepository,
-) : ViewModel() {
+    private val userSettingsGateway: UserSettingsGateway,
+    private val chatRepository: ChatRepository,
+    private val secretChatRepository: SecretChatRepository,
+) : ViewModel(), ChatListActionTarget {
 
     companion object {
         private const val TAG = "ChatsViewModel"
+        /** Сколько архивных чатов перечислять во второй строке «Архив». */
+        private const val ARCHIVE_PREVIEW_CHATS = 3
     }
 
     private val _uiState = MutableStateFlow(ChatsUiState())
@@ -478,6 +736,7 @@ class ChatsViewModel @Inject constructor(
     val events: SharedFlow<ChatsEvent> = _events.asSharedFlow()
 
     private val globalParam = GlobalParam(appContext)
+    private val networkAvailability = (appContext as BarkFluffApplication).networkAvailability
 
     private var initialized = false
     private var cacheScope: CacheScope? = null
@@ -498,7 +757,12 @@ class ChatsViewModel @Inject constructor(
         },
     )
     private var localDraftStates: Map<String, Boolean> = emptyMap()
+    private var secretRows: List<ChatAdapter.ChatDisplayItem> = emptyList()
+    private val secretPeerTitles = mutableMapOf<Long, String>()
+    private val secretInvitesInFlight = mutableSetOf<String>()
     private var loadChatsJob: Job? = null
+    private var loadNextPageJob: Job? = null
+    private var tokenCheckJob: Job? = null
     private var chatCacheHydrationJob: Job? = null
     private var refreshDisplayJob: Job? = null
     private var connectionCheckJob: Job? = null
@@ -506,6 +770,12 @@ class ChatsViewModel @Inject constructor(
     private var activeChatListJournal: ChatListEventJournal? = null
     private val pendingChatListEvents = mutableListOf<ChatListRealtimeEvent>()
     private var pendingEventsBaseChats: List<ChatSummary>? = null
+    private var pendingEventsBaseLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet()
+    private var activeLocalReadBadgeOwners: Set<LocalReadBadgeOwner> = emptySet()
+    private val appliedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val appliedConfirmedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val rejectedReadMessagesByChat = mutableMapOf<Pair<String, String>, MutableSet<Long>>()
+    private val lastChatListSnapshotStartedAtByChat = mutableMapOf<String, Long>()
     private var hasSeenRealtimeConnection = false
     private var realtimeConnectionInterrupted = false
     private var pendingDisplayRefresh = false
@@ -518,6 +788,7 @@ class ChatsViewModel @Inject constructor(
         cacheScope = CacheScope.from(globalParam)
 
         subscribeToRealtimeEvents()
+        subscribeToSecretChats()
 
         viewModelScope.launch {
             chatDraftRepository.drafts.collect { drafts ->
@@ -525,10 +796,26 @@ class ChatsViewModel @Inject constructor(
                 applyFolderFilter()
             }
         }
-        viewModelScope.launch { chatDraftRepository.loadLocal() }
+        viewModelScope.launch {
+            try {
+                chatDraftRepository.loadLocal()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not load cached drafts", error)
+            }
+        }
 
         hydrateChatsFromCache()
         checkTokenAndLoadChats()
+        viewModelScope.launch {
+            var previous = networkAvailability.value
+            networkAvailability.collect { availability ->
+                if (availability == NetworkAvailability.NONE) showOffline()
+                else if (availability.isRestoredFrom(previous)) checkTokenAndLoadChats()
+                previous = availability
+            }
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -543,12 +830,18 @@ class ChatsViewModel @Inject constructor(
             if (hasAppliedRemoteChats) return@launch
 
             val cachedChats = validChatSummaries(snapshot.chats)
+            val cachedChatIds = cachedChats.mapTo(HashSet()) { it.id }
             pendingEventsBaseChats = cachedChats
-            val hydratedChats = applyChatListRealtimeEvents(
+            pendingEventsBaseLocalReadBadgeOwners = snapshot.localReadBadgeOwners
+                .filterTo(linkedSetOf()) { it.scopeId == scope.id && it.chatId in cachedChatIds }
+            val reduction = reduceChatListRealtimeEvents(
                 cachedChats,
                 pendingChatListEvents,
                 globalParam.userId,
+                pendingEventsBaseLocalReadBadgeOwners,
             )
+            val hydratedChats = reduction.chats
+            activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
             val hiddenCachedIds = pendingChatListEvents
                 .filterIsInstance<ChatListRealtimeEvent.Hidden>()
                 .mapTo(HashSet()) { it.chatId }
@@ -571,7 +864,9 @@ class ChatsViewModel @Inject constructor(
     }
 
     private fun checkTokenAndLoadChats() {
-        viewModelScope.launch {
+        tokenCheckJob?.cancel()
+        tokenCheckJob = viewModelScope.launch {
+            chatCacheHydrationJob?.join()
             _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.UPDATING)
             if (globalParam.refreshToken == null) {
                 _events.tryEmit(ChatsEvent.NavigateToLogin)
@@ -579,16 +874,33 @@ class ChatsViewModel @Inject constructor(
             }
             if (!applyTokenValidity()) return@launch
 
-            if (globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()) {
-                Log.d(TAG, "checkTokenAndLoadChats: Аватар не загружен, загружаем данные пользователя")
+            val expectedUserId = globalParam.userId
+            val expectedScopeId = CacheScope.from(globalParam)?.id
+            val needsSessionActivation = expectedScopeId == null || !MediaSessionGate.isOpen(expectedScopeId)
+            val needsProfileRefresh = globalParam.pictureFileId.isBlank() && globalParam.picturePreviewFileId.isBlank()
+            if (needsSessionActivation || needsProfileRefresh) {
+                val mediaActivationAttempt = MediaSessionGate.captureActivationAttempt()
                 val userDataResult = userProfileGateway.currentUser()
                 if (userDataResult.isSuccess) {
                     val userData = userDataResult.getOrNull()
                     if (userData != null) {
-                        globalParam.pictureFileId = userData.profilePictureFileId
-                        globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
-                        globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
-                        globalParam.profilePictureUrl = userData.profilePictureUrl
+                        val currentScopeId = CacheScope.from(globalParam)?.id
+                        if (matchesStoredMediaSession(
+                                expectedScopeId,
+                                currentScopeId,
+                                expectedUserId,
+                                userData.userId,
+                            )
+                        ) {
+                            val activated = !needsSessionActivation ||
+                                MediaSessionGate.activate(expectedScopeId, mediaActivationAttempt) != null
+                            if (activated) {
+                                globalParam.pictureFileId = userData.profilePictureFileId
+                                globalParam.picturePreviewFileId = userData.profilePicturePreviewFileId
+                                globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
+                                globalParam.profilePictureUrl = userData.profilePictureUrl
+                            }
+                        }
                     }
                 }
             }
@@ -600,7 +912,15 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun loadChats() {
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return
+        }
         loadChatsJob?.cancel()
+        loadNextPageJob?.cancel()
+        if (_uiState.value.isLoadingNextPage) {
+            _uiState.value = _uiState.value.copy(isLoadingNextPage = false)
+        }
         val requestStartState = _uiState.value
         val requestBaseChats = pendingEventsBaseChats ?: requestStartState.allChats
         val journal = ChatListEventJournal(pendingChatListEvents)
@@ -611,6 +931,7 @@ class ChatsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.UPDATING)
             try {
                 // Параллельно: чаты и папки. Чаты критичны, папки — нет.
+                val requestStartedAtMillis = System.currentTimeMillis()
                 val (chatsResult, foldersResult) = coroutineScope {
                     val chatsDeferred = async { chatDirectoryGateway.chats() }
                     val foldersDeferred = async { chatFolderGateway.folders() }
@@ -629,18 +950,37 @@ class ChatsViewModel @Inject constructor(
                         if (nextPage.chats.isEmpty()) break
                     }
 
-                    val events = journal.snapshot()
-                    if (activeChatListJournal !== journal) return@launch
                     val isCompleteSnapshot = refreshedChats.size >= page.totalCount
                     val remoteChats = validChatSummaries(refreshedChats)
-                    val mergeBaseChats = pendingEventsBaseChats ?: requestBaseChats
-                    val merged = mergeChatListSnapshot(
-                        cachedChats = mergeBaseChats,
-                        remoteChats = remoteChats,
-                        isCompleteSnapshot = isCompleteSnapshot,
-                        realtimeEvents = events,
-                        currentUserId = globalParam.userId,
+                    val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
+                    val events = filterReadEventsForSnapshot(
+                        journal.snapshot(),
+                        cacheScope?.id.orEmpty(),
+                        requestStartedAtMillis,
+                        authoritativeChatIds = remoteIds,
                     )
+                    if (activeChatListJournal !== journal) return@launch
+                    remoteChats.forEach { chat ->
+                        lastChatListSnapshotStartedAtByChat[chat.id] = maxOf(
+                            lastChatListSnapshotStartedAtByChat[chat.id] ?: 0L,
+                            requestStartedAtMillis,
+                        )
+                    }
+                    val mergeBaseChats = pendingEventsBaseChats ?: requestBaseChats
+                    val baseReadBadgeOwners = if (isCompleteSnapshot) emptySet() else {
+                        retainLocalReadBadgeOwnersForUnlistedChats(
+                            pendingEventsBaseLocalReadBadgeOwners,
+                            remoteIds,
+                        )
+                    }
+                    val reduction = reduceChatListRealtimeEvents(
+                        initialChats = reconcileChatList(mergeBaseChats, remoteChats, isCompleteSnapshot),
+                        events = events,
+                        currentUserId = globalParam.userId,
+                        initialLocalReadBadgeOwners = baseReadBadgeOwners,
+                    )
+                    val merged = reduction.chats
+                    activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
                     val state = _uiState.value
                     val newFolders = if (foldersResult.isSuccess) foldersResult.getOrNull() ?: emptyList() else {
                         Log.w(TAG, "Не удалось загрузить папки, продолжаем с прежним списком", foldersResult.exceptionOrNull())
@@ -649,12 +989,14 @@ class ChatsViewModel @Inject constructor(
                     val selectedFolder = if (
                         state.selectedFolderId != null && newFolders.none { it.folderId == state.selectedFolderId }
                     ) null else state.selectedFolderId
-                    val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
-                    val hiddenIds = events.filterIsInstance<ChatListRealtimeEvent.Hidden>().mapTo(HashSet()) { it.chatId }
+                    val hiddenIds = hiddenChatIds(events)
                     val hiddenIdsStillInResponse = hiddenIds.intersect(remoteIds)
                     val totalCount = (page.totalCount - hiddenIdsStillInResponse.size).coerceAtLeast(0)
-                    val removedChatIds = (mergeBaseChats.mapTo(HashSet()) { it.id } -
-                        merged.mapTo(HashSet()) { it.id }) + hiddenIds
+                    val removedChatIds = if (isCompleteSnapshot) {
+                        (mergeBaseChats.mapTo(HashSet()) { it.id } - merged.mapTo(HashSet()) { it.id }) + hiddenIds
+                    } else {
+                        hiddenIds
+                    }
 
                     hasAppliedRemoteChats = true
                     _uiState.value = state.copy(
@@ -667,8 +1009,16 @@ class ChatsViewModel @Inject constructor(
                     )
                     Log.d(TAG, "Загружено ${merged.size} из $totalCount чатов")
 
+                    val replayBase = reconcileChatList(mergeBaseChats, remoteChats, isCompleteSnapshot)
                     pendingChatListEvents.clear()
-                    pendingEventsBaseChats = merged
+                    if (isCompleteSnapshot) {
+                        pendingEventsBaseChats = merged
+                        pendingEventsBaseLocalReadBadgeOwners = reduction.localReadBadgeOwners
+                    } else {
+                        pendingChatListEvents += events
+                        pendingEventsBaseChats = replayBase
+                        pendingEventsBaseLocalReadBadgeOwners = baseReadBadgeOwners
+                    }
                     activeChatListJournal = null
                     realtimeService.changeOnlineSubscription(merged.flatMap { it.memberIds }.distinct())
                     cacheScope?.let { scope ->
@@ -682,6 +1032,9 @@ class ChatsViewModel @Inject constructor(
                                     folders = latest.folders,
                                     replaceExisting = isCompleteSnapshot,
                                     removedChatIds = removedChatIds,
+                                    localReadBadgeOwners = activeLocalReadBadgeOwners,
+                                    authoritativeChatIds = remoteIds,
+                                    readSnapshotStartedAtMillis = requestStartedAtMillis,
                                 )
                             }
                         }.onFailure { Log.w(TAG, "Не удалось сохранить объединённый список чатов", it) }
@@ -690,11 +1043,16 @@ class ChatsViewModel @Inject constructor(
                     applyFolderFilter()
                 } else {
                     Log.e(TAG, "Ошибка загрузки чатов", chatsResult.exceptionOrNull())
-                    _events.tryEmit(
-                        ChatsEvent.ChatLoadError(chatsResult.exceptionOrNull()?.message.orEmpty())
-                    )
-                    _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
+                    if (!_uiState.value.contentAvailable && networkAvailability.value != NetworkAvailability.NONE) {
+                        _events.tryEmit(ChatsEvent.ChatLoadError(chatsResult.exceptionOrNull()?.message.orEmpty()))
+                    }
+                    showOffline()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not refresh chats", error)
+                showOffline()
             } finally {
                 if (activeChatListJournal === journal) activeChatListJournal = null
             }
@@ -702,31 +1060,80 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun loadNextPage() {
+        if (networkAvailability.value == NetworkAvailability.NONE || activeChatListJournal != null) return
         val state = _uiState.value
         if (state.isLoadingNextPage || state.allChats.size >= state.totalChatsCount) return
         _uiState.value = state.copy(isLoadingNextPage = true)
-        viewModelScope.launch {
+        loadNextPageJob = viewModelScope.launch {
+            val requestStartedAtMillis = System.currentTimeMillis()
             chatDirectoryGateway.chats(offset = _uiState.value.allChats.size).onSuccess { page ->
+                currentCoroutineContext().ensureActive()
                 val currentChats = _uiState.value.allChats
-                val currentIds = currentChats.mapTo(HashSet()) { it.id }
-                val merged = sortChatSummaries(currentChats + page.chats.filterNot { it.id in currentIds })
+                val remoteChats = validChatSummaries(page.chats)
+                currentCoroutineContext().ensureActive()
+                remoteChats.forEach { chat ->
+                    lastChatListSnapshotStartedAtByChat[chat.id] = maxOf(
+                        lastChatListSnapshotStartedAtByChat[chat.id] ?: 0L,
+                        requestStartedAtMillis,
+                    )
+                }
+                val replayBase = (pendingEventsBaseChats ?: currentChats)
+                    .associateBy { it.id }
+                    .toMutableMap()
+                remoteChats.forEach { replayBase.putIfAbsent(it.id, it) }
+                val pageReplayBase = sortChatSummaries(replayBase.values)
+                pendingEventsBaseChats = pageReplayBase
+                val remoteIds = remoteChats.mapTo(HashSet()) { it.id }
+                val baseReadBadgeOwners = retainLocalReadBadgeOwnersForUnlistedChats(
+                    pendingEventsBaseLocalReadBadgeOwners,
+                    remoteIds,
+                )
+                pendingEventsBaseLocalReadBadgeOwners = baseReadBadgeOwners
+                val events = filterReadEventsForSnapshot(
+                    pendingChatListEvents,
+                    cacheScope?.id.orEmpty(),
+                    requestStartedAtMillis,
+                    authoritativeChatIds = remoteIds,
+                )
+                val reduction = reduceChatListRealtimeEvents(
+                    pageReplayBase,
+                    events,
+                    globalParam.userId,
+                    baseReadBadgeOwners,
+                )
+                val merged = reduction.chats
+                activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
+                pendingChatListEvents.clear()
+                pendingChatListEvents += events
+                val hiddenIds = hiddenChatIds(events)
+                val totalCount = (page.totalCount - hiddenIds.intersect(remoteIds).size).coerceAtLeast(0)
                 _uiState.value = _uiState.value.copy(
                     allChats = merged,
-                    totalChatsCount = page.totalCount,
+                    totalChatsCount = totalCount,
                 )
                 cacheScope?.let { scope ->
                     runCatching {
                         chatListCacheMutex.withLock {
                             val latest = _uiState.value
-                            chatCacheRepository.saveChatPage(scope, latest.allChats, latest.totalChatsCount)
+                            chatCacheRepository.saveChatPage(
+                                scope,
+                                latest.allChats,
+                                latest.totalChatsCount,
+                                removedChatIds = hiddenIds,
+                                localReadBadgeOwners = activeLocalReadBadgeOwners,
+                                authoritativeChatIds = remoteIds,
+                                readSnapshotStartedAtMillis = requestStartedAtMillis,
+                            )
                         }
                     }.onFailure { Log.w(TAG, "Не удалось сохранить следующую страницу чатов", it) }
                 }
+                currentCoroutineContext().ensureActive()
                 realtimeService.changeOnlineSubscription(merged.flatMap { it.memberIds }.distinct())
                 applyFolderFilter()
             }.onFailure {
                 Log.w(TAG, "Не удалось загрузить следующую страницу чатов", it)
             }
+            currentCoroutineContext().ensureActive()
             _uiState.value = _uiState.value.copy(isLoadingNextPage = false)
         }
     }
@@ -744,22 +1151,31 @@ class ChatsViewModel @Inject constructor(
     // Папки и отображаемый список
     // ═══════════════════════════════════════════════════════════════
 
+    /** Выбор папки меняет только показанную страницу: списки всех страниц уже посчитаны в [applyFolderFilter]. */
     fun selectFolder(folderId: String?) {
         val state = _uiState.value
         if (state.selectedFolderId == folderId) return
-        _uiState.value = state.copy(selectedFolderId = folderId)
-        applyFolderFilter()
+        _uiState.value = state.copy(
+            selectedFolderId = folderId,
+            displayItems = state.pageDisplayItems[folderId] ?: resolveCachedDisplayItems(filteredChats(state, folderId)),
+        )
     }
 
     /** Пересчитывает отображаемый список (фильтр папки + черновики + разрешение имён). */
     private fun applyFolderFilter() {
         val state = _uiState.value
-        val filtered = filteredChats(state)
+        val archived = state.allChats.filter { it.archived }
+        val pages = pageDisplayItemsFor(state)
         _uiState.value = state.copy(
-            displayItems = resolveCachedDisplayItems(filtered),
+            displayItems = selectedDisplayItems(state, pages),
+            pageDisplayItems = pages,
             unreadCount = totalUnread(state.allChats),
+            archivedCount = archived.size,
+            archivedUnreadCount = archived.sumOf { chatUnreadBadgeCount(it) }.toInt(),
+            archivedPreview = archivedPreview(archived),
         )
 
+        if (networkAvailability.value == NetworkAvailability.NONE) return
         if (refreshDisplayJob?.isActive == true) {
             pendingDisplayRefresh = true
             return
@@ -768,35 +1184,149 @@ class ChatsViewModel @Inject constructor(
         refreshDisplayJob = viewModelScope.launch {
             do {
                 pendingDisplayRefresh = false
-                displayResolver.resolveMissingProfiles(filteredChats(_uiState.value), globalParam.userId)
+                displayResolver.resolveMissingProfiles(profileChats(_uiState.value), globalParam.userId)
                 val latest = _uiState.value
-                val latestFiltered = filteredChats(latest)
+                val pages = pageDisplayItemsFor(latest)
                 _uiState.value = latest.copy(
-                    displayItems = resolveCachedDisplayItems(latestFiltered),
+                    displayItems = selectedDisplayItems(latest, pages),
+                    pageDisplayItems = pages,
                     unreadCount = totalUnread(latest.allChats),
                 )
             } while (pendingDisplayRefresh)
         }
     }
 
-    private fun filteredChats(state: ChatsUiState): List<ChatSummary> {
-        val filtered = if (state.selectedFolderId == null) {
-            if (globalParam.excludeFolderChatsFromAll && state.folders.isNotEmpty()) {
-                val inFolders = state.folders.flatMapTo(HashSet()) { it.chatIds }
-                state.allChats.filter { it.id !in inFolders }
-            } else {
-                state.allChats
-            }
+    /** Списки всех страниц списка (фильтр папки + черновики + порядок). */
+    private fun pageDisplayItemsFor(state: ChatsUiState): Map<String?, List<ChatAdapter.ChatDisplayItem>> {
+        val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        return keys.associateWith { key ->
+            val chats = resolveCachedDisplayItems(filteredChats(state, key))
+            // Секретные чаты не входят в папки; на странице «Все» они над обычными чатами.
+            if (key == null) secretRows + chats else chats
+        }
+    }
+
+    private fun subscribeToSecretChats() {
+        viewModelScope.launch {
+            secretChatRepository.chatsRevision.collect { refreshSecretRows() }
+        }
+    }
+
+    /** Строки секретных чатов: входящие приглашения, ожидающие исходящие и принятые чаты. */
+    private suspend fun refreshSecretRows() {
+        val chats = if (globalParam.secretChatsEnabled) {
+            withContext(Dispatchers.IO) { secretChatRepository.listChats() }.filterNot { it.invitationExpired }
         } else {
-            val folder = state.folders.firstOrNull { it.folderId == state.selectedFolderId }
-            if (folder == null) state.allChats else {
-                val ids = folder.chatIds.toSet()
-                state.allChats.filter { it.id in ids }
+            emptyList()
+        }
+        val fallbackTitle = appContext.getString(R.string.chat_title_default)
+        secretRows = chats.map { chat ->
+            val title = secretPeerTitle(chat.peerUserId) ?: fallbackTitle
+            val kind = when {
+                chat.accepted -> SecretChatRowKind.ACCEPTED
+                chat.role == SecretChatRepository.SecretChatRole.RECIPIENT -> SecretChatRowKind.INCOMING_INVITE
+                else -> SecretChatRowKind.OUTGOING_PENDING
+            }
+            ChatAdapter.ChatDisplayItem(
+                chatData = ChatSummary(
+                    id = chat.id,
+                    title = title,
+                    picture = "",
+                    isGroupChat = false,
+                    lastMessage = null,
+                    memberIds = emptyList(),
+                    countUnread = 0,
+                    firstUnreadMessageId = 0,
+                ),
+                displayTitle = title,
+                displayAvatarFileId = null,
+                otherUserId = chat.peerUserId,
+                secret = SecretChatListRow(
+                    chatId = chat.id,
+                    peerUserId = chat.peerUserId,
+                    kind = kind,
+                    inviteId = if (kind == SecretChatRowKind.INCOMING_INVITE) chat.inviteId else "",
+                    greeting = if (kind == SecretChatRowKind.INCOMING_INVITE) chat.initialPlaintext else "",
+                ),
+            )
+        }
+        applyFolderFilter()
+    }
+
+    private suspend fun secretPeerTitle(userId: Long): String? {
+        secretPeerTitles[userId]?.let { return it }
+        val profile = userProfileGateway.user(userId).getOrNull() ?: return null
+        val title = when (profile.accountStatus) {
+            AccountStatus.ACTIVE -> "${profile.firstName} ${profile.lastName}".trim().ifBlank { profile.username }
+            AccountStatus.BLOCKED, AccountStatus.UNKNOWN -> appContext.getString(R.string.account_blocked_user)
+            AccountStatus.PENDING_DELETION, AccountStatus.DELETED -> appContext.getString(R.string.account_deleted_user)
+        }.ifBlank { return null }
+        secretPeerTitles[userId] = title
+        return title
+    }
+
+    fun acceptSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.acceptIncomingInvite(row.inviteId) }
+                    .onSuccess { chat -> _events.emit(ChatsEvent.OpenSecretChat(chat.id)) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_unavailable)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
             }
         }
-        return sortChatSummaries(filtered.map { chat ->
+    }
+
+    fun rejectSecretInvite(row: SecretChatListRow) {
+        if (!beginSecretInviteAction(row.inviteId)) return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { secretChatRepository.rejectIncomingInvite(row.inviteId) }
+                    .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_reject_failed)) }
+            } finally {
+                secretInvitesInFlight.remove(row.inviteId)
+            }
+        }
+    }
+
+    /** Отмена собственного ожидающего приглашения: локальный чат удаляется, инвайт на сервере истечёт сам. */
+    fun cancelOutgoingSecretChat(row: SecretChatListRow) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { secretChatRepository.cancelOutgoingInvite(row.chatId) }
+                .onFailure { _events.emit(ChatsEvent.ChatActionFailed(R.string.secret_invite_cancel_failed)) }
+        }
+    }
+
+    /**
+     * Одно действие на приглашение до ответа: повторное нажатие игнорируется, иначе второй accept
+     * увидел бы уже принятое приглашение как недоступное. Уведомление о приглашении снимается сразу.
+     */
+    private fun beginSecretInviteAction(inviteId: String): Boolean {
+        if (!secretInvitesInFlight.add(inviteId)) return false
+        NotificationHelper.cancelSecretInviteNotification(appContext, inviteId)
+        return true
+    }
+
+    private fun selectedDisplayItems(
+        state: ChatsUiState,
+        pages: Map<String?, List<ChatAdapter.ChatDisplayItem>>,
+    ): List<ChatAdapter.ChatDisplayItem> =
+        pages[state.selectedFolderId] ?: resolveCachedDisplayItems(filteredChats(state))
+
+    /** Чаты, у которых нужно разрешить имена: все страницы, чтобы соседняя папка не показывала заглушки. */
+    private fun profileChats(state: ChatsUiState): List<ChatSummary> = state.allChats.filterNot { it.archived }
+
+    private fun filteredChats(state: ChatsUiState, folderId: String? = state.selectedFolderId): List<ChatSummary> {
+        val page = chatsForPage(
+            allChats = state.allChats,
+            folders = state.folders,
+            folderId = folderId,
+            excludeFolderChatsFromAll = globalParam.excludeFolderChatsFromAll,
+        )
+        return page.map { chat ->
             localDraftStates[chat.id]?.let { chat.copy(hasDraft = it) } ?: chat
-        })
+        }.sortedWith(chatDisplayOrder)
     }
 
     private fun resolveCachedDisplayItems(chats: List<ChatSummary>): List<ChatAdapter.ChatDisplayItem> =
@@ -808,9 +1338,22 @@ class ChatsViewModel @Inject constructor(
             appContext.getString(R.string.account_deleted_user),
         )
 
+    private fun archivedPreview(archived: List<ChatSummary>): String {
+        val defaultTitle = appContext.getString(R.string.chat_title_default)
+        return resolveCachedDisplayItems(archived.sortedWith(chatDisplayOrder).take(ARCHIVE_PREVIEW_CHATS))
+            .map {
+                if (it.chatData.isSavedMessages(globalParam.userId)) appContext.getString(R.string.saved_messages_title)
+                else it.displayTitle
+            }
+            .filter { it.isNotBlank() && it != defaultTitle }
+            .joinToString(", ")
+    }
+
+    /** Архивные чаты не учитываются в общем счётчике, как и в Telegram. */
     private fun totalUnread(chats: List<ChatSummary>): Int =
         chats.fold(0L) { total, chat ->
-            (total + chat.countUnread).coerceAtMost(Int.MAX_VALUE.toLong())
+            if (chat.archived) total
+            else (total + chatUnreadBadgeCount(chat)).coerceAtMost(Int.MAX_VALUE.toLong())
         }.toInt()
 
     // ═══════════════════════════════════════════════════════════════
@@ -821,11 +1364,18 @@ class ChatsViewModel @Inject constructor(
         viewModelScope.launch {
             chatCacheRepository.clearedEvents.collect {
                 loadChatsJob?.cancel()
+                loadNextPageJob?.cancel()
                 chatCacheHydrationJob?.cancel()
                 chatCacheHydrationJob = null
                 activeChatListJournal = null
                 pendingChatListEvents.clear()
                 pendingEventsBaseChats = null
+                pendingEventsBaseLocalReadBadgeOwners = emptySet()
+                activeLocalReadBadgeOwners = emptySet()
+                appliedReadMessagesByChat.clear()
+                appliedConfirmedReadMessagesByChat.clear()
+                rejectedReadMessagesByChat.clear()
+                lastChatListSnapshotStartedAtByChat.clear()
                 hasAppliedRemoteChats = false
                 displayResolver.loadCachedDisplays(emptyMap(), globalParam.userId)
                 _uiState.value = ChatsUiState()
@@ -835,6 +1385,17 @@ class ChatsViewModel @Inject constructor(
             chatCacheRepository.chatReadLocally.collect { read ->
                 recordAndApplyRealtimeEvent(ChatListRealtimeEvent.Read(read.chatId, read.throughMessageId))
                 applyFolderFilter()
+                persistChatList()
+            }
+        }
+        viewModelScope.launch {
+            chatCacheRepository.chatReadOverlayEvents.collect { event ->
+                val recorded = chatReadOverlayEventForScope(event, cacheScope?.id) ?: return@collect
+                recordAndApplyRealtimeEvent(recorded)
+                applyFolderFilter()
+                if (recorded is ChatListRealtimeEvent.ReadConfirmed && recorded.requiresListRefresh) {
+                    scheduleChatListRefresh()
+                }
                 persistChatList()
             }
         }
@@ -862,6 +1423,9 @@ class ChatsViewModel @Inject constructor(
             realtimeService.chatHidden.collect { event ->
                 handleChatHidden(event.chatId, event.contentWiped)
             }
+        }
+        viewModelScope.launch {
+            realtimeService.chatListStateChanged.collect { event -> applyRemoteChatListState(event) }
         }
         // Папки изменились (в том числе на другом устройстве): перечитываем только папки.
         // collect последователен, а поток сигналов схлопывает повторы — пока идёт обновление,
@@ -919,22 +1483,20 @@ class ChatsViewModel @Inject constructor(
                 messageId = msg.id,
                 text = msg.content?.text ?: "",
                 sentAtMillis = msg.sentAt.seconds * 1000,
+                senderUuid = msg.senderUuid,
             )
         )
         if (!wasListed) scheduleChatListRefresh()
         applyFolderFilter()
         persistChatList()
+        returnFromArchiveIfNeeded(event.chatId, msg.senderId)
     }
 
-    private fun handleMessageRead(event: barkfluff.updates.UpdatesApiOuterClass.MessageReadEvent) {
-        // Зеркалим обнуление непрочитанных текущего пользователя в allChats.
-        if (event.newReadByList.contains(globalParam.userId)) {
-            recordAndApplyRealtimeEvent(
-                ChatListRealtimeEvent.Read(event.chatId, event.messageId)
-            )
-            applyFolderFilter()
-        }
-        persistChatList()
+    private suspend fun handleMessageRead(event: barkfluff.updates.UpdatesApiOuterClass.MessageReadEvent) {
+        val scope = cacheScope ?: return
+        if (chatCacheRepository.currentScopeId() != scope.id || globalParam.userId !in event.newReadByList) return
+        val update = chatCacheRepository.updateReadBy(scope, event.chatId, event.messageId, event.newReadByList)
+        if (update.needsListRefresh) scheduleChatListRefresh()
     }
 
     private fun handlePrivateMessage(chatId: String, senderId: Long, messageId: Long, sentAtMillis: Long) {
@@ -943,6 +1505,154 @@ class ChatsViewModel @Inject constructor(
         if (!wasListed) scheduleChatListRefresh()
         applyFolderFilter()
         persistChatList()
+        returnFromArchiveIfNeeded(chatId, senderId)
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Состояние чата в списке: архив, закрепление, отметка, мьют, удаление
+    // ═══════════════════════════════════════════════════════════════
+
+    /** false, когда нода не поддерживает состояние чата: пункты меню скрываются. */
+    override var chatListStateSupported: Boolean = true
+        private set
+
+    override fun chatById(chatId: String): ChatSummary? = _uiState.value.allChats.firstOrNull { it.id == chatId }
+
+    /** Название чата, как его видит пользователь (для личных чатов — имя собеседника). */
+    override fun displayTitle(chatId: String): String =
+        _uiState.value.displayItems.firstOrNull { it.chatData.id == chatId }?.displayTitle
+            ?: chatById(chatId)?.title.orEmpty()
+
+    override fun setArchived(chatId: String, archived: Boolean) {
+        changeChatState(chatId, ChatStatePatch(archived = archived)) {
+            chatDirectoryGateway.setArchived(chatId, archived).onSuccess {
+                if (archived && chatById(chatId)?.archived == true) _events.tryEmit(ChatsEvent.ChatArchived(chatId))
+            }
+        }
+    }
+
+    override fun setPinned(chatId: String, pinned: Boolean) {
+        changeChatState(
+            chatId,
+            ChatStatePatch(pinned = pinned, pinnedAt = if (pinned) System.currentTimeMillis() else 0L),
+        ) { chatDirectoryGateway.setPinned(chatId, pinned) }
+    }
+
+    override fun setMarkedUnread(chatId: String, markedUnread: Boolean) {
+        changeChatState(chatId, ChatStatePatch(markedUnread = markedUnread)) {
+            chatDirectoryGateway.setMarkedUnread(chatId, markedUnread)
+        }
+    }
+
+    /** Открытие чата снимает отметку «непрочитанный». */
+    fun onChatOpened(chatId: String) {
+        if (chatById(chatId)?.markedUnread == true) setMarkedUnread(chatId, false)
+    }
+
+    /**
+     * Пункт «Прочитано»: отмечаем чат прочитанным до последнего сообщения на сервере. Состояние меняется
+     * только после ответа, но через журнал, поэтому снимок списка, начатый раньше, его не откатит.
+     */
+    override fun markChatRead(chatId: String) {
+        val chat = chatById(chatId) ?: return
+        val upToMessageId = chat.lastMessage?.id ?: run {
+            if (chat.markedUnread) setMarkedUnread(chatId, false)
+            return
+        }
+        viewModelScope.launch {
+            chatRepository.markChatAsReadUpTo(chatId, upToMessageId).fold(
+                onSuccess = {
+                    applyChatListChange(
+                        ChatListRealtimeEvent.Read(chatId, upToMessageId),
+                        ChatListRealtimeEvent.ChatStateChanged(chatId, ChatStatePatch(markedUnread = false)),
+                    )
+                },
+                onFailure = { reportChatActionFailure(it) },
+            )
+        }
+    }
+
+    override fun setMuted(chatId: String, muted: Boolean) {
+        changeChatState(chatId, ChatStatePatch(muted = muted, mutedUntil = 0L)) {
+            // Локальный набор мьютов нужен уведомлениям: он меняется вместе со списком и откатывается с ним.
+            val previousLocal = globalParam.mutedChatIds.contains(chatId)
+            globalParam.setChatMutedLocal(chatId, muted)
+            userSettingsGateway.setChatMuted(chatId, muted).onFailure {
+                globalParam.setChatMutedLocal(chatId, previousLocal)
+            }
+        }
+    }
+
+    /**
+     * Удаление и выход выполняются после ответа сервера: чат убирается из списка и кеша
+     * тем же путём, что и DeleteChat с другого устройства.
+     */
+    override fun deleteChat(chatId: String, deleteForEveryone: Boolean) {
+        viewModelScope.launch {
+            chatDirectoryGateway.deleteChat(chatId, deleteForEveryone).fold(
+                onSuccess = { handleChatHidden(chatId, contentWiped = deleteForEveryone) },
+                onFailure = { reportChatActionFailure(it) },
+            )
+        }
+    }
+
+    override fun leaveChat(chatId: String) {
+        viewModelScope.launch {
+            chatDirectoryGateway.leaveChat(chatId).fold(
+                onSuccess = { handleChatHidden(chatId, contentWiped = false) },
+                onFailure = { reportChatActionFailure(it) },
+            )
+        }
+    }
+
+    /** Чужое изменение состояния (с другого устройства) применяется через журнал: к списку и кешу. */
+    private fun applyRemoteChatListState(event: barkfluff.updates.UpdatesApiOuterClass.ChatListStateChangedEvent) {
+        val pinnedAtMillis = event.pinnedAt.seconds * 1000L + event.pinnedAt.nanos / 1_000_000L
+        applyChatListChange(
+            ChatListRealtimeEvent.ChatStateChanged(
+                event.chatId,
+                chatStateFromRemote(event.archived, event.pinned, pinnedAtMillis, event.markedUnread),
+            ),
+        )
+    }
+
+    /**
+     * Сначала показываем изменение, при ошибке сервера откатываем только изменённые поля. Патч применяется
+     * к текущему чату, поэтому последнее сообщение и счётчики, пришедшие во время вызова, не затираются.
+     */
+    private fun changeChatState(chatId: String, patch: ChatStatePatch, request: suspend () -> Result<Unit>) {
+        val chat = chatById(chatId) ?: return
+        val rollback = patch.rollbackFor(chat)
+        applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, patch))
+        viewModelScope.launch {
+            request().onFailure { error ->
+                applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, rollback))
+                reportChatActionFailure(error)
+            }
+        }
+    }
+
+    /** Событие журнала: пересчитывает список и сохраняет его в кеш. */
+    private fun applyChatListChange(vararg events: ChatListRealtimeEvent) {
+        events.forEach(::recordAndApplyRealtimeEvent)
+        applyFolderFilter()
+        persistChatList()
+    }
+
+    private fun reportChatActionFailure(error: Throwable) {
+        if (error is ChatListActionUnsupportedException) chatListStateSupported = false
+        Log.w(TAG, "Действие над чатом в списке не выполнено", error)
+        _events.tryEmit(ChatsEvent.ChatActionFailed(chatActionFailureMessageRes(error)))
+    }
+
+    /**
+     * Входящее сообщение возвращает архивный чат в список, если его уведомления не выключены. Возврат только
+     * локальный: RPC не шлём, сервер зафиксирует его при следующем ListChats.
+     */
+    private fun returnFromArchiveIfNeeded(chatId: String, senderId: Long) {
+        val chat = chatById(chatId) ?: return
+        val patch = archiveReturnOnNewMessage(chat, senderId, globalParam.userId) ?: return
+        applyChatListChange(ChatListRealtimeEvent.ChatStateChanged(chatId, patch))
     }
 
     /** DeleteChat на другом устройстве: чат исчезает из списка и кеша, как в веб-клиенте. */
@@ -966,6 +1676,12 @@ class ChatsViewModel @Inject constructor(
         val state = _uiState.value
         val wasListed = state.allChats.any { it.id == chatId }
         recordAndApplyRealtimeEvent(ChatListRealtimeEvent.Hidden(chatId))
+        cacheScope?.let { scope ->
+            val key = scope.id to chatId
+            appliedReadMessagesByChat.remove(key)
+            appliedConfirmedReadMessagesByChat.remove(key)
+            rejectedReadMessagesByChat.remove(key)
+        }
         val totalCount = _uiState.value.totalChatsCount
         if (wasListed) applyFolderFilter()
         val scope = cacheScope ?: return
@@ -980,19 +1696,91 @@ class ChatsViewModel @Inject constructor(
     }
 
     private fun recordAndApplyRealtimeEvent(event: ChatListRealtimeEvent) {
+        val exactReadOccurredAt = when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> event.occurredAtMillis
+            is ChatListRealtimeEvent.ReadConfirmed -> event.occurredAtMillis
+            is ChatListRealtimeEvent.ReadRejected -> event.occurredAtMillis
+            else -> null
+        }
+        if (exactReadOccurredAt != null &&
+            exactReadOccurredAt < (lastChatListSnapshotStartedAtByChat[event.chatId] ?: 0L)
+        ) return
+        when (event) {
+            is ChatListRealtimeEvent.ReadMessages,
+            is ChatListRealtimeEvent.ReadConfirmed,
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val eventScopeId = when (event) {
+                    is ChatListRealtimeEvent.ReadMessages -> event.scopeId
+                    is ChatListRealtimeEvent.ReadConfirmed -> event.scopeId
+                    is ChatListRealtimeEvent.ReadRejected -> event.scopeId
+                    else -> error("unreachable")
+                }
+                if (cacheScope?.id != eventScopeId || chatCacheRepository.currentScopeId() != eventScopeId) return
+            }
+            else -> Unit
+        }
+        val recordedEvent = when (event) {
+            is ChatListRealtimeEvent.ReadMessages -> {
+                val key = event.scopeId to event.chatId
+                val seen = appliedReadMessagesByChat.getOrPut(key) { mutableSetOf() }
+                val newIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { seen.add(it) }
+                    .toList()
+                if (newIds.isEmpty()) return
+                rejectedReadMessagesByChat[key]?.removeAll(newIds.toSet())
+                event.copy(
+                    messageIds = newIds,
+                    locallyAdjustedMessageIds = event.locallyAdjustedMessageIds.filter { it in newIds },
+                )
+            }
+            is ChatListRealtimeEvent.ReadConfirmed -> {
+                val key = event.scopeId to event.chatId
+                if (!appliedConfirmedReadMessagesByChat.getOrPut(key) { mutableSetOf() }.add(event.messageId)) {
+                    return
+                }
+                event
+            }
+            is ChatListRealtimeEvent.ReadRejected -> {
+                val key = event.scopeId to event.chatId
+                val seen = rejectedReadMessagesByChat.getOrPut(key) { mutableSetOf() }
+                val newIds = event.messageIds.asSequence()
+                    .filter { it > 0L }
+                    .distinct()
+                    .filter { seen.add(it) }
+                    .toList()
+                if (newIds.isEmpty()) return
+                appliedReadMessagesByChat[key]?.removeAll(newIds.toSet())
+                event.copy(
+                    messageIds = newIds,
+                    locallyAdjustedMessageIds = event.locallyAdjustedMessageIds.filter { it in newIds },
+                )
+            }
+            else -> event
+        }
         val state = _uiState.value
-        if (pendingChatListEvents.isEmpty()) pendingEventsBaseChats = state.allChats
-        pendingChatListEvents += event
-        activeChatListJournal?.record(event)
+        if (pendingChatListEvents.isEmpty()) {
+            pendingEventsBaseChats = state.allChats
+            pendingEventsBaseLocalReadBadgeOwners = activeLocalReadBadgeOwners
+        }
+        pendingChatListEvents += recordedEvent
+        activeChatListJournal?.record(recordedEvent)
 
-        val wasListed = state.allChats.any { it.id == event.chatId }
-        val updatedChats = applyChatListRealtimeEvents(state.allChats, listOf(event), globalParam.userId)
-        val totalCount = if (event is ChatListRealtimeEvent.Hidden && wasListed) {
+        val wasListed = state.allChats.any { it.id == recordedEvent.chatId }
+        val reduction = reduceChatListRealtimeEvents(
+            pendingEventsBaseChats ?: state.allChats,
+            pendingChatListEvents,
+            globalParam.userId,
+            pendingEventsBaseLocalReadBadgeOwners,
+        )
+        activeLocalReadBadgeOwners = reduction.localReadBadgeOwners
+        val totalCount = if (recordedEvent is ChatListRealtimeEvent.Hidden && wasListed) {
             (state.totalChatsCount - 1).coerceAtLeast(0)
         } else {
             state.totalChatsCount
         }
-        _uiState.value = state.copy(allChats = updatedChats, totalChatsCount = totalCount)
+        _uiState.value = state.copy(allChats = reduction.chats, totalChatsCount = totalCount)
     }
 
     private fun scheduleChatListRefresh() {
@@ -1016,6 +1804,7 @@ class ChatsViewModel @Inject constructor(
                         totalCount = state.totalChatsCount,
                         folders = state.folders,
                         preserveCachedDisplayWhenEmpty = true,
+                        localReadBadgeOwners = activeLocalReadBadgeOwners,
                     )
                 }
             }
@@ -1033,7 +1822,15 @@ class ChatsViewModel @Inject constructor(
      * а стримы бесконечно получают 401. Недоступность Identity — только статус offline.
      */
     private suspend fun applyTokenValidity(): Boolean {
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return false
+        }
         val validity = authGateway.tokenValidity()
+        if (networkAvailability.value == NetworkAvailability.NONE) {
+            showOffline()
+            return false
+        }
         return when (validity) {
             TokenValidity.VALID -> true
             TokenValidity.REJECTED,
@@ -1044,10 +1841,14 @@ class ChatsViewModel @Inject constructor(
                 false
             }
             TokenValidity.UNAVAILABLE -> {
-                _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
+                showOffline()
                 false
             }
         }
+    }
+
+    private fun showOffline() {
+        _uiState.value = _uiState.value.copy(syncStatus = ChatsSyncStatus.OFFLINE)
     }
 
     /**

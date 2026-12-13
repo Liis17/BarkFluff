@@ -20,7 +20,9 @@
         var messages = deps.getMessages();
         var chats = deps.getChats();
         var myUserId = deps.getMyUserId();
-        var reconciledPending = deps.reconcilePendingUpload(chatId, msg);
+        var authoritative = BF.history && BF.history.enabled(0);
+        if (authoritative) BF.history.invalidate(chatId, 0, msg.historyRevision);
+        var reconciledPending = !authoritative && deps.reconcilePendingUpload(chatId, msg);
         if (
             !reconciledPending &&
             chatId === deps.getCurrentChatId() &&
@@ -44,8 +46,12 @@
             if (chatId !== deps.getCurrentChatId() && msg.senderId !== myUserId) {
                 chat.countUnread = (chat.countUnread || 0) + 1;
             }
-            chats.splice(chatIdx, 1);
-            chats.unshift(chat);
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
+            if (deps.reorderChat) deps.reorderChat(chatId);
+            else {
+                chats.splice(chatIdx, 1);
+                chats.unshift(chat);
+            }
             deps.renderChatList();
         } else {
             // Unknown chat — reload the list to pick it up
@@ -60,11 +66,11 @@
 
         deps.updateTitleBadge();
 
-        if (chatId === deps.getCurrentChatId() && !reconciledPending) {
+        if (chatId === deps.getCurrentChatId() && !reconciledPending && !authoritative) {
             var isAtBottom = messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight < 300;
             if (msg.senderId !== myUserId) BF.feed.announceIncoming(msg);
             messages.push(msg);
-            deps.appendMessageToView(msg).then(function () {
+            deps.appendMessageToView(msg, null, { animate: true }).then(function () {
                 if (isAtBottom) {
                     deps.scrollToBottom();
                     if (scrollToBottomBtn) scrollToBottomBtn.classList.remove('visible');
@@ -80,12 +86,15 @@
 
     function handleMessageRead(chatId, messageId, readBy) {
         var myUserId = deps.getMyUserId();
+        if (BF.history) BF.history.receipt(chatId, 0, messageId, readBy);
         // Update the message's readBy in the active chat view
         if (chatId === deps.getCurrentChatId()) {
             var msg = deps.getMessages().find(function (m) {
                 return m.id === messageId;
             });
             if (msg) {
+                if (BF.history && BF.history.enabled(0))
+                    readBy = Array.from(new Set((msg.readBy || []).concat(readBy || [])));
                 msg.readBy = readBy;
                 // Update check-mark indicator (single = delivered, double = read by others)
                 var el = messagesArea.querySelector('.msg-status[data-msg-id="' + messageId + '"]');
@@ -111,6 +120,7 @@
                     chat.countUnread = Math.max(0, (chat.countUnread || 0) - 1);
                 }
             }
+            if (deps.updateChatMetadata) deps.updateChatMetadata(chat);
             deps.renderChatList();
             deps.updateTitleBadge();
         }
@@ -118,14 +128,17 @@
 
     function applyEdit(chatId, updatedMsg) {
         if (!updatedMsg) return;
+        var authoritative = BF.history && BF.history.enabled(0);
+        if (authoritative) BF.history.invalidate(chatId, 0, updatedMsg.historyRevision);
         var ch = deps.getChats().find(function (x) {
             return x.id === chatId;
         });
         if (ch && ch.lastMessage && ch.lastMessage.id === updatedMsg.id) {
             ch.lastMessage = updatedMsg;
+            if (deps.updateChatMetadata) deps.updateChatMetadata(ch);
             deps.renderChatList();
         }
-        if (chatId !== deps.getCurrentChatId()) return;
+        if (authoritative || chatId !== deps.getCurrentChatId()) return;
         var messages = deps.getMessages();
         var idx = messages.findIndex(function (m) {
             return m.id === updatedMsg.id;
@@ -136,12 +149,24 @@
         if (!oldEl) return;
         deps.buildMessageViewElement(updatedMsg).then(function (newEl) {
             newEl.dataset.date = oldEl.dataset.date;
-            BF.feed.replaceElement(oldEl, newEl);
+            BF.feed.replaceElement(oldEl, newEl, { flash: true });
         });
     }
 
     function applyDelete(chatId, messageId) {
         if (messageId == null) return;
+        if (BF.history && BF.history.enabled(0)) {
+            BF.history.invalidate(chatId, 0);
+            BF.composer.onMessageDeleted(Number(messageId));
+            if (BF.pinned && BF.pinned.applyMessageDeleted) BF.pinned.applyMessageDeleted(Number(messageId));
+            if (
+                deps.getChats().some(function (chat) {
+                    return chat.lastMessage && Number(chat.lastMessage.id) === Number(messageId);
+                })
+            )
+                deps.loadChats(true);
+            return;
+        }
         var msgIdNum = Number(messageId);
         console.log('[messageEvents] applyDelete', {
             chatId: chatId,
@@ -156,8 +181,10 @@
         var idx = messages.findIndex(function (m) {
             return Number(m.id) === msgIdNum;
         });
-        if (idx >= 0) messages.splice(idx, 1);
-        if (idx >= 0) deps.renderMessages();
+        if (idx >= 0) {
+            messages.splice(idx, 1);
+            BF.feed.removeMessage(msgIdNum);
+        }
 
         // Обновляем lastMessage чат-листа для всех чатов, где это сообщение последнее.
         var anyChatTouched = false;

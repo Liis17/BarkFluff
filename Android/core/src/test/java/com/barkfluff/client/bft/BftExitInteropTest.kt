@@ -884,8 +884,8 @@ class BftExitInteropTest {
     private class MemorySettingsStore : BftProxyManager.BftProxySettingsStore {
         private var settings: BftProxyManager.BftProxyStoredSettings? = null
         override fun read() = settings
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
-            settings = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled)
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
+            settings = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled, others)
         }
         override fun clear() { settings = null }
     }

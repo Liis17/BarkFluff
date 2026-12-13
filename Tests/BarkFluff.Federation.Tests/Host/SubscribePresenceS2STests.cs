@@ -6,7 +6,6 @@ using BarkFluff.Federation.Services;
 using BarkFluff.Federation.Tests.Infrastructure;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Federation;
-using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Onliner;
 using BarkFluff.Proto.Users;
@@ -83,16 +82,13 @@ public class SubscribePresenceS2STests
             users.Object,
             messages.Object,
             onliner.Object,
-            context,
+            new OriginBlocklist(context),
             new FederationSwitch(configuration),
             registry,
             new PresenceOptions(configuration),
-            new FakeFetchFileRateLimiter(),
-            Mock.Of<FilesServerApi.FilesServerApiClient>(),
             new FakeTypingRateLimiter(),
             new TypingValidationCache(new PresenceOptions(configuration)),
             new MetricsCollector(),
-            new FakeChatCreatedQuotaLimiter(),
             NullLogger<FederationS2SApiHandler>.Instance);
 
         return new Harness(service, context, messages, users, onliner, registry);

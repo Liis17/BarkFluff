@@ -13,6 +13,7 @@
 - Сообщения от бота проходят через `MessagesServerApi.SendMessageServer`; Messages проверяет членство в чате и запрещает обычному боту первым начинать личный диалог. Та же серверная граница проверяет авторство при правке и удалении.
 - Bots принимает `NewMessageEvent`, сохраняет подходящие обновления в `BotUpdates` и публикует сигнал для локальных обработчиков запросов. Любой инстанс после сигнала читает уже сохранённое обновление.
 - `getUpdates(offset)` подтверждает сохранённые записи с меньшим ID. Redis не допускает более одного активного polling-потребителя на бота и хранит общий для инстансов лимит запросов.
+- gRPC `SubscribeUpdates(offset)` подтверждает только записи с ID меньше входного offset, затем передаёт updates с этого ID по возрастанию. Клиент подтверждает доставку последующим offset; сбой записи не продвигает подтверждение недоставленного update. `BotUpdatesStreamService` создаёт отдельный короткий DI scope для каждого чтения и подтверждения, чтобы `BotsContext` не жил во время записи в stream или ожидания нового update.
 - `SystemBotsSeeder` создаёт встроенных `@botfather` и `@barkfluffnotifier`; логика BotFather находится в `Services/BotFather/`, уведомлений о входе — в `Consumers/LoginNotificationConsumer.cs`.
 
 ## Хранение и жизненный цикл
@@ -23,6 +24,6 @@
 
 Для загрузки файлов бот вызывает Files server API и подчиняется квоте ботов; `getFile` возвращает временную ссылку вместо прямого доступа к произвольному ID вложения. Настройки находятся в Settings, ServiceId 14: `RunSettings`, `BotsDb`, `Redis`, а также адреса/токены Users, Messages, Files и Identity.
 
-Источники: `Host/BotsExternalApiService.cs`, `Host/BotsServerApiService.cs`, `Host/Http/BotApiEndpoints.cs`, `Services/BotAccessValidator.cs`, `Persistence/BotsContext.cs`, `Persistence/Services/BotUpdatesStorage.cs`, `Consumers/BotUpdateSignalConsumer.cs`. Тесты: `Tests/BarkFluff.Bots.Tests` (путь от корня репозитория).
+Источники: `Host/BotsExternalApiService.cs`, `Services/BotUpdatesStreamService.cs`, `Host/BotsServerApiService.cs`, `Host/Http/BotApiEndpoints.cs`, `Services/BotAccessValidator.cs`, `Persistence/BotsContext.cs`, `Persistence/Services/BotUpdatesStorage.cs`, `Consumers/BotUpdateSignalConsumer.cs`. Тесты: `Tests/BarkFluff.Bots.Tests` (путь от корня репозитория).
 
 Связанные сервисы: [[Backend/Users]], [[Backend/Messages]], [[Backend/Files]], [[Backend/Identity]], [[Backend/Settings]].

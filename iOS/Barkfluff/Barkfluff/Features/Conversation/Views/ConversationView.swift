@@ -29,6 +29,7 @@ struct ConversationView: View {
     @State private var inputAreaHeight: CGFloat = 0
 
     @Environment(\.locale) private var locale
+    @AppStorage(LastSeenFormat.preferenceKey) private var lastSeenFormat: LastSeenFormat = .relative
 
     // Для просмотра медиа
     @State private var selectedMediaAttachment: MessageAttachment?
@@ -266,43 +267,10 @@ struct ConversationView: View {
 
     @ViewBuilder
     private var onlineStatusText: some View {
-        if let status = viewModel?.otherUserOnlineStatus {
-            switch status {
-            case .online:
-                Text("conversation.status.online")
-                    .font(.caption2)
-                    .foregroundStyle(.green)
-            case .offline(let lastSeen):
-                if let lastSeen {
-                    Text("conversation.status.last_seen \(formatLastSeen(lastSeen))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("conversation.status.offline")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            case .unknown:
-                EmptyView()
-            }
-        }
-    }
-
-    private func formatLastSeen(_ date: Date) -> String {
-        let calendar = Calendar.current
-
-        if calendar.isDateInToday(date) {
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.dateFormat = "HH:mm"
-            return String(localized: "conversation.status.last_seen.today \(formatter.string(from: date))")
-        } else if calendar.isDateInYesterday(date) {
-            return String(localized: "conversation.status.last_seen.yesterday")
-        } else {
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.dateFormat = "d MMM"
-            return formatter.string(from: date)
+        if let status = viewModel?.otherUserOnlineStatus, status != .unknown {
+            Text(status.displayText(in: locale, lastSeenFormat: lastSeenFormat))
+                .font(.caption2)
+                .foregroundStyle(status.isOnline ? Color.green : Color.secondary)
         }
     }
 

@@ -71,6 +71,8 @@ public class CreatePrivateChatCommandHandler : IRequestHandler<CreatePrivateChat
             new GetByIdRequest { UserId = request.PeerUserId },
             cancellationToken: cancellationToken);
         UserAccountStatusGuard.EnsureActive(peer.User.AccountStatus);
+        await PrivacyPermissionGuard.EnsureAllowedAsync(
+            _usersClient, _userContext.UserId, request.PeerUserId, settings => settings.PrivateChatPermission, cancellationToken);
 
         var creation = await _chatsStorage.CreatePrivateChat(
             _userContext.UserId,

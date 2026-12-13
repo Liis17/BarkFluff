@@ -58,10 +58,11 @@ public class EncryptedMessagesStorage(MessagesContext context)
             var latest = await context.EncryptedMessages
                 .Where(x => x.ChatId == chatId)
                 .OrderByDescending(m => m.SentAt)
+                .ThenByDescending(m => m.Id)
                 .Take(count)
                 .ToListAsync();
 
-            return latest.OrderBy(m => m.SentAt).ToList();
+            return latest.OrderBy(m => m.SentAt).ThenBy(m => m.Id).ToList();
         }
 
         var reference = await context.EncryptedMessages
@@ -77,8 +78,10 @@ public class EncryptedMessagesStorage(MessagesContext context)
         if (offsetBefore > 0)
         {
             var before = await context.EncryptedMessages
-                .Where(x => x.ChatId == chatId && x.SentAt < reference.SentAt)
+                .Where(x => x.ChatId == chatId &&
+                    (x.SentAt < reference.SentAt || (x.SentAt == reference.SentAt && x.Id < reference.Id)))
                 .OrderByDescending(m => m.SentAt)
+                .ThenByDescending(m => m.Id)
                 .Take(Math.Min(offsetBefore, MaxOffset))
                 .ToListAsync();
 
@@ -90,15 +93,17 @@ public class EncryptedMessagesStorage(MessagesContext context)
         if (offsetAfter > 0)
         {
             var after = await context.EncryptedMessages
-                .Where(x => x.ChatId == chatId && x.SentAt > reference.SentAt)
+                .Where(x => x.ChatId == chatId &&
+                    (x.SentAt > reference.SentAt || (x.SentAt == reference.SentAt && x.Id > reference.Id)))
                 .OrderBy(m => m.SentAt)
+                .ThenBy(m => m.Id)
                 .Take(Math.Min(offsetAfter, MaxOffset))
                 .ToListAsync();
 
             result.AddRange(after);
         }
 
-        return result.OrderBy(m => m.SentAt).ToList();
+        return result.OrderBy(m => m.SentAt).ThenBy(m => m.Id).ToList();
     }
 
     public async Task<EncryptedMessage> EditAsync(

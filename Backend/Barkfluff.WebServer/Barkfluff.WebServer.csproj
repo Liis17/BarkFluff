@@ -17,6 +17,7 @@
     <None Remove="files\install.sh" />
     <None Remove="files\installbeta.sh" />
     <None Remove="files\linkpreview.png" />
+    <None Remove="files\selfhosted\*" />
     <None Remove="html\legal\account-deletion.html" />
     <None Remove="html\legal\ACCOUNT_DELETION.md" />
     <None Remove="html\legal\encryption.html" />
@@ -69,6 +70,9 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="files\site-landing.js">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="files\selfhosted\*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="html\about.html">

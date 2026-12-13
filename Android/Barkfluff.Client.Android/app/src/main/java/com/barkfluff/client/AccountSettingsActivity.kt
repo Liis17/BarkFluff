@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityAccountSettingsBinding
@@ -18,10 +21,7 @@ import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.utils.AvatarLoader
-import com.barkfluff.client.utils.showImeAware
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.yalantis.ucrop.UCrop
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -42,13 +42,18 @@ class AccountSettingsActivity : AppCompatActivity() {
         private const val TAG = "AccountSettingsActivity"
     }
 
-    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    private var saving = false
+
+    private val pickMedia = AppLockGate.registerActivityResult(this, ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             startUCrop(uri)
         }
     }
 
-    private val ucropLauncher = registerForActivityResult(
+    private val ucropLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -63,15 +68,21 @@ class AccountSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityAccountSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 
         setupToolbar()
         setupClickListeners()
-        updateUI()
+        loadAvatar()
     }
 
     private fun setupToolbar() {
@@ -85,65 +96,16 @@ class AccountSettingsActivity : AppCompatActivity() {
             pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
 
-        binding.itemFirstName.setOnClickListener {
-            showEditDialog(getString(R.string.account_first_name), globalParam.firstName) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeName(newValue, globalParam.lastName)
-                    if (result.isSuccess) {
-                        globalParam.firstName = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
+        with(binding) {
+            textFirstName.setText(globalParam.firstName)
+            textLastName.setText(globalParam.lastName)
+            textUsername.setText(globalParam.userName)
+            textBio.setText(globalParam.description)
+            listOf(textFirstName, textLastName, textUsername, textBio).forEach { field ->
+                field.doAfterTextChanged { updateSaveButton() }
             }
-        }
-
-        binding.itemLastName.setOnClickListener {
-            showEditDialog(getString(R.string.account_last_name), globalParam.lastName, allowEmpty = true) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeName(globalParam.firstName, newValue)
-                    if (result.isSuccess) {
-                        globalParam.lastName = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-
-        binding.itemUsername.setOnClickListener {
-            showEditDialog(getString(R.string.account_username), globalParam.userName) { newValue ->
-                lifecycleScope.launch {
-                    val checkResult = userDirectoryGateway.checkUsername(newValue)
-                    if (checkResult.isSuccess && checkResult.getOrNull() == false) {
-                        val result = userProfileGateway.changeUsername(newValue)
-                        if (result.isSuccess) {
-                            globalParam.userName = newValue
-                            updateUI()
-                        } else {
-                            Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, R.string.account_username_taken, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-
-        binding.itemBio.setOnClickListener {
-            showEditDialog(getString(R.string.account_bio), globalParam.description, allowEmpty = true) { newValue ->
-                lifecycleScope.launch {
-                    val result = userProfileGateway.changeBio(newValue)
-                    if (result.isSuccess) {
-                        globalParam.description = newValue
-                        updateUI()
-                    } else {
-                        Toast.makeText(this@AccountSettingsActivity, getString(R.string.settings_error_detail, result.exceptionOrNull()?.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
+            buttonSave.setOnClickListener { saveProfile() }
+            updateSaveButton()
         }
 
         binding.buttonLogout.setOnClickListener {
@@ -158,14 +120,6 @@ class AccountSettingsActivity : AppCompatActivity() {
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show()
         }
-    }
-
-    private fun updateUI() {
-        binding.textFirstName.text = globalParam.firstName
-        binding.textLastName.text = globalParam.lastName
-        binding.textUsername.text = getString(R.string.register_username_format, globalParam.userName)
-        binding.textBio.text = globalParam.description.ifBlank { getString(R.string.not_specified) }
-        loadAvatar()
     }
 
     private fun loadAvatar() {
@@ -207,31 +161,57 @@ class AccountSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEditDialog(title: String, currentValue: String, allowEmpty: Boolean = false, onSave: (String) -> Unit) {
-        val inputLayout = TextInputLayout(this).apply {
-            setPadding(
-                resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width) / 3,
-                0,
-                resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width) / 3,
-                0
+    private fun updateSaveButton() = with(binding) {
+        val first = textFirstName.text.toString().trim()
+        val username = textUsername.text.toString().trim()
+        buttonSave.isEnabled = !saving && first.isNotEmpty() && username.isNotEmpty() && (
+            first != globalParam.firstName || textLastName.text.toString().trim() != globalParam.lastName ||
+                username != globalParam.userName || textBio.text.toString().trim() != globalParam.description
             )
-        }
-        val editText = TextInputEditText(inputLayout.context).apply {
-            setText(currentValue)
-        }
-        inputLayout.addView(editText)
+    }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(inputLayout)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                val newValue = editText.text?.toString()?.trim() ?: ""
-                if ((allowEmpty || newValue.isNotEmpty()) && newValue != currentValue) {
-                    onSave(newValue)
+    private fun saveProfile() {
+        val first = binding.textFirstName.text.toString().trim()
+        val last = binding.textLastName.text.toString().trim()
+        val username = binding.textUsername.text.toString().trim()
+        val bio = binding.textBio.text.toString().trim()
+        saving = true
+        updateSaveButton()
+        lifecycleScope.launch {
+            try {
+                if (username != globalParam.userName) {
+                    if (userDirectoryGateway.checkUsername(username).getOrThrow()) {
+                        binding.textUsername.error = getString(R.string.account_username_taken)
+                        binding.textUsername.requestFocus()
+                        return@launch
+                    }
+                    userProfileGateway.changeUsername(username).getOrThrow()
+                    globalParam.userName = username
                 }
+                if (first != globalParam.firstName || last != globalParam.lastName) {
+                    userProfileGateway.changeName(first, last).getOrThrow()
+                    globalParam.firstName = first
+                    globalParam.lastName = last
+                    loadAvatar()
+                }
+                if (bio != globalParam.description) {
+                    userProfileGateway.changeBio(bio).getOrThrow()
+                    globalParam.description = bio
+                }
+                currentFocus?.clearFocus()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@AccountSettingsActivity,
+                    getString(R.string.settings_error_detail, error.message.orEmpty()),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                saving = false
+                updateSaveButton()
             }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .showImeAware()
+        }
     }
 
     private fun startUCrop(uri: Uri) {
@@ -282,7 +262,7 @@ class AccountSettingsActivity : AppCompatActivity() {
                                 globalParam.picturePreviewUrl = userData.profilePicturePreviewUrl
                                 globalParam.profilePictureUrl = userData.profilePictureUrl
                             }
-                            updateUI()
+                            loadAvatar()
                             Toast.makeText(this@AccountSettingsActivity, R.string.account_avatar_updated, Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(this@AccountSettingsActivity, R.string.account_avatar_set_error, Toast.LENGTH_SHORT).show()

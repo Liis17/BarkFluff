@@ -202,6 +202,43 @@ public enum Barkfluff_Identity_LoginNotificationChannel: SwiftProtobuf.Enum, Swi
 
 }
 
+public struct Barkfluff_Identity_SetAccountRestrictionServerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var userID: Int64 = 0
+
+  public var action: Barkfluff_Users_AccountRestrictionAction = .unspecified
+
+  public var reason: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Barkfluff_Identity_SetAccountRestrictionServerResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var restriction: Barkfluff_Users_AccountRestrictionInfo {
+    get {_restriction ?? Barkfluff_Users_AccountRestrictionInfo()}
+    set {_restriction = newValue}
+  }
+  /// Returns true if `restriction` has been explicitly set.
+  public var hasRestriction: Bool {self._restriction != nil}
+  /// Clears the value of `restriction`. Subsequent reads from it will return its default value.
+  public mutating func clearRestriction() {self._restriction = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _restriction: Barkfluff_Users_AccountRestrictionInfo? = nil
+}
+
 public struct Barkfluff_Identity_CreateSessionForUserServerRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1273,12 +1310,47 @@ public struct Barkfluff_Identity_CompleteAuthChallengeResponse: Sendable {
 
   public var errorCode: String = String()
 
+  public var accountRestriction: Barkfluff_Identity_IdentityAccountRestrictionInfo {
+    get {_accountRestriction ?? Barkfluff_Identity_IdentityAccountRestrictionInfo()}
+    set {_accountRestriction = newValue}
+  }
+  /// Returns true if `accountRestriction` has been explicitly set.
+  public var hasAccountRestriction: Bool {self._accountRestriction != nil}
+  /// Clears the value of `accountRestriction`. Subsequent reads from it will return its default value.
+  public mutating func clearAccountRestriction() {self._accountRestriction = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _session: Barkfluff_Identity_AuthResponse? = nil
   fileprivate var _securityProof: Barkfluff_Identity_AuthChallengeReference? = nil
+  fileprivate var _accountRestriction: Barkfluff_Identity_IdentityAccountRestrictionInfo? = nil
+}
+
+public struct Barkfluff_Identity_IdentityAccountRestrictionInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var status: Barkfluff_Users_AccountStatus = .active
+
+  public var reason: String = String()
+
+  public var deletionScheduledAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_deletionScheduledAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_deletionScheduledAt = newValue}
+  }
+  /// Returns true if `deletionScheduledAt` has been explicitly set.
+  public var hasDeletionScheduledAt: Bool {self._deletionScheduledAt != nil}
+  /// Clears the value of `deletionScheduledAt`. Subsequent reads from it will return its default value.
+  public mutating func clearDeletionScheduledAt() {self._deletionScheduledAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _deletionScheduledAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public struct Barkfluff_Identity_GetSecuritySettingsRequest: Sendable {
@@ -1519,6 +1591,80 @@ extension Barkfluff_Identity_AuthChallengeState: SwiftProtobuf._ProtoNameProvidi
 
 extension Barkfluff_Identity_LoginNotificationChannel: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0LOGIN_NOTIFICATION_CHANNEL_UNSPECIFIED\0\u{1}LOGIN_NOTIFICATION_CHANNEL_EMAIL\0\u{1}LOGIN_NOTIFICATION_CHANNEL_TELEGRAM\0")
+}
+
+extension Barkfluff_Identity_SetAccountRestrictionServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetAccountRestrictionServerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}user_id\0\u{1}action\0\u{1}reason\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.userID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.reason) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.userID != 0 {
+      try visitor.visitSingularInt64Field(value: self.userID, fieldNumber: 1)
+    }
+    if self.action != .unspecified {
+      try visitor.visitSingularEnumField(value: self.action, fieldNumber: 2)
+    }
+    if !self.reason.isEmpty {
+      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Identity_SetAccountRestrictionServerRequest, rhs: Barkfluff_Identity_SetAccountRestrictionServerRequest) -> Bool {
+    if lhs.userID != rhs.userID {return false}
+    if lhs.action != rhs.action {return false}
+    if lhs.reason != rhs.reason {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Identity_SetAccountRestrictionServerResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetAccountRestrictionServerResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}restriction\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._restriction) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._restriction {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Identity_SetAccountRestrictionServerResponse, rhs: Barkfluff_Identity_SetAccountRestrictionServerResponse) -> Bool {
+    if lhs._restriction != rhs._restriction {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
 }
 
 extension Barkfluff_Identity_CreateSessionForUserServerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -3508,7 +3654,7 @@ extension Barkfluff_Identity_CompleteAuthChallengeRequest: SwiftProtobuf.Message
 
 extension Barkfluff_Identity_CompleteAuthChallengeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CompleteAuthChallengeResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}session\0\u{3}security_proof\0\u{3}recovery_codes\0\u{3}error_code\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}session\0\u{3}security_proof\0\u{3}recovery_codes\0\u{3}error_code\0\u{3}account_restriction\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3521,6 +3667,7 @@ extension Barkfluff_Identity_CompleteAuthChallengeResponse: SwiftProtobuf.Messag
       case 3: try { try decoder.decodeSingularMessageField(value: &self._securityProof) }()
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.recoveryCodes) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._accountRestriction) }()
       default: break
       }
     }
@@ -3546,6 +3693,9 @@ extension Barkfluff_Identity_CompleteAuthChallengeResponse: SwiftProtobuf.Messag
     if !self.errorCode.isEmpty {
       try visitor.visitSingularStringField(value: self.errorCode, fieldNumber: 5)
     }
+    try { if let v = self._accountRestriction {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3555,6 +3705,51 @@ extension Barkfluff_Identity_CompleteAuthChallengeResponse: SwiftProtobuf.Messag
     if lhs._securityProof != rhs._securityProof {return false}
     if lhs.recoveryCodes != rhs.recoveryCodes {return false}
     if lhs.errorCode != rhs.errorCode {return false}
+    if lhs._accountRestriction != rhs._accountRestriction {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Barkfluff_Identity_IdentityAccountRestrictionInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".IdentityAccountRestrictionInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}status\0\u{1}reason\0\u{3}deletion_scheduled_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.status) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.reason) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._deletionScheduledAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.status != .active {
+      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 1)
+    }
+    if !self.reason.isEmpty {
+      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 2)
+    }
+    try { if let v = self._deletionScheduledAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Barkfluff_Identity_IdentityAccountRestrictionInfo, rhs: Barkfluff_Identity_IdentityAccountRestrictionInfo) -> Bool {
+    if lhs.status != rhs.status {return false}
+    if lhs.reason != rhs.reason {return false}
+    if lhs._deletionScheduledAt != rhs._deletionScheduledAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

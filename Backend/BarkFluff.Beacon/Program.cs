@@ -43,12 +43,13 @@ public class Program
         builder.Services.AddHostedService<ServerRegistrationService>();
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 
         // Гейдж со временем старта сервиса — позволяет админке вычислять uptime.
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
         startupMetrics.Set("navigator_registration_healthy", 0);
 
         if (app.Environment.IsDevelopment())

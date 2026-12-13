@@ -16,10 +16,14 @@ using Shared.Queue.Messages;
 public class MessageQueueSender
 {
     private readonly IPublishEndpoint _publishEndpoint;
+    private readonly bool _reliablePushEnabled;
 
-    public MessageQueueSender(IPublishEndpoint publishEndpoint)
+    public MessageQueueSender(
+        IPublishEndpoint publishEndpoint,
+        Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         _publishEndpoint = publishEndpoint;
+        _reliablePushEnabled = bool.TryParse(configuration?["Messages:ReliablePushEnabled"], out var enabled) && enabled;
     }
 
     public async Task SendMessage(Message message, Guid chatId, List<long> chatMembers, Dictionary<string, UploadFileInfo>? filesInfoMap = null)
@@ -36,6 +40,8 @@ public class MessageQueueSender
         return new NewMessageEvent
         {
             EventId = Guid.NewGuid(),
+            PushDeliveryVersion = _reliablePushEnabled ? 1 : 0,
+            LocalOriginAt = DateTimeOffset.UtcNow,
             ChatId = chatId,
             ChatMembers = chatMembers,
             Message = message.ToGrpc(filesInfoMap).ToByteArray()
@@ -60,6 +66,8 @@ public class MessageQueueSender
         var newMessageEvent = new NewMessageEvent
         {
             EventId = Guid.NewGuid(),
+            PushDeliveryVersion = _reliablePushEnabled ? 1 : 0,
+            LocalOriginAt = DateTimeOffset.UtcNow,
             ChatId = chatId,
             ChatMembers = localChatMembers,
             Message = message.ToGrpc().ToByteArray(),
@@ -120,6 +128,8 @@ public class MessageQueueSender
         return new NewMessageEvent
         {
             EventId = Guid.NewGuid(),
+            PushDeliveryVersion = _reliablePushEnabled ? 1 : 0,
+            LocalOriginAt = DateTimeOffset.UtcNow,
             ReplyToFederatedMessageId = replyToFederatedMessageId,
             ChatId = chatId,
             ChatMembers = localChatMembers,
@@ -257,5 +267,15 @@ public class MessageQueueSender
         };
 
         await _publishEndpoint.Publish(hiddenEvent);
+    }
+
+    /// <summary>
+    /// Публикация состояния списка чата из outbox (см. ChatListStateChangedEvent). Запись создаётся
+    /// вместе с изменением участника в ChatsStorage, поэтому публиковать её напрямую нельзя.
+    /// </summary>
+    public Task PublishChatListStateOutbox(ChatListStateChangedEvent message, Guid eventId, CancellationToken cancellationToken)
+    {
+        return _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = eventId,
+            cancellationToken);
     }
 }

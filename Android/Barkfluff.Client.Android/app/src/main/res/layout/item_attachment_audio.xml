@@ -29,7 +29,7 @@
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:background="@drawable/background_color_indicator"
-                android:src="@drawable/ic_play_arrow"
+                android:src="@drawable/icon_play"
                 android:contentDescription="@string/cd_play"
                 android:scaleType="center"
                 android:padding="8dp" />
@@ -41,20 +41,24 @@
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:background="@drawable/background_color_indicator"
-                android:src="@drawable/ic_download"
+                android:src="@drawable/icon_download"
                 android:contentDescription="@string/cd_download"
                 android:scaleType="center"
                 android:padding="8dp"
                 android:visibility="gone" />
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/downloadProgressBar"
+                style="@style/TransferRing.Download" />
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/outgoingUploadProgress"
+                style="@style/TransferRing"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="center"
                 android:indeterminate="true"
                 android:visibility="gone"
-                app:indicatorSize="44dp"
                 app:trackThickness="3dp" />
 
         </FrameLayout>
@@ -99,18 +103,6 @@
         </LinearLayout>
 
     </LinearLayout>
-
-    <!-- Прогресс бар для скачивания -->
-    <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/downloadProgressBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:max="100"
-        android:progress="0"
-        android:visibility="gone"
-        app:trackThickness="4dp"
-        tools:visibility="visible" />
 
     <!-- Таймлайн воспроизведения (SeekBar) -->
     <SeekBar

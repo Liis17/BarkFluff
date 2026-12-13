@@ -40,5 +40,16 @@ public class ListByIdsCommandHandlerTests : IAsyncDisposable
         result.Users.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Handle_DoesNotExposeDraftProfiles()
+    {
+        var draft = await _h.SeedUser(username: "unconfirmed", isDraft: true);
+        var handler = new ListByIdsCommandHandler(_h.UsersStorage, TestHelper.CreateLogger<ListByIdsCommandHandler>());
+
+        var result = await handler.Handle(new ListByIdsCommand { Ids = [draft.Id] }, CancellationToken.None);
+
+        result.Users.Should().BeEmpty();
+    }
+
     public ValueTask DisposeAsync() => _h.DbContext.DisposeAsync();
 }

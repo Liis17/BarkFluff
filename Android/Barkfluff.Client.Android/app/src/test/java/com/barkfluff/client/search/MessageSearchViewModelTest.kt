@@ -1,6 +1,8 @@
 package com.barkfluff.client.search
 
 import androidx.lifecycle.SavedStateHandle
+import com.barkfluff.client.NetworkAvailability
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.domain.gateway.MessageSearchGateway
 import com.barkfluff.client.domain.model.MessageSearchAuthor
 import com.barkfluff.client.domain.model.MessageSearchHit
@@ -21,6 +23,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,7 +44,7 @@ class MessageSearchViewModelTest {
 
     @Test fun authorFilterSearchesWithoutTextOnlyOnMessagesTab() = runTest(dispatcher) {
         val gateway = FakeGateway()
-        val vm = MessageSearchViewModel(gateway, SavedStateHandle())
+        val vm = viewModel(gateway)
         vm.setAuthor(MessageSearchAuthor(userId = 7, name = "Анна"))
         advanceUntilIdle()
         assertEquals(0, gateway.requests.size)
@@ -52,7 +57,7 @@ class MessageSearchViewModelTest {
 
     @Test fun typingDebouncesAndOnlySearchesLatestText() = runTest(dispatcher) {
         val gateway = FakeGateway()
-        val vm = MessageSearchViewModel(gateway, SavedStateHandle())
+        val vm = viewModel(gateway)
         vm.onTabChanged(SearchTab.Messages)
         vm.onQueryChanged("старый")
         advanceTimeBy(200)
@@ -67,7 +72,7 @@ class MessageSearchViewModelTest {
             if (query.cursor == null) listOf(hit(1)) else listOf(hit(1), hit(2)),
             if (query.cursor == null) cursor else null,
         )) }
-        val vm = MessageSearchViewModel(gateway, SavedStateHandle())
+        val vm = viewModel(gateway)
         vm.onTabChanged(SearchTab.Messages)
         vm.onQueryChanged("отчёт")
         advanceUntilIdle()
@@ -91,7 +96,7 @@ class MessageSearchViewModelTest {
                 else -> Result.success(MessageSearchPage(listOf(hit(1)), MessageSearchCursor(1, 0, 1)))
             }
         }
-        val vm = MessageSearchViewModel(gateway, SavedStateHandle())
+        val vm = viewModel(gateway)
         vm.onTabChanged(SearchTab.Messages)
         vm.onQueryChanged("старый")
         advanceUntilIdle()
@@ -107,13 +112,16 @@ class MessageSearchViewModelTest {
 
     @Test fun restoresRemoteAuthorDatesAndAttachmentFilters() = runTest(dispatcher) {
         val saved = SavedStateHandle()
-        val original = MessageSearchViewModel(FakeGateway(), saved)
+        val original = viewModel(FakeGateway(), savedState = saved)
         original.setAuthor(MessageSearchAuthor(userUuid = "9f78b089-6015-45d6-bdaf-ef405d43e7b7", name = "Олег"))
         original.setDates(20000, 20002)
         original.setAttachments(SearchAttachmentPresence.With, setOf(Shared.MessageAttachmentType.IMAGE))
         original.onTabChanged(SearchTab.Messages)
         advanceUntilIdle()
-        val restored = MessageSearchViewModel(FakeGateway(), SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+        val restored = viewModel(
+            FakeGateway(),
+            SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }),
+        )
         advanceUntilIdle()
         assertEquals(original.uiState.value.filters, restored.uiState.value.filters)
         assertEquals(SearchTab.Messages, restored.uiState.value.tab)
@@ -122,13 +130,143 @@ class MessageSearchViewModelTest {
         assertTrue(restored.uiState.value.filters.attachmentTypes.isEmpty())
     }
 
-    @Test fun unsupportedNodeShowsErrorInsteadOfEmptyResults() = runTest(dispatcher) {
-        val vm = MessageSearchViewModel(FakeGateway { Result.failure(MessageSearchUnavailableException()) }, SavedStateHandle())
+    @Test fun unsupportedNodeFallsBackToSavedMessages() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(MessageSearchPage(listOf(hit(42)), null)) }
+        val vm = viewModel(FakeGateway { Result.failure(MessageSearchUnavailableException()) }, offline = offline)
         vm.onTabChanged(SearchTab.Messages)
         vm.onQueryChanged("текст")
         advanceUntilIdle()
-        assertEquals(SearchPhase.Error, vm.uiState.value.phase)
-        assertTrue(vm.uiState.value.isUnavailable)
+        assertEquals(SearchPhase.Results, vm.uiState.value.phase)
+        assertTrue(vm.uiState.value.isLocalScope)
+        assertEquals(listOf(42L), vm.uiState.value.hits.map { it.messageId })
+    }
+
+    @Test fun localScopeIsPublishedBeforeAnOnlineRpcFallbackStarts() = runTest(dispatcher) {
+        lateinit var vm: MessageSearchViewModel
+        var localStartedInLocalScope = false
+        val offline = FakeOfflineSearch { query ->
+            localStartedInLocalScope = vm.uiState.value.isLocalScope
+            Result.success(MessageSearchPage(listOf(hit(42)), null))
+        }
+        vm = viewModel(FakeGateway { Result.failure(MessageSearchUnavailableException()) }, offline = offline)
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("local fallback")
+        advanceUntilIdle()
+
+        assertTrue(localStartedInLocalScope)
+        assertEquals(listOf(42L), vm.uiState.value.hits.map { it.messageId })
+    }
+
+    @Test fun losingPrivateKeyRemovesPrivateHitsAndKeepsPublicMatches() = runTest(dispatcher) {
+        val public = hit(1)
+        val private = hit(2).copy(isPrivateChat = true, privateKeyEpoch = 7L)
+        val offline = FakeOfflineSearch {
+            Result.success(MessageSearchPage(listOf(public, private), null))
+        }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("match")
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L), vm.uiState.value.hits.map { it.messageId })
+
+        offline.privateKeyAvailable = false
+        offline.privateKeyChanges.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(1L), vm.uiState.value.hits.map { it.messageId })
+        assertEquals(SearchPhase.Results, vm.uiState.value.phase)
+    }
+
+    @Test fun cacheMutationBetweenLocalScanAndPublishRetriesWithoutShowingStaleHits() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(MessageSearchPage(listOf(hit(1)), null)) }
+        offline.afterSearch = {
+            offline.revision++
+            offline.result = { Result.success(MessageSearchPage(listOf(hit(2)), null)) }
+            offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+            offline.afterSearch = null
+        }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("mutation")
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L), vm.uiState.value.hits.map { it.messageId })
+        offline.revision++
+        offline.result = { Result.success(MessageSearchPage(listOf(hit(3)), null)) }
+        offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+        advanceUntilIdle()
+        assertEquals(listOf(3L), vm.uiState.value.hits.map { it.messageId })
+    }
+
+    @Test fun emptyLocalResultsRemainPendingUntilTheSavedIndexIsBackfilled() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch().apply { isIndexing = true }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("missing")
+        advanceUntilIdle()
+
+        assertEquals(SearchPhase.Empty, vm.uiState.value.phase)
+        assertTrue(vm.uiState.value.hits.isEmpty())
+        assertTrue(!vm.uiState.value.isIndexing)
+        assertEquals(1, offline.backfillBatches)
+    }
+
+    @Test fun noNetworkSearchesSavedMessagesAndNetworkRecoveryRestoresRemoteSearch() = runTest(dispatcher) {
+        val gateway = FakeGateway()
+        val offline = FakeOfflineSearch { Result.success(MessageSearchPage(listOf(hit(42)), null)) }
+        val availability = MutableStateFlow(NetworkAvailability.NONE)
+        val vm = viewModel(gateway, offline = offline, availability = availability)
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("текст")
+        advanceUntilIdle()
+
+        assertTrue(gateway.requests.isEmpty())
+        assertEquals(listOf(42L), vm.uiState.value.hits.map { it.messageId })
+        assertTrue(vm.uiState.value.isLocalScope)
+
+        availability.value = NetworkAvailability.LOCAL
+        advanceUntilIdle()
+        assertEquals(1, gateway.requests.size)
+        assertEquals(SearchPhase.Results, vm.uiState.value.phase)
+        assertTrue(!vm.uiState.value.isLocalScope)
+    }
+
+    @Test fun scopeAndPrivateKeyChangesReplaceLocalResults() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(MessageSearchPage(listOf(hit(1)), null)) }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("first")
+        advanceUntilIdle()
+        assertEquals(listOf(1L), vm.uiState.value.hits.map { it.messageId })
+
+        offline.result = { Result.success(MessageSearchPage(listOf(hit(2)), null)) }
+        offline.changeScope(CacheScope("server|2"))
+        advanceUntilIdle()
+        assertEquals(listOf(2L), vm.uiState.value.hits.map { it.messageId })
+
+        offline.result = { Result.success(MessageSearchPage(listOf(hit(4)), null)) }
+        offline.privateKeyChanges.tryEmit(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(4L), vm.uiState.value.hits.map { it.messageId })
+    }
+
+    @Test fun cancelledLocalSearchCannotPublishAfterTheQueryChanges() = runTest(dispatcher) {
+        val latePage = CompletableDeferred<Result<MessageSearchPage>>()
+        val offline = FakeOfflineSearch { query ->
+            if (query.text == "old") withContext(NonCancellable) { latePage.await() }
+            else Result.success(MessageSearchPage(listOf(hit(80)), null))
+        }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.onTabChanged(SearchTab.Messages)
+        vm.onQueryChanged("old")
+        advanceTimeBy(301)
+        runCurrent()
+        vm.onQueryChanged("new")
+        advanceTimeBy(301)
+        runCurrent()
+        latePage.complete(Result.success(MessageSearchPage(listOf(hit(2)), null)))
+        advanceUntilIdle()
+        assertEquals(listOf(80L), vm.uiState.value.hits.map { it.messageId })
     }
 
     @Test fun selectedDatesCoverWholeLocalDaysAcrossDst() {
@@ -150,6 +288,61 @@ class MessageSearchViewModelTest {
         override suspend fun search(query: MessageSearchQuery): Result<MessageSearchPage> {
             requests += query
             return handler(query)
+        }
+    }
+
+    private fun viewModel(
+        gateway: MessageSearchGateway,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        offline: FakeOfflineSearch = FakeOfflineSearch(),
+        availability: MutableStateFlow<NetworkAvailability> = MutableStateFlow(NetworkAvailability.INTERNET),
+    ) = MessageSearchViewModel(gateway, savedState, offline, availability)
+
+    private class FakeOfflineSearch(
+        var result: suspend (MessageSearchQuery) -> Result<MessageSearchPage> = {
+            Result.success(MessageSearchPage(emptyList(), null))
+        },
+    ) : MessageSearchLocalGateway {
+        private var scope: CacheScope? = CacheScope("server|1")
+        private val scopeChanges = MutableSharedFlow<CacheScope?>(extraBufferCapacity = 8)
+        override val privateKeyChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        override val messageChanges = MutableSharedFlow<CacheScope>(extraBufferCapacity = 8)
+        val requests = mutableListOf<MessageSearchQuery>()
+        var isIndexing = false
+        var backfillBatches = 0
+        var privateKeyAvailable = true
+        var revision = 0L
+        var afterSearch: (() -> Unit)? = null
+
+        override fun currentScope(): CacheScope? = scope
+        fun scopeForTest(): CacheScope? = scope
+        override fun observeScopeChanges(): Flow<CacheScope?> = scopeChanges
+        override fun isCurrent(scope: CacheScope, result: LocalMessageSearchResult): Boolean =
+            this.scope == scope && result.messageRevision == revision
+        override fun isPrivateHitCurrent(scope: CacheScope, hit: MessageSearchHit): Boolean =
+            this.scope == scope && privateKeyAvailable
+        override fun currentResult(scope: CacheScope, result: LocalMessageSearchResult): LocalMessageSearchResult? =
+            if (!isCurrent(scope, result)) null else result.copy(page = result.page.copy(
+                hits = result.page.hits.filter { !it.isPrivateChat || privateKeyAvailable },
+                nextCursor = if (privateKeyAvailable) result.page.nextCursor else null,
+            ))
+        override suspend fun search(scope: CacheScope, query: MessageSearchQuery): LocalMessageSearchResult {
+            requests += query
+            val page = result(query).getOrThrow()
+            val localResult = LocalMessageSearchResult(page, isIndexing = isIndexing, messageRevision = revision)
+            afterSearch?.invoke()
+            return localResult
+        }
+        override suspend fun backfill(scope: CacheScope): Int {
+            if (!isIndexing) return 0
+            isIndexing = false
+            backfillBatches++
+            return 1
+        }
+        override fun release() = Unit
+        suspend fun changeScope(value: CacheScope?) {
+            scope = value
+            scopeChanges.emit(value)
         }
     }
 

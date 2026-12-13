@@ -18,6 +18,9 @@
     <string name="share_caption_hint">添加说明…</string>
     <string name="share_btn_send">发送</string>
     <string name="share_sent_toast">已发送到 %1$s</string>
+    <string name="share_staging">正在加入发件队列…</string>
+    <string name="share_sent_toast_short">已添加</string>
+    <string name="share_result_uncertain">结果未知。再次发送前请检查发件队列。</string>
     <string name="share_file_count">%1$d 个文件</string>
 
     <!-- Welcome Screen -->
@@ -69,10 +72,7 @@
     <string name="server_list_error_message">请检查网络连接后重试。你仍可在下方手动连接。</string>
     <string name="server_list_retry">重试</string>
     <string name="server_custom_row_title">自有节点</string>
-    <string name="server_custom_row_subtitle">手动输入地址</string>
     <string name="server_custom_address_helper">可填写 https://，也可省略；端口必填，例如 :443。</string>
-    <string name="server_custom_row_collapsed">已折叠</string>
-    <string name="server_custom_row_expanded">已展开</string>
     <string name="server_custom">连接到其他服务器</string>
     <string name="hint_server_address">https://myserver.com:443</string>
     <string name="node_trust_warning">请只连接你信任的节点。你的数据保存在节点所有者处；应用开发者对此不承担责任。</string>
@@ -84,7 +84,6 @@
     <string name="self_hosted_title">你自己的服务器</string>
     <string name="self_hosted_description">部署你自己的 BarkFluff 服务器</string>
     <string name="btn_learn_more_server">了解更多</string>
-    <string name="server_help_hint">公共节点会在连接前进行检查。连接自己的节点时，请输入 Beacon 地址。</string>
     <string name="server_item_name_placeholder">节点名称</string>
     <string name="server_item_description_placeholder">节点描述</string>
 
@@ -239,7 +238,7 @@
     <string name="reset_otp_digit_description">第 %1$d 位，共 6 位</string>
 
     <!-- Chat Screen -->
-    <string name="chat_search_hint">搜索聊天</string>
+    <string name="chat_search_hint">搜索</string>
     <string name="chat_empty_title">这里还空着</string>
     <string name="chat_empty_description">通过搜索找到用户来开始会话</string>
     <string name="btn_new_chat">新建聊天</string>
@@ -279,6 +278,7 @@
     <string name="cd_play">播放</string>
     <string name="cd_download">下载</string>
     <string name="cd_download_file">下载文件</string>
+    <string name="profile_expand_avatar">展开个人资料照片</string>
     <string name="cd_open_file">打开文件</string>
     <string name="cd_attachment">附件</string>
     <string name="cd_remove_background">移除背景</string>
@@ -297,20 +297,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">私密聊天</string>
-    <string name="private_chat_description">基于口令的加密。聊天可在你的所有设备上访问。</string>
-    <string name="secret_chat_description">通过 Signal Protocol 端到端加密，仅绑定对方的一个设备。</string>
-    <string name="encrypted_chat_type">聊天类型</string>
-    <string name="encrypted_chat_type_private">私密</string>
-    <string name="encrypted_chat_type_secret">秘密</string>
-    <string name="encrypted_chat_peer">对方</string>
-    <string name="encrypted_chat_peer_device">对方设备</string>
-    <string name="encrypted_chat_create">创建聊天</string>
-    <string name="encrypted_chat_new_title">新建加密聊天</string>
-    <string name="hint_peer_user_id">用户 ID</string>
-    <string name="hint_passphrase">口令</string>
     <string name="encrypted_chat_passphrase_helper">至少 6 个字符。请通过安全渠道告知对方口令</string>
-    <string name="encrypted_chat_initial_helper">将与邀请一同发送</string>
-    <string name="hint_first_message">第一条消息</string>
     <string name="hint_encrypted_message">加密消息</string>
     <string name="hint_secret_message">秘密消息</string>
 
@@ -330,14 +317,13 @@
 
     <!-- Search -->
     <string name="search_users_hint">搜索用户</string>
+    <string name="search_recent_profiles_title">最近</string>
+    <string name="search_recent_profiles_remove">从最近查看中移除</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_try_different">请尝试其他搜索词</string>
     <string name="search_users_title">搜索用户</string>
     <string name="search_users_prompt_title">你在找谁？</string>
     <string name="search_users_hint_long">请输入名字、姓氏或用户名（至少 3 个字符）</string>
-    <string name="search_private_hint">查找要进行私聊的用户</string>
-    <string name="search_private_title">谁将加入私聊？</string>
-    <string name="search_private_description">选择一位用户开始私聊</string>
     <string name="search_too_short">请输入至少 3 个字符</string>
     <string name="search_loading">正在搜索用户…</string>
     <string name="search_error_title">无法完成搜索</string>
@@ -496,10 +482,13 @@
     <string name="personalization_blur_strength">模糊强度</string>
     <string name="personalization_dim_background">背景变暗</string>
     <string name="personalization_folders">文件夹</string>
-    <string name="personalization_compact_folders">紧凑文件夹</string>
-    <string name="personalization_compact_folders_subtitle">仅显示图标</string>
-    <string name="personalization_folder_tabs_no_outline">移除文件夹描边</string>
-    <string name="personalization_folder_tabs_no_outline_subtitle">仅保留图标和当前文件夹高亮</string>
+    <string name="personalization_folder_tab_style">文件夹标签样式</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">从「全部聊天」中隐藏</string>
     <string name="personalization_exclude_from_all_subtitle">如果聊天属于某个文件夹，则不会显示在「全部聊天」选项卡中</string>
     <string name="personalization_chat_background">聊天背景</string>
@@ -672,9 +661,31 @@
     <string name="group_members_count">%1$d 名成员</string>
 
     <!-- Sticker empty -->
-    <string name="stickers_empty">没有贴纸</string>
-    <string name="stickers_empty_subtitle">尚未添加贴纸包</string>
     <string name="stickers_load_failed">无法加载贴纸</string>
+    <string name="sticker_recent">最近</string>
+    <string name="sticker_add_by_link">通过链接添加</string>
+    <string name="sticker_link_hint">贴纸包链接或短名称</string>
+    <string name="sticker_empty_title">还没有贴纸</string>
+    <string name="sticker_empty_hint">点击聊天中的贴纸打开它的贴纸包，或粘贴贴纸包链接。</string>
+    <string name="sticker_no_matches">没有贴纸</string>
+    <string name="sticker_open_pack">打开贴纸包</string>
+    <string name="sticker_add_pack">添加贴纸包</string>
+    <string name="sticker_remove_pack">移除贴纸包</string>
+    <string name="sticker_copy_link">复制链接</string>
+    <string name="sticker_link_copied">已复制</string>
+    <string name="sticker_pack_added">已添加贴纸包</string>
+    <string name="sticker_pack_removed">已移除贴纸包</string>
+    <string name="sticker_pack_action_failed">无法更改贴纸包</string>
+    <string name="sticker_pack_limit_exceeded">已达到添加贴纸包的数量上限</string>
+    <string name="sticker_pack_not_found">未找到贴纸包</string>
+    <string name="sticker_pack_empty">此贴纸包中没有贴纸</string>
+    <string name="sticker_pack_menu">贴纸包操作</string>
+    <string name="sticker_search_hint">按表情符号或贴纸包名称搜索</string>
+    <string name="sticker_tabs_title">贴纸包标签位置</string>
+    <string name="sticker_tabs_bottom">底部</string>
+    <string name="show_empty_folders">显示空文件夹</string>
+    <string name="sticker_tabs_top">顶部</string>
+    <string name="sticker_tabs_side">左侧</string>
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">回复</string>
@@ -780,6 +791,7 @@
     <string name="security_2fa_setup_title">设置双重验证</string>
     <string name="security_enter_code">输入验证码</string>
     <string name="security_2fa_enabled">双重验证已启用</string>
+    <string name="security_second_factor_required">请先开启应用、邮箱或 Telegram 两步验证</string>
     <string name="security_2fa_email_title">确认邮箱双重验证</string>
     <string name="security_2fa_email_message">验证码已发送到你的邮箱</string>
     <string name="security_2fa_email_enabled">邮箱双重验证已启用</string>
@@ -817,7 +829,6 @@
     <string name="private_chat_invite_decline">拒绝</string>
     <string name="private_chat_invite_prompt">%1$s 邀请你加入私密聊天</string>
     <string name="cd_create_chat">创建聊天</string>
-    <string name="private_chat_password_title">私密聊天</string>
     <string name="private_chat_password_hint">共享密码</string>
     <string name="private_chat_remember_password">在此设备上保存密码</string>
     <string name="private_chat_lock_description">私密聊天</string>
@@ -825,15 +836,21 @@
     <string name="create_group_title">新群组</string>
     <string name="create_group_name_hint">群组名称</string>
     <string name="create_group_name_required">请输入群组名称</string>
-    <string name="create_group_avatar">添加封面</string>
-    <string name="create_group_avatar_selected">已选择封面</string>
-    <string name="create_group_search_members">搜索成员</string>
-    <string name="create_group_members_empty">未选择成员</string>
+    <string name="create_group_avatar">添加群组照片</string>
+    <string name="create_group_username">@%1$s</string>
     <string name="create_group_members_count">已选择：%1$d</string>
+    <string name="create_group_selected_title">已选成员</string>
+    <string name="create_group_select_member">选择成员</string>
+    <string name="create_group_remove_selected_member">移除%1$s</string>
     <string name="create_group_members_required">请至少选择一名成员</string>
     <string name="create_group_confirm">创建</string>
+    <string name="create_group_next">下一步</string>
+    <string name="create_group_members_title">成员</string>
+    <string name="create_group_recent_empty">没有与联系人的最近聊天。请通过搜索查找成员</string>
     <string name="create_group_failed">无法创建群组：%1$s</string>
     <string name="create_group_avatar_failed">无法上传封面</string>
+    <string name="create_group_avatar_missing">封面图片不可用。请重新选择。</string>
+    <string name="create_group_result_uncertain">群组可能已经创建。再次尝试前请检查聊天列表。</string>
     <string name="cd_audio_call">音频通话</string>
     <string name="cd_video_call">视频通话</string>
     <string name="group_info_title">群组信息</string>
@@ -899,6 +916,7 @@
     <string name="call_livekit_connection_error">LiveKit 连接错误</string>
     <string name="call_reconnect_attempt">%1$s。正在重试 %2$d/%3$d…</string>
     <string name="call_reconnect_failed">无法恢复连接</string>
+    <string name="call_process_interrupted">无法恢复通话状态。开始新通话前请先检查聊天。</string>
     <string name="call_participant_default">参与者</string>
     <string name="call_mic_disable">关闭麦克风</string>
     <string name="call_mic_enable">打开麦克风</string>
@@ -944,6 +962,7 @@
     <string name="call_direction_outgoing">呼出</string>
     <string name="call_direction_incoming">呼入</string>
     <string name="call_accept_failed">无法接听通话</string>
+    <string name="call_action_result_uncertain">通话操作结果未知，系统未自动重试。</string>
     <string name="call_server_not_configured">通话服务器未配置</string>
     <string name="call_tile_description_plain">%1$s</string>
     <string name="call_tile_description_video">%1$s，视频已开启</string>
@@ -966,6 +985,11 @@
     <string name="notification_me">我</string>
     <string name="notification_mark_read">标记为已读</string>
     <string name="notification_reply">回复</string>
+    <string name="notification_reply_confirm_title">发送回复？</string>
+    <string name="notification_reply_confirm_message">发送此回复？%1$s</string>
+    <string name="notification_read_confirm_title">将消息标记为已读？</string>
+    <string name="notification_read_confirm_message">将此通知之前的消息标记为已读？</string>
+    <string name="notification_action_confirm">确认</string>
     <string name="notification_reply_hint">消息</string>
     <string name="notification_reply_failed">无法保存回复，请重试。</string>
     <string name="notification_reply_queued">排队中</string>
@@ -992,6 +1016,7 @@
     <string name="message_send_error">发送错误：%1$s</string>
     <string name="message_empty">消息不能为空</string>
     <string name="message_edit_error">编辑错误：%1$s</string>
+    <string name="message_action_requires_network">此操作需要连接到节点。</string>
     <string name="reply_to_author">回复 %1$s</string>
     <string name="delete_message_title">删除消息？</string>
     <string name="delete_message_message">此操作无法撤销。</string>
@@ -1021,9 +1046,14 @@
     <string name="attachment_file">文件</string>
     <string name="attachment_generic">附件</string>
     <string name="messages_empty">暂无消息</string>
+    <string name="chat_offline_no_network">无网络连接</string>
+    <string name="chat_offline_saved_messages">无网络 · 已保存的消息</string>
+    <string name="chat_offline_no_saved_messages">无网络连接，且此聊天没有已保存的消息</string>
+    <string name="chat_local_network_status">无法连接互联网 · 仍可能访问本地节点</string>
+    <string name="chat_local_no_saved_messages">此设备没有保存此聊天的消息。仍可能访问本地节点。</string>
     <string name="chat_folder_empty_short">空</string>
-    <string name="group_member_with_username">%1$s · @%2$s</string>
     <string name="message_upload_progress">%1$d%%</string>
+    <string name="message_waiting_for_network">等待网络</string>
     <string name="message_deleted">消息已删除</string>
     <string name="message_placeholder">消息</string>
     <string name="forwarded_message">转发的消息</string>
@@ -1054,29 +1084,17 @@
     </plurals>
 
     <!-- Encrypted chat flows -->
-    <string name="encrypted_devices_empty">没有带 prekey-bundle 的设备</string>
-    <string name="encrypted_devices_load_failed">无法加载设备：%1$s</string>
-    <string name="encrypted_peer_id_invalid">请输入有效的对方 ID</string>
-    <string name="encrypted_passphrase_too_short">口令至少需要 6 个字符</string>
     <string name="private_chat_created">私密聊天已创建，请等待对方连接。</string>
     <string name="private_chat_existing_opened">已打开现有私密聊天</string>
     <string name="private_chat_create_failed">无法创建聊天：%1$s</string>
-    <string name="secret_initial_message_required">请输入第一条消息</string>
-    <string name="secret_peer_no_devices">对方没有带 prekey-bundle 的设备</string>
     <string name="secret_invite_sent">秘密聊天邀请已发送，等待确认。</string>
     <string name="secret_chat_create_failed">无法创建秘密聊天：%1$s</string>
     <string name="private_invite_accepted_by_peer">对方已接受私密聊天</string>
     <string name="private_invite_declined_by_peer">对方已拒绝私密聊天</string>
-    <string name="secret_chat_confirmed">秘密聊天已确认</string>
-    <string name="secret_chat_declined_by_peer">对方已拒绝秘密聊天</string>
     <string name="private_invite_title">私密聊天邀请</string>
     <string name="private_invite_message">用户 %1$d 邀请你加入私密聊天。请输入共享口令以解密。</string>
-    <string name="secret_invite_title">秘密聊天邀请</string>
-    <string name="secret_invite_message">用户 %1$d（设备 %2$s）想与此设备开始秘密聊天。\n\n使用 Signal Double Ratchet，消息仅在此设备上可见，不会保存到服务器。</string>
     <string name="private_chat_accepted">私密聊天已接受</string>
     <string name="private_chat_accept_failed">无法接受聊天：%1$s</string>
-    <string name="secret_chat_started">秘密聊天已开始</string>
-    <string name="secret_chat_accept_failed">无法接受：%1$s</string>
     <string name="passphrase_dialog_title">请输入口令</string>
     <string name="private_chat_accept_message">此聊天使用共享密码加密。请输入口令以接受请求。</string>
     <string name="private_chat_unlock_message">此聊天使用共享密码加密。请输入口令以解密历史记录。</string>
@@ -1086,9 +1104,9 @@
     <string name="private_chat_history_load_failed">无法加载历史记录：%1$s</string>
     <string name="private_chat_message_send_failed">无法发送：%1$s</string>
     <string name="chat_open_failed_detail">无法打开聊天：%1$s</string>
-    <string name="private_chat_password_description">双方都需要共享密码才能解密消息。</string>
-    <string name="private_chat_password_too_short">密码至少需要 6 个字符</string>
     <string name="private_chat_open_failed">无法打开私密聊天：%1$s</string>
+    <string name="encrypted_chat_create_uncertain_title">无法确定聊天是否已创建</string>
+    <string name="encrypted_chat_create_uncertain">请求可能已经创建聊天，但响应丢失。再次尝试前请检查聊天列表。</string>
 
     <!-- Registration runtime states -->
     <string name="register_crop_error">无法裁剪照片</string>
@@ -1111,6 +1129,7 @@
     <string name="register_account_confirmed">✓ 账号已确认</string>
     <string name="register_token_error">无法创建令牌</string>
     <string name="register_photo_selected">已选择照片</string>
+    <string name="register_avatar_restore_missing">无法恢复照片。请重新选择，或不上传照片继续。</string>
     <string name="register_photo_upload_error">照片上传错误：%1$s</string>
     <string name="register_bio_counter">%1$d/%2$d</string>
     <string name="register_code_copied">验证码已复制</string>
@@ -1132,6 +1151,8 @@
     <string name="fast_auth_unknown">未知</string>
     <string name="fast_auth_app_info">%1$s %2$s</string>
     <string name="fast_auth_error">错误：%1$s</string>
+    <string name="fast_auth_result_uncertain">Fast Auth 结果未知。再次尝试前请检查已连接的设备。</string>
+    <string name="fast_auth_qr_expired">确认已中断。请重新扫描二维码。</string>
     <string name="dialog_ok">确定</string>
     <string name="logout_title">退出应用</string>
     <string name="logout_message">确定要退出吗？</string>
@@ -1208,10 +1229,12 @@
     <string name="privacy_save_error">无法保存设置</string>
     <string name="folder_chats_empty">未选择聊天</string>
     <string name="folder_save_error">无法保存文件夹</string>
+    <string name="folder_save_uncertain">文件夹可能已创建。再次尝试前请检查文件夹列表。</string>
     <string name="folder_delete_title">删除文件夹？</string>
     <string name="folder_delete_message">不会删除聊天，只会删除文件夹。</string>
     <string name="folder_delete_error">无法删除</string>
     <string name="group_member_added">已添加成员</string>
+    <string name="group_member_result_uncertain">无法确认操作结果。再次尝试前请检查群组成员。</string>
     <string name="group_members_load_error">无法加载成员</string>
     <string name="group_remove_member_message">要将 %1$s 移出群组吗？</string>
     <string name="group_name_empty">名称不能为空</string>
@@ -1231,6 +1254,7 @@
     <string name="forward_failed">转发失败</string>
     <string name="forward_success">已转发到 %1$s</string>
     <string name="forward_partial">已转发：%1$d，失败：%2$d</string>
+    <string name="forward_interrupted">转发已中断，部分消息可能已经转发。</string>
     <plurals name="folder_chat_count">
         <item quantity="one">%1$d 个聊天</item>
         <item quantity="other">%1$d 个聊天</item>
@@ -1241,9 +1265,24 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">加载失败</string>
+    <string name="media_download_interrupted">下载已中断。请重新打开文件以开始新的下载。</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">从缓存中删除</string>
     <string name="file_not_in_cache">缓存中未找到文件</string>
+    <string name="offline_media_title">离线保存</string>
+    <string name="offline_media_usage">已用：%1$s，共 %2$s</string>
+    <string name="offline_media_saves_paused">限制低于当前占用空间，已暂停新的保存：%1$s / %2$s</string>
+    <string name="offline_media_empty">尚未保存文件</string>
+    <string name="offline_media_limit">离线存储上限</string>
+    <string name="offline_media_limit_value">%1$d MB</string>
+    <string name="cd_offline_media_limit">离线存储上限：%1$d MB</string>
+    <string name="offline_media_limit_error">请输入 64 到 4096 MB</string>
+    <string name="offline_media_save">保存到离线存储</string>
+    <string name="offline_media_remove">删除已保存副本</string>
+    <string name="offline_media_saved">文件已离线保存</string>
+    <string name="offline_media_removed">已删除保存的副本</string>
+    <string name="offline_media_limit_reached">离线存储空间不足</string>
+    <string name="offline_media_save_failed">无法离线保存文件</string>
     <string name="image_saved_to_gallery">已保存到图库（Pictures/BarkFluff）</string>
     <string name="main_user_search_failed">无法搜索用户</string>
     <string name="privacy_visibility_all">所有人</string>
@@ -1279,6 +1318,7 @@
     <string name="update_invalid_url">更新地址无效</string>
     <string name="update_download_complete">下载完成</string>
     <string name="update_download_error">下载错误</string>
+    <string name="update_download_interrupted">下载已中断。选择一个更新以重新开始。</string>
     <string name="update_download_failed">无法下载更新</string>
     <string name="update_percent">%1$d%%</string>
     <string name="update_download_progress">%1$d%%（%2$s / %3$s）</string>
@@ -1345,6 +1385,7 @@
     <string name="register_login_mode_password_factor">密码和第二因素</string>
     <string name="register_telegram_selected">Telegram 将用于确认</string>
     <string name="security_recovery_codes_title">恢复代码</string>
+    <string name="security_action_result_unknown">无法确定此操作的结果。再次尝试前，请检查安全设置。</string>
     <string name="login_mode_title">登录方式</string>
     <string name="login_mode_password">密码</string>
     <string name="login_mode_telegram">通过 Telegram 登录</string>
@@ -1367,8 +1408,8 @@
     <string name="auth_factor_telegram">Telegram</string>
     <string name="auth_factor_none">无第二验证因素</string>
     <!-- Conversation search -->
-    <string name="search_chats_hint">搜索聊天</string>
-    <string name="search_chats_prompt">查找对话</string>
+    <string name="search_chats_hint">搜索</string>
+    <string name="search_chats_prompt">搜索</string>
     <string name="search_chats_description">输入联系人姓名或群组名称</string>
     <string name="search_chats_updating">正在加载所有对话…</string>
     <string name="search_chats_cached">正在搜索已保存和已加载的聊天。列表可能不完整。</string>
@@ -1378,6 +1419,7 @@
     <string name="search_chat_secret">秘密聊天</string>
     <string name="search_messages_hint">搜索消息</string>
     <string name="search_tab_chats">聊天</string>
+    <string name="search_section_users">用户</string>
     <string name="search_tab_messages">消息</string>
     <string name="search_filter_author">作者</string>
     <string name="search_filter_date">日期</string>
@@ -1388,6 +1430,8 @@
     <string name="search_messages_unavailable">消息搜索不可用</string>
     <string name="search_messages_unavailable_description">此节点尚不支持消息搜索。</string>
     <string name="search_load_more">加载更多</string>
+    <string name="search_only_saved_messages">仅显示已保存的消息</string>
+    <string name="search_indexing_saved_messages">正在更新已保存消息索引</string>
     <string name="search_message_metadata">%1$s · %2$s</string>
     <string name="search_unknown_author">未知作者</string>
     <string name="search_author_me">我</string>
@@ -1463,12 +1507,9 @@
     <string name="bft_proxy_chat_connecting">正在连接代理…</string>
     <string name="bft_proxy_button_description">代理设置：%1$s</string>
     <string name="bft_proxy_title">代理</string>
-    <string name="bft_proxy_name_label">代理名称</string>
-    <string name="bft_proxy_address_label">地址</string>
     <string name="bft_proxy_address_format">%1$s:%2$d</string>
     <string name="bft_proxy_ipv6_host_format">[%1$s]</string>
     <string name="bft_proxy_name_unknown">未命名</string>
-    <string name="bft_proxy_not_configured">未配置</string>
     <string name="bft_proxy_use">使用代理</string>
     <string name="bft_proxy_paste_link">从剪贴板粘贴链接</string>
     <string name="bft_proxy_delete">删除代理</string>
@@ -1485,9 +1526,7 @@
     <string name="bft_proxy_clipboard_empty">剪贴板中没有代理链接。</string>
     <string name="bft_proxy_link_invalid">代理链接无效。</string>
     <string name="bft_proxy_import_title">添加代理</string>
-    <string name="bft_proxy_replace_title">替换代理？</string>
     <string name="bft_proxy_import">添加</string>
-    <string name="bft_proxy_replace">替换</string>
     <string name="bft_proxy_import_details">名称：%1$s\n地址：%2$s</string>
     <string name="bft_proxy_import_warning">代理可以看到应用流量，但看不到秘密聊天的内容。是否添加并启用此代理？</string>
     <string name="bft_proxy_welcome_link">设置代理</string>
@@ -1501,4 +1540,176 @@
     <string name="bft_proxy_node_check_failed">无法通过代理验证服务器。代理已关闭；请检查连接后重试。</string>
     <string name="bft_proxy_retry">重试连接</string>
     <string name="bft_proxy_no_direct_beacon">没有可用的 Beacon 直连地址。代理已关闭；请选择服务器以直接连接。</string>
+    <!-- Scope-wide outgoing messages screen -->
+    <string name="outgoing_queue_title">发件箱</string>
+    <string name="outgoing_queue_empty_title">没有待发送消息</string>
+    <string name="outgoing_queue_empty_message">等待发送或需要处理的消息会显示在这里。</string>
+    <string name="outgoing_queue_waiting">等待发送</string>
+    <string name="outgoing_queue_preparing">正在准备</string>
+    <string name="outgoing_queue_uploading">正在上传</string>
+    <string name="outgoing_queue_sending">正在发送</string>
+    <string name="outgoing_queue_failed">发送失败</string>
+    <string name="outgoing_queue_reason_network">网络不可用或服务器暂时无法访问，请稍后重试。</string>
+    <string name="outgoing_queue_reason_server">服务器暂时无法接收此消息，请稍后重试。</string>
+    <string name="outgoing_queue_reason_auth">请重新登录后重试发送。</string>
+    <string name="outgoing_queue_reason_access">你无权访问此聊天。</string>
+    <string name="outgoing_queue_reason_validation">服务器拒绝了此消息，请检查内容。</string>
+    <string name="outgoing_queue_reason_source">此设备上已找不到附件。</string>
+    <string name="outgoing_queue_reason_unknown">无法发送消息，请重试。</string>
+    <string name="outgoing_queue_retry">重试</string>
+    <string name="outgoing_queue_remove">移除</string>
+    <string name="outgoing_queue_remove_title">从发件箱移除？</string>
+    <string name="outgoing_queue_remove_message">此操作仅影响此设备。如果节点已接收消息，该消息仍会保留在聊天中。</string>
+    <string name="outgoing_queue_open_chat">打开聊天 %1$s</string>
+    <string name="outgoing_queue_message_fallback">消息</string>
+    <string name="outgoing_queue_progress">%1$d%%</string>
+    <string name="outgoing_queue_attachment_count">附件：%1$d</string>
+    <string name="outgoing_queue_attachment_photo">照片</string>
+    <string name="outgoing_queue_attachment_video">视频</string>
+    <string name="outgoing_queue_attachment_file">文件</string>
+    <string name="outgoing_queue_attachment_sticker">贴纸</string>
+    <string name="outgoing_queue_attachment_voice">语音消息</string>
+    <string name="outgoing_queue_attachment_generic">附件</string>
+    <string name="search_federated_not_found_title">未找到用户</string>
+    <string name="search_federated_not_found_description">请检查地址中的用户名和节点。</string>
+    <string name="search_federated_incompatible_title">节点不支持搜索</string>
+    <string name="search_federated_incompatible_description">远程节点需要更新的 Federation API。</string>
+    <string name="federated_first_message_hint">第一条消息</string>
+    <string name="federated_first_message_accepted">本节点已接收</string>
+    <string name="federated_first_message_accepted_waiting">本节点已接收消息，但聊天暂不可用。无需再次发送。</string>
+    <string name="federated_first_message_rejected">远程节点拒绝了消息。</string>
+    <string name="federated_status_unknown">联邦状态未知</string>
+    <string name="federated_status_active">联邦聊天已启用</string>
+    <string name="federated_status_rejected">远程节点拒绝了聊天</string>
+    <string name="privacy_section_on_device">此设备上</string>
+    <string name="app_lock_screen_title">应用已锁定</string>
+    <string name="app_lock_locked_message">解锁后可访问聊天和账户数据。</string>
+    <string name="app_lock_unlock">解锁</string>
+    <string name="app_lock_open_device_settings">打开设备安全设置</string>
+    <string name="app_lock_exit">关闭应用</string>
+    <string name="app_lock_auth_title">解锁 BarkFluff</string>
+    <string name="app_lock_auth_subtitle">使用生物识别或设备屏幕锁</string>
+    <string name="app_lock_auth_unavailable">请在 Android 设置中配置屏幕锁或强生物识别。</string>
+    <string name="app_lock_auth_in_progress">请在系统提示中确认身份。</string>
+    <string name="app_lock_auth_failed">身份验证未通过，请重试。</string>
+    <string name="app_lock_auth_cancelled">验证已取消，应用仍处于锁定状态。</string>
+    <string name="app_lock_auth_storage_error">无法保存解锁授权，应用仍处于锁定状态。</string>
+    <string name="app_lock_device_security_title">需要设备安全保护</string>
+    <string name="app_lock_settings_title">应用锁</string>
+    <string name="app_lock_section_title">锁定设置</string>
+    <string name="app_lock_enable_title">锁定应用</string>
+    <string name="app_lock_enable_summary">打开受保护的页面前需要进行设备验证。</string>
+    <string name="app_lock_timeout_title">锁定时间</string>
+    <string name="app_lock_timeout_immediately">立即</string>
+    <string name="app_lock_timeout_30_seconds">30 秒</string>
+    <string name="app_lock_timeout_1_minute">1 分钟</string>
+    <string name="app_lock_timeout_5_minutes">5 分钟</string>
+    <string name="app_lock_timeout_until_reboot">直到手机重启</string>
+    <string name="app_lock_hide_text_title">隐藏消息文本</string>
+    <string name="app_lock_hide_text_summary">锁定时隐藏通知和最近任务中的消息文本。</string>
+    <string name="app_lock_local_summary">应用锁保存在此设备上。锁定时仍可使用通话。</string>
+    <string name="app_lock_settings_session_required">登录后才能更改应用锁设置。</string>
+    <string name="app_lock_settings_save_error">无法保存应用锁设置。</string>
+
+    <string name="app_lock_notification_hidden">应用锁定时隐藏消息。</string>
+    <string name="app_lock_notification_action_pending">解锁应用以确认通知操作。</string>
+    <string name="widget_app_locked">解锁应用以查看聊天。</string>
+    <string name="chat_action_failed">无法完成操作</string>
+    <string name="chat_list_action_unsupported">服务器不支持此操作</string>
+    <string name="chat_pin_limit">最多可置顶 10 个聊天</string>
+    <string name="chat_action_pin">置顶</string>
+    <string name="chat_action_unpin">取消置顶</string>
+    <string name="chat_action_mark_read">标为已读</string>
+    <string name="chat_action_mark_unread">标为未读</string>
+    <string name="chat_action_mute">关闭通知</string>
+    <string name="chat_action_unmute">开启通知</string>
+    <string name="chat_action_archive">归档</string>
+    <string name="chat_action_unarchive">取消归档</string>
+    <string name="chat_action_delete">删除聊天</string>
+    <string name="chat_action_leave">退出群组</string>
+    <string name="chat_delete_title">删除聊天吗？</string>
+    <string name="chat_delete_message">聊天将从你的列表中移除。</string>
+    <string name="chat_delete_for_both">同时为 %1$s 删除</string>
+    <string name="chat_delete_action">删除</string>
+    <string name="chat_leave_title">退出群组吗？</string>
+    <string name="chat_leave_message">你将不再收到群组消息。</string>
+    <string name="chat_leave_action">退出</string>
+    <string name="chat_pinned">已置顶</string>
+    <string name="archive_title">归档</string>
+    <string name="archive_empty">归档为空</string>
+    <string name="new_private_chat_title">新建私聊</string>
+    <string name="new_secret_chat_title">新建秘密聊天</string>
+    <string name="new_chat_change_user">更改</string>
+    <string name="new_chat_create_private">创建私聊</string>
+    <string name="new_chat_create_secret">创建秘密聊天</string>
+    <string name="secret_chat_greeting_label">问候语</string>
+    <string name="secret_chat_greeting_helper">可选。对方会在邀请中看到它</string>
+    <string name="secret_invite_notification_text">新的秘密聊天邀请</string>
+    <string name="secret_invite_incoming_plain">%1$s 想与你开始一个秘密聊天</string>
+    <string name="secret_invite_incoming_greeting">%1$s 想与你开始一个秘密聊天：“%2$s”</string>
+    <string name="secret_invite_waiting">等待确认</string>
+    <string name="secret_invite_unavailable">该邀请已不可用</string>
+    <string name="secret_invite_reject_failed">无法拒绝邀请</string>
+    <string name="secret_invite_cancel_title">取消邀请？</string>
+    <string name="secret_invite_cancel_message">此处的聊天会消失。对方在邀请过期前仍可看到该邀请，且无法撤回。</string>
+    <string name="secret_invite_cancel_confirm">取消邀请</string>
+    <string name="secret_invite_cancel_failed">无法取消邀请</string>
+    <string name="secret_invite_resolved_accepted">对方已接受秘密聊天邀请</string>
+    <string name="secret_invite_resolved_declined">对方已拒绝秘密聊天邀请</string>
+    <string name="secret_chat_icon_description">秘密聊天</string>
+    <string name="privacy_section_chats">创建聊天</string>
+    <string name="privacy_group_invite_permission">谁可以将我添加到群组</string>
+    <string name="privacy_private_chat_permission">谁可以与我创建私聊</string>
+    <string name="privacy_secret_chat_permission">谁可以与我创建秘密聊天</string>
+    <string name="encrypted_chat_create_failed_title">无法创建聊天</string>
+    <string name="private_chat_privacy_restricted">该用户不允许与其创建私密聊天。</string>
+    <string name="secret_chat_privacy_restricted">该用户不允许与其创建秘密聊天。</string>
+    <string name="group_privacy_restricted">该用户不允许被添加到群组。</string>
+    <string name="secret_chat_invite_refused">服务器拒绝了邀请。请更新应用或稍后再试。</string>
+    <string name="chat_archived_notice">聊天已归档</string>
+    <string name="select_message_text">选择文字</string>
+    <string name="chat_history_dates">已加载的消息日期</string>
+    <string name="cd_edit_background_crop">调整背景位置</string>
+    <string name="background_editor_contact_name">爱丽丝</string>
+    <string name="login_example">用户名或 name@example.com</string>
+    <string name="login_password_prompt">输入密码</string>
+    <string name="proxy_empty_title">暂无已保存的代理</string>
+    <string name="proxy_empty_hint">复制 bft:// 链接并粘贴到此处。</string>
+    <string name="proxy_checking">正在检查可用性…</string>
+    <string name="proxy_ping">TCP · %1$d 毫秒</string>
+    <string name="proxy_unreachable">TCP · 无响应</string>
+    <string name="proxy_select">使用此代理</string>
+    <string-array name="welcome_features">
+        <item>@string/welcome_chip_fast</item>
+        <item>@string/welcome_chip_private</item>
+        <item>@string/welcome_chip_own_pack</item>
+        <item>通话</item>
+        <item>视频</item>
+        <item>群组</item>
+        <item>照片</item>
+        <item>贴纸</item>
+        <item>文件</item>
+        <item>文件夹</item>
+        <item>置顶</item>
+        <item>搜索</item>
+        <item>聊天</item>
+        <item>链接</item>
+        <item>声音</item>
+    </string-array>
+    <string name="testing_technical_info">更多信息</string>
+    <string name="testing_technical_info_subtitle">显示有关应用和设备的更多技术信息</string>
+    <string name="about_system_build">系统版本号</string>
+    <string name="about_ram_used">已用内存</string>
+    <string name="about_network">网络</string>
+    <string name="about_mobile_network">移动网络</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
+    <string name="settings_app_icon">应用图标</string>
+    <string name="settings_icon_default">默认</string>
+    <string name="search_tags_avatar">头像 照片</string>
+    <string name="search_tags_username">昵称 用户名</string>
+    <string name="search_tags_otp">双重验证 2fa 验证码</string>
+    <string name="search_tags_icon">桌面 图标 徽标</string>
+    <string name="search_tags_wallpaper">壁纸 聊天背景</string>
+    <string name="search_tags_tech">内存 网络 包名 版本 设备标识</string>
 </resources>

@@ -8,6 +8,7 @@ import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.security.AppLockGate
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -83,9 +84,10 @@ object WidgetUpdater {
                     }
                     val globalParam = GlobalParam(ctx)
                     val loggedIn = !globalParam.accessToken.isNullOrBlank()
+                    val appLocked = AppLockGate.isContentLocked(ctx)
                     val dependencies = EntryPointAccessors.fromApplication(ctx, Dependencies::class.java)
 
-                    val chats = if (loggedIn) {
+                    val chats = if (loggedIn && !appLocked) {
                         fetchChats(dependencies.authGateway(), dependencies.chatDirectoryGateway())
                     } else emptyList()
 
@@ -95,6 +97,7 @@ object WidgetUpdater {
                         config = config,
                         chats = chats,
                         loggedIn = loggedIn,
+                        appLocked = appLocked,
                         fileMediaGateway = dependencies.fileMediaGateway(),
                     )
                     AppWidgetManager.getInstance(ctx).updateAppWidget(appWidgetId, views)

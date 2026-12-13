@@ -113,10 +113,14 @@ class WelcomeActivity : AppCompatActivity() {
         fun render(value: Float) {
             progress = value.coerceIn(0f, 1f)
             chevron.level = (10_000 * progress).toInt()
+            val viewport = binding.legalViewport
+            val height = (travel * progress).toInt()
+            if (viewport.layoutParams.height != height) {
+                viewport.layoutParams = viewport.layoutParams.apply { this.height = height }
+            }
             binding.legalLinks.apply {
                 visibility = if (progress > 0f) View.VISIBLE else View.INVISIBLE
                 alpha = progress
-                translationY = travel * (1f - progress)
                 importantForAccessibility = if (progress == 1f) {
                     View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 } else {
@@ -195,6 +199,97 @@ class WelcomeActivity : AppCompatActivity() {
                 }
             }
             true
+        }
+    }
+
+    private var badgeAnimator: ValueAnimator? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        val chips = listOf(binding.chipFast, binding.chipPrivate, binding.chipOwnPack, binding.chipIncoming)
+        val labels = resources.getStringArray(R.array.welcome_features)
+        val icons = intArrayOf(
+            R.drawable.icon_bolt, R.drawable.icon_lock, R.drawable.icon_pets,
+            R.drawable.icon_calls, R.drawable.icon_video, R.drawable.icon_groups,
+            R.drawable.icon_image, R.drawable.icon_sticker, R.drawable.icon_attach_file,
+            R.drawable.icon_chat_folders, R.drawable.icon_pin, R.drawable.icon_search,
+            R.drawable.icon_send, R.drawable.icon_link, R.drawable.icon_notifications,
+        )
+        var offset = 0
+        fun bindGroup() {
+            chips.forEachIndexed { index, chip ->
+                chip.text = labels[(offset + index) % labels.size]
+                chip.setChipIconResource(icons[(offset + index) % icons.size])
+            }
+        }
+        bindGroup()
+        val spring = android.view.animation.OvershootInterpolator(1.1f)
+        val incoming = binding.chipIncoming
+        val outgoing = binding.chipFast
+        val location = IntArray(2)
+        fun animateNext() {
+            badgeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 500
+                startDelay = 3000
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    val t = it.animatedFraction
+                    val shift = spring.getInterpolation(t)
+                    val stride = binding.chipPrivate.left - outgoing.left
+                    binding.featureChipsGroup.getLocationInWindow(location)
+                    val left = location[0]
+                    val right = binding.root.width - left
+                    binding.chipPrivate.translationX = -stride * shift
+                    binding.chipOwnPack.translationX = -stride * shift
+                    outgoing.translationX = -(left + outgoing.right) * shift
+                    incoming.translationX = (right - incoming.left) * (1f - shift) - stride * shift
+                    incoming.visibility = View.VISIBLE
+                    styleEdge(outgoing, shift.coerceIn(0f, 1f))
+                    styleEdge(incoming, (1f - shift).coerceIn(0f, 1f))
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        incoming.visibility = View.INVISIBLE
+                        chips.forEach(::resetBadge)
+                        offset = (offset + 1) % labels.size
+                        bindGroup()
+                        if (ValueAnimator.areAnimatorsEnabled()) animateNext()
+                    }
+                })
+                start()
+            }
+        }
+        animateNext()
+    }
+
+    private fun styleEdge(chip: View, distance: Float) {
+        val curve = distance * distance
+        chip.translationY = curve * 12.dpToPx()
+        chip.alpha = 1f - curve
+        val blur = curve * 6.dpToPx()
+        chip.setRenderEffect(if (blur < 0.1f) null else android.graphics.RenderEffect
+            .createBlurEffect(blur, blur, android.graphics.Shader.TileMode.DECAL))
+    }
+
+    override fun onStop() {
+        badgeAnimator?.removeAllListeners()
+        badgeAnimator?.cancel()
+        badgeAnimator = null
+        binding.chipIncoming.visibility = View.INVISIBLE
+        resetBadge(binding.chipIncoming)
+        resetBadge(binding.chipFast)
+        resetBadge(binding.chipPrivate)
+        resetBadge(binding.chipOwnPack)
+        super.onStop()
+    }
+
+    private fun resetBadge(chip: View) {
+        chip.apply {
+            alpha = 1f
+            translationX = 0f
+            translationY = 0f
+            setRenderEffect(null)
         }
     }
 

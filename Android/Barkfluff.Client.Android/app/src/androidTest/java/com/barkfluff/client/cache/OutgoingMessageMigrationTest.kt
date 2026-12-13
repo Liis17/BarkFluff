@@ -67,6 +67,35 @@ class OutgoingMessageMigrationTest {
     }
 
     @Test
+    fun migrationFrom8PreservesPendingExactReadsAndAddsExactOverlayMetadata() {
+        val name = "exact-read-overlay-migration-test"
+        helper.createDatabase(name, 8).apply {
+            execSQL(
+                "INSERT INTO pending_message_reads(scopeId, messageId, chatId, attemptCount, nextAttemptAtMillis) " +
+                    "VALUES ('scope', 84, 'chat', 3, 789)"
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(name, 9, true, ChatCacheRepository.MIGRATION_8_9).apply {
+            query(
+                "SELECT messageId, chatId, attemptCount, nextAttemptAtMillis, localUnreadAdjustment, " +
+                    "localReadFlagAdded, serverAcknowledgedAtMillis FROM pending_message_reads"
+            ).use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(84L, cursor.getLong(0))
+                assertEquals("chat", cursor.getString(1))
+                assertEquals(3, cursor.getInt(2))
+                assertEquals(789L, cursor.getLong(3))
+                assertEquals(0, cursor.getInt(4))
+                assertEquals(0, cursor.getInt(5))
+                assertEquals(0L, cursor.getLong(6))
+            }
+            close()
+        }
+    }
+
+    @Test
     fun migrationFrom2PreservesCachedMessagesAndAddsOutboxTables() {
         val name = "outgoing-migration-test"
         helper.createDatabase(name, 2).apply {

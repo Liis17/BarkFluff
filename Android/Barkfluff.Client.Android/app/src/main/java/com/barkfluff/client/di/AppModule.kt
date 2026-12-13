@@ -1,10 +1,14 @@
 package com.barkfluff.client.di
 
+import com.barkfluff.client.BarkFluffApplication
+import com.barkfluff.client.NetworkAvailability
 import android.content.Context
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
 import com.barkfluff.client.cache.ChatCacheRepository
+import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.ProtectedChatDraftKind
 import com.barkfluff.client.cache.RoomUserBadgeCache
 import com.barkfluff.client.cache.UserBadgeCache
 import com.barkfluff.client.cache.UserBadgeRepository
@@ -14,6 +18,8 @@ import com.barkfluff.client.calls.CallRepository
 import com.barkfluff.client.crypto.BarkFluffSignalStore
 import com.barkfluff.client.crypto.PrekeyManager
 import com.barkfluff.client.drafts.ChatDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
+import com.barkfluff.client.drafts.FederatedFirstMessageSession
 import com.barkfluff.client.drafts.ComposerAttachmentStore
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.GrpcClientRegistry
@@ -67,6 +73,8 @@ import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.search.GrpcSearchUsersGateway
+import com.barkfluff.client.search.MessageSearchLocalGateway
+import com.barkfluff.client.search.RoomMessageSearchLocalGateway
 import com.barkfluff.client.search.SearchUsersGateway
 import com.barkfluff.client.search.SearchChatsGateway
 import com.barkfluff.client.search.GrpcSearchChatsGateway
@@ -76,6 +84,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Composition root: one typed client registry, transport policy, domain gateways, realtime,
@@ -84,6 +94,11 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideApplicationCoroutineScope(@ApplicationContext context: Context): CoroutineScope =
+        (context.applicationContext as BarkFluffApplication).applicationScope
 
     @Provides
     @Singleton
@@ -187,6 +202,19 @@ object AppModule {
         GrpcMessageSearchGateway(transport)
 
     @Provides
+    fun provideMessageSearchLocalGateway(
+        @ApplicationContext context: Context,
+        cache: ChatCacheRepository,
+        privateChats: PrivateChatRepository,
+        applicationScope: CoroutineScope,
+    ): MessageSearchLocalGateway = RoomMessageSearchLocalGateway(context, cache, privateChats, applicationScope)
+
+    @Provides
+    @Singleton
+    fun provideNetworkAvailability(@ApplicationContext context: Context): StateFlow<NetworkAvailability> =
+        (context.applicationContext as BarkFluffApplication).networkAvailability
+
+    @Provides
     @Singleton
     fun provideChatFolderGateway(transport: GrpcApiTransport): ChatFolderGateway =
         GrpcChatFolderGateway(transport)
@@ -250,6 +278,25 @@ object AppModule {
         chatCacheRepository: ChatCacheRepository,
         chatDraftGateway: ChatDraftGateway,
     ): ChatDraftRepository = ChatDraftRepository(context, chatCacheRepository, chatDraftGateway)
+
+    @Provides
+    @Singleton
+    fun provideFederatedFirstMessageDraftRepository(
+        @ApplicationContext context: Context,
+        applicationScope: CoroutineScope,
+        chatCacheRepository: ChatCacheRepository,
+    ): FederatedFirstMessageDraftRepository = FederatedFirstMessageDraftRepository(
+        applicationScope = applicationScope,
+        currentSession = {
+            val global = GlobalParam(context)
+            CacheScope.from(global)?.let { scope ->
+                global.deviceId.takeIf(String::isNotBlank)?.let { deviceId ->
+                    FederatedFirstMessageSession(scope, deviceId)
+                }
+            }
+        },
+        cache = chatCacheRepository,
+    )
 
     @Provides
     @Singleton
@@ -319,15 +366,52 @@ object AppModule {
     @Singleton
     fun providePrivateChatRepository(
         @ApplicationContext context: Context,
-        transport: GrpcApiTransport
-    ): PrivateChatRepository = PrivateChatRepository(context, transport)
+        transport: GrpcApiTransport,
+        cache: ChatCacheRepository,
+    ): PrivateChatRepository = PrivateChatRepository(
+        context,
+        transport,
+        clearDraftForChat = { chatId ->
+            val globalParam = GlobalParam(context)
+            CacheScope.from(globalParam)?.let { scope ->
+                cache.clearProtectedChatDrafts(
+                    scope = scope,
+                    deviceId = globalParam.deviceId,
+                    chatId = chatId,
+                    kind = ProtectedChatDraftKind.PRIVATE,
+                )
+            }
+        },
+        clearAllPrivateDrafts = {
+            cache.clearProtectedChatDrafts(kind = ProtectedChatDraftKind.PRIVATE)
+        },
+    )
 
     @Provides
     @Singleton
     fun provideSecretChatRepository(
+        @ApplicationContext context: Context,
         transport: GrpcApiTransport,
-        signalStore: BarkFluffSignalStore
-    ): SecretChatRepository = SecretChatRepository(transport, signalStore)
+        signalStore: BarkFluffSignalStore,
+        cache: dagger.Lazy<ChatCacheRepository>,
+    ): SecretChatRepository = SecretChatRepository(
+        transport,
+        signalStore,
+        clearSecretDrafts = {
+            cache.get().clearProtectedChatDrafts(kind = ProtectedChatDraftKind.SECRET)
+        },
+        clearSecretDraft = { chatId ->
+            val globalParam = GlobalParam(context)
+            CacheScope.from(globalParam)?.let { scope ->
+                cache.get().clearProtectedChatDrafts(
+                    scope = scope,
+                    deviceId = globalParam.deviceId,
+                    chatId = chatId,
+                    kind = ProtectedChatDraftKind.SECRET,
+                )
+            }
+        },
+    )
 
     @Provides
     @Singleton

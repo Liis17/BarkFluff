@@ -204,7 +204,7 @@ public sealed class DockerContainerNameResolver
                     State = GetString(root, "State"),
                     Status = GetString(root, "Status"),
                     Ports = root.TryGetProperty("Ports", out var ports) ? ports.GetString() ?? "none" : "none",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = ParseDockerCreatedAt(GetString(root, "CreatedAt")),
                     ComposeProject = labels.GetValueOrDefault(ComposeProjectLabel),
                     ComposeService = labels.GetValueOrDefault(ComposeServiceLabel)
                 });
@@ -216,6 +216,16 @@ public sealed class DockerContainerNameResolver
         }
 
         return containers;
+    }
+
+    /// <summary>docker ps отдаёт время создания как «2026-12-04 10:00:00 +0000 UTC»; без разбора — текущее время</summary>
+    internal static DateTime ParseDockerCreatedAt(string value)
+    {
+        var trimmed = value.EndsWith(" UTC", StringComparison.Ordinal) ? value[..^4] : value;
+        return DateTimeOffset.TryParseExact(trimmed, "yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var parsed)
+            ? parsed.UtcDateTime
+            : DateTime.UtcNow;
     }
 
     internal static IReadOnlyDictionary<string, string> ParseComposeLabels(string? labels)
@@ -279,7 +289,7 @@ public sealed class DockerContainerNameResolver
         return null;
     }
 
-    private async Task<string?> GetOwnProjectAsync(CancellationToken cancellationToken)
+    internal async Task<string?> GetOwnProjectAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_cacheLock)
@@ -352,6 +362,7 @@ public sealed class DockerContainerNameResolver
                 .Where(container => IsInProject(container, project) &&
                                     string.Equals(container.ComposeService, serviceName, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(container => container.IsRunning)
+                .ThenByDescending(container => container.CreatedAt)
                 .ThenBy(container => container.Name, StringComparer.Ordinal)
                 .FirstOrDefault();
 

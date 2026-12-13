@@ -8,7 +8,13 @@ data class MessageSearchAuthor(val userId: Long = 0L, val userUuid: String = "",
     val key: String get() = if (userId > 0L) "id:$userId" else "uuid:$userUuid"
 }
 
-data class MessageSearchCursor(val sentAtSeconds: Long, val sentAtNanos: Int, val messageId: Long)
+data class MessageSearchCursor(
+    val sentAtSeconds: Long,
+    val sentAtNanos: Int,
+    val messageId: Long,
+    val chatId: String = "",
+    val isPrivateChat: Boolean = false,
+)
 
 data class MessageSearchQuery(
     val text: String = "",
@@ -32,6 +38,12 @@ data class MessageSearchHit(
     val sentAtMillis: Long,
     val text: String,
     val attachmentTypes: Set<Shared.MessageAttachmentType>,
+    val sentAtSeconds: Long = sentAtMillis / 1000L,
+    val sentAtNanos: Int = 0,
+    val isPrivateChat: Boolean = false,
+    val privateInviteStateNumber: Int = 0,
+    val privateInviterUserId: Long = 0L,
+    val privateKeyEpoch: Long? = null,
 )
 
 data class MessageSearchPage(val hits: List<MessageSearchHit>, val nextCursor: MessageSearchCursor?)

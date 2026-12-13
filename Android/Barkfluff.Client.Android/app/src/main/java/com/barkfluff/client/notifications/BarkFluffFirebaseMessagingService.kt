@@ -133,7 +133,10 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
             val messageId = if ("message_id" in data) {
                 data["message_id"]?.toLongOrNull()?.takeIf { it >= 0 } ?: return
             } else 0L
-            NotificationHelper.dismissForChat(applicationContext, dismissChatId, messageId)
+            val exactMessageIds = if ("message_ids" in data) {
+                data["message_ids"].orEmpty().split(',').mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0 } }.toSet()
+            } else null
+            NotificationHelper.dismissForChat(applicationContext, dismissChatId, messageId, exactMessageIds)
             return
         }
 

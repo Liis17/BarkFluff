@@ -22,6 +22,7 @@ public class CreatePrivateChatCommandHandlerTests
         _queueSender = new Mock<EncryptedMessageQueueSender>(_h.PublishEndpointMock.Object);
         _usersClient = new Mock<UsersServerApi.UsersServerApiClient>();
         SetupUsersClient();
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings());
     }
 
     private CreatePrivateChatCommandHandler CreateHandler(long userId)
@@ -61,6 +62,23 @@ public class CreatePrivateChatCommandHandlerTests
         }, CancellationToken.None);
 
         await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserUnavailableException>();
+        _h.DbContext.Chats.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_PeerForbidsPrivateChats_DoesNotCreatePrivateChat()
+    {
+        TestHelper.SetupUserPrivacy(_usersClient, _ => new PrivacySettings { PrivateChatPermission = ProfileFieldVisibility.Friends });
+        var handler = CreateHandler(1);
+
+        var act = () => handler.Handle(new CreatePrivateChatCommand
+        {
+            PeerUserId = 2,
+            KdfSalt = new byte[32],
+            PassphraseVerifier = new byte[32]
+        }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<BarkFluff.Shared.Exceptions.Users.UserPrivacyRestrictedException>();
         _h.DbContext.Chats.Should().BeEmpty();
     }
 

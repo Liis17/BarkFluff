@@ -4,8 +4,11 @@ using FirebaseAdmin.Messaging;
 using Google.Apis.Auth.OAuth2;
 
 using BarkFluff.GrpcServer.Metrics;
+using BarkFluff.Proto.Users;
 
 using System.Text.Json;
+using System.Net;
+using System.Diagnostics;
 
 namespace Barkfluff.CloudMessaging.Services;
 
@@ -14,10 +17,14 @@ namespace Barkfluff.CloudMessaging.Services;
 /// </summary>
 public class FirebaseService
 {
+    private const int MaxDismissTokensPerRequest = 500;
+    private const int MaxExactDismissIdsPerRequest = 100;
+
     private readonly ILogger<FirebaseService> _logger;
     private readonly FirebaseMessaging? _messaging;
     private readonly IDismissPushSender? _dismissPushSender;
     private readonly MetricsCollector? _metrics;
+    private readonly Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? _reliableSendAsync;
 
     public FirebaseService(ILogger<FirebaseService> logger, IConfiguration configuration)
         : this(logger, configuration, null, null)
@@ -33,11 +40,13 @@ public class FirebaseService
         ILogger<FirebaseService> logger,
         IConfiguration configuration,
         IDismissPushSender? dismissPushSender,
-        MetricsCollector? metrics = null)
+        MetricsCollector? metrics = null,
+        Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? reliableSendAsync = null)
     {
         _logger = logger;
         _dismissPushSender = dismissPushSender;
         _metrics = metrics;
+        _reliableSendAsync = reliableSendAsync;
 
         if (_dismissPushSender != null)
             return;
@@ -269,8 +278,10 @@ public class FirebaseService
         long senderId,
         long messageId,
         string? avatarUrl,
-        CancellationToken cancellationToken = default) =>
-        SendWebDataBatchAsync(fcmTokens, new Dictionary<string, string>
+        CancellationToken cancellationToken = default,
+        long recipientUserId = 0)
+    {
+        var data = new Dictionary<string, string>
         {
             ["type"] = "new_message",
             ["chat_id"] = chatId,
@@ -278,7 +289,141 @@ public class FirebaseService
             ["message_id"] = messageId.ToString(),
             ["sender_name"] = senderName,
             ["avatar_url"] = avatarUrl ?? ""
-        }, cancellationToken);
+        };
+        if (recipientUserId > 0)
+            data["recipient_user_id"] = recipientUserId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return SendWebDataBatchAsync(fcmTokens, data, cancellationToken);
+    }
+
+    public virtual async Task<IReadOnlyList<ReliableChatPushSendResult>> SendReliableChatPushBatchAsync(
+        IReadOnlyList<ReliableChatPushTarget> targets,
+        ReliableChatPushPayload payload,
+        CancellationToken cancellationToken)
+    {
+        if (targets.Count == 0)
+            return [];
+        if (targets.Count > 500)
+            throw new ArgumentOutOfRangeException(nameof(targets), "FCM send batches are limited to 500 devices.");
+        if (_messaging == null && _reliableSendAsync is null)
+            return targets.Select(target => ReliableChatPushSendResult.Transient(target, 60, "firebase_unavailable")).ToArray();
+
+        var stopwatch = Stopwatch.StartNew();
+        var isWeb = targets[0].PushPlatform == PushPlatform.Web;
+        if (targets.Any(target => (target.PushPlatform == PushPlatform.Web) != isWeb))
+            throw new ArgumentException("A reliable push batch must have one platform.", nameof(targets));
+
+        var data = new Dictionary<string, string>
+        {
+            ["type"] = "new_message",
+            ["chat_id"] = payload.ChatId,
+            ["sender_id"] = payload.SenderId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["message_id"] = payload.MessageId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["sender_name"] = payload.SenderName,
+            ["avatar_url"] = payload.SenderAvatarUrl,
+        };
+        if (!isWeb)
+        {
+            data["chat_title"] = payload.ChatTitle;
+            data["chat_avatar_url"] = payload.ChatAvatarUrl;
+            data["is_group_chat"] = payload.IsGroupChat.ToString().ToLowerInvariant();
+            data["content_type"] = payload.AttachmentType.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            data["image_url"] = payload.ImagePreviewUrl;
+            data["message_text"] = TruncateMessage(payload.MessageText, 100);
+            data["attachment_count"] = payload.AttachmentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        try
+        {
+            var messages = targets.Select(target => new FirebaseAdmin.Messaging.Message
+            {
+                Token = target.Token,
+                Data = new Dictionary<string, string>(data)
+                {
+                    ["recipient_user_id"] = target.UserId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                },
+                Android = isWeb ? null : new AndroidConfig { Priority = Priority.High }
+            }).ToArray();
+            var response = _reliableSendAsync is null
+                ? await _messaging!.SendEachAsync(messages, cancellationToken)
+                : await _reliableSendAsync(messages, cancellationToken);
+            _metrics?.Add("reliable_chat_push_fcm_accepted", response.SuccessCount);
+            _metrics?.Add("reliable_chat_push_fcm_failed", response.FailureCount);
+            if (response.SuccessCount > 0)
+            {
+                var originToAcceptedMs = Math.Max(0, (long)(DateTimeOffset.UtcNow - payload.LocalOriginAt).TotalMilliseconds);
+                _metrics?.Add("reliable_chat_push_origin_to_fcm_accepted_count", response.SuccessCount);
+                _metrics?.Add("reliable_chat_push_origin_to_fcm_accepted_ms_total", originToAcceptedMs * response.SuccessCount);
+                for (var accepted = 0; accepted < response.SuccessCount; accepted++)
+                    _metrics?.ObserveDurationMilliseconds("reliable_chat_push_origin_to_fcm_accepted_ms", originToAcceptedMs);
+            }
+            _logger.LogDebug(
+                "Reliable chat push FCM response. EventId={EventId}, Success={SuccessCount}, Failure={FailureCount}",
+                payload.EventId, response.SuccessCount, response.FailureCount);
+            return response.Responses.Select((item, index) =>
+            {
+                var target = targets[index];
+                if (item.IsSuccess)
+                    return ReliableChatPushSendResult.Accepted(target);
+                var error = item.Exception;
+                var code = error?.MessagingErrorCode;
+                if (code == MessagingErrorCode.Unregistered)
+                    return ReliableChatPushSendResult.Permanent(target, "unregistered");
+                if (code is MessagingErrorCode.InvalidArgument or MessagingErrorCode.SenderIdMismatch or MessagingErrorCode.ThirdPartyAuthError)
+                    return ReliableChatPushSendResult.Permanent(target, code.Value.ToString());
+                return ReliableChatPushSendResult.Transient(
+                    target,
+                    GetRetryDelaySeconds(error, target.Attempts),
+                    code?.ToString() ?? "fcm_failure");
+            }).ToArray();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _metrics?.Add("reliable_chat_push_fcm_failed", targets.Count);
+            var permanent = IsPermanentBatchFailure(exception);
+            _logger.LogWarning(
+                "Reliable chat push FCM batch failed. Recipients={RecipientCount}, Platform={Platform}, Permanent={Permanent}, ErrorType={ErrorType}",
+                targets.Select(target => target.UserId).Distinct().Count(), isWeb ? "web" : "android", permanent, exception.GetType().Name);
+            return targets.Select(target => permanent
+                ? ReliableChatPushSendResult.Permanent(target, GetErrorCode(exception))
+                : ReliableChatPushSendResult.Transient(
+                    target,
+                    GetRetryDelaySeconds(exception as FirebaseException, target.Attempts),
+                    GetErrorCode(exception))).ToArray();
+        }
+        finally
+        {
+            _metrics?.ObserveDurationMilliseconds("reliable_chat_push_fcm_call_ms", stopwatch.ElapsedMilliseconds);
+        }
+    }
+
+    private static int GetRetryDelaySeconds(FirebaseException? exception, int attempts)
+    {
+        var retryAfter = exception?.HttpResponse?.Headers?.RetryAfter;
+        var requestedSeconds = retryAfter?.Delta is { } delta
+            ? (int)Math.Ceiling(delta.TotalSeconds)
+            : retryAfter?.Date is { } date
+                ? (int)Math.Ceiling((date - DateTimeOffset.UtcNow).TotalSeconds)
+                : 0;
+        var isQuota = exception is FirebaseMessagingException { MessagingErrorCode: MessagingErrorCode.QuotaExceeded };
+        var baseSeconds = isQuota ? 60 : 30;
+        var exponentialSeconds = Math.Min(600, baseSeconds * Math.Pow(2, Math.Clamp(attempts, 0, 5)));
+        var jitteredSeconds = (int)Math.Ceiling(exponentialSeconds * (0.75 + Random.Shared.NextDouble() * 0.5));
+        if (isQuota)
+            jitteredSeconds = Math.Max(60, jitteredSeconds);
+        return Math.Clamp(Math.Max(requestedSeconds, jitteredSeconds), 1, 900);
+    }
+
+    private static bool IsPermanentBatchFailure(Exception exception) =>
+        exception is FirebaseMessagingException
+        {
+            MessagingErrorCode: MessagingErrorCode.InvalidArgument or
+                MessagingErrorCode.SenderIdMismatch or
+                MessagingErrorCode.ThirdPartyAuthError
+        };
+
+    private static string GetErrorCode(Exception exception) => exception is FirebaseException firebaseException
+        ? firebaseException.ErrorCode.ToString()
+        : exception.GetType().Name;
 
     /// <summary>
     /// Отправляет data-only команду на удаление нотификации чата на всех указанных FCM-токенах.
@@ -288,7 +433,9 @@ public class FirebaseService
         IReadOnlyList<string> fcmTokens,
         string chatId,
         CancellationToken cancellationToken = default,
-        long messageId = 0)
+        long messageId = 0,
+        IReadOnlyList<long>? exactMessageIds = null,
+        long recipientUserId = 0)
     {
         if (_dismissPushSender == null)
         {
@@ -299,67 +446,74 @@ public class FirebaseService
         if (fcmTokens.Count == 0)
             return;
 
-        try
+        var legacyMessageId = exactMessageIds is { Count: > 0 } ? exactMessageIds.Max() : messageId;
+        var exactIdBatches = GetDismissIdBatches(exactMessageIds);
+        var unregisteredCount = 0;
+        var quotaExceededCount = 0;
+        foreach (var exactIds in exactIdBatches)
         {
-            var responses = await _dismissPushSender.SendAsync(fcmTokens, chatId, cancellationToken, messageId);
-            var successCount = responses.Count(response => response.IsSuccess);
-            var failureCount = responses.Count - successCount;
-
-            _logger.LogInformation(
-                "Dismiss push отправлен. ChatId: {ChatId}, Tokens: {Total}, Success: {Success}, Failed: {Failed}",
-                chatId,
-                fcmTokens.Count,
-                successCount,
-                failureCount);
-
-            if (failureCount > 0)
+            foreach (var (tokens, offset) in fcmTokens.Chunk(MaxDismissTokensPerRequest)
+                         .Select((tokens, index) => (tokens, index * MaxDismissTokensPerRequest)))
             {
-                var unregisteredTokens = new List<string>();
-                var quotaExceededCount = 0;
-                for (var i = 0; i < responses.Count; i++)
+                try
                 {
-                    var resp = responses[i];
-                    if (resp.IsSuccess)
-                        continue;
-
-                    var token = fcmTokens[i];
-
-                    if (resp.ErrorCode == MessagingErrorCode.Unregistered)
-                    {
-                        unregisteredTokens.Add(token);
-                    }
-                    else if (resp.ErrorCode == MessagingErrorCode.QuotaExceeded)
-                    {
-                        quotaExceededCount++;
-                    }
-                    else
-                    {
-                        _logger.LogError(
-                            resp.Exception,
-                            "Ошибка отправки dismiss push. Token: {TokenPrefix}...",
-                            token[..Math.Min(10, token.Length)]);
-                    }
-                }
-
-                if (unregisteredTokens.Count > 0)
-                {
-                    _logger.LogWarning(
-                        "Невалидные FCM-токены при dismiss ({Count}): требуется очистка в БД",
-                        unregisteredTokens.Count);
-                }
-
-                if (quotaExceededCount > 0)
-                {
-                    _logger.LogWarning(
-                        "Превышена квота FCM для dismiss push. ChatId: {ChatId}, Tokens: {Count}. Немедленный retry не выполняется",
+                    var responses = await _dismissPushSender.SendAsync(
+                        tokens,
                         chatId,
-                        quotaExceededCount);
+                        cancellationToken,
+                        legacyMessageId,
+                        exactIds,
+                        recipientUserId);
+                    var successCount = responses.Count(response => response.IsSuccess);
+                    var failureCount = responses.Count - successCount;
+
+                    _logger.LogInformation(
+                        "Dismiss push отправлен. ChatId: {ChatId}, Tokens: {Total}, Success: {Success}, Failed: {Failed}",
+                        chatId,
+                        tokens.Length,
+                        successCount,
+                        failureCount);
+
+                    for (var i = 0; i < responses.Count; i++)
+                    {
+                        var resp = responses[i];
+                        if (resp.IsSuccess)
+                            continue;
+
+                        if (resp.ErrorCode == MessagingErrorCode.Unregistered)
+                        {
+                            unregisteredCount++;
+                        }
+                        else if (resp.ErrorCode == MessagingErrorCode.QuotaExceeded)
+                        {
+                            quotaExceededCount++;
+                        }
+                        else
+                        {
+                            _logger.LogError(
+                                resp.Exception,
+                                "Ошибка отправки dismiss push. Token index: {TokenIndex}",
+                                offset + i);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Неожиданная ошибка при батч-отправке dismiss push. ChatId: {ChatId}, Offset: {Offset}", chatId, offset);
                 }
             }
         }
-        catch (Exception ex)
+
+        if (unregisteredCount > 0)
         {
-            _logger.LogError(ex, "Неожиданная ошибка при батч-отправке dismiss push");
+            _logger.LogWarning("Невалидные FCM-токены при dismiss ({Count}): требуется очистка в БД", unregisteredCount);
+        }
+        if (quotaExceededCount > 0)
+        {
+            _logger.LogWarning(
+                "Превышена квота FCM для dismiss push. ChatId: {ChatId}, Tokens: {Count}. Немедленный retry не выполняется",
+                chatId,
+                quotaExceededCount);
         }
     }
 
@@ -563,17 +717,43 @@ public class FirebaseService
             ["call_id"] = callId
         }, cancellationToken);
 
-    public virtual Task SendWebDismissBatchAsync(
+    public virtual async Task SendWebDismissBatchAsync(
         IReadOnlyList<string> fcmTokens,
         string chatId,
         CancellationToken cancellationToken = default,
-        long messageId = 0) =>
-        SendWebDataBatchAsync(fcmTokens, new Dictionary<string, string>
+        long messageId = 0,
+        IReadOnlyList<long>? exactMessageIds = null,
+        long recipientUserId = 0)
+    {
+        var legacyMessageId = exactMessageIds is { Count: > 0 } ? exactMessageIds.Max() : messageId;
+        var data = new Dictionary<string, string>
         {
             ["type"] = "dismiss_chat_notifications",
             ["chat_id"] = chatId,
-            ["message_id"] = messageId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-        }, cancellationToken);
+            ["message_id"] = legacyMessageId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        if (recipientUserId > 0)
+            data["recipient_user_id"] = recipientUserId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        foreach (var exactIds in GetDismissIdBatches(exactMessageIds))
+        {
+            var batchData = new Dictionary<string, string>(data);
+            if (exactIds is not null)
+                batchData["message_ids"] = string.Join(",", exactIds);
+            await SendWebDataBatchAsync(fcmTokens, batchData, cancellationToken);
+        }
+    }
+
+    private static IReadOnlyList<IReadOnlyList<long>?> GetDismissIdBatches(IReadOnlyList<long>? exactMessageIds)
+    {
+        if (exactMessageIds is null)
+            return [null];
+        if (exactMessageIds.Count == 0)
+            return [Array.Empty<long>()];
+        return exactMessageIds.Chunk(MaxExactDismissIdsPerRequest)
+            .Select(ids => (IReadOnlyList<long>?)ids)
+            .ToArray();
+    }
 
     /// <summary>
     /// Отправляет произвольное push-уведомление с native Notification-блоком
@@ -705,24 +885,27 @@ public class FirebaseService
         if (fcmTokens.Count == 0)
             return;
 
-        try
+        foreach (var (tokens, offset) in fcmTokens.Chunk(500).Select((tokens, index) => (tokens, index * 500)))
         {
-            var response = await _messaging.SendEachForMulticastAsync(new MulticastMessage
+            try
             {
-                Tokens = [.. fcmTokens],
-                Data = data
-            }, cancellationToken);
+                var response = await _messaging.SendEachForMulticastAsync(new MulticastMessage
+                {
+                    Tokens = tokens,
+                    Data = data
+                }, cancellationToken);
 
-            _metrics?.Add("web_pushes_sent", response.SuccessCount);
-            _metrics?.Add("web_pushes_failed", response.FailureCount);
-            _logger.LogInformation(
-                "Web push {Type} отправлен. Tokens: {Total}, Success: {Success}, Failed: {Failed}",
-                data["type"], fcmTokens.Count, response.SuccessCount, response.FailureCount);
-        }
-        catch (Exception ex)
-        {
-            _metrics?.Add("web_pushes_failed", fcmTokens.Count);
-            _logger.LogError(ex, "Неожиданная ошибка при отправке web push {Type}", data["type"]);
+                _metrics?.Add("web_pushes_sent", response.SuccessCount);
+                _metrics?.Add("web_pushes_failed", response.FailureCount);
+                _logger.LogInformation(
+                    "Web push {Type} отправлен. Tokens: {Total}, Success: {Success}, Failed: {Failed}",
+                    data["type"], tokens.Length, response.SuccessCount, response.FailureCount);
+            }
+            catch (Exception ex)
+            {
+                _metrics?.Add("web_pushes_failed", tokens.Length);
+                _logger.LogError(ex, "Ошибка при отправке web push {Type}. Token batch offset: {Offset}", data["type"], offset);
+            }
         }
     }
 

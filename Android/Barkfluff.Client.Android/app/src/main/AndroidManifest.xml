@@ -11,6 +11,7 @@
 
     <!-- Notification permission for Android 13+ (API 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Foreground service for media send queue (compress/upload/send) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -67,6 +68,10 @@
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true">
 
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+
         <service android:name=".audio.VoicePlaybackService"
             android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
@@ -77,19 +82,103 @@
         <activity
             android:name=".SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait">
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".SplashActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_orbit"
+            android:roundIcon="@mipmap/launcher_orbit"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherEclipse"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_eclipse"
+            android:roundIcon="@mipmap/launcher_eclipse"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherFrost"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_frost"
+            android:roundIcon="@mipmap/launcher_frost"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherBlueprint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_blueprint"
+            android:roundIcon="@mipmap/launcher_blueprint"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherProof"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_proof"
+            android:roundIcon="@mipmap/launcher_proof"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherSignal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_signal"
+            android:roundIcon="@mipmap/launcher_signal"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".DeepLinkActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid.Transparent"
-            android:screenOrientation="portrait"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -114,61 +203,75 @@
         <activity
             android:name=".WelcomeActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity
+            android:name=".AppLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity
+            android:name=".notifications.NotificationActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity
+            android:name=".AppLockSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".ProxySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".SelectServerActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".LoginActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".RegisterActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"
             android:exported="false"
-            android:theme="@style/UCrop.ActivityTheme"
-            android:screenOrientation="portrait" />
+            android:theme="@style/UCrop.ActivityTheme" />
 
         <activity
             android:name=".MainActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:launchMode="singleTop" />
+
+        <activity
+            android:name=".OutgoingMessagesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".ChatSearchActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SearchActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -176,28 +279,24 @@
             android:name=".CreateGroupChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".UserProfileActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".GroupInfoActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".AddGroupMemberActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -205,21 +304,18 @@
             android:name=".calls.IncomingCallActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
         <activity
             android:name=".calls.CallActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop" />
 
@@ -239,144 +335,139 @@
             android:name=".editor.MediaEditorActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".editor.VideoEditorActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".AccountSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".BadgesSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".ResetPasswordActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SecuritySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".StorageSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".DevicesActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".QrScannerActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".FastAuthConfirmActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".NotificationSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".PrivacySettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
+
+        <activity
+            android:name=".ChatBackgroundEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity android:name=".LauncherIconsActivity" android:exported="false" />
 
         <activity
             android:name=".PersonalizationSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".LanguageSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".UpdateActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".AboutActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".TestingSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".PinnedMessagesActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
-            android:name=".CreateEncryptedChatActivity"
+            android:name=".NewPrivateChatActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="portrait" />
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".NewSecretChatActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ChatFoldersSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
+
+        <activity
+            android:name=".ArchiveActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
             android:name=".FolderEditActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".FolderChatPickerActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <activity
             android:name=".WidgetsSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
 
         <!-- Получатель системного «Поделиться» (ACTION_SEND / ACTION_SEND_MULTIPLE).
              launchMode=singleTop + документная таска: при свёрнутом приложении система
@@ -386,7 +477,6 @@
             android:name=".share.ShareReceiverActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:launchMode="singleTop"
             android:documentLaunchMode="intoExisting"
             android:excludeFromRecents="true">
@@ -415,7 +505,6 @@
             android:name=".widget.WidgetConfigureActivity"
             android:exported="true"
             android:theme="@style/Theme.BarkfluffClientAndroid"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.barkfluff.client.security.AppLockGate
+
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -33,16 +35,22 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var chatFolderGateway: ChatFolderGateway
     private lateinit var adapter: ChatFoldersAdapter
 
-    private val editLauncher = registerForActivityResult(
+    private val editLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) loadFolders()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        if (AppLockGate.shouldDeferCreate(this)) {
+            super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
+            AppLockGate.deferCreate(this)
+            return
+        }
+        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityChatFoldersSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         binding.toolbar.setNavigationOnClickListener {
             setResult(Activity.RESULT_OK)
@@ -58,6 +66,7 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
                 putExtra(FolderEditActivity.EXTRA_FOLDER_ID, folder.folderId)
                 putExtra(FolderEditActivity.EXTRA_FOLDER_NAME, folder.folderName)
                 putExtra(FolderEditActivity.EXTRA_FOLDER_ICON, folder.folderIcon)
+                putExtra(FolderEditActivity.EXTRA_FOLDER_ICON_KEY, folder.folderIconKey)
                 putStringArrayListExtra(FolderEditActivity.EXTRA_FOLDER_CHATS, ArrayList(folder.chatIds))
             }
             editLauncher.launch(intent)
@@ -71,6 +80,7 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLockGate.isDeferredCreate(this)) return
         loadFolders()
     }
 

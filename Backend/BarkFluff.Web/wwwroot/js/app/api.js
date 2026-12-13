@@ -18,8 +18,11 @@
 
     // Every unary call is classified by semantics. User-visible mutations never
     // retry implicitly; reads and server draft sync use bounded retry policies.
-    function readCall(method, request) {
-        return c().authCall(method, request, BF.network.POLICIES.READ);
+    function readCall(method, request, signal) {
+        var policy = signal
+            ? BF.network.withSignal(BF.network.POLICIES.READ, signal)
+            : BF.network.POLICIES.READ;
+        return c().authCall(method, request, policy);
     }
     function draftCall(method, request) {
         return c().authCall(method, request, BF.network.POLICIES.DRAFT);
@@ -87,6 +90,7 @@
             attachmentSize: a.getAttachmentSize(),
             previewFileId: a.getPreviewFileId(),
             fileName: a.getFileName(),
+            originServer: a.getOriginServer ? a.getOriginServer() : '',
             imageWidth: a.getImageWidth ? a.getImageWidth() : 0,
             imageHeight: a.getImageHeight ? a.getImageHeight() : 0,
             forwardedMessage: a.getForwardedMessage ? mapForwarded(a.getForwardedMessage()) : null
@@ -98,6 +102,13 @@
         return {
             id: m.getId(),
             senderId: m.getSenderId(),
+            senderUuid: m.getSenderUuid ? m.getSenderUuid() : '',
+            federatedId: m.getFederatedId ? m.getFederatedId() : '',
+            serverSequence: m.getServerSequence ? m.getServerSequence() : 0,
+            historyRevision: m.getHistoryRevision ? m.getHistoryRevision() : 0,
+            isDeleted: m.getIsDeleted ? m.getIsDeleted() : false,
+            replyToMessageId: m.getReplyToMessageId ? m.getReplyToMessageId() : 0,
+            federatedReadBy: m.getFederatedReadByList ? m.getFederatedReadByList() : [],
             readBy: m.getReadByList(),
             sentAt: tsToMs(m.getSentAt()),
             // Тип сообщения — MessageContentType (0=UNKNOWN, 1=GENERIC, 2=SYSTEM).
@@ -149,6 +160,9 @@
             id: m.getId(),
             chatId: m.getChatId(),
             senderId: m.getSenderId(),
+            senderDeviceId: m.getSenderDeviceId ? m.getSenderDeviceId() : '',
+            serverSequence: m.getServerSequence ? m.getServerSequence() : 0,
+            historyRevision: m.getHistoryRevision ? m.getHistoryRevision() : 0,
             sentAt: tsToMs(m.getSentAt()),
             ciphertext: m.getCiphertext_asU8(),
             nonce: m.getNonce_asU8(),
@@ -203,16 +217,37 @@
 
     // --- API methods ---
 
-    function listChats(offset, size) {
+    function listChats(offset, size, signal) {
         var req = new (msgPb().ListChatsRequest)();
         var pg = new (sharedPb().PageRequest)();
         pg.setOffset(offset || 0);
         pg.setSize(Math.min(size || 50, 50));
         req.setPagination(pg);
-        return readCall(messages().listChats.bind(messages()), req).then(function (resp) {
+        return readCall(messages().listChats.bind(messages()), req, signal).then(function (resp) {
             return {
                 chats: resp.getChatsList().map(mapChat),
                 totalCount: resp.getTotalCount()
+            };
+        });
+    }
+
+    function getChat(chatId, signal) {
+        var req = new (msgPb().GetChatRequest)();
+        req.setChatId(String(chatId));
+        return readCall(messages().getChat.bind(messages()), req, signal).then(mapChat);
+    }
+
+    function searchChats(query, options) {
+        options = options || {};
+        var req = new (msgPb().SearchChatsRequest)();
+        req.setQuery(query);
+        req.setPageSize(Math.min(Math.max(Number(options.pageSize) || 20, 1), 50));
+        req.setCursor(options.cursor || '');
+        req.setIncludeSavedMessages(!!options.includeSavedMessages);
+        return readCall(messages().searchChats.bind(messages()), req, options.signal).then(function (resp) {
+            return {
+                chats: resp.getChatsList().map(mapChat),
+                nextCursor: resp.getNextCursor() || null
             };
         });
     }
@@ -286,6 +321,70 @@
         req.setOffsetAfter(Math.min(offsetAfter || 0, 50));
         return readCall(messages().listMessages.bind(messages()), req).then(function (resp) {
             return { messages: resp.getMessagesList().map(mapMessage) };
+        });
+    }
+
+    function mapHistoryFrame(frame) {
+        var part = frame.getChunk();
+        return {
+            chatId: frame.getChatId(), chatType: frame.getChatType(), result: frame.getResult(),
+            scopeId: frame.getScopeId(), revision: frame.getRevision(), highWater: frame.getHighWaterSequence(),
+            lastFormed: frame.getLastFormedChunkId(), nextChunkId: frame.getNextChunkId(),
+            complete: frame.getComplete(), allComplete: frame.getAllComplete(),
+            invalidated: frame.getInvalidated(), heartbeat: frame.getHeartbeat(),
+            chunk: part ? {
+                id: part.getChunkId(), first: part.getFirstSequence(), last: part.getLastSequence(), hash: part.getHash(),
+                partIndex: part.getPartIndex(), lastPart: part.getLastPart(),
+                messages: frame.getChatType() === 1 ? part.getPrivateMessagesList().map(mapEncryptedMessage) : part.getMessagesList().map(mapMessage)
+            } : null
+        };
+    }
+    function supportsHistory() {
+        var pb = msgPb();
+        return typeof pb.SyncMessageHistoryRequest === 'function' &&
+            typeof pb.ValidateMessageChunkRequest === 'function' &&
+            typeof pb.GetMessageReadStatesRequest === 'function' &&
+            typeof messages().syncMessageHistory === 'function' &&
+            typeof messages().validateMessageChunk === 'function' &&
+            typeof messages().getMessageReadStates === 'function';
+    }
+    function syncMessageHistory(cursors, onFrame, options) {
+        options = options || {};
+        var req = new (msgPb().SyncMessageHistoryRequest)();
+        req.setChatsList(cursors.map(function (cursor) {
+            var item = new (msgPb().MessageHistoryCursor)();
+            item.setChatId(cursor.chatId);
+            item.setChatType(cursor.chatType);
+            item.setScopeId(cursor.scopeId || '');
+            item.setLastChunkId(cursor.lastChunkId || 0);
+            item.setLastChunkHash(cursor.lastChunkHash || '');
+            item.setHasCache(!!cursor.hasCache);
+            item.setExpectedRevision(cursor.expectedRevision || 0);
+            return item;
+        }));
+        req.setMaxChunksPerChat(4);
+        req.setFollow(!!options.follow);
+        return c().authStream(messages().syncMessageHistory.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, options.signal);
+    }
+    function validateMessageChunk(chatId, chatType, scopeId, chunkId, knownHash, onFrame, signal) {
+        var req = new (msgPb().ValidateMessageChunkRequest)();
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setScopeId(scopeId || '');
+        req.setChunkId(chunkId);
+        req.setKnownHash(knownHash || '');
+        return c().authStream(messages().validateMessageChunk.bind(messages()), req, function (frame) { onFrame(mapHistoryFrame(frame)); }, signal);
+    }
+    function getMessageReadStates(chatId, chatType, ids, signal) {
+        var req = new (msgPb().GetMessageReadStatesRequest)();
+        req.setChatId(chatId);
+        req.setChatType(chatType);
+        req.setMessageIdsList(ids);
+        return readCall(messages().getMessageReadStates.bind(messages()), req, signal).then(function (response) {
+            return { chatId: response.getChatId(), chatType: response.getChatType(), result: response.getResult(),
+                readStates: response.getReadStatesList().map(function (state) {
+                    return { messageId: state.getMessageId(), readBy: state.getReadByList(), federatedReadBy: state.getFederatedReadByList() };
+                }) };
         });
     }
 
@@ -447,13 +546,41 @@
         });
     }
 
-    // Серверный поиск по обычным чатам; только первая страница, без курсора.
-    function searchMessages(query, pageSize) {
+    function msToTs(ms) {
+        var ts = new window.proto.google.protobuf.Timestamp();
+        ts.fromDate(new Date(ms));
+        return ts;
+    }
+
+    // Серверный поиск по обычным чатам. options: pageSize, cursor (nextCursor прошлой страницы —
+    // передаётся как есть, без потери наносекунд), authorUserId | authorUserUuid,
+    // sentFrom/sentBefore (ms, [from, before)), attachmentPresence ('WITH'/'WITHOUT'),
+    // attachmentTypes (имена MessageAttachmentType).
+    function searchMessages(query, options) {
+        var o = options || {};
         var req = new (msgPb().SearchMessagesRequest)();
-        req.setQuery(query);
-        req.setPageSize(pageSize || 20);
+        req.setQuery(query || '');
+        req.setPageSize(o.pageSize || 20);
+        if (o.cursor) req.setCursor(o.cursor);
+        if (o.authorUserId) req.setAuthorUserId(o.authorUserId);
+        else if (o.authorUserUuid) req.setAuthorUserUuid(o.authorUserUuid);
+        if (o.sentFrom != null) req.setSentFrom(msToTs(o.sentFrom));
+        if (o.sentBefore != null) req.setSentBefore(msToTs(o.sentBefore));
+        if (o.attachmentPresence) {
+            req.setAttachmentPresence(
+                msgPb().MessageSearchAttachmentPresence['MESSAGE_SEARCH_ATTACHMENT_PRESENCE_' + o.attachmentPresence]
+            );
+        }
+        if (o.attachmentTypes && o.attachmentTypes.length) {
+            req.setAttachmentTypesList(
+                o.attachmentTypes.map(function (name) {
+                    return sharedPb().MessageAttachmentType[name];
+                })
+            );
+        }
         return readCall(messages().searchMessages.bind(messages()), req).then(function (resp) {
             return {
+                nextCursor: resp.getNextCursor() || null,
                 hits: resp.getHitsList().map(function (h) {
                     var author = h.getAuthor();
                     return {
@@ -463,6 +590,7 @@
                         isGroupChat: h.getIsGroupChat(),
                         otherUserId: h.getOtherUserId(),
                         authorUserId: author ? author.getUserId() : 0,
+                        authorUserUuid: author ? author.getUserUuid() : '',
                         authorName: author ? author.getDisplayName() : '',
                         sentAt: tsToMs(h.getSentAt()),
                         text: h.getText(),
@@ -531,7 +659,9 @@
             name: badge ? badge.getName() : '',
             description: badge ? badge.getDescription() : '',
             imageUrl: badge ? mediaUrl(badge.getImageUrl()) : '',
+            miniImageUrl: badge && badge.getMiniImageUrl ? mediaUrl(badge.getMiniImageUrl()) : '',
             priority: b.getPriority(),
+            assignedAt: tsToMs(b.getAssignedDate()),
             isPrimary: b.getIsPrimary()
         };
     }
@@ -609,67 +739,74 @@
         });
     }
 
-    function listStickerPacks(offset, size) {
-        var req = new (filePb().ListStickerPacksRequest)();
-        var pg = new (sharedPb().PageRequest)();
-        pg.setOffset(offset || 0);
-        pg.setSize(size || 50);
-        req.setPagination(pg);
-        return readCall(files().listStickerPacks.bind(files()), req).then(function (resp) {
-            return {
-                packs: resp.getPacksList().map(function (p) {
-                    return {
-                        id: p.getId(), name: p.getName(), description: p.getDescription(),
-                        coverStickerId: p.getCoverStickerId(), stickerCount: p.getStickerCount()
-                    };
-                }),
-                totalCount: resp.getTotalCount()
-            };
+    function mapStickerPackInfo(pack) {
+        if (!pack) return null;
+        return {
+            id: pack.getId(),
+            name: pack.getName(),
+            description: pack.getDescription(),
+            shortName: pack.getShortName(),
+            coverStickerId: pack.getCoverStickerId(),
+            stickerCount: pack.getStickerCount()
+        };
+    }
+
+    function mapSticker(s) {
+        return {
+            id: s.getId(),
+            stickerPackId: s.getStickerPackId(),
+            fileId: s.getFileId(),
+            previewFileId: s.getPreviewFileId(),
+            emoji: s.getEmoji()
+        };
+    }
+
+    function mapStickerPackResponse(resp) {
+        return {
+            pack: mapStickerPackInfo(resp.getPack()),
+            stickers: resp.getStickersList().map(mapSticker),
+            isAdded: resp.getIsAdded()
+        };
+    }
+
+    // Наборы, добавленные пользователем, вместе со стикерами; недавно добавленные первыми.
+    function listMyStickerPacks() {
+        var req = new (filePb().ListMyStickerPacksRequest)();
+        return readCall(files().listMyStickerPacks.bind(files()), req).then(function (resp) {
+            return resp.getPacksList().map(function (content) {
+                return { pack: mapStickerPackInfo(content.getPack()), stickers: content.getStickersList().map(mapSticker) };
+            });
         });
     }
 
     function getStickerPack(packId) {
         var req = new (filePb().GetStickerPackRequest)();
         req.setPackId(packId);
-        return readCall(files().getStickerPack.bind(files()), req).then(function (resp) {
-            var pack = resp.getPack();
-            return {
-                pack: pack ? {
-                    id: pack.getId(), name: pack.getName(), description: pack.getDescription(),
-                    coverStickerId: pack.getCoverStickerId()
-                } : null,
-                stickers: resp.getStickersList().map(function (s) {
-                    return {
-                        id: s.getId(),
-                        fileId: s.getFileId(),
-                        previewFileId: s.getPreviewFileId(),
-                        emoji: s.getEmoji()
-                    };
-                })
-            };
-        });
+        return readCall(files().getStickerPack.bind(files()), req).then(mapStickerPackResponse);
     }
 
     function getStickerPackByFile(fileId) {
         var req = new (filePb().GetStickerPackByFileRequest)();
         req.setFileId(fileId);
-        return readCall(files().getStickerPackByFile.bind(files()), req).then(function (resp) {
-            var pack = resp.getPack();
-            return {
-                pack: pack ? {
-                    id: pack.getId(), name: pack.getName(), description: pack.getDescription(),
-                    coverStickerId: pack.getCoverStickerId()
-                } : null,
-                stickers: resp.getStickersList().map(function (s) {
-                    return {
-                        id: s.getId(),
-                        fileId: s.getFileId(),
-                        previewFileId: s.getPreviewFileId(),
-                        emoji: s.getEmoji()
-                    };
-                })
-            };
-        });
+        return readCall(files().getStickerPackByFile.bind(files()), req).then(mapStickerPackResponse);
+    }
+
+    function getStickerPackByName(shortName) {
+        var req = new (filePb().GetStickerPackByNameRequest)();
+        req.setShortName(shortName);
+        return readCall(files().getStickerPackByName.bind(files()), req).then(mapStickerPackResponse);
+    }
+
+    function addMyStickerPack(packId) {
+        var req = new (filePb().AddMyStickerPackRequest)();
+        req.setPackId(packId);
+        return mutationCall(files().addMyStickerPack.bind(files()), req);
+    }
+
+    function removeMyStickerPack(packId) {
+        var req = new (filePb().RemoveMyStickerPackRequest)();
+        req.setPackId(packId);
+        return mutationCall(files().removeMyStickerPack.bind(files()), req);
     }
 
     // --- Users API ---
@@ -1163,12 +1300,18 @@
 
     window.BF.api = {
         listChats: listChats,
+        getChat: getChat,
+        searchChats: searchChats,
         getChatInfo: getChatInfo,
         getChatDraft: getChatDraft,
         upsertChatDraft: upsertChatDraft,
         deleteChatDraft: deleteChatDraft,
         getPersonChatId: getPersonChatId,
         listMessages: listMessages,
+        syncMessageHistory: syncMessageHistory,
+        supportsHistory: supportsHistory,
+        validateMessageChunk: validateMessageChunk,
+        getMessageReadStates: getMessageReadStates,
         sendMessage: sendMessage,
         markAsRead: markAsRead,
         editMessage: editMessage,
@@ -1191,9 +1334,12 @@
         getUploadUrl: getUploadUrl,
         checkFileHash: checkFileHash,
         getTempDownloadUrl: getTempDownloadUrl,
-        listStickerPacks: listStickerPacks,
+        listMyStickerPacks: listMyStickerPacks,
         getStickerPack: getStickerPack,
         getStickerPackByFile: getStickerPackByFile,
+        getStickerPackByName: getStickerPackByName,
+        addMyStickerPack: addMyStickerPack,
+        removeMyStickerPack: removeMyStickerPack,
         setOnlineStatus: setOnlineStatus,
         getOnlineStatus: getOnlineStatus,
         setTypingStatus: setTypingStatus,

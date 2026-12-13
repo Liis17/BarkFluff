@@ -76,6 +76,10 @@ public class CreateGroupChatCommandHandler : IRequestHandler<CreateGroupChatComm
             UserAccountStatusGuard.EnsureActive(user.AccountStatus);
         }
 
+        // Одно запрещающее разрешение отклоняет весь запрос: чат не создаётся.
+        await Task.WhenAll(users.Users.Select(user => PrivacyPermissionGuard.EnsureAllowedAsync(
+            _usersClient, _userContext.UserId, user.Id, settings => settings.GroupInvitePermission, cancellationToken)));
+
         string? pictureUrl = null;
 
         if (request.PictureFileId != null)

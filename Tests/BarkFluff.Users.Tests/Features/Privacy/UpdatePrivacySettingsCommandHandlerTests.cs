@@ -66,5 +66,57 @@ public class UpdatePrivacySettingsCommandHandlerTests : IAsyncDisposable
         privacy.Should().NotBeNull();
     }
 
+    [Fact]
+    public async Task Handle_WithoutPermissionFields_KeepsStoredPermissions()
+    {
+        var user = await _h.SeedUser();
+        await _h.PrivacyStorage.Update(user.Id, new Domain.Privacy
+        {
+            GroupInvitePermission = Domain.ProfileFieldVisibility.None,
+            PrivateChatPermission = Domain.ProfileFieldVisibility.Friends,
+            SecretChatPermission = Domain.ProfileFieldVisibility.None,
+        });
+        var handler = new UpdatePrivacySettingsCommandHandler(_h.CreateUserContext(user.Id), _h.PrivacyStorage, _h.UsersStorage, TestHelper.CreateLogger<UpdatePrivacySettingsCommandHandler>());
+
+        // Старый клиент не знает о разрешениях и не присылает их — значения не должны сброситься.
+        await handler.Handle(new UpdatePrivacySettingsCommand
+        {
+            Settings = new Proto.Users.PrivacySettings { SearchVisible = false }
+        }, CancellationToken.None);
+
+        var stored = await _h.PrivacyStorage.Get(user.Id);
+        stored!.SearchVisible.Should().BeFalse();
+        stored.GroupInvitePermission.Should().Be(Domain.ProfileFieldVisibility.None);
+        stored.PrivateChatPermission.Should().Be(Domain.ProfileFieldVisibility.Friends);
+        stored.SecretChatPermission.Should().Be(Domain.ProfileFieldVisibility.None);
+    }
+
+    [Fact]
+    public async Task Handle_PermissionFieldsPresent_UpdatesOnlyThoseFields()
+    {
+        var user = await _h.SeedUser();
+        await _h.PrivacyStorage.Update(user.Id, new Domain.Privacy
+        {
+            GroupInvitePermission = Domain.ProfileFieldVisibility.None,
+            PrivateChatPermission = Domain.ProfileFieldVisibility.None,
+            SecretChatPermission = Domain.ProfileFieldVisibility.None,
+        });
+        var handler = new UpdatePrivacySettingsCommandHandler(_h.CreateUserContext(user.Id), _h.PrivacyStorage, _h.UsersStorage, TestHelper.CreateLogger<UpdatePrivacySettingsCommandHandler>());
+
+        await handler.Handle(new UpdatePrivacySettingsCommand
+        {
+            Settings = new Proto.Users.PrivacySettings
+            {
+                GroupInvitePermission = Proto.Users.ProfileFieldVisibility.All,
+                SecretChatPermission = Proto.Users.ProfileFieldVisibility.Friends,
+            }
+        }, CancellationToken.None);
+
+        var stored = await _h.PrivacyStorage.Get(user.Id);
+        stored!.GroupInvitePermission.Should().Be(Domain.ProfileFieldVisibility.All);
+        stored.SecretChatPermission.Should().Be(Domain.ProfileFieldVisibility.Friends);
+        stored.PrivateChatPermission.Should().Be(Domain.ProfileFieldVisibility.None);
+    }
+
     public ValueTask DisposeAsync() => _h.DbContext.DisposeAsync();
 }

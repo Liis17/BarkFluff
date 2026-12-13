@@ -25,7 +25,7 @@
             android:layout_height="48dp"
             android:background="@drawable/bg_doc_circle"
             android:padding="13dp"
-            android:src="@drawable/ic_file"
+            android:src="@drawable/icon_document"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
             app:tint="?attr/colorOnPrimary" />
@@ -35,7 +35,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/bg_doc_circle"
-            android:src="@drawable/ic_download"
+            android:src="@drawable/icon_download"
             android:contentDescription="@string/cd_download_file"
             android:scaleType="center"
             app:tint="?attr/colorOnPrimary" />
@@ -49,13 +49,17 @@
             android:visibility="gone" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/docDownloadProgress"
+            style="@style/TransferRing.Download" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/outgoingUploadProgress"
+            style="@style/TransferRing"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="center"
             android:indeterminate="true"
             android:visibility="gone"
-            app:indicatorSize="48dp"
             app:trackThickness="3dp" />
     </FrameLayout>
 
@@ -87,17 +91,6 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             tools:text="2.5 MB" />
 
-        <!-- Прогресс бар для скачивания -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/docDownloadProgress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:max="100"
-            android:progress="0"
-            android:visibility="gone"
-            app:trackThickness="3dp"
-            tools:visibility="visible" />
 
     </LinearLayout>
 
@@ -107,7 +100,7 @@
         android:layout_width="40dp"
         android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_more_vert"
+        android:src="@drawable/icon_more"
         android:contentDescription="@string/cd_more_menu"
         android:scaleType="center"
         android:visibility="gone"

@@ -68,7 +68,7 @@ public class Program
                 .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase);
             return new RoomServiceClient(httpUrl, settings.ApiKey, settings.ApiSecret);
         });
-        builder.Services.AddScoped<CallLifecycleHandler>();
+        builder.Services.AddCallLifecycle();
         // Доставка событий звонка — через RabbitMQ fan-out (корректно при нескольких инстансах).
         builder.Services.AddScoped<ICallEventDispatcher, CallEventDispatcher>();
 
@@ -77,14 +77,12 @@ public class Program
         builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"]));
 
         builder.Services.AddGrpcClient<UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddMassTransit(x =>
         {
@@ -94,11 +92,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-calls-{InstanceId.Current}", e =>
                 {
@@ -124,6 +118,7 @@ public class Program
         });
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 
@@ -142,50 +137,10 @@ public class Program
 
         app.MapGrpcService<CallsApiService>();
 
-        // LiveKit webhooks (HTTP/1.1 на RunSettings:Http1Port) — финализация CDR и participant-события.
-        app.MapPost("/livekit/webhook", async (
-            HttpRequest request,
-            WebhookReceiver receiver,
-            CallLifecycleHandler calls,
-            ILogger<Program> logger) =>
-        {
-            using var reader = new StreamReader(request.Body);
-            var body = await reader.ReadToEndAsync();
-            var authHeader = request.Headers["Authorization"].FirstOrDefault();
-
-            WebhookEvent webhookEvent;
-            try
-            {
-                webhookEvent = receiver.Receive(body, authHeader);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "LiveKit webhook: верификация подписи не прошла");
-                return Results.Unauthorized();
-            }
-
-            switch (webhookEvent.Event)
-            {
-                case "room_finished":
-                    await calls.HandleRoomFinishedAsync(webhookEvent.Room?.Name ?? string.Empty);
-                    break;
-                case "participant_joined":
-                    await calls.HandleParticipantAsync(
-                        webhookEvent.Room?.Name ?? string.Empty,
-                        webhookEvent.Participant?.Identity ?? string.Empty, joined: true);
-                    break;
-                case "participant_left":
-                    await calls.HandleParticipantAsync(
-                        webhookEvent.Room?.Name ?? string.Empty,
-                        webhookEvent.Participant?.Identity ?? string.Empty, joined: false);
-                    break;
-            }
-
-            return Results.Ok();
-        }).AllowAnonymous();
+        app.MapLiveKitWebhook();
 
         var startupMetrics = app.Services.GetRequiredService<MetricsCollector>();
-        startupMetrics.Set("service_started_unix", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        startupMetrics.SetServiceStartedUnix();
         startupMetrics.Set("call_events_subscriptions_active", 0);
 
         app.Lifetime.ApplicationStopped.Register(Log.CloseAndFlush);

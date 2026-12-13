@@ -6,13 +6,19 @@
     android:layout_height="match_parent"
     android:background="@color/profile_settings_background">
 
-    <!-- Шапка: крупный заголовок + счётчик непрочитанных + аватар, лента папок, поле поиска -->
+    <!-- Шапка: крупный заголовок + счётчик непрочитанных + аватар, поле поиска, лента папок -->
     <LinearLayout
         android:id="@+id/headerContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/offlineBanner"
+            style="@style/Widget.BarkFluff.OfflineBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
         <!-- Сворачиваемая часть: заголовок и аватар уезжают при прокрутке вниз -->
         <LinearLayout
@@ -37,12 +43,10 @@
                     android:id="@+id/headerTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="-0.014"
-                    android:lineHeight="44sp"
+                    android:accessibilityHeading="true"
+                    android:textAppearance="@style/TextAppearance.Material3.DisplaySmall.Emphasized"
                     android:text="@string/nav_chats"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textFontWeight="600"
-                    android:textSize="36sp" />
+                    android:textColor="?attr/colorOnSurface" />
 
                 <TextView
                     android:id="@+id/headerSubtitle"
@@ -51,10 +55,9 @@
                     android:layout_marginTop="2dp"
                     android:layout_marginEnd="12dp"
                     android:ellipsize="end"
-                    android:lineHeight="20sp"
                     android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="14sp"
                     tools:text="12 непрочитанных сообщений" />
 
             </LinearLayout>
@@ -68,7 +71,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/bft_proxy_title"
                 android:padding="12dp"
-                android:src="@drawable/ic_storage"
+                android:src="@drawable/icon_server"
                 android:visibility="gone"
                 app:tint="?attr/colorOnSurfaceVariant" />
 
@@ -108,16 +111,6 @@
 
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/foldersRecyclerView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="4dp"
-            android:visibility="gone" />
-
         <!-- Строка поиска: pill-поле открывает SearchActivity -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -146,7 +139,7 @@
                     android:layout_width="21dp"
                     android:layout_height="21dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_search"
+                    android:src="@drawable/icon_search"
                     app:tint="?attr/colorOnSurfaceVariant" />
 
                 <TextView
@@ -159,19 +152,167 @@
 
             </LinearLayout>
 
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/outgoingMessagesButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/outgoing_queue_title"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="@string/outgoing_queue_title"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:icon="@drawable/icon_send"
+                app:iconPadding="4dp"
+                app:iconSize="18dp"
+                app:iconTint="?attr/colorPrimary" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/toolbarRetryButton"
                 style="@style/Widget.Material3.Button.IconButton"
                 android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="4dp"
                 android:contentDescription="@string/chats_sync_retry"
                 android:visibility="gone"
-                app:icon="@drawable/ic_refresh"
+                app:icon="@drawable/icon_refresh"
                 app:iconTint="?attr/colorPrimary"
                 tools:visibility="visible" />
 
         </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/foldersRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone" />
+
+        <!-- Архив: строка в виде чата, скрыта; вытягивается жестом вниз у верхнего края «Все» (высоту ведёт
+             ChatsFragment). Выше естественной высоты тянется с сопротивлением, при отпускании пружинит. -->
+        <FrameLayout
+            android:id="@+id/archiveRow"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:paddingHorizontal="8dp"
+            android:visibility="gone">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/archiveCard"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                app:cardCornerRadius="28dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <LinearLayout
+                    android:id="@+id/archiveRowContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp">
+
+                    <FrameLayout
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
+                        android:layout_marginEnd="14dp"
+                        android:background="@drawable/bg_archive_avatar">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/icon_archive"
+                            app:tint="?attr/colorOnSecondaryContainer" />
+
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/archive_title"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textColor="?attr/colorOnSurface" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/archivePreview"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                tools:text="Анна, Рабочий чат" />
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/archiveUnreadCard"
+                                android:layout_width="wrap_content"
+                                android:layout_height="26dp"
+                                android:minWidth="26dp"
+                                android:visibility="gone"
+                                app:cardBackgroundColor="?attr/colorPrimary"
+                                app:cardCornerRadius="@dimen/shape_corner_full"
+                                app:cardElevation="0dp"
+                                app:strokeWidth="0dp"
+                                tools:visibility="visible">
+
+                                <TextView
+                                    android:id="@+id/archiveUnread"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:minWidth="26dp"
+                                    android:paddingHorizontal="8dp"
+                                    android:textColor="?attr/colorOnPrimary"
+                                    android:textFontWeight="600"
+                                    android:textSize="13sp"
+                                    tools:text="3" />
+
+                            </com.google.android.material.card.MaterialCardView>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+        </FrameLayout>
 
         <!-- Мини-плеер аудио: под поиском, над началом списка. Заполняет AudioMiniPlayerHost. -->
         <com.google.android.material.card.MaterialCardView
@@ -188,71 +329,15 @@
 
     </LinearLayout>
 
-    <!-- Список чатов -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/chatRecyclerView"
+    <!-- Страницы списка: «Все» и каждая папка. Каждая страница — свой RecyclerView, создаётся в ChatsFragment. -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/chatPager"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingHorizontal="8dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="16dp"
         app:layout_constraintTop_toBottomOf="@id/headerContainer"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        tools:listitem="@layout/item_chat" />
-
-    <!-- Пустое состояние -->
-    <LinearLayout
-        android:id="@+id/emptyState"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="48dp"
-        android:visibility="gone"
-        app:layout_constraintTop_toBottomOf="@id/headerContainer"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="120dp"
-            android:layout_height="120dp"
-            android:layout_marginBottom="24dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="30dp"
-            app:cardElevation="0dp">
-
-            <ImageView
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_chat_bubble_md3"
-                app:tint="?attr/colorOnSurfaceVariant" />
-
-        </com.google.android.material.card.MaterialCardView>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/chat_empty_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/chat_empty_description"
-            android:textAlignment="center"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:alpha="0.7" />
-
-    </LinearLayout>
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Индикатор загрузки -->
     <com.google.android.material.loadingindicator.LoadingIndicator

@@ -77,6 +77,7 @@
             BF.metadata.build(),
             BF.network.POLICIES.REFRESH
         ).then(function (resp) {
+            if (BF.tokens.getRefreshToken() !== rt) return null;
             if (!resp) return null;
             var at = resp.getAccessToken();
             if (!at) return null;
@@ -152,6 +153,59 @@
         });
     }
 
+    // A stream is never replayed internally after delivering frames. The history owner
+    // restarts from its committed cursor after refresh/cancellation/transport failure.
+    function authStream(method, request, onData, signal) {
+        var call;
+        var settled = false;
+        var rejectDone;
+        var timer;
+        function cancel() {
+            var error = new Error('cancelled');
+            error.code = 1;
+            finish(error);
+        }
+        var done = new Promise(function (resolve, reject) {
+            rejectDone = reject;
+            getValidToken().then(function (token) {
+                if (settled) return;
+                if (!token) throw new Error('token_refresh_unavailable');
+                var meta = BF.metadata.build(token);
+                meta.deadline = String(Date.now() + 180000);
+                call = method(request, meta);
+                timer = setTimeout(cancel, 180000);
+                call.on('data', function (data) {
+                    if (settled) return;
+                    try { onData(data); } catch (error) { finish(error); }
+                });
+                call.on('status', function (status) {
+                    if (status.code) finish(status);
+                });
+                call.on('error', finish);
+                call.on('end', function () { finish(null, resolve); });
+            }).catch(finish);
+        });
+        function finish(error, resolve) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener('abort', cancel);
+            if (call) call.cancel();
+            if (!error) {
+                resolve();
+                return;
+            }
+            if (error.code === 16) {
+                refreshToken().then(function () { rejectDone(error); });
+            } else rejectDone(error);
+        }
+        if (signal) {
+            if (signal.aborted) cancel();
+            else signal.addEventListener('abort', cancel, { once: true });
+        }
+        return { cancel: cancel, done: done };
+    }
+
     window.BF.clients = {
         identity: identityClient,
         messages: messagesClient,
@@ -162,6 +216,7 @@
         fastAuth: fastAuthClient,
         calls: callsClient,
         authCall: authCall,
+        authStream: authStream,
         getValidToken: getValidToken,
         refreshToken: refreshToken,
         ERROR_CODES: ERROR_CODES

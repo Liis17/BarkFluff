@@ -1,5 +1,5 @@
 using BarkFluff.Calls.Domain;
-using BarkFluff.Calls.Features.CallLifecycle;
+using BarkFluff.Calls.Host;
 using BarkFluff.Calls.Persistence;
 using BarkFluff.Calls.Services;
 using BarkFluff.Proto.Calls;
@@ -19,7 +19,7 @@ public class InitiateGroupCallTests
         AddGroupCall(db, chatId, CallStatus.Ringing, DateTime.UtcNow.AddMinutes(-1));
         var service = CreateService(db, chatId);
 
-        var act = () => service.InitiateAsync(CreateRequest(chatId), CancellationToken.None);
+        var act = () => service.InitiateCall(CreateRequest(chatId), TestHelper.CreateCallContext());
 
         (await act.Should().ThrowAsync<RpcException>())
             .Which.StatusCode.Should().Be(StatusCode.FailedPrecondition);
@@ -34,7 +34,7 @@ public class InitiateGroupCallTests
         AddGroupCall(db, chatId, CallStatus.Ended, DateTime.UtcNow.AddSeconds(-9));
         var service = CreateService(db, chatId);
 
-        var act = () => service.InitiateAsync(CreateRequest(chatId), CancellationToken.None);
+        var act = () => service.InitiateCall(CreateRequest(chatId), TestHelper.CreateCallContext());
 
         (await act.Should().ThrowAsync<RpcException>())
             .Which.StatusCode.Should().Be(StatusCode.ResourceExhausted);
@@ -49,7 +49,7 @@ public class InitiateGroupCallTests
         AddGroupCall(db, chatId, CallStatus.Ended, DateTime.UtcNow.AddSeconds(-11));
         var service = CreateService(db, chatId);
 
-        await service.InitiateAsync(CreateRequest(chatId), CancellationToken.None);
+        await service.InitiateCall(CreateRequest(chatId), TestHelper.CreateCallContext());
 
         db.CallSessions.Should().HaveCount(2);
         db.CallSessions.Single(c => c.Status != CallStatus.Ended).ChatId.Should().Be(chatId);
@@ -62,12 +62,12 @@ public class InitiateGroupCallTests
         var chatId = Guid.NewGuid();
         var service = CreateService(db, chatId);
 
-        var response = await service.InitiateAsync(CreateRequest(chatId), CancellationToken.None);
+        var response = await service.InitiateCall(CreateRequest(chatId), TestHelper.CreateCallContext());
 
         response.LivekitUrl.Should().Be(TestHelper.LiveKitPublicUrl);
     }
 
-    private static CallLifecycleHandler CreateService(CallsContext db, Guid chatId)
+    private static CallsApiService CreateService(CallsContext db, Guid chatId)
     {
         var messages = new Mock<MessagesServerApi.MessagesServerApiClient>();
         var membership = new CheckChatMembershipResponse();

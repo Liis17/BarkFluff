@@ -158,6 +158,7 @@ public static class SettingsCatalog
         AddDefault(entries, ServiceId.Beacon, "NavigatorUrl", "", v =>
             string.IsNullOrWhiteSpace(v.NodeNavigatorUrl) ? "http://navigator:7010" : v.NodeNavigatorUrl!);
         foreach (var key in new[] { "Name", "Description", "PublicName", "Location" }) AddManual(entries, ServiceId.Beacon, "ServerProps", key, SettingsSetupMetadata.Server(key));
+        AddSetupControl(entries, ServiceId.Beacon, "ServerProps", "StatusEndpoint", string.Empty, SettingsSetupMetadata.Server("StatusEndpoint"));
         foreach (var key in new[] { "Lite", "Main", "Hard" }) AddManual(entries, ServiceId.Beacon, "ServerColor", key, SettingsSetupMetadata.Color(key));
 
         AddPort(entries, ServiceId.Notifications);

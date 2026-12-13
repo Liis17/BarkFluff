@@ -437,8 +437,8 @@ internal object BftTransportTestSupport {
     private class MemoryProxySettingsStore(connectionString: String) : BftProxyManager.BftProxySettingsStore {
         private var stored = BftProxyManager.BftProxyStoredSettings(connectionString, "Android test", true)
         override fun read() = stored
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
-            stored = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled)
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
+            stored = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled, others)
         }
         override fun clear() { stored = stored.copy(enabled = false) }
     }

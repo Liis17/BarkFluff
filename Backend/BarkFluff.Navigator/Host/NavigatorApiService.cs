@@ -52,6 +52,7 @@ public class NavigatorApiService : NavigatorApi.NavigatorApiBase
             FederationEndpoint = string.IsNullOrWhiteSpace(protoServer?.FederationEndpoint) ? null : protoServer.FederationEndpoint,
             WebEndpoint = string.IsNullOrWhiteSpace(protoServer?.WebEndpoint) ? null : protoServer.WebEndpoint,
             FilesMediaEndpoint = string.IsNullOrWhiteSpace(protoServer?.FilesMediaEndpoint) ? null : protoServer.FilesMediaEndpoint,
+            StatusEndpoint = string.IsNullOrWhiteSpace(protoServer?.StatusEndpoint) ? null : protoServer.StatusEndpoint.Trim(),
             TlsSpkiSha256 = protoServer?.TlsSpkiSha256.Count > 0 ? protoServer.TlsSpkiSha256.ToArray() : null,
             FederationProtocolVersions = protoServer?.FederationProtocolVersions.Count > 0 ? protoServer.FederationProtocolVersions.ToArray() : null,
             SigningKeys = protoServer?.SigningKeys.Count > 0

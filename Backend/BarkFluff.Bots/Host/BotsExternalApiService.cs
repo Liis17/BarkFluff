@@ -7,7 +7,6 @@ using BarkFluff.Bots.Features.GetMyCommands;
 using BarkFluff.Bots.Features.SetMyCommands;
 using BarkFluff.Bots.Features.SendBotMessage;
 using BarkFluff.Bots.Mapping;
-using BarkFluff.Bots.Persistence.Services;
 using BarkFluff.Bots.Services;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Bots;
@@ -37,7 +36,7 @@ public class BotsExternalApiService : BotsExternalApi.BotsExternalApiBase
     private readonly BotUpdateNotifier _notifier;
     private readonly IBotPollingGuard _pollingGuard;
     private readonly BotRegistryCache _registryCache;
-    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly BotUpdatesStreamService _updatesStream;
     private readonly MetricsCollector _metrics;
     private readonly ILogger<BotsExternalApiService> _logger;
 
@@ -47,7 +46,7 @@ public class BotsExternalApiService : BotsExternalApi.BotsExternalApiBase
         BotUpdateNotifier notifier,
         IBotPollingGuard pollingGuard,
         BotRegistryCache registryCache,
-        IServiceScopeFactory scopeFactory,
+        BotUpdatesStreamService updatesStream,
         MetricsCollector metrics,
         ILogger<BotsExternalApiService> logger)
     {
@@ -56,7 +55,7 @@ public class BotsExternalApiService : BotsExternalApi.BotsExternalApiBase
         _notifier = notifier;
         _pollingGuard = pollingGuard;
         _registryCache = registryCache;
-        _scopeFactory = scopeFactory;
+        _updatesStream = updatesStream;
         _metrics = metrics;
         _logger = logger;
     }
@@ -138,11 +137,7 @@ public class BotsExternalApiService : BotsExternalApi.BotsExternalApiBase
         {
             // offset подтверждает (удаляет) update'ы с id < offset
             if (request.Offset > 0)
-            {
-                using var confirmScope = _scopeFactory.CreateScope();
-                await confirmScope.ServiceProvider.GetRequiredService<BotUpdatesStorage>()
-                    .Confirm(bot.Id, request.Offset);
-            }
+                await _updatesStream.ConfirmAsync(bot.Id, request.Offset);
 
             long nextFromId = request.Offset;
 
@@ -156,12 +151,7 @@ public class BotsExternalApiService : BotsExternalApi.BotsExternalApiBase
 
                 List<Domain.BotUpdate> batch;
 
-                // Отдельный scope на итерацию — DbContext не живёт всё время стрима
-                using (var scope = _scopeFactory.CreateScope())
-                {
-                    batch = await scope.ServiceProvider.GetRequiredService<BotUpdatesStorage>()
-                        .GetBacklog(bot.Id, nextFromId, UpdatesBatchSize);
-                }
+                batch = await _updatesStream.GetBacklogAsync(bot.Id, nextFromId, UpdatesBatchSize);
 
                 if (batch.Count == 0)
                 {

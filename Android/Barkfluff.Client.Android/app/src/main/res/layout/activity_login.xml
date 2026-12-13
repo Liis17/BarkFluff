@@ -64,11 +64,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                 app:cardCornerRadius="@dimen/shape_corner_medium"
                 app:cardElevation="0dp"
-                app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -88,7 +87,7 @@
                             android:layout_height="match_parent"
                             android:contentDescription="@null"
                             android:padding="10dp"
-                            android:src="@drawable/ic_storage"
+                            android:src="@drawable/icon_server"
                             app:tint="?attr/colorOnPrimaryContainer" />
 
                     </FrameLayout>
@@ -180,13 +179,14 @@
                     app:boxStrokeWidthFocused="0dp"
                     app:errorEnabled="true"
                     app:hintEnabled="false"
-                    app:startIconDrawable="@drawable/ic_person"
+                    app:startIconDrawable="@drawable/icon_personal"
                     app:startIconTint="?attr/colorPrimary">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/usernameEditText"
                         android:layout_width="match_parent"
                         android:layout_height="@dimen/login_field_height"
+                        android:hint="@string/login_example"
                         android:autofillHints="username"
                         android:gravity="center_vertical"
                         android:imeOptions="actionNext"
@@ -239,13 +239,14 @@
                     app:endIconTint="?attr/colorPrimary"
                     app:errorEnabled="true"
                     app:hintEnabled="false"
-                    app:startIconDrawable="@drawable/ic_lock"
+                    app:startIconDrawable="@drawable/icon_lock"
                     app:startIconTint="?attr/colorPrimary">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/passwordEditText"
                         android:layout_width="match_parent"
                         android:layout_height="@dimen/login_field_height"
+                        android:hint="@string/login_password_prompt"
                         android:autofillHints="password"
                         android:gravity="center_vertical"
                         android:imeOptions="actionDone"
@@ -253,6 +254,7 @@
                         android:inputType="textPassword"
                         android:maxLines="1"
                         android:paddingVertical="0dp"
+                        android:saveEnabled="false"
                         android:singleLine="true"
                         android:textColor="?attr/colorOnSurface" />
 
@@ -324,7 +326,7 @@
                     android:textColor="?attr/colorOnPrimary"
                     app:backgroundTint="?attr/colorPrimary"
                     app:cornerRadius="@dimen/shape_corner_full"
-                    app:icon="@drawable/ic_arrow_forward"
+                    app:icon="@drawable/icon_arrow_right"
                     app:iconGravity="textEnd"
                     app:iconPadding="10dp"
                     app:iconTint="?attr/colorOnPrimary" />

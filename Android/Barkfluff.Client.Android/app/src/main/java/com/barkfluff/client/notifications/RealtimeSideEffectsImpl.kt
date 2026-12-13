@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
+import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -56,6 +57,48 @@ class RealtimeSideEffectsImpl(
 
     override fun onChatChanged(chatId: String) {
         WidgetUpdater.scheduleRefreshForChat(context, chatId)
+    }
+
+    override suspend fun cacheRegularMessage(event: UpdatesApiOuterClass.NewMessageEvent): Shared.Message? {
+        if (event.chatId.isBlank() || !event.hasMessage()) return null
+        val scope = CacheScope.from(GlobalParam(context)) ?: return event.message
+        return chatCacheRepository.saveRealtimeMessage(scope, event.chatId, event.message)
+    }
+
+    override suspend fun editRegularMessage(event: UpdatesApiOuterClass.MessageEditedEvent): Shared.Message? {
+        if (event.chatId.isBlank() || !event.hasMessage()) return null
+        val scope = CacheScope.from(GlobalParam(context)) ?: return event.message
+        return chatCacheRepository.saveMessages(scope, event.chatId, listOf(event.message)).firstOrNull()
+    }
+
+    override suspend fun deleteRegularMessage(event: UpdatesApiOuterClass.MessageDeletedEvent) {
+        if (event.chatId.isBlank() || event.messageId <= 0L) return
+        val scope = CacheScope.from(GlobalParam(context)) ?: return
+        chatCacheRepository.deleteMessage(scope, event.chatId, event.messageId)
+    }
+
+    override suspend fun cachePrivateMessage(event: UpdatesApiOuterClass.NewEncryptedMessageEvent): Shared.EncryptedMessage? {
+        if (event.chatId.isBlank() || !event.hasMessage()) return null
+        val scope = CacheScope.from(GlobalParam(context)) ?: return event.message
+        return chatCacheRepository.saveRealtimePrivateMessage(scope, event.chatId, event.message).firstOrNull()
+    }
+
+    override suspend fun editPrivateMessage(event: UpdatesApiOuterClass.EncryptedMessageEditedEvent): Shared.EncryptedMessage? {
+        if (event.chatId.isBlank() || !event.hasMessage()) return null
+        val scope = CacheScope.from(GlobalParam(context)) ?: return event.message
+        return chatCacheRepository.savePrivateMessages(scope, event.chatId, listOf(event.message)).firstOrNull()
+    }
+
+    override suspend fun deletePrivateMessage(event: UpdatesApiOuterClass.EncryptedMessageDeletedEvent) {
+        if (event.chatId.isBlank() || event.messageId <= 0L) return
+        val scope = CacheScope.from(GlobalParam(context)) ?: return
+        chatCacheRepository.deletePrivateMessage(scope, event.chatId, event.messageId)
+    }
+
+    override suspend fun markChatHidden(event: UpdatesApiOuterClass.ChatHiddenEvent) {
+        if (event.chatId.isBlank()) return
+        val scope = CacheScope.from(GlobalParam(context)) ?: return
+        chatCacheRepository.markChatSearchHidden(scope, event.chatId)
     }
 
     override fun dismissChatNotifications(chatId: String, messageId: Long) {

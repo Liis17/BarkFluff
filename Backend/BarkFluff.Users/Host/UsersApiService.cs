@@ -41,6 +41,10 @@ using BarkFluff.Users.Features.Prekeys.RotateSignedPrekey;
 using BarkFluff.Users.Features.Privacy.GetPrivacySettings;
 using BarkFluff.Users.Features.Privacy.UpdatePrivacySettings;
 using BarkFluff.Users.Features.ResolveFederatedUser;
+using BarkFluff.Users.Features.RecentProfiles.AddRecentProfile;
+using BarkFluff.Users.Features.RecentProfiles.ClearRecentProfiles;
+using BarkFluff.Users.Features.RecentProfiles.GetRecentProfiles;
+using BarkFluff.Users.Features.RecentProfiles.RemoveRecentProfile;
 using BarkFluff.Users.Features.SearchUsers;
 using BarkFluff.Users.Features.SetProfilePicture;
 using BarkFluff.Users.Services;
@@ -189,6 +193,26 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
         }
     }
 
+    public override Task<AddRecentProfileResponse> AddRecentProfile(AddRecentProfileRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new AddRecentProfileCommand { UserId = request.UserId }, context.CancellationToken);
+    }
+
+    public override Task<GetRecentProfilesResponse> GetRecentProfiles(GetRecentProfilesRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new GetRecentProfilesQuery { Limit = request.Limit }, context.CancellationToken);
+    }
+
+    public override Task<RemoveRecentProfileResponse> RemoveRecentProfile(RemoveRecentProfileRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new RemoveRecentProfileCommand { UserId = request.UserId }, context.CancellationToken);
+    }
+
+    public override Task<ClearRecentProfilesResponse> ClearRecentProfiles(ClearRecentProfilesRequest request, ServerCallContext context)
+    {
+        return _mediator.Send(new ClearRecentProfilesCommand(), context.CancellationToken);
+    }
+
     public override Task<ResolveFederatedUserResponse> ResolveFederatedUser(ResolveFederatedUserRequest request, ServerCallContext context)
     {
         _metrics.Increment("federated_resolves_requests");
@@ -199,7 +223,7 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
     {
         return new User
         {
-            Id = 0, // remote-пользователь не имеет локального long-ID
+            Id = r.LocalUserId,
             Uuid = r.Uuid,
             Username = r.Username,
             FirstName = r.FirstName,
@@ -394,6 +418,7 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
         {
             FolderName = request.FolderName,
             FolderIcon = request.FolderIcon,
+            FolderIconKey = request.FolderIconKey,
         };
         return _mediator.Send(command);
     }
@@ -409,6 +434,8 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
             FolderIcon = request.HasFolderIcon ? request.FolderIcon : null,
             UpdateChatList = request.HasChatListUpdate,
             ChatList = request.HasChatListUpdate ? ParseChatGuids(request.ChatList) : null,
+            UpdateIconKey = request.HasFolderIconKey,
+            FolderIconKey = request.HasFolderIconKey ? request.FolderIconKey : null,
         };
         return _mediator.Send(command);
     }

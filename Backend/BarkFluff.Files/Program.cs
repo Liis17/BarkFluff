@@ -47,17 +47,18 @@ public class Program
         builder.Services.AddGrpcClient<BarkFluff.Proto.Users.UsersServerApi.UsersServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["UsersService:Host"]);
-            }).AddInterceptor(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["UsersService:Token"]))
-            .AddInterceptor(() => new BarkFluff.Shared.Exceptions.Interceptors.ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["UsersService:Token"]));
 
         builder.Services.AddControllers();
 
         builder.Services.AddScoped<UploadedFilesStorage>();
+        builder.Services.AddScoped<Features.UploadFile.UploadFileOperation>();
         builder.Services.AddScoped<TempFilesStorage>();
         builder.Services.AddScoped<FileHashesStorage>();
         builder.Services.AddScoped<BadgeImagesStorage>();
         builder.Services.AddScoped<StickerPacksStorage>();
         builder.Services.AddScoped<StickersStorage>();
+        builder.Services.AddScoped<UserStickerPacksStorage>();
 
         // Стриминг файла ноде-партнёру (этап 3.2) — не через MediatR: результат поток, не сообщение.
         builder.Services.AddScoped<Features.FetchFileStream.FetchFileStreamQueryHandler>();
@@ -69,16 +70,14 @@ public class Program
         builder.Services.AddGrpcClient<BarkFluff.Proto.FederationInternal.FederationInternalApi.FederationInternalApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["FederationService:Host"]!);
-            }).AddInterceptor(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["FederationService:Token"] ?? string.Empty))
-            .AddInterceptor(() => new BarkFluff.Shared.Exceptions.Interceptors.ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["FederationService:Token"] ?? string.Empty));
 
         // gRPC-клиент к Messages: CheckFedFileUserAccess — проверка права пользователя на
         // federated-вложение при выдаче capability-ссылки (этап 3.3).
         builder.Services.AddGrpcClient<BarkFluff.Proto.Messages.MessagesServerApi.MessagesServerApiClient>(o =>
             {
                 o.Address = new Uri(builder.Configuration["MessagesService:Host"]!);
-            }).AddInterceptor(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? string.Empty))
-            .AddInterceptor(() => new BarkFluff.Shared.Exceptions.Interceptors.ExceptionClientInterceptor());
+            }).AddBarkFluffServiceInterceptors(() => new BarkFluff.Shared.Auth.JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? string.Empty));
         builder.Services.AddSingleton<ImageCompressor>();
         builder.Services.AddSingleton<VideoThumbnailExtractor>();
         builder.Services.AddHostedService<TempFileCleanupService>();
@@ -88,6 +87,7 @@ public class Program
             o.BinaryFolder = builder.Configuration["Ffmpeg:BinaryFolder"] ?? "/usr/local/bin");
 
         builder.Services.AddMinioS3(builder.Configuration);
+        builder.Services.AddScoped<IBarkFluffReadinessContributor, S3BucketReadinessContributor>();
         builder.Services.AddFileTypeDetection();
 
         builder.Services.AddDbContext<FilesContext>(options =>
@@ -103,11 +103,7 @@ public class Program
 
             x.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(builder.Configuration["RabbitMQ:Host"], "/", h =>
-                {
-                    h.Username(builder.Configuration["RabbitMQ:Username"]);
-                    h.Password(builder.Configuration["RabbitMQ:Password"]);
-                });
+                cfg.ConfigureBarkFluffRabbitMqHost(builder.Configuration);
 
                 cfg.ReceiveEndpoint($"session-revoked-files-{InstanceId.Current}", e =>
                 {
@@ -119,6 +115,7 @@ public class Program
         });
 
         builder.Services.AddBarkFluffHealth();
+        builder.Services.AddBarkFluffStartupGate();
 
         var app = builder.Build();
 

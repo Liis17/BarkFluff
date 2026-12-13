@@ -7,6 +7,7 @@ using BarkFluff.Federation.Services;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.Tracing;
 using BarkFluff.Proto.Federation;
+using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Federation;
 
 using Grpc.Core;
@@ -18,8 +19,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BarkFluff.Federation.BackgroundServices;
 
 // Диспетчер outbox (этап 2.2). Гарантирует at-least-once доставку с упорядочиванием
-// per-(Destination, ChatId): событие чата попадает в батч только если у чата нет более раннего
-// (меньший Id) недоставленного события; события разных чатов едут независимо.
+// per-(Destination, ChatId): ChatCreated может пройти раньше пришедших не по порядку сообщений,
+// остальные события ждут успешной доставки создания и более ранних незавершённых событий.
+// События разных чатов едут независимо.
 //
 // Масштабирование (docs/scaling/federation.md): батч забирается атомарно через
 // SELECT … FOR UPDATE SKIP LOCKED + статус Processing (claim-then-send), поэтому несколько
@@ -40,6 +42,10 @@ public class OutboxDispatcher : BackgroundService
     ];
     private const int MaxBatchSize = 100;
     private const int MaxBatchBytes = 1_000_000;
+    private const string ChatCreatedPendingErrorPrefix = "before_chat_created:";
+    private const string ChatCreatedInFlightError = ChatCreatedPendingErrorPrefix + "in_flight";
+    private const string ChatCreatedReleasedErrorPrefix = "after_chat_created:";
+    private static readonly string ChatUnknownErrorCode = ChatUnknownException.Code;
 
     // Lease на застролбленные Processing-строки: переживает типовую gRPC-отправку, при крэше
     // инстанса reclaim вернёт строку в Pending после истечения lease.
@@ -99,33 +105,55 @@ public class OutboxDispatcher : BackgroundService
         var channelFactory = scope.ServiceProvider.GetRequiredService<S2SChannelFactory>();
         var publishEndpoint = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
-        var now = DateTime.UtcNow;
+        var reclaimCutoff = DateTime.UtcNow;
         var maxAttempts = GetMaxAttempts();
 
         // Reclaim (масштабирование, docs/scaling/federation.md): строки, застрявшие в Processing
         // после крэша инстанса (истёкший lease в NextAttemptAt), возвращаем в Pending — их заберёт
         // любой инстанс на следующих проходах (дубли на приёме отсекает ProcessedEvents пира).
-        var stuckRows = await context.Outbox
-            .Where(r => r.Status == OutboxStatus.Processing && r.NextAttemptAt <= now)
-            .ToListAsync(ct);
-        if (stuckRows.Count > 0)
+        if (context.Database.IsRelational())
         {
+            var reclaimed = await context.Outbox
+                .Where(row => row.Status == OutboxStatus.Processing && row.NextAttemptAt <= reclaimCutoff)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(row => row.Status, OutboxStatus.Pending), ct);
+            if (reclaimed > 0)
+                _metrics.Add("outbox_reclaimed", reclaimed);
+        }
+        else
+        {
+            // EF InMemory is used only by tests; relational providers use a conditional UPDATE so
+            // an expired snapshot cannot overwrite a concurrent delivery or newer lease.
+            var stuckRows = await context.Outbox
+                .Where(row => row.Status == OutboxStatus.Processing && row.NextAttemptAt <= reclaimCutoff)
+                .ToListAsync(ct);
             foreach (var row in stuckRows)
                 row.Status = OutboxStatus.Pending;
-            await context.SaveChangesAsync(ct);
-            _metrics.Add("outbox_reclaimed", stuckRows.Count);
+            if (stuckRows.Count > 0)
+            {
+                await context.SaveChangesAsync(ct);
+                _metrics.Add("outbox_reclaimed", stuckRows.Count);
+            }
         }
+
+        // This bounded metadata query releases rows that were already eligible before claim.
+        // Claim repeats the eligibility predicate against live rows in its own statement so
+        // commits that happen after this recovery snapshot cannot spend an old attempt budget.
+        var recoveryCandidates = await GetRecoveryCandidates(context).ToListAsync(ct);
+        await RecoverPreCreationFollowersAsync(context, recoveryCandidates, DateTime.UtcNow, ct);
 
         // Группировка по Destination — обрабатываем один Destination за раз, чтобы транзакционно
         // применять результаты per-event.
+        var dispatchCutoff = DateTime.UtcNow;
         var destinations = await context.Outbox
-            .Where(r => r.Status == OutboxStatus.Pending && r.NextAttemptAt <= now)
+            .Where(r => r.Status == OutboxStatus.Pending && r.NextAttemptAt <= dispatchCutoff)
             .Select(r => r.Destination)
             .Distinct()
             .ToListAsync(ct);
 
         foreach (var destination in destinations)
-            await DispatchDestinationAsync(context, resolver, channelFactory, publishEndpoint, destination, now, maxAttempts, ct);
+            await DispatchDestinationAsync(context, resolver, channelFactory, publishEndpoint, destination, dispatchCutoff, maxAttempts,
+                ct);
 
         // Gauge: текущая глубина Pending.
         var pendingCount = await context.Outbox.CountAsync(r => r.Status == OutboxStatus.Pending, ct);
@@ -142,91 +170,452 @@ public class OutboxDispatcher : BackgroundService
         int maxAttempts,
         CancellationToken ct)
     {
-        // Claim-then-send (масштабирование, docs/scaling/federation.md): батч атомарно «застолблен»
-        // за этим инстансом в короткой транзакции — SELECT … FOR UPDATE SKIP LOCKED + статус
-        // Processing с lease в NextAttemptAt; отправка идёт уже вне блокировки строк. Несколько
-        // инстансов делят работу без дублей забора.
-        var isNpgsql = context.Database.IsNpgsql();
-        await using var tx = isNpgsql ? await context.Database.BeginTransactionAsync(ct) : null;
-
-        // Упорядочивание per-chat: событие попадает в батч только если у того же ChatId нет
-        // более раннего (меньший Id) недоставленного события — Pending ИЛИ Processing (голова
-        // в полёте на другом инстансе тоже блокирует очередь чата).
-        //
-        // Реализация: для каждой строки считаем, есть ли Pending/Processing-строка с тем же
-        // Destination+ChatId и меньшим Id (если ChatId = null — отдаём без ограничения).
-        List<FederationOutbox> batchRows;
-
-        // Row-level лок только на PostgreSQL (паттерн job-queue; precedent — PrekeyStorage):
-        // тестовые провайдеры (InMemory/SQLite) raw-SQL лок не поддерживают — там claim
-        // работает через статус Processing в одиночном экземпляре.
-        if (isNpgsql)
-        {
-            batchRows = await context.Outbox.FromSqlInterpolated($"""
-                SELECT * FROM "FederationOutbox" AS r
-                WHERE r."Destination" = {destination} AND r."Status" = 0 AND r."NextAttemptAt" <= {now}
-                  AND (r."ChatId" IS NULL OR NOT EXISTS (
-                      SELECT 1 FROM "FederationOutbox" AS e
-                      WHERE e."Destination" = r."Destination"
-                        AND e."ChatId" = r."ChatId"
-                        AND e."Id" < r."Id"
-                        AND e."Status" IN (0, 3)))
-                ORDER BY r."ChatId" NULLS FIRST, r."Id"
-                LIMIT {MaxBatchSize}
-                FOR UPDATE SKIP LOCKED
-                """).ToListAsync(ct);
-        }
-        else
-        {
-            batchRows = await (
-                from r in context.Outbox
-                where r.Destination == destination && r.Status == OutboxStatus.Pending && r.NextAttemptAt <= now
-                where r.ChatId == null || !context.Outbox.Any(earlier =>
-                    earlier.Destination == destination
-                    && earlier.ChatId == r.ChatId
-                    && earlier.Id < r.Id
-                    && (earlier.Status == OutboxStatus.Pending || earlier.Status == OutboxStatus.Processing))
-                orderby r.ChatId, r.Id
-                select r
-            ).Take(MaxBatchSize).ToListAsync(ct);
-        }
-
-        if (batchRows.Count == 0)
+        var selected = await ClaimDestinationBatchAsync(context, destination, now, ct);
+        if (selected.Count == 0)
             return;
 
-        // Ограничение по сумме байт.
-        var selected = new List<FederationOutbox>();
-        var totalBytes = 0;
-        foreach (var row in batchRows)
-        {
-            if (selected.Count > 0 && (totalBytes + row.PayloadBytes.Length > MaxBatchBytes))
-                break;
-            selected.Add(row);
-            totalBytes += row.PayloadBytes.Length;
-        }
-
-        // Claim: отмечаем выбранные строки Processing с lease — при крэше между claim и
-        // отправкой reclaim вернёт их в Pending после истечения lease.
-        foreach (var row in selected)
-        {
-            row.Status = OutboxStatus.Processing;
-            row.NextAttemptAt = now + ProcessingLease;
-        }
-
-        await context.SaveChangesAsync(ct);
-        if (tx is not null)
-            await tx.CommitAsync(ct);
-
-        // A transport call has one parent context. Keep unrelated events in separate calls.
         Task<KnownServer?>? peerResolution = null;
-        foreach (var group in selected.GroupBy(row => new { row.TraceParent, row.TraceState, row.CorrelationId }))
+        foreach (var group in selected.GroupBy(claim => new
+                 {
+                     claim.Row.TraceParent,
+                     claim.Row.TraceState,
+                     claim.Row.CorrelationId,
+                 }))
         {
             using var trace = TraceContext.StartDispatch("Federation.Outbox.Dispatch",
                 group.Key.TraceParent, group.Key.TraceState, group.Key.CorrelationId);
             peerResolution ??= resolver.ResolveAsync(destination, ct);
             await DeliverBatchAsync(context, (await peerResolution) is not null, channelFactory, publishEndpoint,
-                destination, group.ToList(), now, maxAttempts, ct);
+                destination, group.Select(claim => claim.Row).ToList(), maxAttempts, ct);
         }
+    }
+
+    private sealed class ClaimSelection
+    {
+        public long Id { get; set; }
+        public bool IsFallback { get; set; }
+    }
+
+    private sealed record SelectedOutbox(FederationOutbox Row, bool IsFallback);
+
+    private async Task<List<SelectedOutbox>> ClaimDestinationBatchAsync(
+        FederationContext context,
+        string destination,
+        DateTime dueCutoff,
+        CancellationToken ct)
+    {
+        var executionStrategy = context.Database.CreateExecutionStrategy();
+        return await executionStrategy.ExecuteAsync(async () =>
+        {
+            context.ChangeTracker.Clear();
+            var isNpgsql = context.Database.IsNpgsql();
+            await using var transaction = isNpgsql
+                ? await context.Database.BeginTransactionAsync(ct)
+                : null;
+            var chatCreatedEventType = FederationEvent.PayloadOneofCase.ChatCreated.ToString();
+            var recoveryMarkerErrors = GetRecoveryMarkerErrors();
+            var legacyRecoveryErrors = GetLegacyRecoveryErrors();
+
+            List<ClaimSelection> selections;
+            if (isNpgsql)
+            {
+                selections = await context.Database.SqlQuery<ClaimSelection>($"""
+                    WITH recovery_eligible AS MATERIALIZED (
+                        SELECT f."Id"
+                        FROM "FederationOutbox" AS f
+                        WHERE f."Destination" = {destination}
+                          AND f."Status" IN (0, 2)
+                          AND f."ChatId" IS NOT NULL
+                          AND f."EventType" <> {chatCreatedEventType}
+                          AND f."LastError" IS NOT NULL
+                          AND EXISTS (
+                              SELECT 1 FROM "FederationOutbox" AS root
+                              WHERE root."Destination" = f."Destination"
+                                AND root."ChatId" = f."ChatId"
+                                AND root."EventType" = {chatCreatedEventType}
+                          )
+                          AND (
+                              f."LastError" = ANY ({recoveryMarkerErrors})
+                              OR (f."LastError" = ANY ({legacyRecoveryErrors})
+                                  AND f."Attempts" > 0
+                                  AND (
+                                      SELECT MIN(root."CreatedAt")
+                                      FROM "FederationOutbox" AS root
+                                      WHERE root."Destination" = f."Destination"
+                                        AND root."ChatId" = f."ChatId"
+                                        AND root."EventType" = {chatCreatedEventType}
+                                        AND (NOT EXISTS (
+                                            SELECT 1 FROM "FederationOutbox" AS delivered
+                                            WHERE delivered."Destination" = f."Destination"
+                                              AND delivered."ChatId" = f."ChatId"
+                                              AND delivered."EventType" = {chatCreatedEventType}
+                                              AND delivered."Status" = 1
+                                        ) OR root."Status" = 1)
+                                  ) > f."NextAttemptAt" - CASE
+                                      WHEN f."Attempts" <= 1 THEN INTERVAL '30 seconds'
+                                      WHEN f."Attempts" = 2 THEN INTERVAL '120 seconds'
+                                      WHEN f."Attempts" = 3 THEN INTERVAL '600 seconds'
+                                      WHEN f."Attempts" = 4 THEN INTERVAL '3600 seconds'
+                                      ELSE INTERVAL '21600 seconds'
+                                  END)
+                          )
+                    )
+                    SELECT r."Id",
+                           (r."ChatId" IS NOT NULL AND r."EventType" <> {chatCreatedEventType}
+                            AND NOT EXISTS (
+                                SELECT 1 FROM "FederationOutbox" AS root
+                                WHERE root."Destination" = r."Destination"
+                                  AND root."ChatId" = r."ChatId"
+                                  AND root."EventType" = {chatCreatedEventType}
+                            )) AS "IsFallback"
+                    FROM "FederationOutbox" AS r
+                    WHERE r."Destination" = {destination}
+                      AND r."Status" = 0
+                      AND r."NextAttemptAt" <= {dueCutoff}
+                      AND NOT EXISTS (SELECT 1 FROM recovery_eligible AS recovery WHERE recovery."Id" = r."Id")
+                      AND (r."ChatId" IS NULL OR r."EventType" = {chatCreatedEventType}
+                           OR NOT EXISTS (
+                              SELECT 1 FROM "FederationOutbox" AS c
+                              WHERE c."Destination" = r."Destination"
+                                AND c."ChatId" = r."ChatId"
+                                AND c."EventType" = {chatCreatedEventType}
+                           )
+                           OR EXISTS (
+                              SELECT 1 FROM "FederationOutbox" AS c
+                              WHERE c."Destination" = r."Destination"
+                                AND c."ChatId" = r."ChatId"
+                                AND c."EventType" = {chatCreatedEventType}
+                                AND c."Status" = 1
+                           ))
+                      AND (r."ChatId" IS NULL OR NOT EXISTS (
+                          SELECT 1 FROM "FederationOutbox" AS e
+                          WHERE e."Destination" = r."Destination"
+                            AND e."ChatId" = r."ChatId"
+                            AND e."Id" < r."Id"
+                            AND (e."Status" IN (0, 3)
+                                 OR EXISTS (SELECT 1 FROM recovery_eligible AS recovery WHERE recovery."Id" = e."Id"))
+                            AND (r."EventType" <> {chatCreatedEventType} OR e."EventType" = {chatCreatedEventType})))
+                    ORDER BY r."ChatId" NULLS FIRST, r."Id"
+                    LIMIT {MaxBatchSize}
+                    FOR UPDATE OF r SKIP LOCKED
+                    """).ToListAsync(ct);
+            }
+            else
+            {
+                var recoveryEligible = GetRecoveryEligibleRows(context, destination);
+                selections = await (
+                    from r in context.Outbox
+                    let hasCreation = context.Outbox.Any(created => created.Destination == r.Destination
+                        && created.ChatId == r.ChatId
+                        && created.EventType == chatCreatedEventType)
+                    let hasDeliveredCreation = context.Outbox.Any(created => created.Destination == r.Destination
+                        && created.ChatId == r.ChatId
+                        && created.EventType == chatCreatedEventType
+                        && created.Status == OutboxStatus.Delivered)
+                    where r.Destination == destination && r.Status == OutboxStatus.Pending && r.NextAttemptAt <= dueCutoff
+                    where !recoveryEligible.Any(recovery => recovery.Id == r.Id)
+                    where r.ChatId == null || r.EventType == chatCreatedEventType || !hasCreation || hasDeliveredCreation
+                    where r.ChatId == null || !context.Outbox.Any(earlier =>
+                        earlier.Destination == r.Destination
+                        && earlier.ChatId == r.ChatId
+                        && earlier.Id < r.Id
+                        && ((earlier.Status == OutboxStatus.Pending || earlier.Status == OutboxStatus.Processing)
+                            || recoveryEligible.Any(recovery => recovery.Id == earlier.Id))
+                        && (r.EventType != chatCreatedEventType || earlier.EventType == chatCreatedEventType))
+                    orderby r.ChatId, r.Id
+                    select new ClaimSelection
+                    {
+                        Id = r.Id,
+                        IsFallback = r.ChatId != null && r.EventType != chatCreatedEventType && !hasCreation,
+                    }
+                ).Take(MaxBatchSize).ToListAsync(ct);
+            }
+
+            if (selections.Count == 0)
+            {
+                if (transaction is not null)
+                    await transaction.CommitAsync(ct);
+                return [];
+            }
+
+            var selectedIds = selections.Select(selection => selection.Id).ToArray();
+            var loadedRows = await context.Outbox
+                .Where(row => selectedIds.Contains(row.Id))
+                .ToDictionaryAsync(row => row.Id, ct);
+            var selected = new List<SelectedOutbox>();
+            var totalBytes = 0;
+            foreach (var selection in selections)
+            {
+                if (!loadedRows.TryGetValue(selection.Id, out var row))
+                    continue;
+                if (selected.Count > 0 && totalBytes + row.PayloadBytes.Length > MaxBatchBytes)
+                    break;
+                selected.Add(new SelectedOutbox(row, selection.IsFallback));
+                totalBytes += row.PayloadBytes.Length;
+            }
+
+            var fallbackChatIds = selected
+                .Where(claim => claim.IsFallback && claim.Row.ChatId.HasValue)
+                .Select(claim => claim.Row.ChatId!.Value)
+                .Distinct()
+                .ToArray();
+            if (fallbackChatIds.Length > 0)
+            {
+                var appearedRoots = (await context.Outbox
+                    .AsNoTracking()
+                    .Where(row => row.Destination == destination
+                        && row.ChatId.HasValue
+                        && fallbackChatIds.Contains(row.ChatId.Value)
+                        && row.EventType == chatCreatedEventType)
+                    .Select(row => row.ChatId!.Value)
+                    .Distinct()
+                    .ToListAsync(ct)).ToHashSet();
+                selected.RemoveAll(claim => claim.IsFallback
+                    && claim.Row.ChatId is Guid chatId
+                    && appearedRoots.Contains(chatId));
+            }
+
+            if (selected.Count == 0)
+            {
+                if (transaction is not null)
+                    await transaction.CommitAsync(ct);
+                return [];
+            }
+
+            var leaseStartedAt = DateTime.UtcNow;
+            foreach (var claim in selected)
+            {
+                var row = claim.Row;
+                row.Status = OutboxStatus.Processing;
+                row.NextAttemptAt = leaseStartedAt + ProcessingLease;
+                if (row.ChatId.HasValue && row.EventType != chatCreatedEventType)
+                    row.LastError = claim.IsFallback
+                        ? ChatCreatedInFlightError
+                        : ChatCreatedReleasedErrorPrefix + "in_flight";
+            }
+
+            await context.SaveChangesAsync(ct);
+            if (transaction is not null)
+                await transaction.CommitAsync(ct);
+            return selected;
+        });
+    }
+
+    private sealed record RecoveryCandidate(long Id, string Destination, string PreviousError);
+
+    private static IQueryable<RecoveryCandidate> GetRecoveryCandidates(FederationContext context)
+    {
+        var chatCreated = FederationEvent.PayloadOneofCase.ChatCreated.ToString();
+        return GetRecoveryEligibleRows(context)
+            .Where(follower => context.Outbox.Any(created => created.Destination == follower.Destination
+                && created.ChatId == follower.ChatId
+                && created.EventType == chatCreated
+                && created.Status == OutboxStatus.Delivered))
+            .OrderBy(follower => follower.Id)
+            .Take(MaxBatchSize)
+            .Select(follower => new RecoveryCandidate(
+                follower.Id,
+                follower.Destination,
+                follower.LastError!));
+    }
+
+    private static IQueryable<FederationOutbox> GetRecoveryEligibleRows(
+        FederationContext context,
+        string? destination = null)
+    {
+        var markerErrors = GetRecoveryMarkerErrors();
+        var chatCreated = FederationEvent.PayloadOneofCase.ChatCreated.ToString();
+        var candidates = context.Outbox
+            .Where(follower => (follower.Status == OutboxStatus.Pending || follower.Status == OutboxStatus.DeadLetter)
+                && follower.ChatId != null
+                && follower.EventType != chatCreated
+                && follower.LastError != null);
+        if (destination is not null)
+            candidates = candidates.Where(follower => follower.Destination == destination);
+
+        var rowsWithCreation = candidates.Where(follower => context.Outbox.Any(created =>
+            created.Destination == follower.Destination
+            && created.ChatId == follower.ChatId
+            && created.EventType == chatCreated));
+        if (context.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            var legacyEligibleIds = GetSqliteLegacyRecoveryIds(context, destination);
+            return rowsWithCreation.Where(follower => markerErrors.Contains(follower.LastError!)
+                || legacyEligibleIds.Contains(follower.Id));
+        }
+
+        var legacyErrors = GetLegacyRecoveryErrors();
+        return rowsWithCreation.Where(follower => markerErrors.Contains(follower.LastError!)
+            || (legacyErrors.Contains(follower.LastError!)
+                && follower.Attempts > 0
+                && context.Outbox
+                    .Where(created => created.Destination == follower.Destination
+                        && created.ChatId == follower.ChatId
+                        && created.EventType == chatCreated
+                        && (!context.Outbox.Any(delivered => delivered.Destination == follower.Destination
+                                && delivered.ChatId == follower.ChatId
+                                && delivered.EventType == chatCreated
+                                && delivered.Status == OutboxStatus.Delivered)
+                            || created.Status == OutboxStatus.Delivered))
+                    .Min(created => (DateTime?)created.CreatedAt)
+                        > follower.NextAttemptAt.AddSeconds(-(follower.Attempts <= 1 ? 30d
+                            : follower.Attempts == 2 ? 120d
+                            : follower.Attempts == 3 ? 600d
+                            : follower.Attempts == 4 ? 3600d
+                            : 21600d))));
+    }
+
+    private static IQueryable<long> GetSqliteLegacyRecoveryIds(FederationContext context, string? destination)
+    {
+        var legacyErrors = GetLegacyRecoveryErrors();
+        var chatCreated = FederationEvent.PayloadOneofCase.ChatCreated.ToString();
+        // SQLite datetime() and AddSeconds() truncate subsecond values. Compare integer epoch
+        // seconds plus the stored seven-digit fraction so the cutoff stays strict at microseconds.
+        return context.Database.SqlQuery<long>($"""
+            SELECT follower."Id" AS "Value"
+            FROM "FederationOutbox" AS follower
+            WHERE ({destination} IS NULL OR follower."Destination" = {destination})
+              AND follower."Status" IN (0, 2)
+              AND follower."ChatId" IS NOT NULL
+              AND follower."EventType" <> {chatCreated}
+              AND follower."LastError" IN ({legacyErrors[0]}, {legacyErrors[1]}, {legacyErrors[2]}, {legacyErrors[3]})
+              AND follower."Attempts" > 0
+              AND EXISTS (
+                  SELECT 1 FROM "FederationOutbox" AS root
+                  WHERE root."Destination" = follower."Destination"
+                    AND root."ChatId" = follower."ChatId"
+                    AND root."EventType" = {chatCreated}
+              )
+              AND (
+                  SELECT MIN(
+                      CAST(strftime('%s', substr(root."CreatedAt", 1, 19)) AS INTEGER) * 10000000
+                      + CAST(substr(substr(root."CreatedAt", 21) || '0000000', 1, 7) AS INTEGER))
+                  FROM "FederationOutbox" AS root
+                  WHERE root."Destination" = follower."Destination"
+                    AND root."ChatId" = follower."ChatId"
+                    AND root."EventType" = {chatCreated}
+                    AND (NOT EXISTS (
+                        SELECT 1 FROM "FederationOutbox" AS delivered
+                        WHERE delivered."Destination" = follower."Destination"
+                          AND delivered."ChatId" = follower."ChatId"
+                          AND delivered."EventType" = {chatCreated}
+                          AND delivered."Status" = 1
+                    ) OR root."Status" = 1)
+              ) > (
+                  (CAST(strftime('%s', substr(follower."NextAttemptAt", 1, 19)) AS INTEGER)
+                      - CASE
+                          WHEN follower."Attempts" <= 1 THEN 30
+                          WHEN follower."Attempts" = 2 THEN 120
+                          WHEN follower."Attempts" = 3 THEN 600
+                          WHEN follower."Attempts" = 4 THEN 3600
+                          ELSE 21600
+                      END) * 10000000
+                  + CAST(substr(substr(follower."NextAttemptAt", 21) || '0000000', 1, 7) AS INTEGER)
+              )
+            """);
+    }
+
+    private static string[] GetRecoveryMarkerErrors()
+    {
+        var maxAttemptsPrefix = "max_attempts:";
+        return
+        [
+            ChatCreatedInFlightError,
+            ChatCreatedPendingErrorPrefix + "retry",
+            ChatCreatedPendingErrorPrefix + ChatUnknownErrorCode,
+            maxAttemptsPrefix + ChatCreatedPendingErrorPrefix + "retry",
+            maxAttemptsPrefix + ChatCreatedPendingErrorPrefix + ChatUnknownErrorCode,
+        ];
+    }
+
+    private static string[] GetLegacyRecoveryErrors()
+    {
+        var maxAttemptsPrefix = "max_attempts:";
+        return ["retry", maxAttemptsPrefix + "retry", ChatUnknownErrorCode, maxAttemptsPrefix + ChatUnknownErrorCode];
+    }
+
+    private static async Task RecoverPreCreationFollowersAsync(
+        FederationContext context,
+        IReadOnlyList<RecoveryCandidate> candidates,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var rowsToRelease = candidates
+            .Select(candidate => (candidate.Id, candidate.Destination, candidate.PreviousError, Reason: GetRecoveryReason(candidate.PreviousError)))
+            .Where(candidate => candidate.Reason is not null)
+            .Select(candidate => (candidate.Id, candidate.Destination, candidate.PreviousError, Reason: candidate.Reason!))
+            .ToList();
+
+        if (rowsToRelease.Count == 0)
+            return;
+
+        if (context.Database.IsRelational())
+        {
+            foreach (var group in rowsToRelease.GroupBy(row => (row.Destination, row.PreviousError, row.Reason)))
+            {
+                var ids = group.Select(row => row.Id).ToArray();
+                await context.Outbox
+                    .Where(follower => ids.Contains(follower.Id)
+                        && follower.Destination == group.Key.Destination
+                        && (follower.Status == OutboxStatus.Pending || follower.Status == OutboxStatus.DeadLetter)
+                        && follower.LastError == group.Key.PreviousError
+                        && context.Outbox.Any(created =>
+                            created.Destination == follower.Destination
+                            && created.ChatId == follower.ChatId
+                            && created.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString()
+                            && created.Status == OutboxStatus.Delivered)
+                        && GetRecoveryEligibleRows(context, group.Key.Destination)
+                            .Any(eligible => eligible.Id == follower.Id))
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(follower => follower.Status, OutboxStatus.Pending)
+                        .SetProperty(follower => follower.Attempts, 0)
+                        .SetProperty(follower => follower.LastError, ChatCreatedReleasedErrorPrefix + group.Key.Reason)
+                        .SetProperty(follower => follower.NextAttemptAt, now), ct);
+            }
+        }
+        else
+        {
+            // EF InMemory is used only by tests; retain its behavior without relational bulk SQL.
+            var releasableIds = rowsToRelease.Select(row => row.Id).ToArray();
+            var rows = await context.Outbox
+                .Where(row => releasableIds.Contains(row.Id)
+                    && (row.Status == OutboxStatus.Pending || row.Status == OutboxStatus.DeadLetter)
+                    && context.Outbox.Any(created => created.Destination == row.Destination
+                        && created.ChatId == row.ChatId
+                        && created.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString()
+                        && created.Status == OutboxStatus.Delivered))
+                .ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                var reason = rowsToRelease.Single(candidate => candidate.Id == row.Id).Reason;
+                row.Status = OutboxStatus.Pending;
+                row.Attempts = 0;
+                row.LastError = ChatCreatedReleasedErrorPrefix + reason;
+                row.NextAttemptAt = now;
+            }
+
+            if (rows.Count > 0)
+                await context.SaveChangesAsync(ct);
+        }
+    }
+
+    private static string? GetRecoveryReason(string error)
+    {
+        if (error == ChatUnknownErrorCode || error == $"max_attempts:{ChatUnknownErrorCode}")
+            return ChatUnknownErrorCode;
+        if (error == ChatCreatedInFlightError)
+            return "retry";
+
+        var errorWithoutAttempts = error.StartsWith("max_attempts:", StringComparison.Ordinal)
+            ? error["max_attempts:".Length..]
+            : error;
+        if (errorWithoutAttempts.StartsWith(ChatCreatedPendingErrorPrefix, StringComparison.Ordinal))
+        {
+            var reason = errorWithoutAttempts[ChatCreatedPendingErrorPrefix.Length..];
+            return reason is "retry" || reason == ChatUnknownErrorCode ? reason : null;
+        }
+
+        return error is "retry" or "max_attempts:retry" ? "retry" : null;
     }
 
     private async Task DeliverBatchAsync(
@@ -236,14 +625,13 @@ public class OutboxDispatcher : BackgroundService
         IPublishEndpoint publishEndpoint,
         string destination,
         List<FederationOutbox> selected,
-        DateTime now,
         int maxAttempts,
         CancellationToken ct)
     {
         // Проверим: пир доступен?
         if (!peerResolved)
         {
-            await ApplyTransportFailureAsync(context, selected, "peer_unresolved", now, maxAttempts, ct);
+            await ApplyTransportFailureAsync(context, selected, "peer_unresolved", maxAttempts, ct);
             return;
         }
 
@@ -258,7 +646,7 @@ public class OutboxDispatcher : BackgroundService
         {
             // Не должны сюда попадать — payload писали сами. Если упало — критическая ошибка, в DLQ.
             _logger.LogError(ex, "Не удалось десериализовать payload outbox для destination={Destination}", destination);
-            await ApplyTransportFailureAsync(context, selected, "payload_corrupt", now, maxAttempts, ct);
+            await ApplyTransportFailureAsync(context, selected, "payload_corrupt", maxAttempts, ct);
             return;
         }
 
@@ -274,7 +662,7 @@ public class OutboxDispatcher : BackgroundService
         catch (RpcException ex)
         {
             _logger.LogWarning(ex, "Транспортная ошибка доставки outbox → {Destination}", destination);
-            await ApplyTransportFailureAsync(context, selected, "transport_error", now, maxAttempts, ct);
+            await ApplyTransportFailureAsync(context, selected, "transport_error", maxAttempts, ct);
             return;
         }
 
@@ -285,7 +673,7 @@ public class OutboxDispatcher : BackgroundService
             var eventIdStr = row.EventId.ToString();
             if (!byEventId.TryGetValue(eventIdStr, out var result))
             {
-                ApplyRetry(context, row, "no_result", now, maxAttempts);
+                ApplyRetry(context, row, "no_result", DateTime.UtcNow, maxAttempts);
                 continue;
             }
 
@@ -295,6 +683,8 @@ public class OutboxDispatcher : BackgroundService
                 case EventStatus.AlreadyProcessed:
                     row.Status = OutboxStatus.Delivered;
                     row.LastError = null;
+                    if (row.EventType == FederationEvent.PayloadOneofCase.ChatCreated.ToString())
+                        row.PayloadBytes = Array.Empty<byte>();
                     _metrics.Increment("outbox_delivered");
                     break;
 
@@ -317,7 +707,10 @@ public class OutboxDispatcher : BackgroundService
                 case EventStatus.Retry:
                 case EventStatus.Unknown:
                 default:
-                    ApplyRetry(context, row, string.IsNullOrEmpty(result.ErrorCode) ? "retry" : result.ErrorCode, now, maxAttempts);
+                    ApplyRetry(context, row,
+                        string.IsNullOrEmpty(result.ErrorCode) ? "retry" : result.ErrorCode,
+                        DateTime.UtcNow,
+                        maxAttempts);
                     break;
             }
         }
@@ -325,20 +718,30 @@ public class OutboxDispatcher : BackgroundService
         await context.SaveChangesAsync(ct);
     }
 
-    private void ApplyRetry(FederationContext context, FederationOutbox row, string reason, DateTime now, int maxAttempts)
+    private void ApplyRetry(
+        FederationContext context,
+        FederationOutbox row,
+        string reason,
+        DateTime now,
+        int maxAttempts)
     {
+        var persistedReason = row.LastError?.StartsWith(ChatCreatedReleasedErrorPrefix, StringComparison.Ordinal) == true
+            ? ChatCreatedReleasedErrorPrefix + reason
+            : row.LastError?.StartsWith(ChatCreatedPendingErrorPrefix, StringComparison.Ordinal) == true
+                ? ChatCreatedPendingErrorPrefix + reason
+                : reason;
         row.Attempts += 1;
         if (row.Attempts >= maxAttempts)
         {
             row.Status = OutboxStatus.DeadLetter;
-            row.LastError = $"max_attempts:{reason}";
+            row.LastError = $"max_attempts:{persistedReason}";
             row.NextAttemptAt = now + GetBackoff(row.Attempts);
             _metrics.Increment("outbox_deadletter.max_attempts");
             return;
         }
 
         row.Status = OutboxStatus.Pending;
-        row.LastError = reason;
+        row.LastError = persistedReason;
         row.NextAttemptAt = now + GetBackoff(row.Attempts);
         _metrics.Increment("outbox_retry");
     }
@@ -347,12 +750,12 @@ public class OutboxDispatcher : BackgroundService
         FederationContext context,
         IReadOnlyList<FederationOutbox> rows,
         string reason,
-        DateTime now,
         int maxAttempts,
         CancellationToken ct)
     {
+        var failedAt = DateTime.UtcNow;
         foreach (var row in rows)
-            ApplyRetry(context, row, reason, now, maxAttempts);
+            ApplyRetry(context, row, reason, failedAt, maxAttempts);
 
         await context.SaveChangesAsync(ct);
     }

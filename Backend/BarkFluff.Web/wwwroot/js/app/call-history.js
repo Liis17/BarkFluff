@@ -10,6 +10,7 @@
     window.BF = window.BF || {};
 
     var PAGE_SIZE = 30;
+    var SKELETON_ROWS = 4;
     // CallsApi enums (calls_api.proto)
     var DIRECTION_INCOMING = 1;
     var MEDIA_VIDEO = 2;
@@ -84,20 +85,38 @@
             deps.openChat(item.chatId);
             return;
         }
+        var intentId = deps.beginOpenIntent ? deps.beginOpenIntent() : null;
         BF.api
             .getPersonChatId(item.peerUserId)
             .then(function (d) {
                 if (!d || !d.chatId) return;
+                if (intentId != null && deps.isOpenIntentCurrent && !deps.isOpenIntentCurrent(intentId)) return;
                 close();
-                deps.openChat(d.chatId);
+                (deps.openPersonChat || deps.openChat)(
+                    d.chatId,
+                    null,
+                    intentId == null ? undefined : { intentId: intentId }
+                );
             })
             .catch(function () {
                 deps.showToast(BF.i18n.t('common.loadError'), true);
             });
     }
 
+    // Первая страница: заглушки формы записи; текст загрузки виден только скринридеру.
+    function skeletonHtml() {
+        var rows = '';
+        for (var i = 0; i < SKELETON_ROWS; i++) {
+            rows +=
+                '<div class="call-history-skeleton" aria-hidden="true"><span class="skeleton call-history-skeleton-name"></span>' +
+                '<span class="skeleton call-history-skeleton-meta"></span></div>';
+        }
+        return '<span class="sr-only">' + BF.utils.escapeHtml(BF.i18n.t('common.loading')) + '</span>' + rows;
+    }
+
     function render() {
         listEl.innerHTML = '';
+        if (!items.length && loading) listEl.innerHTML = skeletonHtml();
         if (!items.length && !loading) {
             var empty = document.createElement('div');
             empty.className = 'call-history-empty';
@@ -149,14 +168,14 @@
     }
 
     function open() {
-        BF.utils.openOverlay(overlay);
+        BF.pages.show('calls');
         setFilter(missedOnly);
     }
 
     function close() {
         loadToken++;
         loading = false;
-        BF.utils.closeOverlay(overlay);
+        BF.pages.hide('calls');
     }
 
     function init(options) {
@@ -173,9 +192,10 @@
         moreBtn.addEventListener('click', function () {
             load(false);
         });
-        document.getElementById('callHistoryClose').addEventListener('click', close);
-        overlay.addEventListener('click', function (e) {
-            if (e.target === overlay) close();
+        BF.pages.register('calls', overlay, close);
+        document.getElementById('callHistoryClose').addEventListener('click', function () {
+            close();
+            if (window.__mobileShowList) window.__mobileShowList();
         });
     }
 
