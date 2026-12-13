@@ -39,6 +39,7 @@ import com.barkfluff.client.chatlist.ChatStatePatch
 import com.barkfluff.client.chatlist.archiveReturnOnNewMessage
 import com.barkfluff.client.chatlist.chatStateFromRemote
 import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
@@ -1340,7 +1341,10 @@ class ChatsViewModel @Inject constructor(
     private fun archivedPreview(archived: List<ChatSummary>): String {
         val defaultTitle = appContext.getString(R.string.chat_title_default)
         return resolveCachedDisplayItems(archived.sortedWith(chatDisplayOrder).take(ARCHIVE_PREVIEW_CHATS))
-            .map { it.displayTitle }
+            .map {
+                if (it.chatData.isSavedMessages(globalParam.userId)) appContext.getString(R.string.saved_messages_title)
+                else it.displayTitle
+            }
             .filter { it.isNotBlank() && it != defaultTitle }
             .joinToString(", ")
     }

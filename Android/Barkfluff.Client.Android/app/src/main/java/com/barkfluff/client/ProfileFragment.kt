@@ -76,11 +76,15 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // MainActivity already applies the system bars to mainRoot. Scroll through its top inset.
+        // MainActivity already applies the system bars to mainRoot. Extend the scroll viewport through both insets.
         view.doOnLayout {
-            val inset = requireActivity().findViewById<View>(R.id.mainRoot).paddingTop
-            view.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = -inset }
-            binding.profileScroll.updatePadding(top = inset)
+            val root = requireActivity().findViewById<View>(R.id.mainRoot)
+            val inset = root.paddingTop
+            view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                topMargin = -inset
+                bottomMargin = -root.paddingBottom
+            }
+            binding.profileScroll.updatePadding(top = inset, bottom = root.paddingBottom)
             val surface = ContextCompat.getColor(view.context, R.color.profile_settings_background)
             binding.statusBarScrim.updateLayoutParams { height = inset + inset / 3 }
             binding.statusBarScrim.background = GradientDrawable(
@@ -129,6 +133,9 @@ class ProfileFragment : Fragment() {
     }
 
     private fun setupSettingsSearch() {
+        binding.profileScroll.setOnScrollChangeListener(androidx.core.widget.NestedScrollView.OnScrollChangeListener { _, _, y, _, oldY ->
+            if (y != oldY && binding.settingsSearch.hasFocus()) binding.settingsSearch.clearFocus()
+        })
         val results = binding.settingsResults
         val normalContent = binding.profileContent.children.filter {
             it !== binding.appBarLayout && it !== results && it !== binding.settingsEmpty

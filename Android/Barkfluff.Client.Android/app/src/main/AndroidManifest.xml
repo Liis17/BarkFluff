@@ -399,6 +399,8 @@
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid" />
 
+        <activity android:name=".LauncherIconsActivity" android:exported="false" />
+
         <activity
             android:name=".PersonalizationSettingsActivity"
             android:exported="false"

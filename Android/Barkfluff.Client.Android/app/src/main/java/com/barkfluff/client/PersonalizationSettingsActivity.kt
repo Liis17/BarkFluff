@@ -110,6 +110,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) binding.currentIcon.setImageResource(currentLauncherIcon())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
             super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
@@ -128,7 +133,9 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
-        setupLauncherIcons(binding.launcherIcons)
+        binding.launcherIcons.setOnClickListener {
+            startActivity(android.content.Intent(this, LauncherIconsActivity::class.java))
+        }
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
