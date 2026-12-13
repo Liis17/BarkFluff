@@ -43,28 +43,6 @@
             android:paddingTop="8dp"
             android:paddingBottom="120dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="@string/settings_app_icon"
-                android:textAppearance="@style/TextAppearance.Barkfluff.Settings2A.Section" />
-
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="8dp"
-                android:background="@drawable/bg_settings_item_single"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/launcherIcons"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="8dp" />
-            </HorizontalScrollView>
-
             <!-- ══════════════════════════════════════════════
                  БЛОК 0 — Постер профиля (превью + кнопка)
             ══════════════════════════════════════════════ -->
@@ -125,10 +103,12 @@
                     </androidx.constraintlayout.widget.ConstraintLayout>
 
                     <FrameLayout
-                        android:layout_width="120dp"
-                        android:layout_height="120dp"
+                        android:layout_width="124dp"
+                        android:layout_height="124dp"
                         android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="-76dp">
+                        android:layout_marginTop="-78dp"
+                        android:padding="2dp"
+                        android:background="@drawable/bg_poster_avatar">
 
                         <com.google.android.material.imageview.ShapeableImageView
                             android:id="@+id/profilePreviewAvatarImage"
@@ -521,6 +501,35 @@
                 android:layout_width="match_parent"
                 android:layout_height="20dp" />
 
+            <LinearLayout
+                android:id="@+id/launcherIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_settings_item_single"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:drawableStart="@drawable/icon_personalization"
+                    android:drawableTint="@color/profile_settings_icon"
+                    android:drawablePadding="16dp"
+                    android:text="@string/settings_app_icon"
+                    android:textAppearance="@style/TextAppearance.Barkfluff.Profile.Item" />
+
+                <ImageView
+                    android:id="@+id/currentIcon"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:contentDescription="@null" />
+            </LinearLayout>
+
             <!-- ══════════════════════════════════════════════
                  БЛОК 2.1 — Папки
             ══════════════════════════════════════════════ -->
@@ -561,6 +570,18 @@
             <android.widget.Space
                 android:layout_width="match_parent"
                 android:layout_height="3dp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchShowEmptyFolders"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="3dp"
+                android:background="@drawable/bg_settings_item_middle"
+                android:minHeight="58dp"
+                android:paddingHorizontal="20dp"
+                android:text="@string/show_empty_folders"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/profile_settings_on_surface" />
 
             <!-- ─── Тогл: Убирать чаты папок из «Все чаты» ─── -->
             <LinearLayout
@@ -949,6 +970,8 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/sticker_tabs_bottom"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
                         android:textColor="@color/sticker_tab_text"
                         app:backgroundTint="@color/sticker_tab_background" />
 
@@ -959,6 +982,20 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/sticker_tabs_side"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsTop"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_top"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
                         android:textColor="@color/sticker_tab_text"
                         app:backgroundTint="@color/sticker_tab_background" />
 

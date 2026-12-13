@@ -52,7 +52,10 @@ object ImageLoadHelper {
             .placeholder(imageView.drawable)
             .target(
                 onSuccess = { drawable ->
-                    if (isBound(imageView, scope, token, key)) imageView.setImageDrawable(drawable)
+                    if (isBound(imageView, scope, token, key)) {
+                        imageView.blurPreview(cacheFileId != attachment.fileId)
+                        imageView.setImageDrawable(drawable)
+                    }
                 },
                 onError = { if (isBound(imageView, scope, token, key)) Unit },
             )
@@ -106,7 +109,14 @@ object ImageLoadHelper {
         )
     }
 
-    /** Loads scoped memory/disk content without consulting the shared avatar URL cache. */
+    private fun ImageView.blurPreview(preview: Boolean) {
+        val radius = 8f * resources.displayMetrics.density
+        setRenderEffect(if (preview) {
+            android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+        } else null)
+    }
+
+    /** A cached preview can be drawn, but only the original replaces the download action. */
     @OptIn(ExperimentalCoilApi::class)
     suspend fun loadCached(imageView: ImageView, attachment: Shared.MessageAttachment): Boolean {
         val scope = FileCache.currentScopeId() ?: return false
@@ -116,9 +126,10 @@ object ImageLoadHelper {
         imageView.tag = key
 
         for (fileId in fileIds) {
-            val file = FileCache.getFile(fileId, scope) ?: continue
+            val file = withContext(Dispatchers.IO) { FileCache.getFile(fileId, scope) } ?: continue
+            if (!isBound(imageView, scope, token, key)) return false
             loadLocal(imageView, attachment, file, scope, fileId, token)
-            return true
+            return fileId == attachment.fileId
         }
 
         val keys = fileIds.map { MediaSessionGate.attachmentCacheKey(scope, it) }
@@ -130,7 +141,7 @@ object ImageLoadHelper {
                         val memory = loader.memoryCache
                         val memoryKey = memory?.keys?.firstOrNull { it.key == cacheKey } ?: MemoryCache.Key(cacheKey)
                         memory?.get(memoryKey)?.bitmap?.let {
-                            return@withContext BitmapDrawable(imageView.resources, it)
+                            return@withContext BitmapDrawable(imageView.resources, it) to cacheKey
                         }
                         val snapshot = loader.diskCache?.openSnapshot(cacheKey) ?: continue
                         snapshot.use {
@@ -142,7 +153,7 @@ object ImageLoadHelper {
                                     .size(1024)
                                     .build()
                             )
-                            if (result is SuccessResult) return@withContext result.drawable
+                            if (result is SuccessResult) return@withContext result.drawable to cacheKey
                         }
                     }
                 }
@@ -154,8 +165,10 @@ object ImageLoadHelper {
             null
         }
         if (!isBound(imageView, scope, token, key) || drawable == null) return false
-        imageView.setImageDrawable(drawable)
-        return true
+        val original = drawable.second == key
+        imageView.blurPreview(!original)
+        imageView.setImageDrawable(drawable.first)
+        return original
     }
 
     fun loadByFileId(

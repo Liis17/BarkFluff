@@ -38,7 +38,7 @@ class StickerPanelTabs(
         tabsView.adapter = adapter
     }
 
-    /** Ставит вкладки слева или снизу; пересборка только при смене варианта. */
+    /** Ставит вкладки слева, сверху или снизу; пересборка только при смене варианта. */
     fun applyLayout(layout: StickerTabsLayout) {
         if (appliedLayout == layout) return
         appliedLayout = layout
@@ -52,7 +52,8 @@ class StickerPanelTabs(
         } else {
             body.orientation = LinearLayout.VERTICAL
             body.addView(main, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            body.addView(tabsView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tabSizePx))
+            val index = if (layout == StickerTabsLayout.TOP) 0 else 1
+            body.addView(tabsView, index, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tabSizePx))
             tabsView.layoutManager = LinearLayoutManager(tabsView.context, LinearLayoutManager.HORIZONTAL, false)
         }
     }

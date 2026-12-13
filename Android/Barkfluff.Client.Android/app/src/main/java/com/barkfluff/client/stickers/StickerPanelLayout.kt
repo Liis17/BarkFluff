@@ -13,7 +13,7 @@ data class StickerPackSection(
 
 /**
  * Сборка ленты панели стикеров: раздел «Недавние», затем добавленные наборы.
- * Поиск по emoji фильтрует стикеры, разделы без совпадений не попадают в ленту.
+ * Поиск по названию набора или emoji фильтрует стикеры, разделы без совпадений не попадают в ленту.
  */
 object StickerPanelLayout {
     const val RECENT_SECTION_ID = "__recent__"
@@ -43,7 +43,9 @@ object StickerPanelLayout {
 
         return buildList {
             for (section in sections) {
-                val visible = section.stickers.filter { matches(it, query) }
+                val visible = if (section.packId != null && section.title.contains(query.trim(), ignoreCase = true)) {
+                    section.stickers
+                } else section.stickers.filter { matches(it, query) }
                 if (visible.isEmpty()) continue
                 val cover = visible.firstOrNull { it.id == section.coverStickerId } ?: visible.first()
                 add(

@@ -49,13 +49,17 @@
             android:visibility="gone" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/docDownloadProgress"
+            style="@style/TransferRing.Download" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/outgoingUploadProgress"
+            style="@style/TransferRing"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="center"
             android:indeterminate="true"
             android:visibility="gone"
-            app:indicatorSize="48dp"
             app:trackThickness="3dp" />
     </FrameLayout>
 
@@ -87,17 +91,6 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             tools:text="2.5 MB" />
 
-        <!-- Прогресс бар для скачивания -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/docDownloadProgress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:max="100"
-            android:progress="0"
-            android:visibility="gone"
-            app:trackThickness="3dp"
-            tools:visibility="visible" />
 
     </LinearLayout>
 

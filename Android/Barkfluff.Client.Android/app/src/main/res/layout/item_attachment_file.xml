@@ -30,6 +30,9 @@
             android:scaleType="center"
             app:tint="?attr/colorOnSurfaceVariant" />
 
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/galleryFileProgress"
+            style="@style/TransferRing.Download" />
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Имя и размер файла -->
@@ -58,13 +61,6 @@
             android:textAppearance="?attr/textAppearanceLabelSmall"
             android:textColor="?attr/colorOnSurfaceVariant"
             tools:text="1.2 МБ" />
-
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/galleryFileProgress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:visibility="gone" />
 
     </LinearLayout>
 

@@ -339,6 +339,10 @@ class GlobalParam(private val context: Context) {
         }
         set(value) = sharedPreferences.edit().putString(KEY_FOLDER_TAB_STYLE, value.storageValue).apply()
 
+    var showEmptyFolders: Boolean
+        get() = sharedPreferences.getBoolean(KEY_SHOW_EMPTY_FOLDERS, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_SHOW_EMPTY_FOLDERS, value).apply()
+
     /** Убирать чаты, входящие хотя бы в одну папку, из вкладки «Все чаты». По умолчанию false. */
     var excludeFolderChatsFromAll: Boolean
         get() = sharedPreferences.getBoolean(KEY_EXCLUDE_FOLDER_CHATS_FROM_ALL, false)
@@ -578,6 +582,7 @@ class GlobalParam(private val context: Context) {
         private const val KEY_COMPACT_FOLDERS = "folders_compact"
         private const val KEY_FOLDER_TABS_NO_OUTLINE = "folders_no_outline"
         private const val KEY_FOLDER_TAB_STYLE = "folder_tab_style"
+        private const val KEY_SHOW_EMPTY_FOLDERS = "show_empty_folders"
         private const val KEY_EXCLUDE_FOLDER_CHATS_FROM_ALL = "folders_exclude_from_all"
         private const val KEY_MAIN_TAB_CHATS_VISIBLE = "main_tab_chats_visible"
         private const val KEY_MAIN_TAB_CALLS_VISIBLE = "main_tab_calls_visible"

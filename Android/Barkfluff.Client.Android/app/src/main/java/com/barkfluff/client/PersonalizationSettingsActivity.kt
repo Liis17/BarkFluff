@@ -110,6 +110,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) binding.currentIcon.setImageResource(currentLauncherIcon())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
             super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
@@ -128,7 +133,9 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
-        setupLauncherIcons(binding.launcherIcons)
+        binding.launcherIcons.setOnClickListener {
+            startActivity(android.content.Intent(this, LauncherIconsActivity::class.java))
+        }
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
@@ -140,6 +147,10 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     private fun setupFolderSettings() {
         renderFolderTabStyleOptions()
+        binding.switchShowEmptyFolders.isChecked = globalParam.showEmptyFolders
+        binding.switchShowEmptyFolders.setOnCheckedChangeListener { _, checked ->
+            globalParam.showEmptyFolders = checked
+        }
         binding.switchExcludeFromAll.isChecked = globalParam.excludeFolderChatsFromAll
         binding.switchExcludeFromAll.setOnCheckedChangeListener { _, isChecked ->
             globalParam.excludeFolderChatsFromAll = isChecked
@@ -220,12 +231,19 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     private fun setupStickerTabsSettings() {
         binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
         binding.stickerTabsToggle.check(
-            if (globalParam.stickerTabsLayout == StickerTabsLayout.SIDE) binding.stickerTabsSide.id else binding.stickerTabsBottom.id,
+            when (globalParam.stickerTabsLayout) {
+                StickerTabsLayout.BOTTOM -> binding.stickerTabsBottom.id
+                StickerTabsLayout.SIDE -> binding.stickerTabsSide.id
+                StickerTabsLayout.TOP -> binding.stickerTabsTop.id
+            },
         )
         binding.stickerTabsToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isChecked) {
-                globalParam.stickerTabsLayout =
-                    if (checkedId == binding.stickerTabsSide.id) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+                globalParam.stickerTabsLayout = when (checkedId) {
+                    binding.stickerTabsSide.id -> StickerTabsLayout.SIDE
+                    binding.stickerTabsTop.id -> StickerTabsLayout.TOP
+                    else -> StickerTabsLayout.BOTTOM
+                }
                 binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
             }
         }

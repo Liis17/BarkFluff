@@ -295,15 +295,16 @@ class ChatsFragment : Fragment() {
 
     fun showFolderPicker(): Boolean {
         val state = viewModel.uiState.value
-        if (state.folders.isEmpty()) {
+        val folders = visibleFolders(state)
+        if (folders.isEmpty()) {
             startActivity(Intent(requireContext(), ChatFoldersSettingsActivity::class.java))
             return true
         }
-        val names = listOf(getString(R.string.all_chats)) + state.folders.map { it.folderName }
+        val names = listOf(getString(R.string.all_chats)) + folders.map { it.folderName }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.chat_folders_settings_title)
             .setSingleChoiceItems(names.toTypedArray(), binding.chatPager.currentItem) { dialog, index ->
-                val id = state.folders.getOrNull(index - 1)?.folderId
+                val id = folders.getOrNull(index - 1)?.folderId
                 pageKeys.indexOf(id).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, false) }
                 dialog.dismiss()
             }.show()
@@ -326,6 +327,7 @@ class ChatsFragment : Fragment() {
         super.onResume()
         // Перерендерить сегмент папок с актуальным стилем вкладок
         if (_binding != null && ::foldersAdapter.isInitialized && viewModel.uiState.value.folders.isNotEmpty()) {
+            if (!skeletonShown) renderChatPages(viewModel.uiState.value)
             renderFolderTabs()
         }
         val app = requireActivity().application as BarkFluffApplication
@@ -708,13 +710,21 @@ class ChatsFragment : Fragment() {
     private var failedChatIds = emptySet<String>()
 
 
+    private fun visibleFolders(state: ChatsUiState) =
+        if (globalParam.showEmptyFolders) state.folders
+        else state.folders.filter { folder ->
+            state.pageDisplayItems[folder.folderId].orEmpty().any { !it.isFooter }
+        }
+
     private fun renderChatPages(state: ChatsUiState) {
-        val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        val keys: List<String?> = listOf(null) + visibleFolders(state).map { it.folderId }
+        if (state.selectedFolderId !in keys) viewModel.selectFolder(null)
         if (keys != pageKeys) {
             pageKeys = keys
             pageAdapters.keys.retainAll(keys.toSet())
             submittedPages.keys.retainAll(keys.toSet())
             chatPagesAdapter.notifyDataSetChanged()
+            renderFolderTabs()
         }
         if (skeletonShown) {
             skeletonShown = false
@@ -901,7 +911,8 @@ class ChatsFragment : Fragment() {
 
     private fun renderFolderTabs() {
         val state = viewModel.uiState.value
-        if (state.folders.isEmpty()) {
+        val folders = visibleFolders(state)
+        if (folders.isEmpty()) {
             binding.foldersRecyclerView.visibility = View.GONE
             return
         }
@@ -914,7 +925,7 @@ class ChatsFragment : Fragment() {
             name = getString(R.string.all_chats),
             unreadCount = computeAllChatsUnread(state)
         )
-        val folderItems = state.folders.map { folder ->
+        val folderItems = folders.map { folder ->
             FolderTabsAdapter.Item(
                 id = folder.folderId,
                 iconKey = folder.folderIconKey,

@@ -680,9 +680,11 @@
     <string name="sticker_pack_not_found">未找到贴纸包</string>
     <string name="sticker_pack_empty">此贴纸包中没有贴纸</string>
     <string name="sticker_pack_menu">贴纸包操作</string>
-    <string name="sticker_search_hint">按表情符号搜索…</string>
+    <string name="sticker_search_hint">按表情符号或贴纸包名称搜索</string>
     <string name="sticker_tabs_title">贴纸包标签位置</string>
     <string name="sticker_tabs_bottom">底部</string>
+    <string name="show_empty_folders">显示空文件夹</string>
+    <string name="sticker_tabs_top">顶部</string>
     <string name="sticker_tabs_side">左侧</string>
 
     <!-- Message actions popup -->
@@ -1694,7 +1696,8 @@
         <item>链接</item>
         <item>声音</item>
     </string-array>
-    <string name="testing_technical_info">更多技术信息</string>
+    <string name="testing_technical_info">更多信息</string>
+    <string name="testing_technical_info_subtitle">显示有关应用和设备的更多技术信息</string>
     <string name="about_system_build">系统版本号</string>
     <string name="about_ram_used">已用内存</string>
     <string name="about_network">网络</string>

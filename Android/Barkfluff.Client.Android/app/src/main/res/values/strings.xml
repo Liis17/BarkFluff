@@ -356,7 +356,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Приватный чат</string>
-    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Сообщите passphrase собеседнику в безопасном канале</string>
+    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Передайте пароль собеседнику по защищённому каналу</string>
     <string name="hint_encrypted_message">Зашифрованное сообщение</string>
     <string name="hint_secret_message">Секретное сообщение</string>
 
@@ -831,9 +831,11 @@
     <string name="sticker_pack_not_found">Набор стикеров не найден</string>
     <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
     <string name="sticker_pack_menu">Действия с набором</string>
-    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_search_hint">Поиск по эмодзи или названию набора</string>
     <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
     <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="show_empty_folders">Отображать пустые папки</string>
+    <string name="sticker_tabs_top">Сверху</string>
     <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->
@@ -1756,7 +1758,8 @@
         <item>Ссылки</item>
         <item>Звук</item>
     </string-array>
-    <string name="testing_technical_info">Больше технической информации</string>
+    <string name="testing_technical_info">Больше информации</string>
+    <string name="testing_technical_info_subtitle">Больше технической информации о приложении и устройстве</string>
     <string name="about_system_build">Сборка системы</string>
     <string name="about_ram_used">Занято ОЗУ</string>
     <string name="about_network">Сеть</string>

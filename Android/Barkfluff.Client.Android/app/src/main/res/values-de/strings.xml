@@ -687,9 +687,11 @@
     <string name="sticker_pack_not_found">Sticker-Paket nicht gefunden</string>
     <string name="sticker_pack_empty">Dieses Paket enthält keine Sticker</string>
     <string name="sticker_pack_menu">Paketaktionen</string>
-    <string name="sticker_search_hint">Nach Emoji suchen…</string>
+    <string name="sticker_search_hint">Emoji oder Paketname suchen</string>
     <string name="sticker_tabs_title">Tabs der Stickerpakete</string>
     <string name="sticker_tabs_bottom">Unten</string>
+    <string name="show_empty_folders">Leere Ordner anzeigen</string>
+    <string name="sticker_tabs_top">Oben</string>
     <string name="sticker_tabs_side">Links</string>
 
     <!-- Message actions popup -->
@@ -1705,7 +1707,8 @@
         <item>Links</item>
         <item>Ton</item>
     </string-array>
-    <string name="testing_technical_info">Mehr technische Informationen</string>
+    <string name="testing_technical_info">Mehr Informationen</string>
+    <string name="testing_technical_info_subtitle">Weitere technische Informationen zur App und zum Gerät</string>
     <string name="about_system_build">System-Build</string>
     <string name="about_ram_used">Belegter RAM</string>
     <string name="about_network">Netzwerk</string>

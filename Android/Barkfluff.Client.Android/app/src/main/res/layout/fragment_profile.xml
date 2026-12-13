@@ -790,30 +790,26 @@
                             android:src="@drawable/icon_link"
                             app:tint="@color/profile_settings_icon" />
 
-                        <LinearLayout
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="16dp"
                             android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:text="@string/bft_proxy_title"
+                            android:textAppearance="@style/TextAppearance.Barkfluff.Profile.Item"
+                            android:textColor="@color/profile_settings_on_surface" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/bft_proxy_title"
-                                android:textAppearance="@style/TextAppearance.Barkfluff.Profile.Item"
-                                android:textColor="@color/profile_settings_on_surface" />
-
-                            <TextView
-                                android:id="@+id/textProxyStatus"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="1"
-                                android:text="@string/bft_proxy_status_disabled"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="@color/profile_settings_on_surface_variant" />
-                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/textProxyStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:maxWidth="160dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/bft_proxy_status_disabled"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="@color/profile_settings_on_surface_variant" />
 
                         <ImageView
                             android:layout_width="20dp"

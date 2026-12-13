@@ -8,6 +8,15 @@ import org.junit.Test
 class StickerPanelLayoutTest {
 
     @Test
+    fun packSearchIgnoresCaseAndWhitespace() {
+        val items = StickerPanelLayout.build(
+            listOf(pack("Cats", sticker("a", "Cats", "🐱")), pack("Dogs", sticker("b", "Dogs", "🐶"))),
+            emptyList(), " CAT ", RECENT,
+        )
+        assertEquals(listOf("Cats"), items.filterIsInstance<StickerPanelItem.SectionHeader>().map { it.sectionId })
+    }
+
+    @Test
     fun emojiSearchKeepsOnlyMatchingStickersAndDropsEmptySections() {
         val packs = listOf(
             pack("cats", sticker("c1", "cats", "🐱"), sticker("c2", "cats", "😺")),

@@ -26,9 +26,10 @@ class ChatBackgroundAdapter(
     private val scope: CoroutineScope,
     private val getFileUrl: suspend (String) -> String?,
     private val onSelect: (fileId: String) -> Unit,
-    private val onDelete: (fileId: String) -> Unit,
+    private val onDelete: ((fileId: String) -> Unit)? = null,
     /** Повторное нажатие на выбранную картинку: настроить её кадрирование. */
-    private val onEdit: (fileId: String) -> Unit,
+    private val onEdit: ((fileId: String) -> Unit)? = null,
+    private val defaultLabel: Int = com.barkfluff.client.R.string.personalization_no_background,
 ) : ListAdapter<ChatBackgroundItem, RecyclerView.ViewHolder>(DIFF) {
 
     /** FileId текущего выбранного фона (пустая строка = без фона) */
@@ -68,9 +69,10 @@ class ChatBackgroundAdapter(
 
         fun bind() {
             val ctx = binding.root.context
+            binding.defaultLabel.setText(defaultLabel)
             val isSelected = selectedFileId == FILE_ID_NONE
             binding.noneCard.strokeColor = if (isSelected)
-                ctx.getColor(android.R.color.holo_blue_light)
+                com.google.android.material.color.MaterialColors.getColor(binding.root, androidx.appcompat.R.attr.colorPrimary)
             else
                 ctx.obtainStyledAttributes(intArrayOf(com.google.android.material.R.attr.colorOutlineVariant))
                     .run { val c = getColor(0, 0); recycle(); c }
@@ -107,9 +109,9 @@ class ChatBackgroundAdapter(
             // Выбранное состояние
             binding.selectedIndicator.visibility = if (isSelected) View.VISIBLE else View.GONE
             binding.selectedCheck.visibility = if (isSelected) View.VISIBLE else View.GONE
-            binding.editCropIcon.visibility = if (isSelected && !isDeleteMode) View.VISIBLE else View.GONE
+            binding.editCropIcon.visibility = if (isSelected && !isDeleteMode && onEdit != null) View.VISIBLE else View.GONE
             binding.backgroundCard.strokeColor = if (isSelected)
-                ctx.getColor(android.R.color.holo_blue_light)
+                com.google.android.material.color.MaterialColors.getColor(binding.root, androidx.appcompat.R.attr.colorPrimary)
             else
                 ctx.obtainStyledAttributes(intArrayOf(com.google.android.material.R.attr.colorOutlineVariant))
                     .run { val c = getColor(0, 0); recycle(); c }
@@ -123,7 +125,7 @@ class ChatBackgroundAdapter(
                     deleteModeFileId = ""
                     notifyStateChanged()
                 } else if (item.fileId == selectedFileId) {
-                    onEdit(item.fileId)
+                    onEdit?.invoke(item.fileId)
                 } else {
                     onSelect(item.fileId)
                 }
@@ -133,10 +135,11 @@ class ChatBackgroundAdapter(
             binding.buttonDelete.setOnClickListener {
                 val toDelete = item.fileId
                 deleteModeFileId = ""
-                onDelete(toDelete)
+                onDelete?.invoke(toDelete)
             }
 
             // Долгое нажатие: режим удаления
+            if (onDelete == null) return
             binding.root.setOnLongClickListener {
                 if (deleteModeFileId != item.fileId) {
                     deleteModeFileId = item.fileId
@@ -152,6 +155,7 @@ class ChatBackgroundAdapter(
                 val cached = withContext(Dispatchers.IO) { FileCache.getFile(item.fileId) }
                 if (cached != null && cached.exists()) {
                     withContext(Dispatchers.Main) {
+                        if (loadedFileId != item.fileId) return@withContext
                         binding.backgroundPreviewImage.load(cached, AvatarLoader.getImageLoader(ctx)) {
                             crossfade(true)
                         }
@@ -160,6 +164,7 @@ class ChatBackgroundAdapter(
                 }
                 val url = getFileUrl(item.fileId) ?: return@launch
                 withContext(Dispatchers.Main) {
+                    if (loadedFileId != item.fileId) return@withContext
                     binding.backgroundPreviewImage.load(url, AvatarLoader.getImageLoader(ctx)) {
                         crossfade(true)
                     }
