@@ -126,7 +126,8 @@ object ImageLoadHelper {
         imageView.tag = key
 
         for (fileId in fileIds) {
-            val file = FileCache.getFile(fileId, scope) ?: continue
+            val file = withContext(Dispatchers.IO) { FileCache.getFile(fileId, scope) } ?: continue
+            if (!isBound(imageView, scope, token, key)) return false
             loadLocal(imageView, attachment, file, scope, fileId, token)
             return fileId == attachment.fileId
         }

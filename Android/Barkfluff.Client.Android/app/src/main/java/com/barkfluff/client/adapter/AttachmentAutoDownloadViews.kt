@@ -1,6 +1,9 @@
 package com.barkfluff.client.adapter
 
+import android.graphics.Rect
 import android.view.View
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.view.ViewTreeObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -20,15 +23,17 @@ class AttachmentAutoDownloadViews(
     settings: AutoDownloadSettingsStore,
     network: AutoDownloadNetworkState,
 ) {
-    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope)
+    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope) { id ->
+        withContext(Dispatchers.IO) { loader.cached(id) }
+    }
+    private val bounds = Rect()
     private val views = mutableMapOf<View, AttachmentAutoDownloadController.Binding>()
     private var recyclerView: RecyclerView? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { refresh() }
-    private val scrollListener = object : RecyclerView.OnScrollListener() {
-        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) { refresh() }
-    }
+    // The profile scrolls its parent, while chat rows scroll inside RecyclerView.
+    private val scrollListener = ViewTreeObserver.OnScrollChangedListener { refresh() }
     private val attachListener = object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(view: View) { refresh() }
+        override fun onViewAttachedToWindow(view: View) { views[view]?.setVisible(isVisible(view)) }
         override fun onViewDetachedFromWindow(view: View) { views[view]?.setVisible(false) }
     }
 
@@ -54,19 +59,19 @@ class AttachmentAutoDownloadViews(
         view.removeOnAttachStateChangeListener(attachListener)
         views[view] = controller.bind(attachment, onState)
         view.addOnAttachStateChangeListener(attachListener)
-        refresh()
+        views[view]?.setVisible(isVisible(view))
     }
 
     fun attach(recyclerView: RecyclerView) {
         this.recyclerView = recyclerView
         recyclerView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-        recyclerView.addOnScrollListener(scrollListener)
+        recyclerView.viewTreeObserver.addOnScrollChangedListener(scrollListener)
         refresh()
     }
 
     fun detach(recyclerView: RecyclerView) {
         if (recyclerView.viewTreeObserver.isAlive) recyclerView.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
-        recyclerView.removeOnScrollListener(scrollListener)
+        if (recyclerView.viewTreeObserver.isAlive) recyclerView.viewTreeObserver.removeOnScrollChangedListener(scrollListener)
         this.recyclerView = null
         views.keys.toList().forEach(::remove)
     }
@@ -83,14 +88,11 @@ class AttachmentAutoDownloadViews(
         views[view]?.setManualDownloading(value)
     }
 
+    private fun isVisible(view: View) = recyclerView != null && view.isAttachedToWindow &&
+        view.isShown && view.getGlobalVisibleRect(bounds)
+
     fun refresh() {
-        views.toMap().forEach { (view, binding) ->
-            val parent = recyclerView
-            val visible = parent != null && view.isAttachedToWindow && view.isShown &&
-                view.getGlobalVisibleRect(android.graphics.Rect())
-            binding.setVisible(visible)
-        }
-        controller.refresh()
+        views.forEach { (view, binding) -> binding.setVisible(isVisible(view)) }
     }
 
     private fun remove(view: View) {

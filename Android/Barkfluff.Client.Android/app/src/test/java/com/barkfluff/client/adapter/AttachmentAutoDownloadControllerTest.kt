@@ -45,6 +45,39 @@ class AttachmentAutoDownloadControllerTest {
     }
 
     @Test
+    fun `late cache result cannot update a recycled tile`() = runTest {
+        val pending = CompletableDeferred<File?>()
+        val controller = AttachmentAutoDownloadController(Downloads().loader, this) { pending.await() }
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        val tile = controller.bind(attachment(), states::add)
+        tile.setVisible(true)
+        runCurrent()
+        tile.close()
+        pending.complete(File("photo"))
+        runCurrent()
+        assertTrue(states.isEmpty())
+    }
+
+    @Test
+    fun `gallery layout only checks visible files and never rescans siblings`() = runTest {
+        val reads = mutableListOf<String>()
+        val loader = CallbackAttachmentLoader(
+            urlProvider = { null }, downloadProvider = { _, _ -> null },
+            cachedProvider = { reads.add(it); File(it) },
+        )
+        val controller = AttachmentAutoDownloadController(loader, this)
+        controller.setActive(true)
+        val gallery = List(100) { controller.bind(attachment("image$it")) {} }
+        gallery.take(12).forEach { it.setVisible(true) }
+        runCurrent()
+        assertEquals(12, reads.size)
+        gallery.drop(12).forEach { it.close() }
+        runCurrent()
+        assertEquals(12, reads.size)
+    }
+
+    @Test
     fun `user cancellation stops shared transfer without an immediate retry`() = runTest {
         val downloads = Downloads()
         val controller = AttachmentAutoDownloadController(downloads.loader, this)

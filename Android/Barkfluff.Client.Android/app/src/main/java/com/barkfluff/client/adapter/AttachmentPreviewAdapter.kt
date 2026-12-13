@@ -150,12 +150,19 @@ class AttachmentPreviewAdapter(
                     directUrl.ifBlank { getFileUrl(stickerId) }.orEmpty()
                 })
             } else {
-                viewOperations.launch(binding.previewImageView) {
-                    if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
-                        binding.galleryDownloadIcon.visibility = View.GONE
+                var previewRequested = false
+                fun showPreview() {
+                    if (previewRequested) return
+                    previewRequested = true
+                    viewOperations.launch(binding.previewImageView) {
+                        if (ImageLoadHelper.loadCached(binding.previewImageView, attachment)) {
+                            binding.galleryDownloadIcon.visibility = View.GONE
+                        }
                     }
                 }
+                if (autoDownloadViews == null) showPreview()
                 autoDownloadViews?.bind(binding.root, attachment) { state ->
+                    if (state !is AttachmentDownloadState.Cached) showPreview()
                     when (state) {
                         is AttachmentDownloadState.Cached -> {
                             viewOperations.cancel(binding.previewImageView)
@@ -268,7 +275,7 @@ class AttachmentPreviewAdapter(
                 val playing = active && state.isPlaying
                 val duration = if (active) state.durationMillis else cachedDuration
                 val position = if (active) state.positionMillis else 0L
-                val cached = FileCache.getFile(fileId) != null
+                val cached = downloadState is AttachmentDownloadState.Cached
                 val downloading = manualDownloading || downloadState is AttachmentDownloadState.Downloading
                 binding.galleryVoiceProgress.visibility = if (downloading) View.VISIBLE else View.GONE
                 binding.galleryVoiceProgress.isIndeterminate = manualDownloading || (downloadState as? AttachmentDownloadState.Downloading)?.progress == 0
@@ -315,7 +322,6 @@ class AttachmentPreviewAdapter(
                 }
             }
 
-            FileCache.getFile(fileId)?.let(::loadWaveform)
             autoDownloadViews?.bind(binding.root, item.attachment) { state ->
                 downloadState = state
                 if (state is AttachmentDownloadState.Cached) loadWaveform(state.file)
@@ -346,6 +352,7 @@ class AttachmentPreviewAdapter(
                             android.widget.Toast.makeText(context, R.string.profile_download_failed, android.widget.Toast.LENGTH_SHORT).show()
                             return@launch
                         }
+                        downloadState = AttachmentDownloadState.Cached(file)
                         loadWaveform(file)
                         val sender = if (isLocalSender(item.senderId, GlobalParam(context).userId)) context.getString(R.string.voice_sender_you)
                             else withTimeoutOrNull(1_000L) { resolveSender(item.senderId) }.orEmpty()
