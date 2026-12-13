@@ -112,7 +112,8 @@ class ProfileFragment : Fragment() {
 
     private fun setupSettingsSearch() {
         val content = binding.profileContent
-        val groups = content.children.filterIsInstance<android.widget.LinearLayout>().drop(1).map { group ->
+        val groups = content.children.filterIsInstance<android.widget.LinearLayout>()
+            .filter { it !== binding.appBarLayout }.drop(1).map { group ->
             val title = content.getChildAt(content.indexOfChild(group) - 1) as android.widget.TextView
             val rows = group.children.filterIsInstance<com.google.android.material.card.MaterialCardView>().map { row ->
                 row to row.descendants.filterIsInstance<android.widget.TextView>().first().text.toString()
