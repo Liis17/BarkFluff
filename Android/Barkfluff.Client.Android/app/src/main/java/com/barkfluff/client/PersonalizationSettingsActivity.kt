@@ -127,6 +127,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
+        setupLauncherIcons(binding.launcherIcons)
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
