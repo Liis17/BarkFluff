@@ -10,8 +10,16 @@ class MessageRowProjector {
         val deduplicated = rows.filter { row ->
             row.type != MessageType.MESSAGE && row.type != MessageType.SYSTEM || seen.add(row.messageId)
         }
-        if (!includeFooter) return deduplicated.toList()
-        return deduplicated.filterNot { it.type == MessageType.FOOTER } + MessageItem.createFooter()
+        val result = ArrayList<MessageItem>(deduplicated.size + 1)
+        for (row in deduplicated) {
+            if (includeFooter && row.type == MessageType.FOOTER) continue
+            val previous = result.lastOrNull()
+            val continues = row.type == MessageType.MESSAGE && previous?.type == MessageType.MESSAGE &&
+                row.senderId == previous.senderId
+            result.add(if (row.continuesSenderGroup == continues) row else row.copy(continuesSenderGroup = continues))
+        }
+        if (includeFooter) result.add(MessageItem.createFooter())
+        return result
     }
 
     fun withSelection(rows: List<MessageItem>, selectedIds: Set<Long>, enabled: Boolean): List<MessageItem> =

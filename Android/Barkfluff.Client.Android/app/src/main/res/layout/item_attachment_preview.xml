@@ -76,16 +76,15 @@
                 android:layout_height="48dp"
                 android:layout_gravity="center"
                 android:padding="12dp"
+                android:background="@drawable/bg_transfer"
+                app:tint="?attr/colorPrimary"
                 android:src="@drawable/icon_download"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no" />
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/galleryDownloadProgress"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="center"
-                android:visibility="gone" />
+                style="@style/TransferRing.Download" />
 
             <ImageView
                 android:id="@+id/videoIndicator"

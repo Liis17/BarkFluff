@@ -86,6 +86,7 @@ class UserProfileActivity : AppCompatActivity() {
 
     @javax.inject.Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     private lateinit var binding: ActivityUserProfileBinding
+    private val profilePulse = com.barkfluff.client.utils.SkeletonPulse()
     private lateinit var globalParam: GlobalParam
 
     @javax.inject.Inject lateinit var callGateway: CallGateway
@@ -118,6 +119,7 @@ class UserProfileActivity : AppCompatActivity() {
     private enum class Tab { MEDIA, FILES, VOICE }
 
     companion object {
+        private const val ATTACHMENT_BATCH = 24
         private const val STATE_ATTACHMENT_TAB = "profile_attachment_tab"
         private const val TAG = "UserProfileActivity"
         private const val PROFILE_BADGE_VIEWER_TAG = "profile-badge-viewer"
@@ -545,27 +547,19 @@ class UserProfileActivity : AppCompatActivity() {
                 Toast.makeText(this@UserProfileActivity, R.string.profile_background_load_error, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val labels = listOf(getString(R.string.profile_use_global_background)) +
-                fileIds.map { getString(R.string.profile_background_named, it.take(8)) }
-            val current = globalParam.chatBackgroundOverrides[chatId]
-            var selected = fileIds.indexOf(current).takeIf { it >= 0 }?.plus(1) ?: 0
-            MaterialAlertDialogBuilder(this@UserProfileActivity)
-                .setTitle(R.string.profile_chat_background)
-                .setSingleChoiceItems(labels.toTypedArray(), selected) { _, which -> selected = which }
-                .setNegativeButton(R.string.btn_cancel, null)
-                .setPositiveButton(R.string.btn_apply) { _, _ ->
-                    lifecycleScope.launch {
-                        val fileId = if (selected == 0) "" else fileIds[selected - 1]
-                        val result = userSettingsGateway.setChatBackground(chatId, fileId)
-                        if (result.isSuccess) {
-                            globalParam.setChatBackgroundOverride(chatId, fileId)
-                            Toast.makeText(this@UserProfileActivity, R.string.profile_background_updated, Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(this@UserProfileActivity, R.string.profile_background_set_error, Toast.LENGTH_SHORT).show()
-                        }
+            showChatBackgroundPicker(fileIds, globalParam.chatBackgroundOverrides[chatId], {
+                fileMediaGateway.downloadUrl(it).getOrNull()
+            }) { fileId ->
+                lifecycleScope.launch {
+                    val result = userSettingsGateway.setChatBackground(chatId, fileId)
+                    if (result.isSuccess) {
+                        globalParam.setChatBackgroundOverride(chatId, fileId)
+                        Toast.makeText(this@UserProfileActivity, R.string.profile_background_updated, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@UserProfileActivity, R.string.profile_background_set_error, Toast.LENGTH_SHORT).show()
                     }
                 }
-                .show()
+            }
         }
     }
 
@@ -662,8 +656,16 @@ class UserProfileActivity : AppCompatActivity() {
         val loading: View,
         val recyclerView: RecyclerView,
         val empty: TextView,
-        val adapter: AttachmentPreviewAdapter
-    )
+        val adapter: AttachmentPreviewAdapter,
+        var items: List<barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo> = emptyList(),
+        var submitted: Int = 0
+    ) {
+        fun appendBatch() {
+            if (submitted >= items.size || submitted != adapter.itemCount) return
+            submitted = minOf(items.size, submitted + ATTACHMENT_BATCH)
+            adapter.submitList(items.subList(0, submitted))
+        }
+    }
 
     private lateinit var mediaAttachmentsPanel: AttachmentsPanel
     private lateinit var filesAttachmentsPanel: AttachmentsPanel
@@ -692,6 +694,15 @@ class UserProfileActivity : AppCompatActivity() {
             binding.voiceAttachmentsEmpty
         )
 
+        // A wrap_content RecyclerView inside the profile measures every submitted row.
+        binding.profileScrollView.setOnScrollChangeListener(
+            androidx.core.widget.NestedScrollView.OnScrollChangeListener { scroll, _, y, _, oldY ->
+                if (y > oldY && scroll.getChildAt(0).bottom - y < scroll.height * 2) {
+                    val panel = panelFor(selectedAttachmentTab)
+                    if (panel.recyclerView.isShown) panel.appendBatch()
+                }
+            }
+        )
         binding.mediaAttachmentsRecyclerView.layoutManager = GridLayoutManager(this, 3)
         binding.filesAttachmentsRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.voiceAttachmentsRecyclerView.layoutManager = LinearLayoutManager(this)
@@ -704,8 +715,7 @@ class UserProfileActivity : AppCompatActivity() {
         recyclerView: RecyclerView,
         empty: TextView
     ): AttachmentsPanel {
-        lateinit var adapter: AttachmentPreviewAdapter
-        adapter = AttachmentPreviewAdapter(
+        val adapter = AttachmentPreviewAdapter(
             playback = audioPlayback,
             playbackChatId = chatId,
             playbackChatTitle = chatTitle,
@@ -722,11 +732,12 @@ class UserProfileActivity : AppCompatActivity() {
                 when (att.type) {
                     barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
                     barkfluff.shared.Shared.MessageAttachmentType.GIF -> {
-                        val allFileIds = adapter.currentList.map { it.attachment.fileId }
-                        val allPreviewUrls = adapter.currentList.map { FileMediaUrl.rewrite(this@UserProfileActivity, it.attachment.previewUrl) }
-                        val allFileNames = adapter.currentList.map { it.attachment.fileName }
-                        val sourceMessageIds = adapter.currentList.map { it.messageId }
-                        val position = adapter.currentList.indexOf(attachmentInfo).coerceAtLeast(0)
+                        val media = panelFor(selectedAttachmentTab).items
+                        val allFileIds = media.map { it.attachment.fileId }
+                        val allPreviewUrls = media.map { FileMediaUrl.rewrite(this@UserProfileActivity, it.attachment.previewUrl) }
+                        val allFileNames = media.map { it.attachment.fileName }
+                        val sourceMessageIds = media.map { it.messageId }
+                        val position = media.indexOf(attachmentInfo).coerceAtLeast(0)
                         startActivity(
                             ImageViewerActivity.createIntent(
                                 this,
@@ -789,7 +800,15 @@ class UserProfileActivity : AppCompatActivity() {
             autoDownloadViews = AttachmentAutoDownloadViews(FileMediaAttachmentLoader(fileMediaGateway), this, autoDownloadSettings, autoDownloadNetwork),
         )
         recyclerView.adapter = adapter
-        return AttachmentsPanel(container, loading, recyclerView, empty, adapter)
+        val panel = AttachmentsPanel(container, loading, recyclerView, empty, adapter)
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (bottom > oldBottom && panel.submitted < panel.items.size) {
+                recyclerView.post {
+                    if (recyclerView.isShown && !binding.profileScrollView.canScrollVertically(1)) panel.appendBatch()
+                }
+            }
+        }
+        return panel
     }
 
     // ── Табы вложений ─────────────────────────────────────────────────────────
@@ -865,7 +884,9 @@ class UserProfileActivity : AppCompatActivity() {
 
     private fun showList(tab: Tab, items: List<barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo>) {
         panelFor(tab).run {
-            adapter.submitList(items)
+            this.items = items
+            submitted = minOf(items.size, ATTACHMENT_BATCH)
+            adapter.submitList(items.subList(0, submitted))
             loading.visibility = View.GONE
             empty.visibility = View.GONE
             recyclerView.visibility = View.VISIBLE
@@ -992,9 +1013,17 @@ class UserProfileActivity : AppCompatActivity() {
     private fun loadUserProfile() {
         if (otherUserId <= 0) return
 
+        binding.profileNameSkeleton.visibility = View.VISIBLE
+        binding.profileNameTextView.visibility = View.GONE
         lifecycleScope.launch {
             try {
-                val userResult = userProfileGateway.user(otherUserId)
+                val userResult = try {
+                    userProfileGateway.user(otherUserId)
+                } finally {
+                    profilePulse.stop()
+                    binding.profileNameSkeleton.visibility = View.GONE
+                    binding.profileNameTextView.visibility = View.VISIBLE
+                }
                 if (userResult.isSuccess) {
                     val user = userResult.getOrNull()!!
                     profileRestricted = user.accountStatus != AccountStatus.ACTIVE
@@ -1169,6 +1198,18 @@ class UserProfileActivity : AppCompatActivity() {
             "gif" -> "image/gif"
             else -> null
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::binding.isInitialized && binding.profileNameSkeleton.visibility == View.VISIBLE) {
+            profilePulse.start(listOf(binding.profileNameSkeleton, binding.profileAvatarPlaceholder))
+        }
+    }
+
+    override fun onStop() {
+        profilePulse.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {

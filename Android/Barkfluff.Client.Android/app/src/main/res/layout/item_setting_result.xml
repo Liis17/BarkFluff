@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="3dp"
+    android:minHeight="56dp"
+    android:gravity="center_vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingVertical="12dp"
+    android:foreground="?attr/selectableItemBackground"
+    android:focusable="true"
+    android:textAppearance="?attr/textAppearanceBodyLarge"
+    android:textColor="@color/profile_settings_on_surface" />

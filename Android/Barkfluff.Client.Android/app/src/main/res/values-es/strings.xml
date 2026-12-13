@@ -72,10 +72,7 @@
     <string name="server_list_error_message">Comprueba tu conexión a Internet e inténtalo de nuevo. La conexión manual sigue disponible abajo.</string>
     <string name="server_list_retry">Reintentar</string>
     <string name="server_custom_row_title">Nodo propio</string>
-    <string name="server_custom_row_subtitle">Introducir la dirección manualmente</string>
     <string name="server_custom_address_helper">Puedes usar https:// o no incluirlo. El puerto es obligatorio, por ejemplo :443.</string>
-    <string name="server_custom_row_collapsed">Contraído</string>
-    <string name="server_custom_row_expanded">Expandido</string>
     <string name="server_custom">Conectar a otro servidor</string>
     <string name="hint_server_address">https://miservidor.com:443</string>
     <string name="node_trust_warning">Conéctate solo a nodos en los que confíes. Tus datos se almacenan en el nodo de su propietario; el desarrollador de la aplicación no se responsabiliza de ellos.</string>
@@ -87,7 +84,6 @@
     <string name="self_hosted_title">Tu propio servidor</string>
     <string name="self_hosted_description">Despliega tu propio servidor BarkFluff</string>
     <string name="btn_learn_more_server">Saber más</string>
-    <string name="server_help_hint">Los nodos públicos se comprueban antes de conectar. Para tu propio nodo, introduce su dirección Beacon.</string>
     <string name="server_item_name_placeholder">Nombre del nodo</string>
     <string name="server_item_description_placeholder">Descripción del nodo</string>
 
@@ -491,12 +487,12 @@
     <string name="personalization_dim_background">Oscurecer el fondo</string>
     <string name="personalization_folders">Carpetas</string>
     <string name="personalization_folder_tab_style">Estilo de pestañas de carpetas</string>
-    <string name="folder_tab_style_underline">Subrayado</string>
-    <string name="folder_tab_style_icon_above">Icono encima del nombre</string>
-    <string name="folder_tab_style_icon_only">Solo iconos</string>
-    <string name="folder_tab_style_tiles">Mosaicos</string>
-    <string name="folder_tab_style_preview_all">Todos</string>
-    <string name="folder_tab_style_preview_work">Trabajo</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Ocultar chats de «Todos los chats»</string>
     <string name="personalization_exclude_from_all_subtitle">Si un chat está en una carpeta, no se mostrará en la pestaña «Todos los chats»</string>
     <string name="personalization_chat_background">Fondo de los chats</string>
@@ -694,9 +690,11 @@
     <string name="sticker_pack_not_found">Paquete de stickers no encontrado</string>
     <string name="sticker_pack_empty">Este paquete no tiene stickers</string>
     <string name="sticker_pack_menu">Acciones del paquete</string>
-    <string name="sticker_search_hint">Buscar por emoji…</string>
+    <string name="sticker_search_hint">Buscar por emoji o nombre del paquete</string>
     <string name="sticker_tabs_title">Pestañas de paquetes de stickers</string>
     <string name="sticker_tabs_bottom">Abajo</string>
+    <string name="show_empty_folders">Mostrar carpetas vacías</string>
+    <string name="sticker_tabs_top">Arriba</string>
     <string name="sticker_tabs_side">Izquierda</string>
 
     <!-- Message actions popup -->
@@ -1523,12 +1521,9 @@
     <string name="bft_proxy_chat_connecting">Conectando al proxy…</string>
     <string name="bft_proxy_button_description">Ajustes del proxy: %1$s</string>
     <string name="bft_proxy_title">Proxy</string>
-    <string name="bft_proxy_name_label">Nombre del proxy</string>
-    <string name="bft_proxy_address_label">Dirección</string>
     <string name="bft_proxy_address_format">%1$s:%2$d</string>
     <string name="bft_proxy_ipv6_host_format">[%1$s]</string>
     <string name="bft_proxy_name_unknown">Sin nombre</string>
-    <string name="bft_proxy_not_configured">Sin configurar</string>
     <string name="bft_proxy_use">Usar proxy</string>
     <string name="bft_proxy_paste_link">Pegar enlace del portapapeles</string>
     <string name="bft_proxy_delete">Eliminar proxy</string>
@@ -1545,9 +1540,7 @@
     <string name="bft_proxy_clipboard_empty">El portapapeles no contiene un enlace de proxy.</string>
     <string name="bft_proxy_link_invalid">El enlace del proxy no es válido.</string>
     <string name="bft_proxy_import_title">Añadir proxy</string>
-    <string name="bft_proxy_replace_title">¿Reemplazar el proxy?</string>
     <string name="bft_proxy_import">Añadir</string>
-    <string name="bft_proxy_replace">Reemplazar</string>
     <string name="bft_proxy_import_details">Nombre: %1$s\nDirección: %2$s</string>
     <string name="bft_proxy_import_warning">El proxy puede ver el tráfico de la aplicación, excepto el contenido de los chats secretos. ¿Añadir y activar este proxy?</string>
     <string name="bft_proxy_welcome_link">Configurar proxy</string>
@@ -1687,4 +1680,50 @@
     <string name="secret_chat_privacy_restricted">Este usuario no permite chats secretos.</string>
     <string name="group_privacy_restricted">Este usuario no permite que lo añadan a grupos.</string>
     <string name="secret_chat_invite_refused">El servidor rechazó la invitación. Actualiza la aplicación o inténtalo más tarde.</string>
+    <string name="chat_archived_notice">Chat archivado</string>
+    <string name="select_message_text">Seleccionar texto</string>
+    <string name="chat_history_dates">Fechas del historial cargado</string>
+    <string name="cd_edit_background_crop">Ajustar la posición del fondo</string>
+    <string name="background_editor_contact_name">Alicia</string>
+    <string name="login_example">Usuario o name@example.com</string>
+    <string name="login_password_prompt">Introduce la contraseña</string>
+    <string name="proxy_empty_title">No hay proxies guardados</string>
+    <string name="proxy_empty_hint">Copia un enlace bft:// y pégalo aquí.</string>
+    <string name="proxy_checking">Comprobando disponibilidad…</string>
+    <string name="proxy_ping">TCP · %1$d ms</string>
+    <string name="proxy_unreachable">TCP · Sin respuesta</string>
+    <string name="proxy_select">Usar proxy</string>
+    <string-array name="welcome_features">
+        <item>@string/welcome_chip_fast</item>
+        <item>@string/welcome_chip_private</item>
+        <item>@string/welcome_chip_own_pack</item>
+        <item>Llamadas</item>
+        <item>Vídeo</item>
+        <item>Grupos</item>
+        <item>Fotos</item>
+        <item>Stickers</item>
+        <item>Archivos</item>
+        <item>Carpetas</item>
+        <item>Fijados</item>
+        <item>Buscar</item>
+        <item>Chats</item>
+        <item>Enlaces</item>
+        <item>Sonido</item>
+    </string-array>
+    <string name="testing_technical_info">Más información</string>
+    <string name="testing_technical_info_subtitle">Más información técnica sobre la aplicación y el dispositivo</string>
+    <string name="about_system_build">Compilación</string>
+    <string name="about_ram_used">RAM en uso</string>
+    <string name="about_network">Red</string>
+    <string name="about_mobile_network">Red móvil</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
+    <string name="settings_app_icon">Icono de la aplicación</string>
+    <string name="settings_icon_default">Predeterminado</string>
+    <string name="search_tags_avatar">avatar foto imagen</string>
+    <string name="search_tags_username">apodo alias usuario</string>
+    <string name="search_tags_otp">dos factores autenticación 2fa código</string>
+    <string name="search_tags_icon">logotipo acceso directo</string>
+    <string name="search_tags_wallpaper">fondo de pantalla</string>
+    <string name="search_tags_tech">ram memoria red paquete compilación id dispositivo</string>
 </resources>

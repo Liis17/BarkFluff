@@ -81,14 +81,10 @@
     <string name="server_status_unavailable">Недоступна</string>
     <string name="server_response_ms">%1$d мс</string>
     <string name="server_custom_row_title">Своя нода</string>
-    <string name="server_custom_row_subtitle">Ввести адрес вручную</string>
     <string name="server_custom_address_helper">Можно с https:// или без него. Порт обязателен, например :443.</string>
-    <string name="server_custom_row_collapsed">Свернуто</string>
-    <string name="server_custom_row_expanded">Развернуто</string>
     <string name="self_hosted_title">Свой сервер</string>
     <string name="self_hosted_description">Разверните собственный сервер BarkFluff</string>
     <string name="btn_learn_more_server">Узнать больше</string>
-    <string name="server_help_hint">Публичные ноды проверяются перед подключением. Для своей ноды укажите адрес Beacon.</string>
     <string name="server_item_name_placeholder">Название ноды</string>
     <string name="server_item_description_placeholder">Описание ноды</string>
     <string name="server_item_handle" translatable="false">\@%1$s</string>
@@ -360,7 +356,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Приватный чат</string>
-    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Сообщите passphrase собеседнику в безопасном канале</string>
+    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Передайте пароль собеседнику по защищённому каналу</string>
     <string name="hint_encrypted_message">Зашифрованное сообщение</string>
     <string name="hint_secret_message">Секретное сообщение</string>
 
@@ -596,12 +592,12 @@
     <string name="personalization_dim_background">Затемнение фона</string>
     <string name="personalization_folders">Папки</string>
     <string name="personalization_folder_tab_style">Стиль вкладок папок</string>
-    <string name="folder_tab_style_underline">Подчёркивание</string>
-    <string name="folder_tab_style_icon_above">Иконка над названием</string>
-    <string name="folder_tab_style_icon_only">Только иконки</string>
-    <string name="folder_tab_style_tiles">Плитки</string>
-    <string name="folder_tab_style_preview_all">Все</string>
-    <string name="folder_tab_style_preview_work">Работа</string>
+    <string name="folder_tab_style_underline">Underline</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
+    <string name="folder_tab_style_tiles">Tiles</string>
+    <string name="folder_tab_style_preview_all">All</string>
+    <string name="folder_tab_style_preview_work">Work</string>
     <string name="personalization_exclude_from_all">Убирать чаты из «Все чаты»</string>
     <string name="personalization_exclude_from_all_subtitle">Если чат входит в папку, он не будет показан во вкладке «Все чаты»</string>
     <string name="personalization_main_tabs">Панель вкладок</string>
@@ -835,9 +831,11 @@
     <string name="sticker_pack_not_found">Набор стикеров не найден</string>
     <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
     <string name="sticker_pack_menu">Действия с набором</string>
-    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_search_hint">Поиск по эмодзи или названию набора</string>
     <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
     <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="show_empty_folders">Отображать пустые папки</string>
+    <string name="sticker_tabs_top">Сверху</string>
     <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->
@@ -1570,12 +1568,9 @@
     <string name="bft_proxy_chat_connecting">Подключение к прокси…</string>
     <string name="bft_proxy_button_description">Настройки прокси: %1$s</string>
     <string name="bft_proxy_title">Прокси</string>
-    <string name="bft_proxy_name_label">Имя прокси</string>
-    <string name="bft_proxy_address_label">Адрес</string>
     <string name="bft_proxy_address_format">%1$s:%2$d</string>
     <string name="bft_proxy_ipv6_host_format">[%1$s]</string>
     <string name="bft_proxy_name_unknown">Без имени</string>
-    <string name="bft_proxy_not_configured">Не настроен</string>
     <string name="bft_proxy_use">Использовать прокси</string>
     <string name="bft_proxy_paste_link">Вставить ссылку из буфера</string>
     <string name="bft_proxy_delete">Удалить прокси</string>
@@ -1592,9 +1587,7 @@
     <string name="bft_proxy_clipboard_empty">В буфере обмена нет ссылки на прокси.</string>
     <string name="bft_proxy_link_invalid">Ссылка на прокси недействительна.</string>
     <string name="bft_proxy_import_title">Добавить прокси</string>
-    <string name="bft_proxy_replace_title">Заменить прокси?</string>
     <string name="bft_proxy_import">Добавить</string>
-    <string name="bft_proxy_replace">Заменить</string>
     <string name="bft_proxy_import_details">Имя: %1$s\nАдрес: %2$s</string>
     <string name="bft_proxy_import_warning">Прокси увидит трафик приложения, кроме содержимого секретных чатов. Добавить и включить этот прокси?</string>
     <string name="bft_proxy_welcome_link">Настроить прокси</string>
@@ -1735,4 +1728,51 @@
     <string name="secret_chat_privacy_restricted">Пользователь не разрешает создавать с ним секретные чаты.</string>
     <string name="group_privacy_restricted">Пользователь запретил добавлять себя в группы.</string>
     <string name="secret_chat_invite_refused">Сервер отклонил приглашение. Обновите приложение или попробуйте позже.</string>
+    <string name="chat_archived_notice">Чат перемещён в архив</string>
+    <string name="select_message_text">Выделить текст</string>
+    <string name="chat_history_dates">Даты загруженных сообщений</string>
+    <string name="cd_edit_background_crop">Настроить расположение фона</string>
+    <string name="background_editor_contact_name">Алиса</string>
+    <string name="login_example">Имя или name@example.com</string>
+    <string name="login_password_prompt">Введите пароль</string>
+    <string name="proxy_empty_title">Нет сохранённых прокси</string>
+    <string name="proxy_empty_hint">Скопируйте ссылку bft:// и вставьте её здесь.</string>
+    <string name="proxy_checking">Проверка доступности…</string>
+    <string name="proxy_ping">TCP · %1$d мс</string>
+    <string name="proxy_unreachable">TCP · Нет ответа</string>
+    <string name="proxy_select">Использовать</string>
+    <string-array name="welcome_features">
+        <item>@string/welcome_chip_fast</item>
+        <item>@string/welcome_chip_private</item>
+        <item>@string/welcome_chip_own_pack</item>
+        <item>Звонки</item>
+        <item>Видео</item>
+        <item>Группы</item>
+        <item>Фото</item>
+        <item>Стикеры</item>
+        <item>Файлы</item>
+        <item>Папки</item>
+        <item>Закрепы</item>
+        <item>Поиск</item>
+        <item>Чаты</item>
+        <item>Ссылки</item>
+        <item>Звук</item>
+    </string-array>
+    <string name="testing_technical_info">Больше информации</string>
+    <string name="testing_technical_info_subtitle">Больше технической информации о приложении и устройстве</string>
+    <string name="about_system_build">Сборка системы</string>
+    <string name="about_ram_used">Занято ОЗУ</string>
+    <string name="about_network">Сеть</string>
+    <string name="about_mobile_network">Мобильная сеть</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
+    <string name="settings_app_icon">Иконка приложения</string>
+    <string name="settings_icon_default">Стандартная</string>
+    <string name="search_tags_avatar">аватар фото картинка</string>
+    <string name="search_tags_username">ник логин юзернейм</string>
+    <string name="search_tags_otp">двухфакторная аутентификация 2fa код</string>
+    <string name="search_tags_icon">значок ярлык логотип</string>
+    <string name="search_tags_wallpaper">обои фон чата</string>
+    <string name="search_tags_tech">озу память сеть пакет сборка id устройства</string>
+    <string name="settings_result_path" translatable="false">%1$s › %2$s</string>
 </resources>

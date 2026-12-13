@@ -39,6 +39,7 @@ import com.barkfluff.client.chatlist.ChatStatePatch
 import com.barkfluff.client.chatlist.archiveReturnOnNewMessage
 import com.barkfluff.client.chatlist.chatStateFromRemote
 import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.domain.model.UserProfile
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.utils.FirebaseTokenHelper
@@ -87,6 +88,8 @@ data class ChatsUiState(
     /** Архив: количество загруженных архивных чатов и их счётчик непрочитанного (для строки «Архив»). */
     val archivedCount: Int = 0,
     val archivedUnreadCount: Int = 0,
+    /** Имена первых загруженных архивных чатов для второй строки «Архив»; неразрешённые имена пропускаются. */
+    val archivedPreview: String = "",
 )
 
 /** Строка сообщения о неудачном действии над чатом в списке (главный список и архив). */
@@ -104,6 +107,7 @@ sealed interface ChatsEvent {
     data object RefreshUserAvatar : ChatsEvent
     data class ChatLoadError(val message: String) : ChatsEvent
     /** Действие над чатом в списке не выполнено: показать сообщение и откатить изменение. */
+    data class ChatArchived(val chatId: String) : ChatsEvent
     data class ChatActionFailed(val messageRes: Int) : ChatsEvent
     /** Входящий секретный инвайт принят: открыть созданный чат. */
     data class OpenSecretChat(val chatId: String) : ChatsEvent
@@ -721,6 +725,8 @@ class ChatsViewModel @Inject constructor(
 
     companion object {
         private const val TAG = "ChatsViewModel"
+        /** Сколько архивных чатов перечислять во второй строке «Архив». */
+        private const val ARCHIVE_PREVIEW_CHATS = 3
     }
 
     private val _uiState = MutableStateFlow(ChatsUiState())
@@ -1166,6 +1172,7 @@ class ChatsViewModel @Inject constructor(
             unreadCount = totalUnread(state.allChats),
             archivedCount = archived.size,
             archivedUnreadCount = archived.sumOf { chatUnreadBadgeCount(it) }.toInt(),
+            archivedPreview = archivedPreview(archived),
         )
 
         if (networkAvailability.value == NetworkAvailability.NONE) return
@@ -1330,6 +1337,17 @@ class ChatsViewModel @Inject constructor(
             appContext.getString(R.string.account_blocked_user),
             appContext.getString(R.string.account_deleted_user),
         )
+
+    private fun archivedPreview(archived: List<ChatSummary>): String {
+        val defaultTitle = appContext.getString(R.string.chat_title_default)
+        return resolveCachedDisplayItems(archived.sortedWith(chatDisplayOrder).take(ARCHIVE_PREVIEW_CHATS))
+            .map {
+                if (it.chatData.isSavedMessages(globalParam.userId)) appContext.getString(R.string.saved_messages_title)
+                else it.displayTitle
+            }
+            .filter { it.isNotBlank() && it != defaultTitle }
+            .joinToString(", ")
+    }
 
     /** Архивные чаты не учитываются в общем счётчике, как и в Telegram. */
     private fun totalUnread(chats: List<ChatSummary>): Int =
@@ -1507,7 +1525,9 @@ class ChatsViewModel @Inject constructor(
 
     override fun setArchived(chatId: String, archived: Boolean) {
         changeChatState(chatId, ChatStatePatch(archived = archived)) {
-            chatDirectoryGateway.setArchived(chatId, archived)
+            chatDirectoryGateway.setArchived(chatId, archived).onSuccess {
+                if (archived && chatById(chatId)?.archived == true) _events.tryEmit(ChatsEvent.ChatArchived(chatId))
+            }
         }
     }
 

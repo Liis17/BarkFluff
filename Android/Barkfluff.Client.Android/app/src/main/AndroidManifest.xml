@@ -82,12 +82,98 @@
         <activity
             android:name=".SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.BarkfluffClientAndroid">
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".SplashActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_orbit"
+            android:roundIcon="@mipmap/launcher_orbit"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherEclipse"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_eclipse"
+            android:roundIcon="@mipmap/launcher_eclipse"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherFrost"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_frost"
+            android:roundIcon="@mipmap/launcher_frost"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherBlueprint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_blueprint"
+            android:roundIcon="@mipmap/launcher_blueprint"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherProof"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_proof"
+            android:roundIcon="@mipmap/launcher_proof"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherSignal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/launcher_signal"
+            android:roundIcon="@mipmap/launcher_signal"
+            android:targetActivity=".SplashActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".DeepLinkActivity"
@@ -307,6 +393,13 @@
             android:name=".PrivacySettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
+
+        <activity
+            android:name=".ChatBackgroundEditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid" />
+
+        <activity android:name=".LauncherIconsActivity" android:exported="false" />
 
         <activity
             android:name=".PersonalizationSettingsActivity"

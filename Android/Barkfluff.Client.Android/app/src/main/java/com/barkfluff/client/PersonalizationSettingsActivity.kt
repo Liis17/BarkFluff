@@ -86,6 +86,12 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         if (uri != null) uploadBackgroundImage(uri)
     }
 
+    private val backgroundEditorLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) updatePreviewBackground(globalParam.chatBackgroundFileId)
+    }
+
     private val pickPosterLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -104,6 +110,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) binding.currentIcon.setImageResource(currentLauncherIcon())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
             super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
@@ -113,6 +124,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityPersonalizationSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 
@@ -121,6 +133,9 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
+        binding.launcherIcons.setOnClickListener {
+            startActivity(android.content.Intent(this, LauncherIconsActivity::class.java))
+        }
         setupFolderSettings()
         setupMainTabSettings()
         setupOnlineTimeSettings()
@@ -132,6 +147,10 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     private fun setupFolderSettings() {
         renderFolderTabStyleOptions()
+        binding.switchShowEmptyFolders.isChecked = globalParam.showEmptyFolders
+        binding.switchShowEmptyFolders.setOnCheckedChangeListener { _, checked ->
+            globalParam.showEmptyFolders = checked
+        }
         binding.switchExcludeFromAll.isChecked = globalParam.excludeFolderChatsFromAll
         binding.switchExcludeFromAll.setOnCheckedChangeListener { _, isChecked ->
             globalParam.excludeFolderChatsFromAll = isChecked
@@ -212,12 +231,19 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     private fun setupStickerTabsSettings() {
         binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
         binding.stickerTabsToggle.check(
-            if (globalParam.stickerTabsLayout == StickerTabsLayout.SIDE) binding.stickerTabsSide.id else binding.stickerTabsBottom.id,
+            when (globalParam.stickerTabsLayout) {
+                StickerTabsLayout.BOTTOM -> binding.stickerTabsBottom.id
+                StickerTabsLayout.SIDE -> binding.stickerTabsSide.id
+                StickerTabsLayout.TOP -> binding.stickerTabsTop.id
+            },
         )
         binding.stickerTabsToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isChecked) {
-                globalParam.stickerTabsLayout =
-                    if (checkedId == binding.stickerTabsSide.id) StickerTabsLayout.SIDE else StickerTabsLayout.BOTTOM
+                globalParam.stickerTabsLayout = when (checkedId) {
+                    binding.stickerTabsSide.id -> StickerTabsLayout.SIDE
+                    binding.stickerTabsTop.id -> StickerTabsLayout.TOP
+                    else -> StickerTabsLayout.BOTTOM
+                }
                 binding.stickerTabsPreview.layout = globalParam.stickerTabsLayout
             }
         }
@@ -251,15 +277,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
                 val result = userProfileGateway.currentUser()
                 if (result.isSuccess) {
                     val userData = result.getOrNull() ?: return@launch
-                    val globalParam = GlobalParam(this@PersonalizationSettingsActivity)
                     val displayName = "${userData.firstName} ${userData.lastName}".trim()
                     currentPosterFileId = userData.profilePosterFileId
-
-                    binding.profilePreviewFullName.text = displayName.ifEmpty { getString(R.string.profile_user_placeholder) }
-                    binding.profilePreviewUsername.text =
-                        if (userData.username.isNotEmpty()) {
-                            getString(R.string.register_username_format, userData.username)
-                        } else ""
 
                     val avatarUrl = userData.profilePictureUrl
                     if (avatarUrl.isNotBlank()) {
@@ -407,6 +426,13 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Загружает фоновую картинку в превью, потом применяет блюр */
     private fun updatePreviewBackground(fileId: String) {
+        val custom = fileId.isNotEmpty()
+        binding.switchBlurBackground.isEnabled = custom
+        binding.blurRadiusSlider.isEnabled = custom
+        binding.dimSlider.isEnabled = custom
+        binding.blurControls.alpha = if (custom) 1f else 0.45f
+        binding.dimControls.alpha = binding.blurControls.alpha
+
         if (fileId.isEmpty()) {
             previewBackgroundImages.forEach { image ->
                 image.visibility = View.GONE
@@ -415,7 +441,11 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             updatePreviewDim()
             return
         }
-        previewBackgroundImages.forEach { it.visibility = View.VISIBLE }
+        val crop = globalParam.chatBackgroundCrop(fileId)
+        previewBackgroundImages.forEach {
+            it.crop = crop
+            it.visibility = View.VISIBLE
+        }
         lifecycleScope.launch {
             val cached = withContext(Dispatchers.IO) { FileCache.getFile(fileId) }
             val source: Any? = if (cached != null && cached.exists()) {
@@ -448,7 +478,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     /** Обновляет alpha затемняющего оверлея исходя из текущего значения dim (0–100%) */
     private fun updatePreviewDim() {
-        val pct = globalParam.chatBackgroundDim
+        val pct = if (globalParam.chatBackgroundFileId.isEmpty()) 0 else globalParam.chatBackgroundDim
         if (pct == 0) {
             previewDimOverlays.forEach { it.background = null }
         } else {
@@ -542,7 +572,10 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
             },
             onDelete = { fileId ->
                 deleteBackground(fileId)
-            }
+            },
+            onEdit = { fileId ->
+                backgroundEditorLauncher.launch(ChatBackgroundEditorActivity.intent(this, fileId))
+            },
         )
         backgroundAdapter.selectedFileId = globalParam.chatBackgroundFileId
 
@@ -607,6 +640,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     private fun deleteBackground(fileId: String) {
         backgroundFileIds.remove(fileId)
+        // Кадрирование локальное: убираем его вместе с картинкой, если её не держит фон отдельного чата.
+        if (fileId !in globalParam.chatBackgroundOverrides.values) globalParam.setChatBackgroundCrop(fileId, null)
         if (globalParam.chatBackgroundFileId == fileId) {
             globalParam.chatBackgroundFileId = ""
             backgroundAdapter.selectedFileId = ""

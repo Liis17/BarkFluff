@@ -6,6 +6,8 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.graphics.Rect
 import android.util.Log
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewConfiguration
@@ -18,6 +20,9 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.ImageViewCompat
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.fragment.app.Fragment
 import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
@@ -109,9 +114,10 @@ class ChatsFragment : Fragment() {
     private var headerAnimator: ValueAnimator? = null
     private var searchAnimator: ValueAnimator? = null
 
-    // Строка «Архив»: высота ведёт вытягивание жестом, анимируется только доводка
+    // Строка «Архив»: высоту ведёт вытягивание жестом, доводка после отпускания — пружиной
     private var archiveRowPx = 0f
-    private var archiveAnimator: ValueAnimator? = null
+    private var archiveRowFullCachePx = 0f
+    private var archiveAnimator: SpringAnimation? = null
 
     private val foldersSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -132,9 +138,6 @@ class ChatsFragment : Fragment() {
         private const val HEADER_COLLAPSE_TRIGGER_DP = 20
         /** Минимальный шаг прокрутки, меняющий состояние шапки. */
         private const val HEADER_SCROLL_THRESHOLD_DP = 6
-        /** Полная высота строки «Архив» (совпадает с layout_height в fragment_chats.xml). */
-        private const val ARCHIVE_ROW_HEIGHT_DP = 56
-        private const val ARCHIVE_ROW_SETTLE_DURATION_MS = 240L
         /** Предел системного жеста «назад» по вертикали на каждый край, dp: больше система не отдаст приложению. */
         private const val SYSTEM_GESTURE_EXCLUSION_DP = 200
         const val MAIN_UNREAD_RESULT_KEY = "main_chats_unread"
@@ -204,12 +207,19 @@ class ChatsFragment : Fragment() {
                     viewModel.uiState,
                     app.outgoingMessageQueue.observeAll(outgoingScopeId),
                 ) { networkAvailability, state, outgoing ->
-                    shouldShowOutgoingMessagesButton(
+                    val failures = outgoing.filter { it.state == com.barkfluff.client.cache.OutgoingMessageState.FAILED }
+                        .mapTo(mutableSetOf()) { it.chatId }
+                    failures to shouldShowOutgoingMessagesButton(
                         networkAvailability = networkAvailability,
                         syncStatus = state.syncStatus,
                         outgoingCount = outgoing.size,
+                        hasFailures = failures.isNotEmpty(),
                     )
-                }.distinctUntilChanged().collect { visible ->
+                }.distinctUntilChanged().collect { (failures, visible) ->
+                    if (failedChatIds != failures) {
+                        failedChatIds = failures
+                        if (!skeletonShown) renderChatPages(viewModel.uiState.value)
+                    }
                     binding.outgoingMessagesButton.visibility = if (visible) View.VISIBLE else View.GONE
                 }
             }
@@ -259,6 +269,11 @@ class ChatsFragment : Fragment() {
                         getString(R.string.chat_load_error, event.message),
                         Snackbar.LENGTH_LONG
                     ).show()
+                    is ChatsEvent.ChatArchived -> Snackbar.make(binding.root, R.string.chat_archived_notice, Snackbar.LENGTH_LONG)
+                        .setAnchorView(requireActivity().findViewById<View>(R.id.floatingNavContainer))
+                        .setAction(R.string.cd_undo) {
+                            if (viewModel.chatById(event.chatId)?.archived == true) viewModel.setArchived(event.chatId, false)
+                        }.show()
                     is ChatsEvent.ChatActionFailed -> Snackbar.make(
                         binding.root,
                         getString(event.messageRes),
@@ -278,6 +293,24 @@ class ChatsFragment : Fragment() {
         binding.offlineBanner.visibility = if (offline) View.VISIBLE else View.GONE
     }
 
+    fun showFolderPicker(): Boolean {
+        val state = viewModel.uiState.value
+        val folders = visibleFolders(state)
+        if (folders.isEmpty()) {
+            startActivity(Intent(requireContext(), ChatFoldersSettingsActivity::class.java))
+            return true
+        }
+        val names = listOf(getString(R.string.all_chats)) + folders.map { it.folderName }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.chat_folders_settings_title)
+            .setSingleChoiceItems(names.toTypedArray(), binding.chatPager.currentItem) { dialog, index ->
+                val id = folders.getOrNull(index - 1)?.folderId
+                pageKeys.indexOf(id).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, false) }
+                dialog.dismiss()
+            }.show()
+        return true
+    }
+
     private fun setupFolderTabs() {
         foldersAdapter = FolderTabsAdapter { folderId ->
             pageKeys.indexOf(folderId).takeIf { it >= 0 }?.let { binding.chatPager.setCurrentItem(it, true) }
@@ -294,6 +327,7 @@ class ChatsFragment : Fragment() {
         super.onResume()
         // Перерендерить сегмент папок с актуальным стилем вкладок
         if (_binding != null && ::foldersAdapter.isInitialized && viewModel.uiState.value.folders.isNotEmpty()) {
+            if (!skeletonShown) renderChatPages(viewModel.uiState.value)
             renderFolderTabs()
         }
         val app = requireActivity().application as BarkFluffApplication
@@ -565,7 +599,7 @@ class ChatsFragment : Fragment() {
             adapter = chatPagesAdapter
         }
         binding.chatPager.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> excludeRowSwipeEdges(view) }
-        binding.archiveRow.setOnClickListener {
+        binding.archiveCard.setOnClickListener {
             archiveLauncher.launch(Intent(requireContext(), ArchiveActivity::class.java))
         }
     }
@@ -650,11 +684,7 @@ class ChatsFragment : Fragment() {
             },
             currentHeight = { archiveRowPx },
             fullHeight = ::archiveRowFullPx,
-            onPull = { height ->
-                archiveAnimator?.cancel()
-                archiveAnimator = null
-                setArchiveRowHeight(height)
-            },
+            onPull = ::pullArchiveRow,
             onRelease = ::settleArchiveRow,
         )
         return holder
@@ -677,19 +707,35 @@ class ChatsFragment : Fragment() {
     }
 
     /** Страницы и списки из состояния ViewModel. Загрузка уже показана скелетоном, поэтому тут её нет. */
+    private var failedChatIds = emptySet<String>()
+
+
+    private fun visibleFolders(state: ChatsUiState) =
+        if (globalParam.showEmptyFolders) state.folders
+        else state.folders.filter { folder ->
+            state.pageDisplayItems[folder.folderId].orEmpty().any { !it.isFooter }
+        }
+
     private fun renderChatPages(state: ChatsUiState) {
-        val keys: List<String?> = listOf(null) + state.folders.map { it.folderId }
+        val keys: List<String?> = listOf(null) + visibleFolders(state).map { it.folderId }
+        if (state.selectedFolderId !in keys) viewModel.selectFolder(null)
         if (keys != pageKeys) {
             pageKeys = keys
             pageAdapters.keys.retainAll(keys.toSet())
             submittedPages.keys.retainAll(keys.toSet())
             chatPagesAdapter.notifyDataSetChanged()
+            renderFolderTabs()
         }
         if (skeletonShown) {
             skeletonShown = false
             boundPageHolders().forEach { holder -> holder.recycler.adapter = pageRecyclerAdapter(holder.key) }
         }
-        keys.forEach { key -> submitPage(key, state.pageDisplayItems[key].orEmpty()) }
+        keys.forEach { key ->
+            val items = state.pageDisplayItems[key].orEmpty()
+            submitPage(key, if (failedChatIds.isEmpty()) items else items.map {
+                if (it.chatData.id in failedChatIds) it.copy(sendFailed = true) else it
+            })
+        }
         syncPagerTo(state.selectedFolderId)
         boundPageHolders().forEach(::updatePageEmptyState)
     }
@@ -772,7 +818,38 @@ class ChatsFragment : Fragment() {
         )
     }
 
-    private fun archiveRowFullPx(): Float = ARCHIVE_ROW_HEIGHT_DP * resources.displayMetrics.density
+    /** Естественная высота строки «Архив» при текущей ширине и размере шрифта. */
+    private fun archiveRowFullPx(): Float {
+        if (archiveRowFullCachePx > 0f) return archiveRowFullCachePx
+        val row = binding.archiveRow
+        val width = binding.headerContainer.width - row.paddingLeft - row.paddingRight
+        if (width <= 0) return 0f
+        binding.archiveRowContent.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        archiveRowFullCachePx = binding.archiveRowContent.measuredHeight.toFloat()
+        return archiveRowFullCachePx
+    }
+
+    /** Вытягивание пальцем (сопротивление сверх полной высоты уже учтено жестом) и вибрация на пороге раскрытия. */
+    private fun pullArchiveRow(height: Float) {
+        archiveAnimator?.cancel()
+        archiveAnimator = null
+        val full = archiveRowFullPx()
+        val wasExpanded = isArchiveRowExpanded(archiveRowPx, full)
+        setArchiveRowHeight(height)
+        val expanded = isArchiveRowExpanded(height, full)
+        if (expanded != wasExpanded) binding.archiveRow.performHapticFeedback(archiveThresholdHaptic(expanded))
+    }
+
+    private fun archiveThresholdHaptic(expanded: Boolean): Int = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+            if (expanded) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+            else HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE
+        expanded -> HapticFeedbackConstants.CONTEXT_CLICK
+        else -> HapticFeedbackConstants.CLOCK_TICK
+    }
 
     private fun setArchiveRowHeight(heightPx: Float) {
         archiveRowPx = heightPx
@@ -787,12 +864,25 @@ class ChatsFragment : Fragment() {
         animateArchiveRow(if (isArchiveRowExpanded(heightPx, full)) full else 0f)
     }
 
+    /**
+     * Доводка пружиной. Раскрытие слегка перелетает и возвращается, сворачивание без отскока:
+     * у нуля пружина упёрлась бы в минимум и снова раскрыла строку.
+     */
     private fun animateArchiveRow(targetPx: Float) {
         archiveAnimator?.cancel()
-        archiveAnimator = ValueAnimator.ofFloat(archiveRowPx, targetPx).apply {
-            duration = ARCHIVE_ROW_SETTLE_DURATION_MS
-            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { animator -> setArchiveRowHeight(animator.animatedValue as Float) }
+        archiveAnimator = null
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            setArchiveRowHeight(targetPx)
+            return
+        }
+        archiveAnimator = SpringAnimation(FloatValueHolder(archiveRowPx)).apply {
+            spring = SpringForce(targetPx).apply {
+                stiffness = SpringForce.STIFFNESS_MEDIUM
+                dampingRatio = if (targetPx > 0f) SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY else SpringForce.DAMPING_RATIO_NO_BOUNCY
+            }
+            setMinValue(0f)
+            addUpdateListener { _, value, _ -> setArchiveRowHeight(value) }
+            addEndListener { animation, _, _, _ -> if (archiveAnimator === animation) archiveAnimator = null }
             start()
         }
     }
@@ -808,10 +898,12 @@ class ChatsFragment : Fragment() {
 
     private fun renderArchiveRow(state: ChatsUiState) {
         if (_binding == null) return
-        binding.archiveUnread.apply {
-            isVisible = state.archivedUnreadCount > 0
-            text = state.archivedUnreadCount.toString()
-        }
+        binding.archiveUnreadCard.isVisible = state.archivedUnreadCount > 0
+        binding.archiveUnread.text = state.archivedUnreadCount.toString()
+        binding.archivePreview.isVisible = state.archivedPreview.isNotEmpty()
+        binding.archivePreview.text = state.archivedPreview
+        // Превью и счётчик меняют естественную высоту строки «Архив»: перемеряем при следующем вытягивании.
+        archiveRowFullCachePx = 0f
         // Строка есть только в «Все» и только при архивных чатах.
         val onAllPage = state.selectedFolderId == null && state.archivedCount > 0
         if (!onAllPage) hideArchiveRow()
@@ -819,7 +911,8 @@ class ChatsFragment : Fragment() {
 
     private fun renderFolderTabs() {
         val state = viewModel.uiState.value
-        if (state.folders.isEmpty()) {
+        val folders = visibleFolders(state)
+        if (folders.isEmpty()) {
             binding.foldersRecyclerView.visibility = View.GONE
             return
         }
@@ -832,7 +925,7 @@ class ChatsFragment : Fragment() {
             name = getString(R.string.all_chats),
             unreadCount = computeAllChatsUnread(state)
         )
-        val folderItems = state.folders.map { folder ->
+        val folderItems = folders.map { folder ->
             FolderTabsAdapter.Item(
                 id = folder.folderId,
                 iconKey = folder.folderIconKey,
@@ -1026,7 +1119,8 @@ internal fun shouldShowOutgoingMessagesButton(
     networkAvailability: NetworkAvailability,
     syncStatus: ChatsSyncStatus?,
     outgoingCount: Int,
-): Boolean = isChatsOffline(networkAvailability, syncStatus) && outgoingCount > 0
+    hasFailures: Boolean = false,
+): Boolean = outgoingCount > 0 && (hasFailures || isChatsOffline(networkAvailability, syncStatus))
 
 /** Страница ViewPager2: свой список над срезом папки, key — id папки (null — «Все»). */
 private class ChatPageHolder(val page: PageChatListBinding) : RecyclerView.ViewHolder(page.root) {

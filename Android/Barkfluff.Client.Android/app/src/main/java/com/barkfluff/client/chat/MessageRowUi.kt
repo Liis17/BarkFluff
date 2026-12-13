@@ -31,6 +31,7 @@ data class MessageRowUi(
     val isSelected: Boolean = false,
     val selectionEnabled: Boolean = false,
     val isWaitingForNetwork: Boolean = false,
+    val continuesSenderGroup: Boolean = false,
 ) {
     companion object {
         fun createDateSeparator(dateText: String) = MessageRowUi(

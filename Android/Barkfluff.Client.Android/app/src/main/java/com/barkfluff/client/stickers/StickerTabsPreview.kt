@@ -21,7 +21,7 @@ class StickerTabsPreview @JvmOverloads constructor(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh)
-    private val placeholder = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest)
+    private val placeholder = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant)
     private val selected = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)
 
     override fun onDraw(canvas: Canvas) {
@@ -35,16 +35,17 @@ class StickerTabsPreview @JvmOverloads constructor(
         block(0f, 0f, 280f, 180f, surface, 16f)
         val side = layout == StickerTabsLayout.SIDE
         val contentLeft = if (side) 48f else 12f
-        block(contentLeft, 12f, 268f, 28f, placeholder)
+        val offset = if (layout == StickerTabsLayout.TOP) 40f else 0f
+        block(contentLeft, 12f + offset, 268f, 28f + offset, placeholder)
         val cellWidth = (268f - contentLeft) / 4f
         repeat(8) { index ->
             val left = contentLeft + (index % 4) * cellWidth
-            val top = 40f + (index / 4) * 48f
+            val top = offset + 40f + (index / 4) * 48f
             block(left + 4f, top, left + cellWidth - 8f, top + 36f, placeholder)
         }
         repeat(4) { index ->
             val left = if (side) 12f else 12f + index * 40f
-            val top = if (side) 12f + index * 40f else 140f
+            val top = if (side) 12f + index * 40f else if (offset > 0f) 12f else 140f
             block(left, top, left + 28f, top + 28f, if (index == 0) selected else placeholder)
         }
         canvas.restoreToCount(saved)

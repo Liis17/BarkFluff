@@ -2,11 +2,20 @@ package com.barkfluff.client
 
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
+import android.widget.TextView
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.children
+import androidx.core.view.doOnLayout
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -67,9 +76,26 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        // MainActivity already applies the system bars to mainRoot. Extend the scroll viewport through both insets.
+        view.doOnLayout {
+            val root = requireActivity().findViewById<View>(R.id.mainRoot)
+            val inset = root.paddingTop
+            view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                topMargin = -inset
+                bottomMargin = -root.paddingBottom
+            }
+            binding.profileScroll.updatePadding(top = inset, bottom = root.paddingBottom)
+            val surface = ContextCompat.getColor(view.context, R.color.profile_settings_background)
+            binding.statusBarScrim.updateLayoutParams { height = inset + inset / 3 }
+            binding.statusBarScrim.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(surface, ColorUtils.setAlphaComponent(surface, 200), ColorUtils.setAlphaComponent(surface, 0))
+            )
+        }
         globalParam = GlobalParam(requireContext())
 
         setupClickListeners()
+        setupSettingsSearch()
         updateUI()
         checkForUpdates()
         viewLifecycleOwner.lifecycleScope.launch {
@@ -106,7 +132,62 @@ class ProfileFragment : Fragment() {
         if (hidden) restoreMainBackground() else applyProfileSystemBarBackground()
     }
 
+    private fun setupSettingsSearch() {
+        binding.profileScroll.setOnScrollChangeListener(androidx.core.widget.NestedScrollView.OnScrollChangeListener { _, _, y, _, oldY ->
+            if (y != oldY && binding.settingsSearch.hasFocus()) binding.settingsSearch.clearFocus()
+        })
+        val results = binding.settingsResults
+        val normalContent = binding.profileContent.children.filter {
+            it !== binding.appBarLayout && it !== results && it !== binding.settingsEmpty
+        }.toList()
+        val index by lazy { SettingsIndex.entries.associateWith { it.tags(requireContext()) } }
+        binding.settingsSearch.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String): Boolean {
+                binding.settingsSearch.clearFocus()
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String): Boolean {
+                val terms = newText.searchTerms()
+                normalContent.forEach { it.isVisible = terms.isEmpty() }
+                results.removeAllViews()
+                val matches = if (terms.isEmpty()) emptyList() else index.filterValues { tags ->
+                    terms.all { it in tags }
+                }.keys.toList()
+                results.isVisible = matches.isNotEmpty()
+                binding.settingsEmpty.isVisible = terms.isNotEmpty() && matches.isEmpty()
+                matches.forEachIndexed { position, entry ->
+                    val row = layoutInflater.inflate(R.layout.item_setting_result, results, false) as TextView
+                    row.setBackgroundResource(when {
+                        matches.size == 1 -> R.drawable.bg_settings_item_single
+                        position == 0 -> R.drawable.bg_settings_item_top
+                        position == matches.lastIndex -> R.drawable.bg_settings_item_bottom
+                        else -> R.drawable.bg_settings_item_middle
+                    })
+                    row.text = if (entry.title == entry.section) getString(entry.title)
+                        else getString(R.string.settings_result_path, getString(entry.section), getString(entry.title))
+                    row.setOnClickListener {
+                        binding.settingsSearch.clearFocus()
+                        entry.open(requireContext())
+                    }
+                    results.addView(row)
+                }
+                return true
+            }
+        })
+    }
+
     private fun setupClickListeners() {
+        binding.textUsername.setOnClickListener {
+            val username = binding.textUsername.text
+            if (username.isNotBlank()) {
+                val clipboard = requireContext().getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, username))
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    android.widget.Toast.makeText(requireContext(), R.string.profile_copied, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         binding.itemAccount.setOnClickListener {
             startActivity(Intent(requireContext(), AccountSettingsActivity::class.java))
         }

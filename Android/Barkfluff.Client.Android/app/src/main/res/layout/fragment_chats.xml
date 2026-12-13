@@ -152,11 +152,12 @@
 
             </LinearLayout>
 
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/outgoingMessagesButton"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="4dp"
                 android:contentDescription="@string/outgoing_queue_title"
                 android:insetTop="0dp"
@@ -176,7 +177,7 @@
                 android:id="@+id/toolbarRetryButton"
                 style="@style/Widget.Material3.Button.IconButton"
                 android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="4dp"
                 android:contentDescription="@string/chats_sync_retry"
                 android:visibility="gone"
@@ -196,47 +197,122 @@
             android:paddingVertical="4dp"
             android:visibility="gone" />
 
-        <!-- Архив: скрыта, вытягивается жестом вниз у верхнего края «Все» (высоту ведёт ChatsFragment).
-             Открывает ArchiveActivity, когда раскрыта больше чем наполовину. -->
-        <LinearLayout
+        <!-- Архив: строка в виде чата, скрыта; вытягивается жестом вниз у верхнего края «Все» (высоту ведёт
+             ChatsFragment). Выше естественной высоты тянется с сопротивлением, при отпускании пружинит. -->
+        <FrameLayout
             android:id="@+id/archiveRow"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="24dp"
+            android:layout_height="0dp"
+            android:paddingHorizontal="8dp"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/icon_archive"
-                app:tint="?attr/colorOnSurfaceVariant" />
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/archiveCard"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                app:cardCornerRadius="28dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:text="@string/archive_title"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="?attr/colorOnSurface" />
+                <LinearLayout
+                    android:id="@+id/archiveRowContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp">
 
-            <TextView
-                android:id="@+id/archiveUnread"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorPrimary"
-                android:visibility="gone"
-                tools:text="3"
-                tools:visibility="visible" />
+                    <FrameLayout
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
+                        android:layout_marginEnd="14dp"
+                        android:background="@drawable/bg_archive_avatar">
 
-        </LinearLayout>
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/icon_archive"
+                            app:tint="?attr/colorOnSecondaryContainer" />
+
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/archive_title"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textColor="?attr/colorOnSurface" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/archivePreview"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                tools:text="Анна, Рабочий чат" />
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/archiveUnreadCard"
+                                android:layout_width="wrap_content"
+                                android:layout_height="26dp"
+                                android:minWidth="26dp"
+                                android:visibility="gone"
+                                app:cardBackgroundColor="?attr/colorPrimary"
+                                app:cardCornerRadius="@dimen/shape_corner_full"
+                                app:cardElevation="0dp"
+                                app:strokeWidth="0dp"
+                                tools:visibility="visible">
+
+                                <TextView
+                                    android:id="@+id/archiveUnread"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:minWidth="26dp"
+                                    android:paddingHorizontal="8dp"
+                                    android:textColor="?attr/colorOnPrimary"
+                                    android:textFontWeight="600"
+                                    android:textSize="13sp"
+                                    tools:text="3" />
+
+                            </com.google.android.material.card.MaterialCardView>
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+        </FrameLayout>
 
         <!-- Мини-плеер аудио: под поиском, над началом списка. Заполняет AudioMiniPlayerHost. -->
         <com.google.android.material.card.MaterialCardView

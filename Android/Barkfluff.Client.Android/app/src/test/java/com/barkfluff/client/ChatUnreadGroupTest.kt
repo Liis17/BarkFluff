@@ -38,6 +38,15 @@ class ChatUnreadGroupTest {
         assertEquals(ChatAdapter.UnreadGroupPosition.LAST, afterRemoval.last().unreadGroupPosition)
     }
 
+    @Test
+    fun pinnedGroupStopsBeforeUnpinnedUnreadRows() {
+        val rows = listOf(item("a", false), item("b", true)).map { it.copy(chatData = it.chatData.copy(pinned = true)) }
+        val grouped = assignUnreadGroupPositions(rows + item("c", true))
+        assertEquals(ChatAdapter.UnreadGroupPosition.FIRST, grouped[0].unreadGroupPosition)
+        assertEquals(ChatAdapter.UnreadGroupPosition.LAST, grouped[1].unreadGroupPosition)
+        assertEquals(ChatAdapter.UnreadGroupPosition.SINGLE, grouped[2].unreadGroupPosition)
+    }
+
     private fun item(id: String, unread: Boolean) = ChatAdapter.ChatDisplayItem(
         chatData = ChatSummary(
             id = id,

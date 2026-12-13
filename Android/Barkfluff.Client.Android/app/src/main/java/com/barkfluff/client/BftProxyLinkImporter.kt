@@ -1,6 +1,8 @@
 package com.barkfluff.client
 
 import android.app.Activity
+import android.content.res.ColorStateList
+import com.google.android.material.color.MaterialColors
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -40,9 +42,9 @@ internal object BftProxyLinkImporter {
         val message = activity.getString(R.string.bft_proxy_import_details, name, address) +
             "\n\n" + activity.getString(R.string.bft_proxy_import_warning)
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(if (manager.settings.configured) R.string.bft_proxy_replace_title else R.string.bft_proxy_import_title)
+            .setTitle(R.string.bft_proxy_import_title)
             .setMessage(message)
-            .setPositiveButton(if (manager.settings.configured) R.string.bft_proxy_replace else R.string.bft_proxy_import) { _, _ ->
+            .setPositiveButton(R.string.bft_proxy_import) { _, _ ->
                 val globalParam = GlobalParam(activity.applicationContext)
                 val activeSession = BftProxySessionPolicy.hasSession(
                     globalParam.accessToken,
@@ -77,6 +79,17 @@ internal object BftProxyLinkImporter {
             .create()
         dialog.setOnCancelListener { onDeclined() }
         dialog.show()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).apply {
+            val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)
+            backgroundTintList = ColorStateList.valueOf(primary)
+            setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary))
+            if (this is com.google.android.material.button.MaterialButton) {
+                strokeWidth = resources.displayMetrics.density.toInt()
+                strokeColor = ColorStateList.valueOf(
+                    MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutline)
+                )
+            }
+        }
         return true
     }
 

@@ -68,6 +68,13 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="@color/profile_settings_on_surface_variant" />
 
+                <TextView
+                    android:id="@+id/textPackage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/profile_settings_on_surface_variant"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <!-- Устройство — группа строк. -->
@@ -102,35 +109,10 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/technicalInfo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_split_gap"
-                android:background="@drawable/bg_settings_item_middle"
-                android:gravity="center_vertical"
-                android:minHeight="58dp"
-                android:orientation="horizontal"
-                android:paddingHorizontal="20dp"
-                android:paddingVertical="12dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/about_device_id"
-                    android:textAppearance="@style/TextAppearance.Barkfluff.Profile.Item"
-                    android:textColor="@color/profile_settings_on_surface" />
-
-                <TextView
-                    android:id="@+id/textDeviceId"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:gravity="end"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="@color/profile_settings_on_surface_variant"
-                    android:textIsSelectable="true" />
-
-            </LinearLayout>
+                android:orientation="vertical" />
 
             <LinearLayout
                 android:layout_width="match_parent"

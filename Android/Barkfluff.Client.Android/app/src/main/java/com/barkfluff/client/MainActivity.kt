@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         app.pendingDeepLink = null
 
         when (val command = DeepLinkHandler.parse(pendingLink)) {
+            is DeepLinkCommand.OpenSetting -> SettingsIndex.find(command.key)?.open(this)
             is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
             is DeepLinkCommand.OpenStickerPack -> {
                 if (supportFragmentManager.findFragmentByTag(StickerPackSheet.TAG) == null) {
@@ -509,6 +510,10 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun setupFloatingNavigation() {
+        findViewById<MaterialButton>(R.id.chatNavButton).setOnLongClickListener {
+            val chats = fragments[TAB_CHATS] as? ChatsFragment
+            if (chats?.isVisible == true) chats.showFolderPicker() else false
+        }
         findViewById<MaterialButton>(R.id.chatNavButton).setOnClickListener { onFloatingTabClicked(TAB_CHATS) }
         findViewById<MaterialButton>(R.id.callsNavButton).setOnClickListener { onFloatingTabClicked(TAB_CALLS) }
         findViewById<MaterialButton>(R.id.profileNavButton).setOnClickListener { onFloatingTabClicked(TAB_PROFILE) }

@@ -13,6 +13,7 @@
     <!-- Контейнер для фрагментов (расширяется до нижнего края экрана, под плавающей навигацией) -->
     <FrameLayout
         android:id="@+id/fragmentContainer"
+        android:clipChildren="false"
         android:layout_width="0dp"
         android:layout_height="0dp"
         app:layout_constraintTop_toTopOf="parent"
@@ -108,7 +109,7 @@
                         android:minWidth="17dp"
                         android:paddingHorizontal="4dp"
                         android:textColor="?attr/colorPrimary"
-                        android:textSize="10sp"
+                        android:textSize="12sp"
                         android:textStyle="bold"
                         android:translationX="4dp"
                         android:translationY="-4dp"

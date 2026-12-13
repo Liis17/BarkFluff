@@ -299,6 +299,19 @@ class GlobalParam(private val context: Context) {
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, 10)
         set(value) = sharedPreferences.edit().putInt(KEY_CHAT_BACKGROUND_BLUR_RADIUS, value).apply()
 
+    /** Локальное кадрирование картинки фона [fileId]; не синхронизируется между устройствами. */
+    fun chatBackgroundCrop(fileId: String): ChatBackgroundCrop =
+        if (fileId.isBlank()) ChatBackgroundCrop.DEFAULT
+        else ChatBackgroundCrop.decode(sharedPreferences.getString(KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId, null))
+
+    /** Сохраняет кадрирование; кадрирование по умолчанию или null удаляет запись. */
+    fun setChatBackgroundCrop(fileId: String, crop: ChatBackgroundCrop?) {
+        if (fileId.isBlank()) return
+        val key = KEY_CHAT_BACKGROUND_CROP_PREFIX + fileId
+        if (crop == null || crop == ChatBackgroundCrop.DEFAULT) sharedPreferences.edit().remove(key).apply()
+        else sharedPreferences.edit().putString(key, crop.encode()).apply()
+    }
+
     /** Затемнение фона чата, 0..100 (%). 0 = прозрачно, 100 = чёрный. По умолчанию 0. */
     var chatBackgroundDim: Int
         get() = sharedPreferences.getInt(KEY_CHAT_BACKGROUND_DIM, 0)
@@ -325,6 +338,10 @@ class GlobalParam(private val context: Context) {
             return migrated
         }
         set(value) = sharedPreferences.edit().putString(KEY_FOLDER_TAB_STYLE, value.storageValue).apply()
+
+    var showEmptyFolders: Boolean
+        get() = sharedPreferences.getBoolean(KEY_SHOW_EMPTY_FOLDERS, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_SHOW_EMPTY_FOLDERS, value).apply()
 
     /** Убирать чаты, входящие хотя бы в одну папку, из вкладки «Все чаты». По умолчанию false. */
     var excludeFolderChatsFromAll: Boolean
@@ -396,6 +413,10 @@ class GlobalParam(private val context: Context) {
     var showServerAddressesInAbout: Boolean
         get() = sharedPreferences.getBoolean(KEY_TESTING_SHOW_SERVER_ADDRESSES, false)
         set(value) = sharedPreferences.edit().putBoolean(KEY_TESTING_SHOW_SERVER_ADDRESSES, value).apply()
+
+    var showTechnicalInfo: Boolean
+        get() = sharedPreferences.getBoolean(KEY_TESTING_TECHNICAL_INFO, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_TESTING_TECHNICAL_INFO, value).apply()
 
     /** Флаг для отложенного secret-chat flow. Пункт UI пока намеренно не показывается. */
     var secretChatsEnabled: Boolean
@@ -557,9 +578,11 @@ class GlobalParam(private val context: Context) {
         private const val KEY_CHAT_BACKGROUND_BLUR = "chat_background_blur"
         private const val KEY_CHAT_BACKGROUND_BLUR_RADIUS = "chat_background_blur_radius"
         private const val KEY_CHAT_BACKGROUND_DIM = "chat_background_dim"
+        private const val KEY_CHAT_BACKGROUND_CROP_PREFIX = "chat_background_crop_"
         private const val KEY_COMPACT_FOLDERS = "folders_compact"
         private const val KEY_FOLDER_TABS_NO_OUTLINE = "folders_no_outline"
         private const val KEY_FOLDER_TAB_STYLE = "folder_tab_style"
+        private const val KEY_SHOW_EMPTY_FOLDERS = "show_empty_folders"
         private const val KEY_EXCLUDE_FOLDER_CHATS_FROM_ALL = "folders_exclude_from_all"
         private const val KEY_MAIN_TAB_CHATS_VISIBLE = "main_tab_chats_visible"
         private const val KEY_MAIN_TAB_CALLS_VISIBLE = "main_tab_calls_visible"
@@ -575,6 +598,7 @@ class GlobalParam(private val context: Context) {
 
         // Тестирование
         private const val KEY_TESTING_SHOW_IDS = "testing_show_ids_in_profile"
+        private const val KEY_TESTING_TECHNICAL_INFO = "testing_show_technical_info"
         private const val KEY_TESTING_SHOW_SERVER_ADDRESSES = "testing_show_server_addresses_in_about"
         private const val KEY_TESTING_SECRET_CHATS = "testing_secret_chats_enabled"
         private const val KEY_TESTING_PRIVATE_CHATS = "testing_private_chats_enabled"

@@ -27,6 +27,14 @@ class MessageRowProjectorTest {
     }
 
     @Test
+    fun senderHeaderReturnsAfterDeletionAndAcrossDateBoundaries() {
+        val rows = projector.project(listOf(message(1), message(2), MessageItem.createDateSeparator("today"), message(3)))
+        assertTrue(rows[1].continuesSenderGroup)
+        assertEquals(false, rows[3].continuesSenderGroup)
+        assertEquals(false, projector.project(rows.drop(1)).first().continuesSenderGroup)
+    }
+
+    @Test
     fun selectionProjectionDoesNotMutateRowsOrStructuralItems() {
         val initial = listOf(message(1L), MessageItem.createDateSeparator("today"), message(2L))
         val selected = projector.withSelection(initial, setOf(2L), enabled = true)

@@ -10,7 +10,7 @@
     <!-- ═══════════════════════════════════════════
          ФОН ЧАТА — на весь экран, под панелями
          ═══════════════════════════════════════════ -->
-    <ImageView
+    <com.barkfluff.client.view.ChatBackgroundImageView
         android:id="@+id/chatBackgroundImage"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -24,26 +24,7 @@
         app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ═══════════════════════════════════════════
-         БЛЮР-КОПИЯ ОБОЕВ под шапкой: на весь экран
-         (чтобы centerCrop совпадал с фоном), в рантайме
-         обрезается clipBounds'ом до высоты шапки.
-         Лента сообщений скроллится ПОВЕРХ неё, под шапкой.
-         ═══════════════════════════════════════════ -->
-    <ImageView
-        android:id="@+id/chatHeaderBlurImage"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:contentDescription="@null"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:visibility="gone"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <!-- ═══════════════════════════════════════════
-         ОВЕРЛЕЙ ЗАТЕНЕНИЯ ФОНА — поверх обеих копий фона, под контентом
+         ОВЕРЛЕЙ ЗАТЕНЕНИЯ ФОНА — поверх обоев, под контентом
          ═══════════════════════════════════════════ -->
     <View
         android:id="@+id/chatDimOverlay"
@@ -90,11 +71,17 @@
 
     <!-- ═══════════════════════════════════════════
          ВЕРХНЯЯ ПАНЕЛЬ: [←] [Аватар + имя | статус] [☎] [⋯]
-         Имя уменьшается, а статус скрывается при прокрутке в историю сообщений.
-         Сама панель прозрачна — вместо сплошной подложки на всю ширину
-         каждый блок (back, инфо, действия) получает свой скруглённый чип-фон
-         (setupChatBackground), между блоками виден блюр обоев (Telegram-style).
+         Между блоками видна лента сообщений.
          ═══════════════════════════════════════════ -->
+    <View
+        android:id="@+id/chatStatusScrim"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <LinearLayout
         android:id="@+id/chatHeaderBar"
         android:layout_width="0dp"
@@ -102,7 +89,7 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
+        android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
         android:paddingBottom="8dp"
@@ -114,7 +101,7 @@
             android:id="@+id/btnBack"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:foreground="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_back"
             android:padding="12dp"
@@ -129,7 +116,7 @@
             android:layout_weight="1"
             android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:foreground="?attr/selectableItemBackground"
             android:clickable="true"
             android:focusable="true"
@@ -201,7 +188,7 @@
                         android:maxLines="1"
                         android:textColor="?attr/colorOnSurface"
                         android:textFontWeight="600"
-                        android:textSize="22sp"
+                        android:textSize="20sp"
                         tools:text="Имя пользователя" />
 
                     <ImageView
@@ -243,14 +230,14 @@
             android:id="@+id/headerActionsCluster"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/btnAudioCall"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_audio_call"
                 android:padding="11dp"
@@ -259,8 +246,8 @@
 
             <ImageButton
                 android:id="@+id/btnMore"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_more_menu"
                 android:padding="11dp"
@@ -315,8 +302,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionCopy"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_copy_text"
             android:padding="11dp"
@@ -325,8 +312,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionForward"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_forward"
             android:padding="11dp"
@@ -335,8 +322,8 @@
 
         <ImageButton
             android:id="@+id/btnSelectionDelete"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/msg_action_delete"
             android:padding="11dp"
@@ -441,8 +428,8 @@
 
             <ImageButton
                 android:id="@+id/pinnedListButton"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -453,23 +440,23 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Индикатор загрузки сообщений -->
-    <com.google.android.material.loadingindicator.LoadingIndicator
-        android:id="@+id/loadingProgress"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:visibility="gone"
-        app:indicatorSize="24dp"
-        app:containerWidth="32dp"
-        app:containerHeight="32dp"
-        app:layout_constraintTop_toTopOf="@id/messagesRecyclerView"
-        app:layout_constraintStart_toStartOf="@id/messagesRecyclerView"
-        app:layout_constraintEnd_toEndOf="@id/messagesRecyclerView" />
-
     <!-- Кнопка прокрутки вниз — закреплена над панелью reply, которая в свою очередь
          якорится к attachmentPreviewBar → inputRowBarrier. Это создаёт цепочку gone-fallback:
          когда обе панели скрыты, кнопка оказывается над input; когда панели появляются,
          кнопка автоматически поднимается. -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/returnToQuote"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="8dp"
+        android:text="@string/cd_back"
+        android:visibility="gone"
+        app:icon="@drawable/icon_back"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar" />
+
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/scrollToBottomButton"
         android:layout_width="wrap_content"
@@ -479,10 +466,23 @@
         android:contentDescription="@string/cd_scroll_down"
         android:visibility="gone"
         android:elevation="6dp"
-        app:fabSize="mini"
+        app:fabCustomSize="48dp"
         app:srcCompat="@drawable/icon_arrow_down"
-        app:layout_constraintBottom_toTopOf="@id/replyPreviewBar"
+        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar"
         app:layout_constraintEnd_toEndOf="parent" />
+
+    <TextView
+        android:id="@+id/newMessageCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorPrimary"
+        android:textColor="?attr/colorOnPrimary"
+        android:paddingHorizontal="6dp"
+        android:elevation="12dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/scrollToBottomButton"
+        app:layout_constraintStart_toStartOf="@id/scrollToBottomButton"
+        app:layout_constraintEnd_toEndOf="@id/scrollToBottomButton" />
 
     <!-- ═══════════════════════════════════════════
          ПАНЕЛЬ РЕДАКТИРОВАНИЯ (EDIT PREVIEW)
@@ -493,12 +493,12 @@
         android:id="@+id/editPreviewBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="4dp"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:visibility="gone"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardElevation="4dp"
+        app:cardElevation="0dp"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Chat.InputPreviewBar"
         app:strokeWidth="0dp"
         app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar"
@@ -576,12 +576,12 @@
         android:id="@+id/replyPreviewBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="4dp"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:visibility="gone"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardElevation="4dp"
+        app:cardElevation="0dp"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Chat.InputPreviewBar"
         app:strokeWidth="0dp"
         app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar"
@@ -656,12 +656,12 @@
         android:id="@+id/attachmentPreviewBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="4dp"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:visibility="gone"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardElevation="4dp"
+        app:cardElevation="0dp"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Barkfluff.Chat.InputPreviewBar"
         app:strokeWidth="0dp"
         app:layout_constraintBottom_toTopOf="@id/inputRowBarrier"
@@ -710,6 +710,20 @@
                 app:tint="?attr/colorOnSurfaceVariant" />
 
         </LinearLayout>
+            <HorizontalScrollView
+                android:id="@+id/attachmentStrip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingBottom="8dp"
+                android:clipToPadding="false"
+                android:visibility="gone">
+                <LinearLayout
+                    android:id="@+id/attachmentTiles"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
             <include android:id="@+id/voiceDraft" layout="@layout/view_voice_draft" android:visibility="gone" />
         </LinearLayout>
 
@@ -727,11 +741,11 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:minHeight="52dp"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="16dp"
         android:layout_marginEnd="10dp"
         android:layout_marginBottom="8dp"
         android:background="@drawable/bg_chat_input_bar"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp"
@@ -759,7 +773,7 @@
             android:hint="@string/chat_message_hint"
             android:importantForAutofill="no"
             android:inputType="textMultiLine|textCapSentences"
-            android:minHeight="44dp"
+            android:minHeight="48dp"
             android:maxLines="8"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
@@ -848,7 +862,7 @@
         android:layout_marginEnd="14dp"
         android:layout_marginBottom="8dp"
         android:contentDescription="@string/cd_send"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:foreground="?attr/selectableItemBackgroundBorderless"
         android:padding="14dp"
         android:src="@drawable/icon_send_plane"
@@ -859,10 +873,10 @@
         android:id="@+id/readOnlyNotice"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="8dp"
         android:background="?attr/colorSurfaceContainerHigh"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:gravity="center"
         android:paddingHorizontal="16dp"
         android:paddingVertical="14dp"
@@ -880,7 +894,7 @@
         android:layout_width="0dp"
         android:layout_height="68dp"
         android:visibility="invisible"
-        android:elevation="4dp"
+        android:elevation="0dp"
         app:layout_constraintBottom_toTopOf="@id/stickerPanelContainer"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -906,7 +920,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Порядок и ориентация (вкладки снизу/слева) переставляются в StickerPanelTabs.applyLayout -->
+        <!-- Порядок и ориентация (вкладки снизу/слева/сверху) переставляются в StickerPanelTabs.applyLayout -->
         <LinearLayout
             android:id="@+id/stickerPanelBody"
             android:layout_width="match_parent"
@@ -928,6 +942,10 @@
                     android:layout_marginTop="8dp"
                     android:background="@drawable/bg_sticker_search"
                     android:hint="@string/sticker_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:drawableStart="@drawable/icon_search"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="?attr/colorOnSurfaceVariant"
                     android:importantForAutofill="no"
                     android:inputType="text"
                     android:maxLines="1"

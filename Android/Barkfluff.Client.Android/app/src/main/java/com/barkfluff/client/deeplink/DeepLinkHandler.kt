@@ -9,6 +9,8 @@ sealed class DeepLinkCommand {
     /** bf://addstickers/<короткое имя> — окно набора стикеров. */
     data class OpenStickerPack(val shortName: String) : DeepLinkCommand()
 
+    data class OpenSetting(val key: String) : DeepLinkCommand()
+
     object Unknown : DeepLinkCommand()
 }
 
@@ -38,10 +40,15 @@ object DeepLinkHandler {
         if (argument.isBlank()) return DeepLinkCommand.Unknown
 
         return when (command) {
+            "settings" -> parseSetting(argument)
             "user-username" -> DeepLinkCommand.OpenUserChat(argument)
             else -> DeepLinkCommand.Unknown
         }
     }
+
+    internal fun parseSetting(key: String): DeepLinkCommand =
+        com.barkfluff.client.SettingsIndex.find(key)?.let { DeepLinkCommand.OpenSetting(it.key) }
+            ?: DeepLinkCommand.Unknown
 
     /** Первый сегмент пути bf://addstickers/<короткое имя>. Без android.net.Uri, поэтому проверяется на JVM. */
     internal fun parseStickerPack(firstSegment: String?): DeepLinkCommand {

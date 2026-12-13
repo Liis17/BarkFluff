@@ -24,6 +24,7 @@ class TestingSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityTestingSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 
@@ -31,6 +32,10 @@ class TestingSettingsActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
+        binding.switchTechnicalInfo.isChecked = globalParam.showTechnicalInfo
+        binding.switchTechnicalInfo.setOnCheckedChangeListener { _, checked ->
+            globalParam.showTechnicalInfo = checked
+        }
         binding.switchShowIds.isChecked = globalParam.showIdsInProfile
         binding.switchShowServerAddresses.isChecked = globalParam.showServerAddressesInAbout
         binding.switchSecretChats.isChecked = globalParam.secretChatsEnabled

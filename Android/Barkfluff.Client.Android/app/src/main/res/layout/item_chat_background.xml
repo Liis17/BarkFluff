@@ -61,6 +61,19 @@
             app:tint="@android:color/white"
             android:importantForAccessibility="no" />
 
+        <!-- У выбранного фона: повторное нажатие открывает настройку кадрирования -->
+        <ImageView
+            android:id="@+id/editCropIcon"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_background_edit_icon"
+            android:contentDescription="@string/cd_edit_background_crop"
+            android:padding="8dp"
+            android:src="@drawable/ic_settings"
+            android:visibility="gone"
+            app:tint="@android:color/white" />
+
     </com.google.android.material.card.MaterialCardView>
 
 </FrameLayout>
