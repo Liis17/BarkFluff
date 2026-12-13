@@ -838,7 +838,20 @@ class ChatViewModel @Inject constructor(
     /** Показывает окно и запускает догрузку прочтений и превью ответов для него. */
     private fun showChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         applyChunkWindow(snapshot)
-        viewModelScope.launch { refreshChunkExtras() }
+        val history = chunkHistory ?: return
+        val version = timelineLoadVersion
+        viewModelScope.launch {
+            // An entirely deleted page has no rows to trigger RecyclerView pagination.
+            var page = snapshot
+            while (page.hasOlder && page.messages.isNotEmpty() && page.messages.all { it.isDeleted }) {
+                val older = history.loadOlder().getOrNull() ?: break
+                if (chunkWindow !== page || timelineLoadVersion != version) return@launch
+                if (older.window.firstSequence >= page.window.firstSequence) break
+                applyChunkWindow(older)
+                page = older
+            }
+            refreshChunkExtras()
+        }
     }
 
     private fun applyChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
@@ -846,20 +859,19 @@ class ChatViewModel @Inject constructor(
         applyChunkWindowRows(snapshot)
     }
 
-    /** Строки окна: прочтения и превью из памяти; tombstone показывается как системная строка «сообщение удалено». */
+    /** Строки окна: прочтения и превью из памяти; отметки удаления остаются в окне для пагинации. */
     private fun applyChunkWindowRows(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         val history = chunkHistory ?: return
         val messages = history.withKnownReads(snapshot.messages).map { message ->
             val preview = chunkReplyPreviews[message.id]
-            val withPreview = if (preview != null && message.replyToMessageId > 0L && !message.hasReplyTo()) {
+            if (preview != null && message.replyToMessageId > 0L && !message.hasReplyTo()) {
                 message.toBuilder().setReplyTo(preview).build()
             } else {
                 message
             }
-            if (withPreview.isDeleted) deletedRow(withPreview) else withPreview
         }
         displayMessages(messages)
-        reconcileSelection(messages.map { it.id }.toSet())
+        reconcileSelection(messages.filterNot { it.isDeleted }.map { it.id }.toSet())
         val sorted = messages.sortedWith(messageChronologicalOrder)
         firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
         lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
@@ -867,15 +879,10 @@ class ChatViewModel @Inject constructor(
         hasMoreMessagesUp = snapshot.hasOlder
         hasMoreMessagesDown = snapshot.hasNewer
         isAnchoredTimeline = snapshot.hasNewer
-        if (snapshot.window.highWater == 0L) {
+        if (!snapshot.hasOlder && !snapshot.hasNewer && messages.all { it.isDeleted }) {
             _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(hasConfirmedEmptyHistory = true))
         }
     }
-
-    private fun deletedRow(message: Shared.Message): Shared.Message = message.toBuilder()
-        .setType(Shared.MessageContentType.SYSTEM)
-        .setContent(Shared.MessageContent.newBuilder().setText(appContext.getString(R.string.message_deleted)))
-        .build()
 
     /** Прочтения окна и превью ответов догружаются после показа; изменение перерисовывает то же окно. */
     private suspend fun refreshChunkExtras() {

@@ -1,5 +1,7 @@
 package com.barkfluff.client
 
+import com.google.android.material.datepicker.CalendarConstraints
+import com.google.android.material.datepicker.MaterialDatePicker
 import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.security.AppLockDeferredIntentHost
 
@@ -4166,19 +4168,30 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
-    /** Контекстное меню чата (кнопка «три точки»): переключение уведомлений. */
     private fun showHistoryDates() {
-        val rows = messageAdapter.currentList
-        val dates = rows.mapIndexedNotNull { index, row ->
-            if (row.type != MessageType.DATE_SEPARATOR) return@mapIndexedNotNull null
-            val first = rows.subList(index + 1, rows.size).asSequence().takeWhile { it.type != MessageType.DATE_SEPARATOR }
-                .firstOrNull { it.type == MessageType.MESSAGE && it.messageId > 0 } ?: return@mapIndexedNotNull null
-            row.dateText to first.messageId
-        }.asReversed()
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.chat_history_dates)
-            .setItems(dates.map { it.first }.toTypedArray()) { _, index -> scrollToAndHighlightMessage(dates[index].second) }
-            .show()
+        val zone = java.time.ZoneId.systemDefault()
+        val dates = sortedMapOf<Long, Long>()
+        for (row in messageAdapter.currentList) {
+            if (row.type != MessageType.MESSAGE || row.messageId <= 0) continue
+            // MaterialDatePicker represents local calendar days as midnight UTC.
+            val day = java.time.Instant.ofEpochMilli(row.timestamp).atZone(zone).toLocalDate()
+            dates.putIfAbsent(day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), row.messageId)
+        }
+        if (dates.isEmpty()) return
+        val constraints = CalendarConstraints.Builder()
+            .setStart(dates.firstKey())
+            .setEnd(dates.lastKey())
+            .setOpenAt(dates.lastKey())
+            .setValidator(LoadedDays(dates.keys.toLongArray()))
+            .build()
+        val picker = MaterialDatePicker.Builder.datePicker()
+            .setTitleText(R.string.chat_history_dates)
+            .setCalendarConstraints(constraints)
+            .build()
+        picker.addOnPositiveButtonClickListener { day ->
+            dates[day]?.let { scrollToAndHighlightMessage(it) }
+        }
+        picker.show(supportFragmentManager, "historyDates")
     }
 
     private fun showChatMenu(anchor: View) {

@@ -25,6 +25,16 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RegularChatSessionTest {
     @Test
+    fun deletedMessagesAreHiddenOnLoadAndOnUpdate() {
+        val timeline = ConfirmedMessageTimeline()
+        val deleted = message(2).toBuilder().setIsDeleted(true).build()
+        timeline.replace(listOf(message(1), deleted))
+        assertEquals(listOf(1L), timeline.messages().map { it.id })
+        timeline.upsert(message(1).toBuilder().setIsDeleted(true).build())
+        assertEquals(emptyList<Long>(), timeline.messages().map { it.id })
+    }
+
+    @Test
     fun outOfOrderSentReadsAndRealtimeMessagesStayChronological() = runTest {
         val timeline = ConfirmedMessageTimeline()
         val rows = mutableListOf<MessageItem>()

@@ -12,11 +12,11 @@ internal class ConfirmedMessageTimeline {
 
     fun replace(messages: Iterable<Shared.Message>) {
         messagesById.clear()
-        messages.forEach { messagesById[it.id] = it }
+        messages.forEach(::upsert)
     }
 
     fun upsert(message: Shared.Message) {
-        messagesById[message.id] = message
+        if (message.isDeleted) remove(message.id) else messagesById[message.id] = message
     }
 
     fun remove(messageId: Long) {
