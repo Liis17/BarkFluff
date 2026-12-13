@@ -1705,4 +1705,11 @@
         <item>Links</item>
         <item>Ton</item>
     </string-array>
+    <string name="testing_technical_info">Mehr technische Informationen</string>
+    <string name="about_system_build">System-Build</string>
+    <string name="about_ram_used">Belegter RAM</string>
+    <string name="about_network">Netzwerk</string>
+    <string name="about_mobile_network">Mobilfunk</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
 </resources>

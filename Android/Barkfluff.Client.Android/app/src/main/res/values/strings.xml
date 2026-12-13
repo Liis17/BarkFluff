@@ -1756,4 +1756,11 @@
         <item>Ссылки</item>
         <item>Звук</item>
     </string-array>
+    <string name="testing_technical_info">Больше технической информации</string>
+    <string name="about_system_build">Сборка системы</string>
+    <string name="about_ram_used">Занято ОЗУ</string>
+    <string name="about_network">Сеть</string>
+    <string name="about_mobile_network">Мобильная сеть</string>
+    <string name="about_ethernet">Ethernet</string>
+    <string name="about_vpn">VPN</string>
 </resources>

@@ -229,6 +229,21 @@
 
                 <Space android:layout_width="match_parent" android:layout_height="3dp" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchTechnicalInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_settings_item_middle"
+                    android:minHeight="58dp"
+                    android:paddingHorizontal="20dp"
+                    android:text="@string/testing_technical_info"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/profile_settings_on_surface"
+                    app:thumbTint="@color/settings_switch_thumb"
+                    app:trackTint="@color/settings_switch_track" />
+
+                <Space android:layout_width="match_parent" android:layout_height="3dp" />
+
                 <!-- Адреса микросервисов -->
                 <LinearLayout
                     android:layout_width="match_parent"
