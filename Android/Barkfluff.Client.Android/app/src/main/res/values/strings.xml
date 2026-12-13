@@ -831,9 +831,11 @@
     <string name="sticker_pack_not_found">Набор стикеров не найден</string>
     <string name="sticker_pack_empty">В этом наборе нет стикеров</string>
     <string name="sticker_pack_menu">Действия с набором</string>
-    <string name="sticker_search_hint">Поиск по emoji…</string>
+    <string name="sticker_search_hint">Поиск по эмодзи или названию набора</string>
     <string name="sticker_tabs_title">Вкладки наборов стикеров</string>
     <string name="sticker_tabs_bottom">Снизу</string>
+    <string name="show_empty_folders">Отображать пустые папки</string>
+    <string name="sticker_tabs_top">Сверху</string>
     <string name="sticker_tabs_side">Слева</string>
 
     <!-- Message actions popup -->

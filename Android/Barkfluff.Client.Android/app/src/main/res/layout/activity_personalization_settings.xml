@@ -571,6 +571,18 @@
                 android:layout_width="match_parent"
                 android:layout_height="3dp" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchShowEmptyFolders"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="3dp"
+                android:background="@drawable/bg_settings_item_middle"
+                android:minHeight="58dp"
+                android:paddingHorizontal="20dp"
+                android:text="@string/show_empty_folders"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/profile_settings_on_surface" />
+
             <!-- ─── Тогл: Убирать чаты папок из «Все чаты» ─── -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -958,6 +970,8 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/sticker_tabs_bottom"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
                         android:textColor="@color/sticker_tab_text"
                         app:backgroundTint="@color/sticker_tab_background" />
 
@@ -968,6 +982,20 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/sticker_tabs_side"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/stickerTabsTop"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/sticker_tabs_top"
+                        android:paddingHorizontal="4dp"
+                        android:maxLines="1"
                         android:textColor="@color/sticker_tab_text"
                         app:backgroundTint="@color/sticker_tab_background" />
 

@@ -680,9 +680,11 @@
     <string name="sticker_pack_not_found">未找到贴纸包</string>
     <string name="sticker_pack_empty">此贴纸包中没有贴纸</string>
     <string name="sticker_pack_menu">贴纸包操作</string>
-    <string name="sticker_search_hint">按表情符号搜索…</string>
+    <string name="sticker_search_hint">按表情符号或贴纸包名称搜索</string>
     <string name="sticker_tabs_title">贴纸包标签位置</string>
     <string name="sticker_tabs_bottom">底部</string>
+    <string name="show_empty_folders">显示空文件夹</string>
+    <string name="sticker_tabs_top">顶部</string>
     <string name="sticker_tabs_side">左侧</string>
 
     <!-- Message actions popup -->

@@ -83,6 +83,7 @@ internal object SettingsIndex {
         item("blur_strength", R.string.personalization_blur_strength, R.id.blurControls, R.string.search_tags_wallpaper)
         item("background_dimming", R.string.personalization_dim_background, R.id.dimControls, R.string.search_tags_wallpaper)
         item("folder_tab_style", R.string.personalization_folder_tab_style, R.id.folderTabStyleOptions)
+        item("show_empty_folders", R.string.show_empty_folders, R.id.switchShowEmptyFolders, R.string.personalization_folders)
         item("hide_chats_from_all_chats", R.string.personalization_exclude_from_all, R.id.switchExcludeFromAll)
         item("tab_bar", R.string.personalization_main_tabs, R.id.switchMainTabChats)
         item("chats", R.string.personalization_main_tab_chats, R.id.switchMainTabChats)

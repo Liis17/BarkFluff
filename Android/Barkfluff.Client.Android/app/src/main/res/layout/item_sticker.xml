@@ -12,6 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardCornerRadius="@dimen/shape_corner_medium"
+        app:cardBackgroundColor="@android:color/transparent"
         app:cardElevation="0dp"
         app:strokeWidth="0dp">
 

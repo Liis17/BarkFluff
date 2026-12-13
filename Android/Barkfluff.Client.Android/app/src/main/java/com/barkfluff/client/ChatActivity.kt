@@ -1296,8 +1296,19 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         ViewCompat.setOnApplyWindowInsetsListener(binding.chatRootLayout) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomInset = maxOf(bars.bottom, ime.bottom)
-            lastBottomInset = bottomInset
+            val panel = binding.stickerPanelContainer
+            val stickers = panel.visibility == View.VISIBLE
+            val bottomInset = if (stickers) 0 else maxOf(bars.bottom, ime.bottom)
+            if (stickers) {
+                val available = binding.chatRootLayout.height - bars.top - ime.bottom - inputRowBandBasePx
+                val desired = lastKnownKeyboardHeight.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels * 0.4).toInt()
+                panel.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    bottomMargin = ime.bottom
+                    height = if (available > 0) minOf(desired, available) else desired
+                }
+                panel.updatePadding(bottom = if (ime.bottom == 0) bars.bottom else 0)
+            }
+            lastBottomInset = if (stickers) panel.layoutParams.height + ime.bottom else bottomInset
 
             binding.chatStatusScrim.updateLayoutParams { height = bars.top + bars.top / 3 }
             binding.chatStatusScrim.visibility = if (bars.top > 0) View.VISIBLE else View.GONE
@@ -2867,15 +2878,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun showStickerPanelView() {
-        val panelHeight = if (lastKnownKeyboardHeight > 0) lastKnownKeyboardHeight
-            else (resources.displayMetrics.heightPixels * 0.4).toInt()
-
-        binding.stickerPanelContainer.layoutParams.height = panelHeight
         binding.stickerPanelContainer.visibility = View.VISIBLE
         stickerPanelTabs.applyLayout(globalParam.stickerTabsLayout)
         binding.stickerSearchInput.setText("")
         stickerTabScrollTarget = null
-        binding.stickerPanelContainer.requestLayout()
+        ViewCompat.requestApplyInsets(binding.chatRootLayout)
         inputPanelState = InputPanelState.STICKER_PANEL
         backCallback.isEnabled = true
 
@@ -2883,7 +2890,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun hideStickerPanel() {
+        if (binding.stickerSearchInput.hasFocus()) {
+            binding.stickerSearchInput.clearFocus()
+            WindowInsetsControllerCompat(window, binding.chatRootLayout).hide(WindowInsetsCompat.Type.ime())
+        }
         binding.stickerPanelContainer.visibility = View.GONE
+        ViewCompat.requestApplyInsets(binding.chatRootLayout)
         inputPanelState = InputPanelState.NONE
         backCallback.isEnabled = binding.stickerPreviewOverlay.visibility == View.VISIBLE
     }

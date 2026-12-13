@@ -692,9 +692,11 @@
     <string name="sticker_pack_not_found">Sticker pack not found</string>
     <string name="sticker_pack_empty">This pack has no stickers</string>
     <string name="sticker_pack_menu">Pack actions</string>
-    <string name="sticker_search_hint">Search by emoji…</string>
+    <string name="sticker_search_hint">Search by emoji or pack name</string>
     <string name="sticker_tabs_title">Sticker pack tabs</string>
     <string name="sticker_tabs_bottom">Bottom</string>
+    <string name="show_empty_folders">Show empty folders</string>
+    <string name="sticker_tabs_top">Top</string>
     <string name="sticker_tabs_side">Left</string>
 
     <!-- Message actions popup -->

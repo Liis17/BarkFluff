@@ -920,7 +920,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Порядок и ориентация (вкладки снизу/слева) переставляются в StickerPanelTabs.applyLayout -->
+        <!-- Порядок и ориентация (вкладки снизу/слева/сверху) переставляются в StickerPanelTabs.applyLayout -->
         <LinearLayout
             android:id="@+id/stickerPanelBody"
             android:layout_width="match_parent"
@@ -942,6 +942,10 @@
                     android:layout_marginTop="8dp"
                     android:background="@drawable/bg_sticker_search"
                     android:hint="@string/sticker_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:drawableStart="@drawable/icon_search"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="?attr/colorOnSurfaceVariant"
                     android:importantForAutofill="no"
                     android:inputType="text"
                     android:maxLines="1"

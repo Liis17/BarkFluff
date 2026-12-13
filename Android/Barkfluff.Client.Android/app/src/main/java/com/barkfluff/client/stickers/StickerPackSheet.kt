@@ -3,8 +3,6 @@ package com.barkfluff.client.stickers
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -68,6 +66,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
     override fun onStart() {
         super.onStart()
         (dialog as? BottomSheetDialog)?.behavior?.apply {
+            maxHeight = (resources.displayMetrics.heightPixels * 0.85f).toInt()
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -75,7 +74,6 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.stickerPackHeroBg.setRenderEffect(RenderEffect.createBlurEffect(40f, 40f, Shader.TileMode.CLAMP))
 
         val adapter = StickerGridAdapter(
             loadImage = { imageView, sticker -> loadStickerImage(imageView, sticker.fileId) },
@@ -89,7 +87,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
         binding.stickerPackClose.setOnClickListener { dismiss() }
         binding.stickerPackMore.setOnClickListener { showMenu(it) }
-        binding.stickerPackAddButton.setOnClickListener { addPack() }
+        binding.stickerPackAddButton.setOnClickListener { if (packAdded) dismiss() else addPack() }
         binding.stickerPackRetryButton.setOnClickListener { load() }
 
         load()
@@ -132,14 +130,13 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
         binding.stickerPackName.text = pack.name
         val count = resources.getQuantityString(R.plurals.sticker_count, stickers.size, stickers.size)
-        binding.stickerPackDesc.text = listOf(pack.description, count)
+        binding.stickerPackDesc.text = listOf(count, pack.description)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
 
         val cover = stickers.firstOrNull { it.id == pack.coverStickerId } ?: stickers.firstOrNull()
         if (cover != null && cover.fileId.isNotBlank()) {
             loadStickerImage(binding.stickerPackCover, cover.fileId)
-            loadStickerImage(binding.stickerPackHeroBg, cover.fileId)
         }
 
         if (stickers.isEmpty()) {
@@ -162,7 +159,8 @@ class StickerPackSheet : BottomSheetDialogFragment() {
 
     private fun updateActions() {
         val data = response ?: return
-        binding.stickerPackAddButton.visibility = if (packAdded) View.GONE else View.VISIBLE
+        binding.stickerPackAddButton.visibility = View.VISIBLE
+        binding.stickerPackAddButton.setText(if (packAdded) R.string.btn_done else R.string.sticker_add_pack)
         binding.stickerPackAddButton.isEnabled = true
         binding.stickerPackMore.visibility = if (packAdded || shareLink(data) != null) View.VISIBLE else View.GONE
     }
