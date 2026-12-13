@@ -102,12 +102,11 @@
 
                     </androidx.constraintlayout.widget.ConstraintLayout>
 
-                    <!-- Аватар: перекрывает нижнюю половину постера (marginTop = -60dp) -->
                     <FrameLayout
                         android:layout_width="120dp"
                         android:layout_height="120dp"
                         android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="-60dp">
+                        android:layout_marginTop="-76dp">
 
                         <com.google.android.material.imageview.ShapeableImageView
                             android:id="@+id/profilePreviewAvatarImage"
@@ -132,44 +131,18 @@
 
                     </FrameLayout>
 
-                    <!-- Небольшой отступ под аватаром -->
-                    <android.widget.Space
-                        android:layout_width="match_parent"
-                        android:layout_height="8dp" />
-
-                    <!-- Имя -->
-                    <TextView
-                        android:id="@+id/profilePreviewFullName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginBottom="2dp"
-                        android:textAppearance="?attr/textAppearanceTitleLarge"
-                        android:textColor="?attr/colorOnSurface" />
-
-                    <!-- @username -->
-                    <TextView
-                        android:id="@+id/profilePreviewUsername"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginBottom="12dp"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <!-- Кнопка установить новый постер -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/buttonSetPoster"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:text="@string/personalization_set_new_poster"
-                        app:icon="@drawable/icon_personalization" />
-
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonSetPoster"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:text="@string/personalization_set_new_poster"
+                app:icon="@drawable/icon_personalization" />
 
             <android.widget.Space
                 android:layout_width="match_parent"
@@ -393,6 +366,7 @@
 
             <!-- ─── Тогл: Размыть фон + слайдер силы ─── -->
             <LinearLayout
+                android:id="@+id/blurControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_settings_item_middle"
@@ -477,6 +451,7 @@
 
             <!-- ─── Затемнение фона ─── -->
             <LinearLayout
+                android:id="@+id/dimControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_settings_item_bottom"
@@ -951,7 +926,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/sticker_tabs_bottom" />
+                        android:text="@string/sticker_tabs_bottom"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/stickerTabsSide"
@@ -959,7 +936,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/sticker_tabs_side" />
+                        android:text="@string/sticker_tabs_side"
+                        android:textColor="@color/sticker_tab_text"
+                        app:backgroundTint="@color/sticker_tab_background" />
 
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 

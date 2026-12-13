@@ -493,8 +493,8 @@
     <string name="personalization_folders">Folders</string>
     <string name="personalization_folder_tab_style">Folder tab style</string>
     <string name="folder_tab_style_underline">Underline</string>
-    <string name="folder_tab_style_icon_above">Icon above name</string>
-    <string name="folder_tab_style_icon_only">Icons only</string>
+    <string name="folder_tab_style_icon_above">Icon + text</string>
+    <string name="folder_tab_style_icon_only">Icons</string>
     <string name="folder_tab_style_tiles">Tiles</string>
     <string name="folder_tab_style_preview_all">All</string>
     <string name="folder_tab_style_preview_work">Work</string>
