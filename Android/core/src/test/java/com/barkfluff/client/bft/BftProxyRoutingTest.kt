@@ -172,8 +172,8 @@ class BftProxyRoutingTest {
         private var value = connectionString?.let { BftProxyManager.BftProxyStoredSettings(it, name, enabled) }
 
         override fun read(): BftProxyManager.BftProxyStoredSettings? = value
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
-            value = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled)
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
+            value = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled, others)
         }
         override fun clear() { value = null }
     }

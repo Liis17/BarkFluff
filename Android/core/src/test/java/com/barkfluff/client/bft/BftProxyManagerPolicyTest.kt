@@ -185,7 +185,7 @@ class BftProxyManagerPolicyTest {
     fun `encrypted settings read failure leaves proxy unconfigured`() {
         val brokenStore = object : BftProxyManager.BftProxySettingsStore {
             override fun read(): BftProxyManager.BftProxyStoredSettings? = error("keystore unavailable")
-            override fun write(connectionString: String, name: String, enabled: Boolean) = Unit
+            override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) = Unit
             override fun clear() = Unit
         }
         val manager = BftProxyManager(brokenStore, { error("not used") })
@@ -203,6 +203,38 @@ class BftProxyManagerPolicyTest {
         assertEquals(1_340L, clock())
     }
 
+    @Test
+    fun legacyProxySurvivesImportSelectionRestartAndIndividualDeletion() {
+        val store = MemoryStore(connectionString(), enabled = true)
+        fun restore() = BftProxyManager(store, { error("unexpected connection") })
+        val manager = restore()
+        val other = connectionString().replace("proxy.example", "second.example")
+        manager.saveConnectionString(other)
+        manager.saveConnectionString(other)
+        val restored = restore()
+        assertEquals(listOf("second.example", "proxy.example"), restored.profiles().map { it.host })
+        restored.select(restored.profiles().last(), activeSession = false)
+        assertEquals("proxy.example", restored.settings.host)
+        restored.remove(restored.profiles().first())
+        assertFalse(restore().settings.enabled)
+        assertEquals("second.example", restore().profiles().single().host)
+        restored.remove(restored.profiles().single())
+        assertFalse(restore().settings.configured)
+    }
+
+    @Test
+    fun removingInactiveProxyPreservesTheActiveTransport() {
+        val store = MemoryStore(connectionString())
+        val manager = BftProxyManager(store, { error("unexpected connection") })
+        manager.saveConnectionString(connectionString().replace("proxy.example", "second.example"))
+        val generation = manager.transportGeneration
+        manager.remove(manager.profiles().last())
+        assertEquals(generation, manager.transportGeneration)
+        assertTrue(manager.settings.enabled)
+        assertEquals("second.example", manager.profiles().single().host)
+        assertTrue(store.read()!!.alternatives.isEmpty())
+    }
+
     private fun connectionString(): String = BftConnectionString.format(
         BftConnectionSettings(ByteArray(32) { 1 }, ByteArray(32) { 2 }, "proxy.example", 443, "link-token", "Test")
     )
@@ -213,8 +245,8 @@ class BftProxyManagerPolicyTest {
     ) : BftProxyManager.BftProxySettingsStore {
         private var value = connectionString?.let { BftProxyManager.BftProxyStoredSettings(it, "Test", enabled) }
         override fun read() = value
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
-            value = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled)
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
+            value = BftProxyManager.BftProxyStoredSettings(connectionString, name, enabled, others)
         }
         override fun clear() { value = null }
     }
