@@ -81,14 +81,10 @@
     <string name="server_status_unavailable">Недоступна</string>
     <string name="server_response_ms">%1$d мс</string>
     <string name="server_custom_row_title">Своя нода</string>
-    <string name="server_custom_row_subtitle">Ввести адрес вручную</string>
     <string name="server_custom_address_helper">Можно с https:// или без него. Порт обязателен, например :443.</string>
-    <string name="server_custom_row_collapsed">Свернуто</string>
-    <string name="server_custom_row_expanded">Развернуто</string>
     <string name="self_hosted_title">Свой сервер</string>
     <string name="self_hosted_description">Разверните собственный сервер BarkFluff</string>
     <string name="btn_learn_more_server">Узнать больше</string>
-    <string name="server_help_hint">Публичные ноды проверяются перед подключением. Для своей ноды укажите адрес Beacon.</string>
     <string name="server_item_name_placeholder">Название ноды</string>
     <string name="server_item_description_placeholder">Описание ноды</string>
     <string name="server_item_handle" translatable="false">\@%1$s</string>
@@ -1570,12 +1566,9 @@
     <string name="bft_proxy_chat_connecting">Подключение к прокси…</string>
     <string name="bft_proxy_button_description">Настройки прокси: %1$s</string>
     <string name="bft_proxy_title">Прокси</string>
-    <string name="bft_proxy_name_label">Имя прокси</string>
-    <string name="bft_proxy_address_label">Адрес</string>
     <string name="bft_proxy_address_format">%1$s:%2$d</string>
     <string name="bft_proxy_ipv6_host_format">[%1$s]</string>
     <string name="bft_proxy_name_unknown">Без имени</string>
-    <string name="bft_proxy_not_configured">Не настроен</string>
     <string name="bft_proxy_use">Использовать прокси</string>
     <string name="bft_proxy_paste_link">Вставить ссылку из буфера</string>
     <string name="bft_proxy_delete">Удалить прокси</string>
@@ -1592,9 +1585,7 @@
     <string name="bft_proxy_clipboard_empty">В буфере обмена нет ссылки на прокси.</string>
     <string name="bft_proxy_link_invalid">Ссылка на прокси недействительна.</string>
     <string name="bft_proxy_import_title">Добавить прокси</string>
-    <string name="bft_proxy_replace_title">Заменить прокси?</string>
     <string name="bft_proxy_import">Добавить</string>
-    <string name="bft_proxy_replace">Заменить</string>
     <string name="bft_proxy_import_details">Имя: %1$s\nАдрес: %2$s</string>
     <string name="bft_proxy_import_warning">Прокси увидит трафик приложения, кроме содержимого секретных чатов. Добавить и включить этот прокси?</string>
     <string name="bft_proxy_welcome_link">Настроить прокси</string>
@@ -1740,4 +1731,29 @@
     <string name="chat_history_dates">Даты загруженных сообщений</string>
     <string name="cd_edit_background_crop">Настроить расположение фона</string>
     <string name="background_editor_contact_name">Алиса</string>
+    <string name="login_example">Имя или name@example.com</string>
+    <string name="login_password_prompt">Введите пароль</string>
+    <string name="proxy_empty_title">Нет сохранённых прокси</string>
+    <string name="proxy_empty_hint">Скопируйте ссылку bft:// и вставьте её здесь.</string>
+    <string name="proxy_checking">Проверка доступности…</string>
+    <string name="proxy_ping">TCP · %1$d мс</string>
+    <string name="proxy_unreachable">TCP · Нет ответа</string>
+    <string name="proxy_select">Использовать</string>
+    <string-array name="welcome_features">
+        <item>@string/welcome_chip_fast</item>
+        <item>@string/welcome_chip_private</item>
+        <item>@string/welcome_chip_own_pack</item>
+        <item>Звонки</item>
+        <item>Видео</item>
+        <item>Группы</item>
+        <item>Фото</item>
+        <item>Стикеры</item>
+        <item>Файлы</item>
+        <item>Папки</item>
+        <item>Закрепы</item>
+        <item>Поиск</item>
+        <item>Чаты</item>
+        <item>Ссылки</item>
+        <item>Звук</item>
+    </string-array>
 </resources>

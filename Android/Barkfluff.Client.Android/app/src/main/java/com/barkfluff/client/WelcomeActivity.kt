@@ -198,6 +198,81 @@ class WelcomeActivity : AppCompatActivity() {
         }
     }
 
+    private var badgeAnimator: ValueAnimator? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        val chips = listOf(binding.chipFast, binding.chipPrivate, binding.chipOwnPack)
+        val labels = resources.getStringArray(R.array.welcome_features)
+        val icons = intArrayOf(
+            R.drawable.icon_bolt, R.drawable.icon_lock, R.drawable.icon_pets,
+            R.drawable.icon_calls, R.drawable.icon_video, R.drawable.icon_groups,
+            R.drawable.icon_image, R.drawable.icon_sticker, R.drawable.icon_attach_file,
+            R.drawable.icon_chat_folders, R.drawable.icon_pin, R.drawable.icon_search,
+            R.drawable.icon_send, R.drawable.icon_link, R.drawable.icon_notifications,
+        )
+        var offset = 0
+        fun bindGroup() {
+            chips.forEachIndexed { index, chip ->
+                chip.text = labels[offset + index]
+                chip.setChipIconResource(icons[offset + index])
+            }
+        }
+        bindGroup()
+        val group = binding.featureChipsGroup
+        val spring = android.view.animation.OvershootInterpolator(1.5f)
+        // A start delay keeps the group completely idle between transitions.
+        fun transition(entering: Boolean) {
+            badgeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 500
+                startDelay = if (entering) 0 else 3000
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    val t = it.animatedFraction
+                    val distance = 1f - spring.getInterpolation(if (entering) t else 1f - t)
+                    group.translationX = distance * (if (entering) 72 else -72).dpToPx()
+                    group.translationY = distance * distance * 12.dpToPx()
+                    group.alpha = if (entering) t else 1f - t
+                    val blur = (1f - group.alpha) * 6.dpToPx()
+                    group.setRenderEffect(if (blur < 0.1f) null else android.graphics.RenderEffect
+                        .createBlurEffect(blur, blur, android.graphics.Shader.TileMode.DECAL))
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (!ValueAnimator.areAnimatorsEnabled()) {
+                            group.alpha = 1f
+                            group.translationX = 0f
+                            group.translationY = 0f
+                            group.setRenderEffect(null)
+                            return
+                        }
+                        if (!entering) {
+                            offset = (offset + chips.size) % labels.size
+                            bindGroup()
+                        }
+                        transition(!entering)
+                    }
+                })
+                start()
+            }
+        }
+        transition(false)
+    }
+
+    override fun onStop() {
+        badgeAnimator?.removeAllListeners()
+        badgeAnimator?.cancel()
+        badgeAnimator = null
+        binding.featureChipsGroup.apply {
+            alpha = 1f
+            translationX = 0f
+            translationY = 0f
+            setRenderEffect(null)
+        }
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("legalExpanded", legalExpanded)
         super.onSaveInstanceState(outState)

@@ -69,7 +69,8 @@ class BftProxyManager internal constructor(
     @Volatile private var retryAtMillis = 0L
     @Volatile private var activationPending = false
     @Volatile private var generation = 0L
-    private var stored = try {
+    @Volatile private var alternatives = emptySet<String>()
+    @Volatile private var stored = try {
         readStoredConfiguration()
     } catch (_: Exception) {
         runCatching { Log.e(TAG, "Encrypted BFT proxy settings could not be read; proxy disabled") }
@@ -149,9 +150,47 @@ class BftProxyManager internal constructor(
         scheduler.execute { runCatching { ensureConnectedTunnel() } }
     }
 
+    class Profile internal constructor(
+        internal val link: String,
+        val name: String?,
+        val host: String,
+        val port: Int,
+        val selected: Boolean
+    )
+
+    fun profiles(): List<Profile> {
+        val current = stored ?: return emptyList()
+        return listOf(Profile(current.connectionString, current.name, current.host, current.port, true)) +
+            alternatives.map { link ->
+                val parsed = BftConnectionString.parse(link)
+                parsed.staticPublicKey.fill(0)
+                parsed.obfsKey.fill(0)
+                Profile(link, parsed.name, parsed.host, parsed.port, false)
+            }
+    }
+
+    fun select(profile: Profile, activeSession: Boolean) {
+        if (activeSession) saveConnectionStringAndEnable(profile.link)
+        else saveConnectionString(profile.link)
+    }
+
+    fun remove(profile: Profile) {
+        val current = stored ?: return
+        if (current.connectionString != profile.link) {
+            persist(current, alternatives - profile.link)
+            return
+        }
+        val next = profiles().firstOrNull { !it.selected } ?: return clear()
+        val replacement = StoredConfiguration(next.link, next.name, next.host, next.port, false)
+        persist(replacement, alternatives - next.link)
+        stored = replacement
+        invalidateTransport(BftProxyStatus.DISABLED)
+    }
+
     fun clear() {
         if (stored == null) return
         store.clear()
+        alternatives = emptySet()
         stored = null
         invalidateTransport(BftProxyStatus.DISABLED)
     }
@@ -318,8 +357,18 @@ class BftProxyManager internal constructor(
         updateStatus(if (isEnabled) BftProxyStatus.NO_CONNECTION else BftProxyStatus.DISABLED)
     }
 
+    private fun persist(
+        next: StoredConfiguration,
+        others: Set<String> = (alternatives + listOfNotNull(
+            stored?.takeIf { it.host.isNotBlank() }?.connectionString
+        )) - next.connectionString
+    ) {
+        store.write(next.connectionString, next.name.orEmpty(), next.enabled, others)
+        alternatives = others
+    }
+
     private fun replaceStoredConfiguration(next: StoredConfiguration) {
-        store.write(next.connectionString, next.name.orEmpty(), next.enabled)
+        persist(next)
         stored = next
         invalidateTransport(if (next.enabled) BftProxyStatus.NO_CONNECTION else BftProxyStatus.DISABLED)
     }
@@ -338,11 +387,11 @@ class BftProxyManager internal constructor(
 
             var candidate: BftTunnel? = null
             try {
-                store.write(configuration.connectionString, configuration.name.orEmpty(), enabled = false)
+                persist(configuration.copy(enabled = false))
                 stored = configuration.copy(enabled = false)
                 candidate = tunnelConnector(configuration.connectionString)
                 connectionValidator?.invoke(candidate)
-                store.write(configuration.connectionString, configuration.name.orEmpty(), enabled = true)
+                persist(configuration.copy(enabled = true))
                 stored = configuration.copy(enabled = true)
                 tunnel = candidate
                 tunnelGeneration = generation
@@ -357,7 +406,7 @@ class BftProxyManager internal constructor(
                 candidate?.close()
                 activationPending = false
                 stored = configuration.copy(enabled = false)
-                runCatching { store.write(configuration.connectionString, configuration.name.orEmpty(), enabled = false) }
+                runCatching { persist(configuration.copy(enabled = false)) }
                 synchronized(stateLock) {
                     generation++
                     retryAtMillis = if (error is BftProxyException && error.code == BftProxyErrorCode.SERVER_MISMATCH) {
@@ -415,6 +464,7 @@ class BftProxyManager internal constructor(
 
     private fun readStoredConfiguration(): StoredConfiguration? {
         val value = store.read() ?: return null
+        alternatives = value.alternatives
         return try {
             val parsed = BftConnectionString.parse(value.connectionString)
             try {
@@ -462,11 +512,16 @@ class BftProxyManager internal constructor(
 
     internal interface BftProxySettingsStore {
         fun read(): BftProxyStoredSettings?
-        fun write(connectionString: String, name: String, enabled: Boolean)
+        fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>)
         fun clear()
     }
 
-    internal data class BftProxyStoredSettings(val connectionString: String, val name: String, val enabled: Boolean)
+    internal data class BftProxyStoredSettings(
+        val connectionString: String,
+        val name: String,
+        val enabled: Boolean,
+        val alternatives: Set<String> = emptySet()
+    )
 
     internal class EncryptedSettingsStore(context: Context) : BftProxySettingsStore {
         private val preferences: SharedPreferences = EncryptedSharedPreferences.create(
@@ -482,12 +537,14 @@ class BftProxyManager internal constructor(
             return BftProxyStoredSettings(
                 connectionString,
                 preferences.getString(KEY_NAME, "").orEmpty(),
-                preferences.getBoolean(KEY_ENABLED, false)
+                preferences.getBoolean(KEY_ENABLED, false),
+                preferences.getStringSet(KEY_OTHERS, emptySet()).orEmpty().toSet()
             )
         }
 
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
             preferences.edit()
+                .putStringSet(KEY_OTHERS, others)
                 .putString(KEY_CONNECTION_STRING, connectionString)
                 .putString(KEY_NAME, name)
                 .putBoolean(KEY_ENABLED, enabled)
@@ -502,13 +559,14 @@ class BftProxyManager internal constructor(
             const val PREFERENCES_FILE = "bft_proxy_secure_prefs"
             const val KEY_CONNECTION_STRING = "connection_string"
             const val KEY_NAME = "name"
+            const val KEY_OTHERS = "other_connections"
             const val KEY_ENABLED = "enabled"
         }
     }
 
     private class UnavailableSettingsStore : BftProxySettingsStore {
         override fun read(): BftProxyStoredSettings? = null
-        override fun write(connectionString: String, name: String, enabled: Boolean) {
+        override fun write(connectionString: String, name: String, enabled: Boolean, others: Set<String>) {
             throw IllegalStateException("Encrypted proxy settings are unavailable")
         }
         override fun clear() = Unit
