@@ -25,6 +25,7 @@ class LanguageSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityLanguageSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 

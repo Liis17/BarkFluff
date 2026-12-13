@@ -95,6 +95,7 @@ class StorageSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityStorageSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         chatCacheRepository = (application as BarkFluffApplication).chatCacheRepository
 

@@ -1713,4 +1713,10 @@
     <string name="about_vpn">VPN</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_icon_default">Default</string>
+    <string name="search_tags_avatar">avatar picture photo</string>
+    <string name="search_tags_username">nickname login handle</string>
+    <string name="search_tags_otp">two factor authentication 2fa code</string>
+    <string name="search_tags_icon">launcher logo shortcut</string>
+    <string name="search_tags_wallpaper">wallpaper chat background</string>
+    <string name="search_tags_tech">ram memory network package build device id</string>
 </resources>

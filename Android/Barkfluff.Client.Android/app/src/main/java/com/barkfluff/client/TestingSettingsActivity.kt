@@ -24,6 +24,7 @@ class TestingSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityTestingSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 

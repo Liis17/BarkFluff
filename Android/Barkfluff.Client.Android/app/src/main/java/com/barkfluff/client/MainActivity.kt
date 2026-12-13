@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         app.pendingDeepLink = null
 
         when (val command = DeepLinkHandler.parse(pendingLink)) {
+            is DeepLinkCommand.OpenSetting -> SettingsIndex.find(command.key)?.open(this)
             is DeepLinkCommand.OpenUserChat -> resolveDeepLinkUser(command.username)
             is DeepLinkCommand.OpenStickerPack -> {
                 if (supportFragmentManager.findFragmentByTag(StickerPackSheet.TAG) == null) {

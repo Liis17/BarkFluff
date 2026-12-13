@@ -76,6 +76,7 @@ class AccountSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityAccountSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         globalParam = GlobalParam(this)
 

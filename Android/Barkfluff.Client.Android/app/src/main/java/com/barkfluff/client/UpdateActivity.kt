@@ -94,6 +94,7 @@ class UpdateActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         pendingDownloadChannel = savedInstanceState?.getString(STATE_PENDING_DOWNLOAD_CHANNEL)
         binding = ActivityUpdateBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         setupToolbar()
         setupCurrentVersion()

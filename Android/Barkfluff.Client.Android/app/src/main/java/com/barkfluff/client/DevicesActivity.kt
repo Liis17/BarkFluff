@@ -88,6 +88,7 @@ class DevicesActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityDevicesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
         pendingRenameRestore = savedInstanceState?.takeIf { it.getString(STATE_RENAME_DEVICE_ID) != null }
 
         globalParam = GlobalParam(this)

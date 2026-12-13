@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
+import android.widget.TextView
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -14,7 +15,6 @@ import androidx.core.view.children
 import androidx.core.view.doOnLayout
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
-import androidx.core.view.descendants
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -129,15 +129,11 @@ class ProfileFragment : Fragment() {
     }
 
     private fun setupSettingsSearch() {
-        val content = binding.profileContent
-        val groups = content.children.filterIsInstance<android.widget.LinearLayout>()
-            .filter { it !== binding.appBarLayout }.drop(1).map { group ->
-            val title = content.getChildAt(content.indexOfChild(group) - 1) as android.widget.TextView
-            val rows = group.children.filterIsInstance<com.google.android.material.card.MaterialCardView>().map { row ->
-                row to row.descendants.filterIsInstance<android.widget.TextView>().first().text.toString()
-            }.toList()
-            title to rows
+        val results = binding.settingsResults
+        val normalContent = binding.profileContent.children.filter {
+            it !== binding.appBarLayout && it !== results && it !== binding.settingsEmpty
         }.toList()
+        val index by lazy { SettingsIndex.entries.associateWith { it.tags(requireContext()) } }
         binding.settingsSearch.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {
                 binding.settingsSearch.clearFocus()
@@ -145,16 +141,30 @@ class ProfileFragment : Fragment() {
             }
 
             override fun onQueryTextChange(newText: String): Boolean {
-                val query = newText.trim()
-                groups.forEach { (title, rows) ->
-                    rows.forEach { (row, label) ->
-                        row.isVisible = label.contains(query, ignoreCase = true) || title.text.contains(query, ignoreCase = true)
+                val terms = newText.searchTerms()
+                normalContent.forEach { it.isVisible = terms.isEmpty() }
+                results.removeAllViews()
+                val matches = if (terms.isEmpty()) emptyList() else index.filterValues { tags ->
+                    terms.all { it in tags }
+                }.keys.toList()
+                results.isVisible = matches.isNotEmpty()
+                binding.settingsEmpty.isVisible = terms.isNotEmpty() && matches.isEmpty()
+                matches.forEachIndexed { position, entry ->
+                    val row = layoutInflater.inflate(R.layout.item_setting_result, results, false) as TextView
+                    row.setBackgroundResource(when {
+                        matches.size == 1 -> R.drawable.bg_settings_item_single
+                        position == 0 -> R.drawable.bg_settings_item_top
+                        position == matches.lastIndex -> R.drawable.bg_settings_item_bottom
+                        else -> R.drawable.bg_settings_item_middle
+                    })
+                    row.text = if (entry.title == entry.section) getString(entry.title)
+                        else getString(R.string.settings_result_path, getString(entry.section), getString(entry.title))
+                    row.setOnClickListener {
+                        binding.settingsSearch.clearFocus()
+                        entry.open(requireContext())
                     }
-                    title.isVisible = rows.any { it.first.isVisible }
-                    (rows.first().first.parent as ViewGroup).isVisible = title.isVisible
+                    results.addView(row)
                 }
-                binding.settingsEmpty.isVisible = groups.none { it.first.isVisible }
-                binding.buttonLogout.isVisible = query.isEmpty()
                 return true
             }
         })

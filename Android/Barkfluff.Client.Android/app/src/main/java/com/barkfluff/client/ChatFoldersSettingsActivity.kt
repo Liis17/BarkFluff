@@ -50,6 +50,7 @@ class ChatFoldersSettingsActivity : AppCompatActivity() {
         super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
         binding = ActivityChatFoldersSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        revealSetting(binding.root)
 
         binding.toolbar.setNavigationOnClickListener {
             setResult(Activity.RESULT_OK)

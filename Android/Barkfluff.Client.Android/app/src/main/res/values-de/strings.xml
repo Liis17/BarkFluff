@@ -1714,4 +1714,10 @@
     <string name="about_vpn">VPN</string>
     <string name="settings_app_icon">App-Symbol</string>
     <string name="settings_icon_default">Standard</string>
+    <string name="search_tags_avatar">Avatar Foto Bild</string>
+    <string name="search_tags_username">Spitzname Login Nutzername</string>
+    <string name="search_tags_otp">Zwei Faktor Authentifizierung 2fa Code</string>
+    <string name="search_tags_icon">Logo Verknüpfung</string>
+    <string name="search_tags_wallpaper">Hintergrundbild Chat</string>
+    <string name="search_tags_tech">RAM Speicher Netzwerk Paket Build Geräte-ID</string>
 </resources>

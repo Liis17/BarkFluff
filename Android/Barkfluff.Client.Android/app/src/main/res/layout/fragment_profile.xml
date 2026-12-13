@@ -132,6 +132,14 @@
 
             </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/settingsResults"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/settingsEmpty"
                 android:layout_width="match_parent"
