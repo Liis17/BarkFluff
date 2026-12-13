@@ -1465,7 +1465,7 @@ class MessageAdapter(
                 playIcon.visibility = if (isVideo) View.VISIBLE else View.GONE
                 thumbnail.load(uri) {
                     crossfade(150)
-                    error(R.drawable.icon_image)
+                    error(R.drawable.bg_media_placeholder)
                 }
                 row.addView(cellView)
                 itemIndex++
@@ -1597,12 +1597,12 @@ class MessageAdapter(
                 if (seeded != null) {
                     thumbnail.setImageBitmap(seeded)
                 } else {
-                    thumbnail.setImageResource(R.drawable.icon_image)
+                    thumbnail.setImageResource(R.drawable.bg_media_placeholder)
                     if (localFile.isFile) {
                         thumbnail.load(localFile) {
                             memoryCacheKey(memoryKey)
                             crossfade(150)
-                            error(R.drawable.icon_image)
+                            error(R.drawable.bg_media_placeholder)
                         }
                     }
                 }
@@ -1750,6 +1750,7 @@ class MessageAdapter(
         val playIcon = cellView.findViewById<ImageView>(R.id.playIcon)
 
         applyMediaCellCorners(cellView, cellCorners)
+        thumbnail.setRenderEffect(null)
         thumbnail.setImageDrawable(null)
 
         val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
@@ -1758,9 +1759,10 @@ class MessageAdapter(
 
         val downloadIcon = cellView.findViewById<View>(R.id.mediaDownloadIcon)
         val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
+        progress.setOnClickListener { autoDownloadViews?.cancelDownload(cellView) }
         // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
         val seeded = ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
-        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.icon_image)
+        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.bg_media_placeholder)
         downloadIcon.visibility = if (seeded != null) View.GONE else View.VISIBLE
         cellView.contentDescription = thumbnail.context.getString(R.string.cd_download_file)
         viewOperations.launch(thumbnail) {
@@ -1784,8 +1786,8 @@ class MessageAdapter(
                     downloadIcon.visibility = View.GONE
                     progress.visibility = View.VISIBLE
                     playIcon.visibility = View.GONE
-                    progress.progress = state.progress
                     progress.isIndeterminate = state.progress == 0
+                    progress.progress = state.progress
                     cellView.stateDescription = thumbnail.context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
                 AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> {
@@ -1989,7 +1991,6 @@ class MessageAdapter(
             binding.audioSeekBar.thumbTintList = onContainerCsl
             binding.audioSeekBar.progressTintList = onContainerCsl
             binding.audioSeekBar.progressBackgroundTintList = onContainerVariantCsl
-            binding.downloadProgressBar.setIndicatorColor(onContainer)
         } else {
             binding.voiceWaveform.setColors(
                 resolveThemeColor(context, androidx.appcompat.R.attr.colorPrimary),
@@ -2109,6 +2110,12 @@ class MessageAdapter(
             startDownload()
         }
 
+        binding.downloadProgressBar.setOnClickListener {
+            autoDownloadViews?.cancelDownload(binding.root)
+            viewOperations.cancel(binding.downloadButton)
+            updateUiForNotCached()
+        }
+
         autoDownloadViews?.bind(binding.root, attachment) { state ->
             binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
             when (state) {
@@ -2118,9 +2125,9 @@ class MessageAdapter(
                 }
                 is AttachmentDownloadState.Downloading -> {
                     updateUiForDownloading()
-                    binding.downloadProgressBar.progress = state.progress
                     binding.downloadProgressBar.isIndeterminate = state.progress == 0
-                    binding.downloadProgressBar.contentDescription = context.getString(R.string.cd_auto_download_progress, state.progress)
+                    binding.downloadProgressBar.progress = state.progress
+                    binding.downloadProgressBar.stateDescription = context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
                 AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> updateUiForNotCached()
             }
@@ -2263,14 +2270,14 @@ class MessageAdapter(
                 imageView = binding.videoThumbnail,
                 fileId = thumbnailFileId.ifBlank { fileId },
                 getUrlCallback = { thumbnailUrl },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.icon_image) }
+                onError = { binding.videoThumbnail.setImageResource(R.drawable.bg_media_placeholder) }
             )
         } else if (thumbnailFileId.isNotBlank()) {
             ImageLoadHelper.loadByFileId(
                 imageView = binding.videoThumbnail,
                 fileId = thumbnailFileId,
                 getUrlCallback = { attachmentLoader.url(thumbnailFileId) },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.icon_image) }
+                onError = { binding.videoThumbnail.setImageResource(R.drawable.bg_media_placeholder) }
             )
         }
 
@@ -2285,12 +2292,23 @@ class MessageAdapter(
         }
 
         // Download button
+        binding.videoDownloadProgress.setOnClickListener {
+            viewOperations.cancel(binding.root)
+            binding.videoDownloadProgress.visibility = View.GONE
+            binding.videoDownloadButton.visibility = View.VISIBLE
+        }
         binding.videoDownloadButton.setOnClickListener {
+            binding.videoDownloadProgress.isIndeterminate = true
             binding.videoDownloadButton.visibility = View.GONE
             binding.videoDownloadProgress.visibility = View.VISIBLE
 
             viewOperations.launch(binding.root) {
-                val file = attachmentLoader.download(fileId) { _ -> }
+                val file = attachmentLoader.download(fileId) { value ->
+                    binding.videoDownloadProgress.post {
+                        binding.videoDownloadProgress.isIndeterminate = value == 0
+                        binding.videoDownloadProgress.progress = value
+                    }
+                }
                 binding.videoDownloadProgress.visibility = View.GONE
                 if (file != null) {
                     binding.videoPlayButton.alpha = 1f
@@ -2389,15 +2407,21 @@ class MessageAdapter(
             }
         }
 
+        binding.docDownloadProgress.setOnClickListener {
+            autoDownloadViews?.cancelDownload(binding.root)
+            viewOperations.cancel(binding.docDownloadButton)
+            updateUiForNotCached()
+        }
+
         autoDownloadViews?.bind(binding.root, attachment) { state ->
             binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
             when (state) {
                 is AttachmentDownloadState.Cached -> updateUiForCached()
                 is AttachmentDownloadState.Downloading -> {
                     updateUiForDownloading()
-                    binding.docDownloadProgress.progress = state.progress
                     binding.docDownloadProgress.isIndeterminate = state.progress == 0
-                    binding.docDownloadProgress.contentDescription = context.getString(R.string.cd_auto_download_progress, state.progress)
+                    binding.docDownloadProgress.progress = state.progress
+                    binding.docDownloadProgress.stateDescription = context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
                 AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> updateUiForNotCached()
             }
@@ -2437,7 +2461,6 @@ class MessageAdapter(
         binding.docDownloadButton.imageTintList = containerCsl
         binding.docFileName.setTextColor(onContainer)
         binding.docFileSize.setTextColor(resolveOnPrimaryContainerVariantColor(context))
-        binding.docDownloadProgress.setIndicatorColor(onContainer)
         binding.docMenuButton.imageTintList = onContainerCsl
         binding.outgoingUploadProgress.setIndicatorColor(onContainer)
     }

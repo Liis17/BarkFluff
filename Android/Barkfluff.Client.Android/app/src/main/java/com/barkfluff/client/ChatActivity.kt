@@ -972,7 +972,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     updateScrollToBottomButton()
                 }
 
-                binding.loadingProgress.visibility = if (state.isLoading) View.VISIBLE else View.GONE
 
                 // Reply / Edit
                 if (previousState?.selection != state.selection) {
@@ -1238,7 +1237,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     // recyclerview не оказывались под статус-баром / жестовой навигацией.
     private fun setupWindowInsets() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.isNavigationBarContrastEnforced = false
+        binding.messagesRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    WindowInsetsControllerCompat(window, recyclerView).hide(WindowInsetsCompat.Type.ime())
+                }
+            }
+        })
 
+        val surface = getColor(R.color.profile_settings_background)
+        binding.chatStatusScrim.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(surface, androidx.core.graphics.ColorUtils.setAlphaComponent(surface, 190), surface and 0x00FFFFFF)
+        )
         val headerBasePaddingTop = binding.chatHeaderBar.paddingTop
         val selectionBasePaddingTop = binding.selectionToolbar.paddingTop
 
@@ -1287,7 +1299,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             val bottomInset = maxOf(bars.bottom, ime.bottom)
             lastBottomInset = bottomInset
 
-            // Статус-бар резервирует сама шапка — лента начинается уже под ней.
+            binding.chatStatusScrim.updateLayoutParams { height = bars.top + bars.top / 3 }
+            binding.chatStatusScrim.visibility = if (bars.top > 0) View.VISIBLE else View.GONE
             binding.chatHeaderBar.updatePadding(top = headerBasePaddingTop + bars.top)
             // Панель режима выделения подменяет шапку и должна так же не залезать под статус-бар.
             binding.selectionToolbar.updatePadding(top = selectionBasePaddingTop + bars.top)
@@ -1308,14 +1321,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
 
         // Лента edge-to-edge уходит под шапку и статус-бар: верхний отступ ленты
-        // и область блюр-копии обоев следуют за текущей высотой шапки
+        // следует за текущей высотой шапки
         // (инсеты статус-бара, сжатие шапки в компакт-режиме при прокрутке).
         fun updateTimelinePadding() {
             val headerBottom = binding.chatHeaderBar.bottom
             val bannerHeight = if (binding.offlineBanner.visibility == View.VISIBLE) binding.offlineBanner.height else 0
             binding.messagesRecyclerView.updatePadding(top = recyclerBasePaddingTop + headerBottom + bannerHeight)
-            binding.chatHeaderBlurImage.clipBounds =
-                android.graphics.Rect(0, 0, binding.chatHeaderBlurImage.width, headerBottom)
         }
         val updateOnLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTimelinePadding() }
         binding.chatHeaderBar.addOnLayoutChangeListener(updateOnLayout)
@@ -1646,12 +1657,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (fileId.isBlank()) {
             binding.chatDimOverlay.visibility = View.GONE
             binding.chatBackgroundImage.visibility = View.GONE
-            binding.chatHeaderBlurImage.visibility = View.GONE
-            binding.chatHeaderBar.setBackgroundColor(
-                com.google.android.material.color.MaterialColors.getColor(
-                    binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
-                )
-            )
             return
         }
 
@@ -1659,18 +1664,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.chatBackgroundImage.visibility = View.VISIBLE
         val crop = globalParam.chatBackgroundCrop(fileId)
         binding.chatBackgroundImage.crop = crop
-        binding.chatHeaderBlurImage.crop = crop
-        val surfaceColor = com.google.android.material.color.MaterialColors.getColor(
-            binding.chatHeaderBar, com.google.android.material.R.attr.colorSurfaceContainer
-        )
-        val headerColor = android.graphics.Color.argb(
-            (255 * 0.9f).toInt(),
-            android.graphics.Color.red(surfaceColor),
-            android.graphics.Color.green(surfaceColor),
-            android.graphics.Color.blue(surfaceColor)
-        )
-        binding.chatHeaderBar.setBackgroundColor(headerColor)
-        binding.chatHeaderBlurImage.visibility = View.VISIBLE
         val applyBlur = globalParam.chatBackgroundBlur
         val mediaScopeId = FileCache.currentScopeId()
         val writeToken = FileCache.captureWriteToken(fileId, mediaScopeId)
@@ -1681,7 +1674,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             if (cachedFile != null && cachedFile.exists()) {
                 if (loadVersion == chatBackgroundLoadVersion) {
                     applyBackgroundFromFile(cachedFile, applyBlur, loadVersion)
-                    applyHeaderBlur(cachedFile, loadVersion)
                 }
                 return@launch
             }
@@ -1692,8 +1684,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
             if (loadVersion != chatBackgroundLoadVersion) return@launch
             if (mediaScopeId == null || FileCache.currentScopeId() != mediaScopeId) return@launch
-
-            applyHeaderBlur(url, loadVersion)
 
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 // API 31+: загружаем через Coil, blur через RenderEffect
@@ -1763,41 +1753,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 20f, 20f, android.graphics.Shader.TileMode.CLAMP
             ) else null
         )
-    }
-
-    /**
-     * Блюр-копия обоев для подложки шапки (chatHeaderBlurImage), обрезаемая
-     * clipBounds'ом до высоты шапки. Блюрится всегда — независимо от настройки
-     * chatBackgroundBlur основного фона: на API 31+ через RenderEffect,
-     * на старых устройствах через ScriptIntrinsicBlur по bitmap.
-     */
-    private fun applyHeaderBlur(source: Any, loadVersion: Int) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            binding.chatHeaderBlurImage.load(source, AvatarLoader.getImageLoader(this)) {
-                listener(onSuccess = { _, _ ->
-                    if (loadVersion == chatBackgroundLoadVersion) {
-                        binding.chatHeaderBlurImage.setRenderEffect(
-                            android.graphics.RenderEffect.createBlurEffect(
-                                20f, 20f, android.graphics.Shader.TileMode.CLAMP
-                            )
-                        )
-                    }
-                })
-            }
-        } else {
-            lifecycleScope.launch {
-                val bitmap = withContext(Dispatchers.IO) {
-                    when (source) {
-                        is java.io.File -> android.graphics.BitmapFactory.decodeFile(source.absolutePath)
-                        is String -> loadBitmapFromUrl(source)
-                        else -> null
-                    }
-                }
-                if (bitmap != null && loadVersion == chatBackgroundLoadVersion) {
-                    binding.chatHeaderBlurImage.setImageBitmap(blurBitmapLegacy(bitmap))
-                }
-            }
-        }
     }
 
     private fun loadBitmapFromUrl(url: String): android.graphics.Bitmap? {

@@ -24,26 +24,7 @@
         app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ═══════════════════════════════════════════
-         БЛЮР-КОПИЯ ОБОЕВ под шапкой: на весь экран
-         (чтобы centerCrop совпадал с фоном), в рантайме
-         обрезается clipBounds'ом до высоты шапки.
-         Лента сообщений скроллится ПОВЕРХ неё, под шапкой.
-         ═══════════════════════════════════════════ -->
-    <com.barkfluff.client.view.ChatBackgroundImageView
-        android:id="@+id/chatHeaderBlurImage"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:contentDescription="@null"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:visibility="gone"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <!-- ═══════════════════════════════════════════
-         ОВЕРЛЕЙ ЗАТЕНЕНИЯ ФОНА — поверх обеих копий фона, под контентом
+         ОВЕРЛЕЙ ЗАТЕНЕНИЯ ФОНА — поверх обоев, под контентом
          ═══════════════════════════════════════════ -->
     <View
         android:id="@+id/chatDimOverlay"
@@ -90,11 +71,17 @@
 
     <!-- ═══════════════════════════════════════════
          ВЕРХНЯЯ ПАНЕЛЬ: [←] [Аватар + имя | статус] [☎] [⋯]
-         Имя уменьшается, а статус скрывается при прокрутке в историю сообщений.
-         Сама панель прозрачна — вместо сплошной подложки на всю ширину
-         каждый блок (back, инфо, действия) получает свой скруглённый чип-фон
-         (setupChatBackground), между блоками виден блюр обоев (Telegram-style).
+         Между блоками видна лента сообщений.
          ═══════════════════════════════════════════ -->
+    <View
+        android:id="@+id/chatStatusScrim"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <LinearLayout
         android:id="@+id/chatHeaderBar"
         android:layout_width="0dp"
@@ -102,7 +89,7 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
+        android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
         android:paddingBottom="8dp"
@@ -114,7 +101,7 @@
             android:id="@+id/btnBack"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:foreground="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_back"
             android:padding="12dp"
@@ -129,7 +116,7 @@
             android:layout_weight="1"
             android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:foreground="?attr/selectableItemBackground"
             android:clickable="true"
             android:focusable="true"
@@ -243,7 +230,7 @@
             android:id="@+id/headerActionsCluster"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@null"
+            android:background="@drawable/bg_chat_header_group"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -452,19 +439,6 @@
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
-
-    <!-- Индикатор загрузки сообщений -->
-    <com.google.android.material.loadingindicator.LoadingIndicator
-        android:id="@+id/loadingProgress"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:visibility="gone"
-        app:indicatorSize="24dp"
-        app:containerWidth="32dp"
-        app:containerHeight="32dp"
-        app:layout_constraintTop_toTopOf="@id/messagesRecyclerView"
-        app:layout_constraintStart_toStartOf="@id/messagesRecyclerView"
-        app:layout_constraintEnd_toEndOf="@id/messagesRecyclerView" />
 
     <!-- Кнопка прокрутки вниз — закреплена над панелью reply, которая в свою очередь
          якорится к attachmentPreviewBar → inputRowBarrier. Это создаёт цепочку gone-fallback:

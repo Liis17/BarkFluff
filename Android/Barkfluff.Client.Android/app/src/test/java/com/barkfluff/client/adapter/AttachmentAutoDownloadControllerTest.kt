@@ -45,6 +45,26 @@ class AttachmentAutoDownloadControllerTest {
     }
 
     @Test
+    fun `user cancellation stops shared transfer without an immediate retry`() = runTest {
+        val downloads = Downloads()
+        val controller = AttachmentAutoDownloadController(downloads.loader, this)
+        controller.update(AutoDownloadSettings(), AutoDownloadNetwork.OTHER)
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        val first = controller.bind(attachment()) { states.add(it) }
+        first.setVisible(true)
+        controller.bind(attachment()) {}.setVisible(true)
+        runCurrent()
+        first.cancelDownload()
+        runCurrent()
+        controller.refresh()
+        runCurrent()
+        assertEquals(listOf("photo"), downloads.cancelled)
+        assertEquals(1, downloads.requests.size)
+        assertEquals(AttachmentDownloadState.Waiting, states.last())
+    }
+
+    @Test
     fun `only a visible attachment can start and duplicate bindings share the result`() = runTest {
         val result = CompletableDeferred<File?>()
         var requests = 0

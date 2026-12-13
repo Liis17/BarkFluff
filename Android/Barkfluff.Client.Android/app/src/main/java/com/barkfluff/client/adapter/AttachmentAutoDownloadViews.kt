@@ -75,6 +75,10 @@ class AttachmentAutoDownloadViews(
         views.keys.filter { it === root || isDescendant(it, root) }.forEach(::remove)
     }
 
+    fun cancelDownload(view: View) {
+        views[view]?.cancelDownload()
+    }
+
     fun setManualDownloading(view: View, value: Boolean) {
         views[view]?.setManualDownloading(value)
     }

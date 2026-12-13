@@ -1,0 +1,22 @@
+<resources>
+    <style name="TransferRing" parent="Widget.Material3.CircularProgressIndicator">
+        <item name="indicatorSize">40dp</item>
+        <item name="indicatorInset">4dp</item>
+        <item name="trackThickness">3dp</item>
+        <item name="trackCornerRadius">2dp</item>
+        <item name="waveAmplitude">2dp</item>
+        <item name="wavelength">14dp</item>
+        <item name="indicatorColor">?attr/colorPrimary</item>
+        <item name="trackColor">?attr/colorSurfaceVariant</item>
+    </style>
+    <style name="TransferRing.Download">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:visibility">gone</item>
+        <item name="android:contentDescription">@string/btn_cancel</item>
+        <item name="android:background">@drawable/bg_transfer</item>
+        <item name="android:foreground">@drawable/transfer_cancel</item>
+        <item name="android:foregroundTint">?attr/colorPrimary</item>
+    </style>
+</resources>

@@ -133,7 +133,9 @@ class AttachmentPreviewAdapter(
             val attachment = item.attachment
             val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
             binding.previewImageView.visibility = View.VISIBLE
-            binding.previewImageView.setImageResource(R.drawable.icon_image)
+            binding.previewImageView.setRenderEffect(null)
+            binding.previewImageView.setImageResource(R.drawable.bg_media_placeholder)
+            binding.galleryDownloadProgress.setOnClickListener { autoDownloadViews?.cancelDownload(binding.root) }
             binding.fileIconContainer.visibility = View.GONE
             binding.videoIndicator.visibility = if (isVideo) View.VISIBLE else View.GONE
             binding.galleryDownloadIcon.visibility = View.VISIBLE
@@ -165,8 +167,8 @@ class AttachmentPreviewAdapter(
                         is AttachmentDownloadState.Downloading -> {
                             binding.galleryDownloadIcon.visibility = View.GONE
                             binding.galleryDownloadProgress.visibility = View.VISIBLE
-                            binding.galleryDownloadProgress.progress = state.progress
                             binding.galleryDownloadProgress.isIndeterminate = state.progress == 0
+                            binding.galleryDownloadProgress.progress = state.progress
                             binding.root.stateDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
                         }
                         AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> {
@@ -203,13 +205,14 @@ class AttachmentPreviewAdapter(
                 binding.fileSizeTextView.visibility = View.GONE
             }
 
+            binding.galleryFileProgress.setOnClickListener { autoDownloadViews?.cancelDownload(binding.root) }
             autoDownloadViews?.bind(binding.root, attachment) { state ->
                 binding.galleryFileProgress.visibility = if (state is AttachmentDownloadState.Downloading) View.VISIBLE else View.GONE
                 binding.galleryFileDownloadIcon.visibility = if (state == AttachmentDownloadState.Waiting || state == AttachmentDownloadState.Failed) View.VISIBLE else View.GONE
                 if (state is AttachmentDownloadState.Downloading) {
-                    binding.galleryFileProgress.progress = state.progress
                     binding.galleryFileProgress.isIndeterminate = state.progress == 0
-                    binding.galleryFileProgress.contentDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
+                    binding.galleryFileProgress.progress = state.progress
+                    binding.galleryFileProgress.stateDescription = binding.root.context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
                 binding.root.stateDescription = binding.root.context.getString(when (state) {
                     is AttachmentDownloadState.Cached -> R.string.cd_open_file
@@ -271,7 +274,7 @@ class AttachmentPreviewAdapter(
                 binding.galleryVoiceProgress.isIndeterminate = manualDownloading || (downloadState as? AttachmentDownloadState.Downloading)?.progress == 0
                 if (downloadState is AttachmentDownloadState.Downloading && !manualDownloading) {
                     binding.galleryVoiceProgress.progress = (downloadState as AttachmentDownloadState.Downloading).progress
-                    binding.galleryVoiceProgress.contentDescription = context.getString(R.string.cd_auto_download_progress, (downloadState as AttachmentDownloadState.Downloading).progress)
+                    binding.galleryVoiceProgress.stateDescription = context.getString(R.string.cd_auto_download_progress, (downloadState as AttachmentDownloadState.Downloading).progress)
                 }
                 binding.playButton.isEnabled = !downloading
                 binding.playIcon.visibility = if (downloading) View.INVISIBLE else View.VISIBLE
@@ -320,6 +323,12 @@ class AttachmentPreviewAdapter(
                 render(playback.state.value)
             }
             viewOperations.launch(binding.root) { playback.state.collect(::render) }
+            binding.galleryVoiceProgress.setOnClickListener {
+                autoDownloadViews?.cancelDownload(binding.root)
+                viewOperations.cancel(binding.playButton)
+                manualDownloading = false
+                render(playback.state.value)
+            }
             binding.playButton.setOnClickListener {
                 val state = playback.state.value
                 if (state.track?.fileId == fileId) {
