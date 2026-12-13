@@ -16,7 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.barkfluff.client.adapter.DeviceAdapter
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.databinding.ActivityDevicesBinding
-import com.barkfluff.client.databinding.BottomSheetDeviceDetailsBinding
+import com.barkfluff.client.databinding.DialogDeviceDetailsBinding
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.domain.model.SessionData
@@ -29,7 +29,6 @@ import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.utils.LogoutHelper
 import com.barkfluff.client.utils.showImeAware
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -115,7 +114,7 @@ class DevicesActivity : AppCompatActivity() {
 
     private fun setupRecyclerView() {
         deviceAdapter = DeviceAdapter { session ->
-            showDeviceDetailsBottomSheet(session)
+            showDeviceDetails(session)
         }
 
         binding.recyclerDevices.apply {
@@ -127,7 +126,7 @@ class DevicesActivity : AppCompatActivity() {
         // Обработчик клика на текущее устройство
         binding.cardCurrentDevice.setOnClickListener {
             val currentSession = allSessions.find { it.deviceId == globalParam.deviceId }
-            currentSession?.let { showDeviceDetailsBottomSheet(it) }
+            currentSession?.let { showDeviceDetails(it) }
         }
     }
 
@@ -200,42 +199,41 @@ class DevicesActivity : AppCompatActivity() {
         deviceAdapter.submitList(otherSessions)
     }
 
-    private fun showDeviceDetailsBottomSheet(session: SessionData) {
-        val bottomSheet = BottomSheetDialog(this)
-        val sheetBinding = BottomSheetDeviceDetailsBinding.inflate(layoutInflater)
-        bottomSheet.setContentView(sheetBinding.root)
+    private fun showDeviceDetails(session: SessionData) {
+        val detailsBinding = DialogDeviceDetailsBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(this).setView(detailsBinding.root).create()
 
         // Отображаем имена устройства
         if (session.customName.isNotEmpty()) {
             // Есть кастомное имя - показываем его в заголовке, оригинальное ниже
-            sheetBinding.textDeviceTitle.text = session.customName
-            sheetBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
-            sheetBinding.textDeviceOriginalName.text = session.originalName
-            sheetBinding.textDeviceOriginalName.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceTitle.text = session.customName
+            detailsBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceOriginalName.text = session.originalName
+            detailsBinding.textDeviceOriginalName.visibility = android.view.View.VISIBLE
         } else {
             // Нет кастомного имени - показываем только оригинальное в заголовке
-            sheetBinding.textDeviceTitle.text = DeviceAdapter.displayName(this, session)
-            sheetBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
-            sheetBinding.textDeviceOriginalName.visibility = android.view.View.GONE
+            detailsBinding.textDeviceTitle.text = DeviceAdapter.displayName(this, session)
+            detailsBinding.textDeviceTitle.visibility = android.view.View.VISIBLE
+            detailsBinding.textDeviceOriginalName.visibility = android.view.View.GONE
         }
 
-        sheetBinding.textAppName.text = session.appName
-        sheetBinding.textOS.text = session.os
-        sheetBinding.textLocation.text = session.location.ifEmpty { getString(R.string.device_unknown) }
-        sheetBinding.textDeviceId.text = session.deviceId
+        detailsBinding.textAppName.text = session.appName
+        detailsBinding.textOS.text = session.os
+        detailsBinding.textLocation.text = session.location.ifEmpty { getString(R.string.device_unknown) }
+        detailsBinding.textDeviceId.text = session.deviceId
 
         // Кнопка переименования доступна для всех устройств
-        sheetBinding.buttonRename.setOnClickListener {
-            bottomSheet.dismiss()
+        detailsBinding.buttonRename.setOnClickListener {
+            dialog.dismiss()
             showRenameDeviceDialog(session)
         }
 
-        sheetBinding.buttonTerminate.setOnClickListener {
-            bottomSheet.dismiss()
+        detailsBinding.buttonTerminate.setOnClickListener {
+            dialog.dismiss()
             showRemoveSessionDialog(session)
         }
 
-        bottomSheet.show()
+        dialog.show()
     }
 
     private fun showRenameDeviceDialog(session: SessionData, restoredDraft: String? = null) {

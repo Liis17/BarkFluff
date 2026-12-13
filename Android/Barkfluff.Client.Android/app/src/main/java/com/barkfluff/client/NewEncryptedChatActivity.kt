@@ -19,7 +19,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -344,6 +353,7 @@ private fun NewEncryptedChatScreen(
 ) {
     Scaffold(
         containerColor = searchBackgroundColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = {
@@ -452,10 +462,15 @@ private fun ChatParameters(
         (!isPrivate || passphrase.length >= MIN_PASSPHRASE_LENGTH)
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraLarge)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SearchAvatar(
                 fileId = if (accountActive) user.displayAvatarFileId else null,
                 displayName = user.displayFullName,
@@ -487,7 +502,12 @@ private fun ChatParameters(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            TextField(
+                shape = MaterialTheme.shapes.large,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
                 value = passphrase,
                 onValueChange = onPassphraseChange,
                 label = { Text(stringResource(R.string.private_chat_password_hint)) },
@@ -496,9 +516,16 @@ private fun ChatParameters(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberKey, onCheckedChange = { rememberKey = it })
-                Text(stringResource(R.string.private_chat_remember_password))
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large)
+                    .toggleable(rememberKey, enabled = !creating, role = Role.Switch) { rememberKey = it }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.private_chat_remember_password), Modifier.weight(1f))
+                Switch(checked = rememberKey, onCheckedChange = null, enabled = !creating)
             }
         } else {
             Text(

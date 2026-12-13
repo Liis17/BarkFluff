@@ -1707,7 +1707,8 @@
         <item>Links</item>
         <item>Ton</item>
     </string-array>
-    <string name="testing_technical_info">Mehr technische Informationen</string>
+    <string name="testing_technical_info">Mehr Informationen</string>
+    <string name="testing_technical_info_subtitle">Weitere technische Informationen zur App und zum Gerät</string>
     <string name="about_system_build">System-Build</string>
     <string name="about_ram_used">Belegter RAM</string>
     <string name="about_network">Netzwerk</string>

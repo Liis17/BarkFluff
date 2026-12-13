@@ -1710,7 +1710,8 @@
         <item>Enlaces</item>
         <item>Sonido</item>
     </string-array>
-    <string name="testing_technical_info">Más información técnica</string>
+    <string name="testing_technical_info">Más información</string>
+    <string name="testing_technical_info_subtitle">Más información técnica sobre la aplicación y el dispositivo</string>
     <string name="about_system_build">Compilación</string>
     <string name="about_ram_used">RAM en uso</string>
     <string name="about_network">Red</string>

@@ -1706,7 +1706,8 @@
         <item>Links</item>
         <item>Sound</item>
     </string-array>
-    <string name="testing_technical_info">More technical information</string>
+    <string name="testing_technical_info">More information</string>
+    <string name="testing_technical_info_subtitle">More technical information about the app and device</string>
     <string name="about_system_build">System build</string>
     <string name="about_ram_used">RAM in use</string>
     <string name="about_network">Network</string>

@@ -356,7 +356,7 @@
 
     <!-- Encrypted / private chat -->
     <string name="private_chat_title">Приватный чат</string>
-    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Сообщите passphrase собеседнику в безопасном канале</string>
+    <string name="encrypted_chat_passphrase_helper">Минимум 6 символов. Передайте пароль собеседнику по защищённому каналу</string>
     <string name="hint_encrypted_message">Зашифрованное сообщение</string>
     <string name="hint_secret_message">Секретное сообщение</string>
 
@@ -1758,7 +1758,8 @@
         <item>Ссылки</item>
         <item>Звук</item>
     </string-array>
-    <string name="testing_technical_info">Больше технической информации</string>
+    <string name="testing_technical_info">Больше информации</string>
+    <string name="testing_technical_info_subtitle">Больше технической информации о приложении и устройстве</string>
     <string name="about_system_build">Сборка системы</string>
     <string name="about_ram_used">Занято ОЗУ</string>
     <string name="about_network">Сеть</string>
