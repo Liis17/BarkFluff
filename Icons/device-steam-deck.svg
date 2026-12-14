@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<title>Steam Deck</title>
+<path d="M4.15 6.15h15.7c1.75 0 2.9 1.1 3 2.65l.25 5.5c.1 1.85-.8 3.65-2.65 3.65-.95 0-1.5-.55-2.35-.55H5.9c-.85 0-1.4.55-2.35.55C1.7 17.95.8 16.15.9 14.3l.25-5.5c.1-1.55 1.25-2.65 3-2.65Z" stroke-width="1.35"/>
+<rect x="7.15" y="8.05" width="9.7" height="7.45" rx=".45" stroke-width="1.05"/>
+<g fill="currentColor" stroke="none">
+<circle cx="5.57" cy="9.65" r=".83"/><circle cx="18.43" cy="9.65" r=".83"/>
+<path d="M2.63 10.05h.69v.68H4v.69h-.68v.68h-.69v-.68h-.68v-.69h.68z"/>
+<circle cx="21.02" cy="10.12" r=".45"/><circle cx="21.02" cy="12.03" r=".45"/>
+<circle cx="20.07" cy="11.08" r=".45"/><circle cx="21.97" cy="11.08" r=".45"/>
+</g>
+<rect x="3.75" y="13" width="2.35" height="2.35" rx=".33" stroke-width=".86"/>
+<rect x="17.9" y="13" width="2.35" height="2.35" rx=".33" stroke-width=".86"/>
+</svg>

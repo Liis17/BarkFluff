@@ -1310,6 +1310,7 @@
         var isCurrent = s.deviceId && currentDeviceId && s.deviceId === currentDeviceId;
         var item = document.createElement('div');
         item.className = 'session-item' + (isCurrent ? ' current' : '');
+        item.appendChild(BF.icons.element(BF.device.iconFor(s), 'session-icon'));
 
         var info = document.createElement('div');
         info.className = 'session-info';
