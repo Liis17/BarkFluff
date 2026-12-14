@@ -47,9 +47,9 @@ class DeviceIconTest {
         assertIcon(R.drawable.icon_device_macbook_pro, session("MacBook Pro", "macOS 26.0.0", "BarkFluff macOS"))
         assertIcon(R.drawable.icon_device_mac_mini, session("Mac mini", "macOS 26.0.0", "BarkFluff macOS"))
         assertIcon(R.drawable.icon_default_macbook, session("Mac", "macOS 26.0.0", "BarkFluff macOS"))
-        assertIcon(R.drawable.icon_device_windows_laptop, session("LAPTOP-4F2K9", "Windows 11", "BarkFluff Desktop"))
-        assertIcon(R.drawable.icon_device_desktop, session("DESKTOP-7QH1A", "Windows 11", "BarkFluff Desktop"))
-        assertIcon(R.drawable.icon_device_steam_deck, session("steamdeck", "SteamOS 3.6", "BarkFluff Desktop"))
+        assertIcon(R.drawable.icon_device_windows_laptop, session("LAPTOP-4F2K9", "Windows 11", "BarkFluff"))
+        assertIcon(R.drawable.icon_device_desktop, session("DESKTOP-7QH1A", "Windows 11", "BarkFluff"))
+        assertIcon(R.drawable.icon_device_steam_deck, session("steamdeck", "SteamOS 3.6", "BarkFluff"))
     }
 
     @Test

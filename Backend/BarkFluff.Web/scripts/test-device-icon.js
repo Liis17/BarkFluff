@@ -44,9 +44,9 @@ assert.equal(icon('iPhone', 'iOS 26.2.0', 'BarkFluff iOS', 'iPhone 15 Pro'), 'de
 // Компьютеры: модель Mac по имени, ноутбук Windows по имени LAPTOP-XXXX.
 assert.equal(icon('MacBook Pro', 'macOS 26.0.0', 'BarkFluff macOS'), 'device-macbook-pro');
 assert.equal(icon('Mac', 'macOS 26.0.0', 'BarkFluff macOS'), 'default-macbook');
-assert.equal(icon('LAPTOP-4F2K9', 'Windows 11', 'BarkFluff Desktop'), 'device-windows-laptop');
-assert.equal(icon('DESKTOP-7QH1A', 'Windows 11', 'BarkFluff Desktop'), 'device-desktop');
-assert.equal(icon('steamdeck', 'SteamOS 3.6', 'BarkFluff Desktop'), 'device-steam-deck');
+assert.equal(icon('LAPTOP-4F2K9', 'Windows 11', 'BarkFluff'), 'device-windows-laptop');
+assert.equal(icon('DESKTOP-7QH1A', 'Windows 11', 'BarkFluff'), 'device-desktop');
+assert.equal(icon('steamdeck', 'SteamOS 3.6', 'BarkFluff'), 'device-steam-deck');
 
 // Веб-сессии: имя браузера вместо имени устройства.
 assert.equal(icon('Chrome', 'Android', 'BarkFluff Web'), 'device-browser-chrome');
