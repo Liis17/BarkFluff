@@ -52,6 +52,7 @@ function harness(indexedDB = new IDBFactory()) {
     const timers = new Map();
     let nextTimer = 0;
     const changes = [];
+    let snapshotCopies = 0;
     const calls = [];
     const streams = [];
     let cache;
@@ -92,7 +93,7 @@ function harness(indexedDB = new IDBFactory()) {
                     chatType: type,
                     highWater: 170,
                     lastFormed: 3,
-                    chunk: record,
+                    chunk: knownHash === record.hash ? { ...record, messages: [] } : record,
                     result: knownHash === record.hash ? 2 : 1
                 })
             );
@@ -108,7 +109,10 @@ function harness(indexedDB = new IDBFactory()) {
         window,
         URL,
         IDBKeyRange,
-        structuredClone,
+        structuredClone(value) {
+            if (value && value.chunks) snapshotCopies++;
+            return structuredClone(value);
+        },
         AbortController,
         console,
         setTimeout: (fn, delay) => {
@@ -134,7 +138,18 @@ function harness(indexedDB = new IDBFactory()) {
     function dataForChunk(id) {
         return chunk(id, (id - 1) * 50 + 1, id * 50, 'hash' + id);
     }
-    return { BF, api, calls, changes, streams, timers, indexedDB, cache: () => cache, dataForChunk };
+    return {
+        BF,
+        api,
+        calls,
+        changes,
+        streams,
+        timers,
+        indexedDB,
+        cache: () => cache,
+        dataForChunk,
+        copies: () => snapshotCopies
+    };
 }
 async function snapshot(h, frames, validation = false, chatId = 'chat') {
     await h.cache().load(chatId, 0);
@@ -169,6 +184,32 @@ function emptyBatch(stream) {
     stream.onFrame({ allComplete: true });
 }
 async function main() {
+    const replies = harness();
+    await replies.cache().save('chat', 0, {
+        scopeId: 'scope',
+        revision: 1,
+        meta: { lastFormed: 3, highWater: 171 },
+        chunks: [replies.dataForChunk(1), chunk(0, 151, 171, 'tail')]
+    });
+    const visible = Array.from({ length: 20 }, (_, i) => message(152 + i, { replyToMessageId: message(151).id }));
+    const before = replies.copies();
+    await replies.BF.history.refreshVisible('chat', 0, visible);
+    assert.equal(replies.copies() - before, 1, 'repeated replies share one history snapshot');
+    assert.equal(replies.calls.length, 0, 'the tail is not validated as a formed chunk');
+    await replies.BF.history.stop(false);
+    const reopened = harness(replies.indexedDB);
+    await reopened.cache().load('chat', 0, [0]);
+    await reopened.BF.history.refreshVisible('chat', 0, [
+        message(151, { replyToMessageId: message(10).id }),
+        message(152, { replyToMessageId: message(10).id })
+    ]);
+    assert.deepEqual(
+        reopened.calls.map((call) => call.chunkId),
+        [1],
+        'the position index locates a cold reply once'
+    );
+    await reopened.BF.history.stop(false);
+
     const h = harness();
     await snapshot(h, [
         frame({ chunk: chunk(1, 1, 50, 'one') }),

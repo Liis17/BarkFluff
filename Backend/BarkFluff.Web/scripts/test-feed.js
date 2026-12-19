@@ -713,6 +713,18 @@ async function main() {
         assert.equal(h.area.scrollTop, 1234);
     });
 
+    await test('grouping respects local midnight even with identical display labels', async function () {
+        var h = createHarness(3);
+        var midnight = new Date(2024, 0, 1).getTime();
+        h.messages().forEach(function (message, i) {
+            message.senderId = 2;
+            message.sentAt = midnight + (i - 1) * 60000;
+        });
+        await h.BF.feed.render();
+        assert.equal(h.lastOptions(1001).groupedWithPrevious, false);
+        assert.equal(h.lastOptions(1002).groupedWithPrevious, true);
+    });
+
     await test('a message that becomes next to its sender again is regrouped after the delete', async function () {
         var h = createHarness(3);
         await h.BF.feed.render();

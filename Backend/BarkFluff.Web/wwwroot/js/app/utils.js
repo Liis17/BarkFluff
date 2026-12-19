@@ -12,9 +12,23 @@
         return BF.i18n.current();
     }
 
-    function timeOf(d) {
-        return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    function cachedFormatter(options) {
+        var formatter, language, offset;
+        return function (date) {
+            if (Number.isNaN(date.getTime())) return date.toString();
+            var current = locale();
+            var currentOffset = date.getTimezoneOffset();
+            if (!formatter || language !== current || offset !== currentOffset) {
+                formatter = new Intl.DateTimeFormat(current, options);
+                language = current;
+                offset = currentOffset;
+            }
+            return formatter.format(date);
+        };
     }
+
+    var timeOf = cachedFormatter({ hour: '2-digit', minute: '2-digit' });
+    var longDate = cachedFormatter({ day: 'numeric', month: 'long', year: 'numeric' });
 
     function formatTime(ts) {
         if (!ts) return '';
@@ -45,7 +59,7 @@
         var yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
         if (d.toDateString() === yesterday.toDateString()) return BF.i18n.t('date.yesterday');
-        return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+        return longDate(d);
     }
 
     function isRestrictedUser(user) {

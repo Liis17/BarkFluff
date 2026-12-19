@@ -208,11 +208,12 @@
                     removedIdsAtRequest,
                     totalKnownAtRequest
                 );
+                var appended = pageRequest && chatListTotal === filtered.totalCount ? filtered.chats : null;
                 chatListTotal = filtered.totalCount;
                 chatListTotalKnown = true;
                 var fetched = filtered.chats;
                 rememberServerCountedChats(fetched, reset);
-                deps.setChats(reset ? fetched : deps.getChats().concat(fetched));
+                deps.setChats(reset ? fetched : deps.getChats().concat(fetched), appended);
                 deps.getChats().sort(function (a, b) {
                     var bt = (b.lastMessage && b.lastMessage.sentAt) || b.lastActivityAt || 0;
                     var at = (a.lastMessage && a.lastMessage.sentAt) || a.lastActivityAt || 0;

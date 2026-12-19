@@ -10,8 +10,6 @@ using Grpc.Core;
 
 using MediatR;
 
-using Microsoft.Extensions.Caching.Distributed;
-
 using Chat = BarkFluff.Messages.Domain.Chat;
 
 namespace BarkFluff.Messages.Features.ListChats;
@@ -20,21 +18,19 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
 {
     private readonly UserContext _userContext;
     private readonly ChatsStorage _chatsStorage;
-    private readonly ChatCache _chatCache;
     private readonly ChatDraftsStorage _chatDraftsStorage;
     private readonly UsersServerApi.UsersServerApiClient _usersServerApiClient;
     private readonly FilesServerApi.FilesServerApiClient _filesServerApiClient;
     private readonly ChatListStateService _chatListState;
     private readonly ILogger<ListChatsCommandHandler> _logger;
 
-    public ListChatsCommandHandler(UserContext userContext, ChatsStorage chatsStorage, IDistributedCache cache,
-        ChatCache chatCache, ChatDraftsStorage chatDraftsStorage, UsersServerApi.UsersServerApiClient usersServerApiClient, FilesServerApi.FilesServerApiClient filesServerApiClient,
+    public ListChatsCommandHandler(UserContext userContext, ChatsStorage chatsStorage,
+        ChatDraftsStorage chatDraftsStorage, UsersServerApi.UsersServerApiClient usersServerApiClient, FilesServerApi.FilesServerApiClient filesServerApiClient,
         ChatListStateService chatListState,
         ILogger<ListChatsCommandHandler> logger)
     {
         _userContext = userContext;
         _chatsStorage = chatsStorage;
-        _chatCache = chatCache;
         _chatDraftsStorage = chatDraftsStorage;
         _usersServerApiClient = usersServerApiClient;
         _filesServerApiClient = filesServerApiClient;
@@ -120,9 +116,6 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
                         : string.IsNullOrWhiteSpace(user.Username) ? "Пользователь недоступен" : $"@{user.Username}";
                     chat.Picture = user.ProfilePicture;
                 }
-
-                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, chat.Picture ?? string.Empty);
-                await _chatCache.SetChatName(chat.Id, _userContext.UserId, chat.Title ?? "Пользователь недоступен");
             }
         }
 
@@ -156,8 +149,6 @@ public class ListChatsCommandHandler : IRequestHandler<ListChatsCommand, ListCha
 
                 chat.Title = title;
                 chat.Picture = string.Empty;
-                await _chatCache.SetChatName(chat.Id, _userContext.UserId, title);
-                await _chatCache.SetChatImage(chat.Id, _userContext.UserId, string.Empty);
             }
         }
 

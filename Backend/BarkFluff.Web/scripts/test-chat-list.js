@@ -335,7 +335,8 @@ function createHarness(chatCount, restrictedUser) {
         getChats: function () {
             return chats;
         },
-        setChats: function (value) {
+        setChats: function (value, appended) {
+            state.appended = appended;
             chats = value;
         },
         getCurrentChatId: function () {
@@ -696,6 +697,19 @@ async function runAsyncTest(name, fn) {
 }
 
 async function runAsyncTests() {
+    await runAsyncTest('only unchanged totals allow incremental sidebar pages', async function () {
+        var h = createHarness(0);
+        h.setListChats(function (offset) {
+            return Promise.resolve({ chats: [{ id: offset + 1, title: 'Chat' }], totalCount: offset < 2 ? 3 : 4 });
+        });
+        await h.BF.chatList.load(true);
+        assert.ok(!h.state.appended);
+        await h.BF.chatList.load();
+        assert.deepEqual(Array.from(h.state.appended, (chat) => chat.id), [2]);
+        await h.BF.chatList.load();
+        assert.ok(!h.state.appended);
+    });
+
     await runAsyncTest('a hidden chat reappears after a fresh catalog contains newer activity', async function () {
         var h = createHarness(1);
         var original = h.chats()[0];
