@@ -100,7 +100,7 @@ function makeModule(name, captured) {
     });
 }
 
-function createHarness() {
+function createHarness(historyModule) {
     const captured = {};
     const listeners = {};
     const elements = new Map();
@@ -152,6 +152,7 @@ function createHarness() {
     modules.forEach(function (name) {
         BF[name] = makeModule(name, captured);
     });
+    if (historyModule) BF.history = historyModule;
     BF.tokens = {
         get: function () {
             return 'test-token';
@@ -346,6 +347,44 @@ async function test(name, fn) {
 const failures = [];
 
 async function main() {
+    await test('paging known chats preserves sidebar precedence without a catalog reload', async function () {
+        const registered = [];
+        let refreshes = 0;
+        let history;
+        const h = createHarness({
+            start: (options) => (history = options),
+            register: (chat) => registered.push(chat.id),
+            refreshCatalog: () => refreshes++
+        });
+        const first = { id: 1, title: 'First' };
+        const second = { id: 2, title: 'Second' };
+        h.captured.chatList.setChats([first]);
+        history.onCatalog(
+            [
+                { id: '2', title: 'Old' },
+                { id: '3', title: 'Third' }
+            ],
+            false
+        );
+        await h.settle();
+        registered.length = 0;
+        h.captured.chatList.setChats([first, second], [second]);
+        assert.equal(refreshes, 1);
+        assert.deepEqual(registered, [2]);
+        const known = h.captured.attention.getChats();
+        assert.deepEqual(
+            Array.from(known, (chat) => chat.title),
+            ['First', 'Second', 'Third']
+        );
+        assert.equal(known[1], second);
+        history.onCatalog([{ id: '2', title: 'New' }], false);
+        await h.settle();
+        assert.equal(second.title, 'New');
+        const unknown = { id: 4 };
+        h.captured.chatList.setChats([first, second, unknown], [unknown]);
+        assert.equal(refreshes, 2);
+    });
+
     await test('main metadata updates preserve an incoming message and sidebar order', async function () {
         const h = createHarness();
         const first = { id: 'first', title: 'First', countUnread: 0, muted: false, lastMessage: null };
