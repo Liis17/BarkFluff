@@ -62,10 +62,18 @@ class CiPlanTests(unittest.TestCase):
                 self.assertEqual(result['backend'], [])
                 self.assertFalse(any(result[client] for client in ('android', 'macos', 'winui', 'builder')))
 
+    def test_legal_documents_only_rebuild_clients_for_packaged_markdown(self):
+        for filename in ('privacy-policy.html', 'terms-of-service.html', 'other.md',
+                         'TERMS_OF_SERVICE.fr.md', 'PRIVACY_POLICY.ru.md'):
+            with self.subTest(filename=filename):
+                paths = ['Backend/Barkfluff.WebServer/html/legal/' + filename]
+                packaged = filename in ('TERMS_OF_SERVICE.fr.md', 'PRIVACY_POLICY.ru.md')
+                self.assertEqual(built('nightly', paths), ['web', 'webserver'] if packaged else ['webserver'])
+                self.assertEqual(plan('nightly', paths)['android'], packaged)
+
     def test_clients_follow_their_sources(self):
         cases = {
             'Android/core/src/Example.kt': {'android'},
-            'Backend/Barkfluff.WebServer/html/legal/terms.md': {'android'},
             'Icons/add.svg': {'android'},
             'Mac/Barkfluff/App.swift': {'macos'},
             'Windows/BarkFluff.Client.Core/Client.cs': {'winui'},
