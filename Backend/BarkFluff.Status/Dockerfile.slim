@@ -1,5 +1,5 @@
 # Standalone-сервис статуса: без Lognara-агента и без общей инфраструктуры ноды (как BFT Proxy).
-FROM alpine:3.22 AS data
+FROM alpine:3.25 AS data
 RUN mkdir -p /data
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled

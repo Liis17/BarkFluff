@@ -6,13 +6,12 @@
 
 ## 1. Подготовить сервер
 
-Выберите окружение (`dev`, `nightly` или `master`) и перейдите в его каталог:
+Сгенерируйте конфигурацию через BarkFluff Builder и перейдите в выбранный каталог развёртывания:
 
 ```bash
-cd Docker/dev/barkfluff
-docker network create barkfluff-network 2>/dev/null || true
-mkdir -p secrets data/postgres
-openssl rand -base64 32 > secrets/setup_token
+cd <deployment-directory>
+docker network create "<DOCKER_NETWORK_NAME from .env>"
+mkdir -p data/postgres
 chmod 600 secrets/setup_token
 ```
 
@@ -28,8 +27,8 @@ host-Nginx задайте `SETUP_PUBLIC_ORIGIN=https://setup.example.com`.
 ## 2. Запустить bootstrap
 
 ```bash
-docker compose -f docker-compose.setup.yml up -d
-docker compose -f docker-compose.setup.yml logs -f settings
+docker compose --project-name barkfluff -f docker-compose.setup.yml up -d
+docker compose --project-name barkfluff -f docker-compose.setup.yml logs -f settings
 ```
 
 `postgres-bootstrap` создаёт только отсутствующие базы `settings`, `identity`, `users`,
@@ -58,7 +57,7 @@ HTTPS-endpoint, SPKI-отпечаток и окна подписи.
 
 ```bash
 docker compose -f docker-compose.setup.yml down
-docker compose -f docker-compose.yml up -d
+bash ./update-all.sh
 ```
 
 Перед запуском основного Compose проверьте host-mounted data directory. Не удаляйте
@@ -67,7 +66,8 @@ docker compose -f docker-compose.yml up -d
 настроены на Settings, поэтому отдельный cutover-override не нужен.
 
 После переключения удалите setup secret и не оставляйте порт `7032` доступным
-напрямую из интернета. Дальнейшие исправления выполняются через AdminPanel.
+напрямую из интернета. Дальнейшие исправления выполняются через AdminPanel. Для записи
+LiteDB в `admindata/` каталог должен быть доступен runtime UID `1654` AdminPanel.
 
 Bootstrap рассчитан на чистую установку. Для существующего стека сначала сделайте
 резервную копию и подготовьте отдельную миграцию: старые строки Configuration и

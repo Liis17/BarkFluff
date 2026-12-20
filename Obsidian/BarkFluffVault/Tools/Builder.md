@@ -4,7 +4,7 @@
 
 ## Источники и защита от дрейфа
 
-- `ComposeGenerator` генерирует Compose; guard-тесты сравнивают его сервисы, environment, mounts и dependencies с `Docker/nightly/barkfluff/docker-compose.yml` и `docker-compose.setup.yml`. Nginx guard-тесты сравнивают маршруты `NginxGenerator` с `Docker/nightly/nginx/`.
+- `ComposeGenerator` генерирует Compose; guard-тесты сравнивают сервисы, environment, mounts и dependencies с baseline-фикстурами `Tests/DeploymentFixtures/nightly/barkfluff/`. AdminPanel в Builder не получает Docker socket, host Compose и `.env`. Nginx guard-тесты сравнивают маршруты `NginxGenerator` с оставшимися рабочими файлами `Docker/nightly/nginx/`.
 - Версия и контрольные суммы Lognara agent, встроенные в `ComposeGenerator`, проверяются относительно `Docker/Lognara/agent/install-agent.sh` и `Docker/Lognara/agent/SHA256SUMS`.
 - `Backend/BarkFluff.Settings/Catalog/NodeSubdomains.cs` подключён в Builder как исходный файл и используется для доменов сайтов nginx. Источники публичных URL и заполнение defaults описаны в [[Backend/Settings]].
 - `Tests/BarkFluff.Builder.Tests/NginxAndTemplateGuardTests.cs` проверяет дрейф compose и nginx; `BuilderCoreTests` — согласованность Lognara agent; `BuilderConfigLoaderTests` — round-trip конфигурации. Подробности CI — в [[Testing]] и `.github/workflows/ci.yml`.
@@ -13,12 +13,12 @@
 
 `BuilderOutputWriter.Write` записывает файлы из своего списка `OwnedFiles` и при повторной генерации удаляет устаревшие файлы только из этого списка. Перед записью UI требует подтверждение для папки без обоих ключей-маркеров `BUILDER_IMAGE_CHANNEL` и `BUILDER_NGINX_MODE`, если найдены `.env`, Compose-файл или другой файл Builder (`nginx/sites/*.conf`, `lognara/*.Dockerfile`, `certs/barkfluff-*.pem`). Пустая папка и каталоги `data/`, `backups/`, `admindata/` сами по себе подтверждения не требуют. Маркеры читаются и из неквотированных `.env` с BOM или CRLF.
 
-- Всегда создаются `.env`, `docker-compose.yml`, `docker-compose.setup.yml`, `secrets/setup_token`, `livekit/livekit.yaml` и `NEXT_STEPS.md`. В `.env` находятся параметры сервисов и секция `BUILDER_*` для повторного открытия конфигурации; spool paths Lognara не задаются через `.env`.
+- Всегда создаются `.env`, `docker-compose.yml`, `docker-compose.setup.yml`, `update-all.sh`, `secrets/setup_token`, `livekit/livekit.yaml` и `NEXT_STEPS.md`. В `.env` находятся параметры сервисов и секция `BUILDER_*` для повторного открытия конфигурации; spool paths Lognara не задаются через `.env`.
 - `NginxGenerator.BuildFiles` добавляет `nginx/sites/*.conf`; `nginx/nginx.conf` создаётся для режима Compose, а `nginx/sites/00-real-ip.conf` — при включённом Cloudflare. В режиме Compose исходные TLS-файлы копируются как `certs/barkfluff-crt.pem` и `certs/barkfluff-key.pem`.
 - Для включённых Lognara-агентов создаётся подмножество `lognara/*.Dockerfile`.
 - Builder не владеет и не удаляет `data/`, `backups/` и `admindata/`; это каталоги постоянных данных, на которые ссылаются Compose-файлы.
 
-Оба Compose-файла имеют проект `barkfluff`. Имена контейнеров `barkfluff-<service>` задаются всем сервисам, кроме 15 сервисов плавного обновления в режимах `Compose` и `ExternalContainer`: у них `container_name` не задаётся, `stop_grace_period` равен 45 с (90 с при включённом Lognara). `admin-panel` в этих режимах получает `Deploy__ZeroDowntime: "true"`; в `Host` и `None` всё как прежде (см. [[Backend/AdminPanel]]). Они подключаются к заранее созданной внешней Docker-сети, имя которой задаётся через `.env`. Если на хосте уже работает Compose-проект `barkfluff`, `docker compose up --remove-orphans` может затронуть его контейнеры; `NEXT_STEPS.md` и UI предупреждают о развёртывании на отдельном хосте.
+Оба Compose-файла имеют проект `barkfluff`. Все сервисы используют стабильные `container_name`; при включённом Lognara агенты получают stop grace period 90 с для завершения и flush. Сервисы подключаются к заранее созданной внешней Docker-сети, имя которой задаётся через `.env`. Если на хосте уже работает Compose-проект `barkfluff`, `update-all.sh` может затронуть его контейнеры; `NEXT_STEPS.md` и UI предупреждают о развёртывании на отдельном хосте.
 
 Порты PostgreSQL, Seq и MinIO, а также Setup привязываются к `127.0.0.1`. Для удалённого доступа требуется SSH-туннель; значения host ports находятся в `.env`.
 
@@ -31,7 +31,7 @@
 | `ExternalContainer` | Сайты для `conf.d` внешнего контейнера; upstream через Docker DNS, пути сертификата и ключа задаются внутри этого контейнера. |
 | `Host` | Сайты для nginx на хосте; upstream — `127.0.0.1`, порты backend привязываются к loopback, пути сертификата и ключа задаются на хосте. |
 
-В режимах `Compose` и `ExternalContainer` сайты резолвят upstream через Docker DNS с `valid=5s`, а сайты сервисов плавного обновления получают connect timeout 2 с.
+В режимах `Compose` и `ExternalContainer` сайты резолвят upstream через Docker DNS с `valid=5s`; сервисные sites сохраняют короткий timeout на установку соединения.
 
 В режимах `Host` и `ExternalContainer` сайты включают `/etc/nginx/conf.d/01-ssl-params.conf`; этот файл нужно установить по указанному пути. При установке проверьте, не объявлены ли уже `default_server` из `00-default.conf` или `map $http_upgrade $connection_upgrade`.
 
@@ -46,10 +46,10 @@ docker network create "<DOCKER_NETWORK_NAME>"
 docker compose -f docker-compose.setup.yml up -d
 # Откройте адрес Setup из NEXT_STEPS.md и введите токен из secrets/setup_token.
 docker compose -f docker-compose.setup.yml down
-docker compose up -d --remove-orphans
+   bash ./update-all.sh
 ```
 
-Если включён Lognara, сгенерированный `NEXT_STEPS.md` добавляет `--build` к командам `up`. При MinIO начальные S3 credentials берутся из `.env`; без MinIO в Setup вводятся credentials внешнего S3.
+При обновлении `update-all.sh` проверяет конфигурацию, загружает актуальные образы, пересобирает buildable Lognara/infra образы с `--pull`, поднимает проект с `--remove-orphans` и показывает `ps --all`. При включённом Lognara шаг сборки использует встроенный зафиксированный агент и проверяет его SHA-256 на этапе Docker build. При MinIO начальные S3 credentials берутся из `.env`; без MinIO в Setup вводятся credentials внешнего S3.
 
 ## Lognara
 
@@ -63,6 +63,6 @@ Lognara Relay общий для ноды и использует именова�
 
 ## Проверки и публикация
 
-`Tests/BarkFluff.Builder.Tests/` — кроссплатформенный проект `net10.0` с проверками модели, генераторов, валидации, записи файлов и round-trip. `BuilderSampleOutputTests` создаёт примеры конфигураций для CI. `ZeroDowntimeBuilderTests` проверяет режимы с `container_name`, `stop_grace_period`, флаг панели, nginx-таймауты и нестандартный `DOCKER_NETWORK_NAME`. `.github/scripts/pr_tests.py` относит `Tools/` и `Tests/BarkFluff.Builder.Tests/` к backend-набору.
+`Tests/BarkFluff.Builder.Tests/` — кроссплатформенный проект `net10.0` с проверками модели, генераторов, валидации, записи файлов и round-trip. `BuilderSampleOutputTests` создаёт примеры конфигураций для CI; `Tests/DeploymentFixtures/` хранит базовые Compose-снимки для guard-проверок и тестов Lognara. Проверки Builder убеждаются, что AdminPanel не получает socket и host-файлы, а `update-all.sh` содержит нужные шаги. `.github/scripts/pr_tests.py` относит `Tools/` и `Tests/BarkFluff.Builder.Tests/` к backend-набору.
 
 `.github/workflows/ci.yml` в PR в `nightly` запускает тесты Builder на Windows и на Ubuntu проверяет `docker compose config`, `nginx -t` и bootstrap PostgreSQL на новой и повторно используемой БД. При push публикует Windows x64 ZIP в self-contained и framework-dependent вариантах; только push в `master` создаёт release `builder-<run_number>-<run_attempt>` с `latest=false`.

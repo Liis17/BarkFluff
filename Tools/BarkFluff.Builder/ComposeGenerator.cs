@@ -71,7 +71,6 @@ public static class ComposeGenerator
         services.Add(App(model, "bots", AppImage("bots", suffix), ["settings", "users", "messages", "files"]));
 
         var admin = App(model, "admin-panel", AppImage("admin-panel", suffix), ["settings", "messages"])
-            .WithProperty("user", "root")
             .WithEnvironment(
                 ("SettingsService__Host", "http://settings:7003"),
                 ("Telegram__BotToken", "${TELEGRAM_BOT_TOKEN}"),
@@ -104,15 +103,9 @@ public static class ComposeGenerator
                 ("Seq__Enabled", model.IncludeSeq ? "true" : "false"),
                 ("Seq__ServerUrl", model.IncludeSeq ? "http://seq:80" : ""),
                 ("Seq__ApiKey", "${SEQ_API_KEY}"))
-            .WithVolumes(
-                "/var/run/docker.sock:/var/run/docker.sock",
-                "./admindata:/app/db",
-                "./docker-compose.yml:/docker-compose.yml:rw",
-                "./.env:/.env:ro");
+            .WithVolumes("./admindata:/app/db");
         if (model.IncludeSeq)
             admin = admin.WithDependency("seq");
-        if (ZeroDowntimeEnabled(model))
-            admin.WithEnvironment(("Deploy__ZeroDowntime", "true"));
         services.Add(admin);
 
         if (model.IncludeSeq)
@@ -271,6 +264,21 @@ public static class ComposeGenerator
         b.AppendLine("  setup_token:");
         b.AppendLine("    file: ./secrets/setup_token");
         return b.ToString();
+    }
+
+    public static string BuildUpdateScript(BuilderModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var script = new StringBuilder("#!/usr/bin/env bash\nset -Eeuo pipefail\n\n");
+        script.AppendLine("root=\"$(cd -- \"$(dirname -- \"${BASH_SOURCE[0]}\")\" && pwd)\"");
+        script.AppendLine("compose=(docker compose --project-name barkfluff --project-directory \"$root\" --env-file \"$root/.env\" -f \"$root/docker-compose.yml\")");
+        script.AppendLine("\"${compose[@]}\" config --quiet");
+        script.AppendLine("\"${compose[@]}\" pull --ignore-buildable");
+        if (model.IncludeLognara)
+            script.AppendLine("\"${compose[@]}\" build --pull");
+        script.AppendLine("\"${compose[@]}\" up -d --remove-orphans");
+        script.AppendLine("\"${compose[@]}\" ps --all");
+        return script.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
     public static string BuildEnv(BuilderModel model)
@@ -446,7 +454,7 @@ webhook:
             : sourcePath;
 
     private static string BuildInfrastructureDockerfile(string baseImage) => $$"""
-FROM --platform=$BUILDPLATFORM alpine:3.22 AS lognara-agent
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS lognara-agent
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates coreutils curl tar
 ARG LOGNARA_AGENT_RELEASE={{LognaraAgentRelease}}
@@ -463,9 +471,9 @@ FROM {{baseImage}}
 COPY --from=lognara-agent --chmod=0755 /usr/local/bin/lognara-agent /usr/local/bin/lognara-agent
 """;
 
-    internal const string LognaraAgentRelease = "agent-20261018-041923-6db0c80dd298";
-    internal const string LognaraAmd64Sha256 = "97f0fd07b9e61500a5d0084616e5a285e3132bc756f12f6aca12bcc4c78492ff";
-    internal const string LognaraArm64Sha256 = "8539aadd71cdd7978687ec8a6c3cb106c82e9efe54693b80b735e6f6110bff83";
+    internal const string LognaraAgentRelease = "agent-20261115-172145-92a3b0e0b39e";
+    internal const string LognaraAmd64Sha256 = "c2ba4807fc26fde0e74a929eff3779a27b1ad0f607cf73935ab5f5bad0897bfb";
+    internal const string LognaraArm64Sha256 = "b5b5e64afc74e9d3bedd1213a14b7a294c39fb192d96e74922e5168af2cb35ea";
 
     public static (string ApiKey, string ApiSecret) GenerateLiveKitCredentials()
     {
@@ -479,17 +487,6 @@ COPY --from=lognara-agent --chmod=0755 /usr/local/bin/lognara-agent /usr/local/b
 
     public static string GenerateSetupToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
-    // Сервисы, для которых панель выполняет плавное обновление: без фиксированного container_name, с паузой на остановку 45 с
-    private static readonly HashSet<string> ZeroDowntimeServices = new(StringComparer.Ordinal)
-    {
-        "beacon", "files", "identity", "messages", "notification", "users", "fast-auth", "updates",
-        "onliner", "federation", "cloud-messaging", "web", "developers", "calls", "bots"
-    };
-
-    // Без Docker DNS nginx не находит кандидата и старый контейнер не может уступить место
-    internal static bool ZeroDowntimeEnabled(BuilderModel model) =>
-        model.NginxMode is NginxMode.Compose or NginxMode.ExternalContainer;
-
     private static ComposeService App(BuilderModel model, string service, string image, string[] dependencies)
     {
         var prefix = service.ToUpperInvariant().Replace('-', '_');
@@ -497,8 +494,6 @@ COPY --from=lognara-agent --chmod=0755 /usr/local/bin/lognara-agent /usr/local/b
         var composeService = ComposeService.New(service, image)
             .WithDependencies(dependencies.Select(x => (x, (string?)null)).ToArray())
             .WithPorts(HostPorts(model, service));
-        if (ZeroDowntimeEnabled(model) && ZeroDowntimeServices.Contains(service))
-            composeService.WithoutContainerName().WithProperty("stop_grace_period", "45s");
         return composeService.WithAgent(model, target);
     }
 
@@ -716,11 +711,8 @@ done
         private string? _healthcheck;
         private string? _buildFile;
         private bool _commonEnvironment;
-        private bool _containerName = true;
 
         public static ComposeService New(string key, string image) => new(key, image);
-
-        public ComposeService WithoutContainerName() { _containerName = false; return this; }
 
         public IEnumerable<string> NamedVolumes => _volumes
             .Select(volume => volume.Split(':', 2)[0])
@@ -760,8 +752,7 @@ done
         {
             b.AppendLine($"  {key}:");
             b.AppendLine($"    image: {_image}");
-            if (_containerName)
-                b.AppendLine($"    container_name: barkfluff-{key}");
+            b.AppendLine($"    container_name: barkfluff-{key}");
             if (_buildFile is not null)
             {
                 b.AppendLine("    build:");
