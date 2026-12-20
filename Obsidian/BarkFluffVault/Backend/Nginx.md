@@ -12,7 +12,7 @@ Parent: [[Architecture]]. Nginx terminates TLS and forwards gRPC, HTTP and WebSo
 - `00-real-ip.conf` доверяет `CF-Connecting-IP` только актуальным IPv4/IPv6 диапазонам Cloudflare; источник и дата проверки указаны в файле. Прямое подключение к origin не может переписать `$remote_addr` поддельным `CF-Connecting-IP`.
 - `01-ssl-params.conf` задаёт TLS 1.2/1.3 и общую пару сертификатов `barkfluff.com` из `/etc/nginx/certs/`. `files2.barkfluff.com` использует этот же include. Содержимое сертификатов и ключей не хранится в Git.
 - `00-rate-limits.conf` объявляет зоны Beacon 5r/s, FastAuth 2r/s и 10 соединений/IP, Federation S2S 30r/s, well-known 5r/s и Identity 10r/s. Well-known зона объявлена, но location для неё в текущем ingress отсутствует.
-- `00-bft-proxy.conf` включает частные карты из `Docker/nightly/nginx/sites/bft-proxy-exit-ips/*.conf` и `Docker/nightly/nginx/sites/bft-proxy-secrets/*.conf`, проверяет real-ip-adjusted Exit IP, секрет и IP клиента. В каждой private map директории `.gitignore` сохраняет `00-empty.conf`, а значения для ручной настройки приведены в `bft-proxy-exit-ips.conf.example` и `bft-proxy-secrets.conf.example`. Невалидное значение `X-BFT-Client-IP`, которое `ngx_http_geo_module` преобразует в `255.255.255.255`, исключено явным правилом; такой адрес не используется как клиентский IP.
+- `00-bft-proxy.conf` включает частные карты из `Docker/nightly/nginx/sites/bft-proxy-exit-ips/*.conf` и `Docker/nightly/nginx/sites/bft-proxy-secrets/*.conf`, проверяет real-ip-adjusted Exit IP, секрет и IP клиента. Private map directories сохраняют только пустые ignore markers; операторские значения создаются отдельно и не хранятся в репозитории. Невалидное значение `X-BFT-Client-IP`, которое `ngx_http_geo_module` преобразует в `255.255.255.255`, исключено явным правилом; такой адрес не используется как клиентский IP.
 - BFT секрет в частной map-конфигурации — lowercase hexadecimal, не короче 64 символов; строковые ключи `map` сравниваются без учёта регистра. Создайте секрет командой `openssl rand -hex 32` или длиннее.
 - `$bft_client_ip` подставляется в `X-Real-IP`; `$bft_forwarded_for` и `$bft_forwarded_for_add` сохраняют прежний стиль XFF каждой location при отключённом/недоверенном BFT и используют IP BFT-клиента при доверенном запросе. `$bft_rate_limit_key` применяет тот же IP в существующих `limit_req`/`limit_conn` зонах.
 - `bft-proxy-headers.inc` удаляет входящие `X-BFT-Client-IP` и `X-BFT-Proxy-Secret`, а проверенный `X-BFT-Proxy-Id` передаёт сервису только для доверенного запроса. Секрет не включается в access-log.
@@ -23,7 +23,7 @@ Parent: [[Architecture]]. Nginx terminates TLS and forwards gRPC, HTTP and WebSo
 
 Порты ниже относятся к upstream этого deployment.
 
-Для плавного обновления ([[Backend/AdminPanel]]) сервисные блоки 14 сервисов — beacon, bots, calls, developers, fast-auth, federation, files, files2, identity, messages, onliner, updates, users, web — используют `resolver 127.0.0.11 valid=5s` и `grpc_connect_timeout` / `proxy_connect_timeout 2s`. Блоки panel, storage, livekit, fluffboard, apex и app не изменены.
+Сервисные блоки 14 сервисов — beacon, bots, calls, developers, fast-auth, federation, files, files2, identity, messages, onliner, updates, users, web — используют `resolver 127.0.0.11 valid=5s` и `grpc_connect_timeout` / `proxy_connect_timeout 2s`. Блоки panel, storage, livekit, fluffboard, apex и app не изменены.
 
 | Сервис / host | Маршруты и особенности |
 |---|---|
@@ -56,6 +56,6 @@ Parent: [[Architecture]]. Nginx terminates TLS and forwards gRPC, HTTP and WebSo
 - `Docker/nightly/proxy/nginx/sites/proxy.conf` обслуживает отдельный Web Proxy; [[Backend/Web]] описывает выбранную ноду и allowlist media hosts. Медиа звонков идёт напрямую к LiveKit.
 - Federation публикует HTTP `/.well-known/barkfluff` на отдельном listener 7031 (`Backend/BarkFluff.Federation/Program.cs`), но основной ingress не проксирует этот путь туда. См. [[Backend/Federation]].
 - `Tools/BarkFluff.Builder/NginxGenerator.cs` генерирует отдельный набор Nginx-конфигов и пока не генерирует BFT maps, очистку BFT-заголовков или клиентские ключи лимитов. Генератор и `Docker/setup/settings-setup.nginx.conf` не входят в основной ingress; их совместимость с этой раскладкой нужно обновить отдельно.
-- В режимах Compose и ExternalContainer генератор задаёт те же `valid=5s` и connect timeouts для сайтов 14 сервисов плавного обновления; режимы Host и None не меняются.
+- В режимах Compose и ExternalContainer генератор задаёт `valid=5s` и короткие connect timeouts для сайтов 14 сервисов; режимы Host и None не меняются.
 
 Контракты приложений: [[Backend/Files]], [[Backend/ClientStorage]], [[Backend/Identity]], [[Backend/Calls]].

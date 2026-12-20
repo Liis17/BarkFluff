@@ -11,4 +11,4 @@
 - html/barkfluff.html — главная без галереи скриншотов клиентов; удалённые изображения клиентов не публикуются csproj.
 - files/site-theme.css — общая палитра и оформление /selfhosted и legal; files/site-header.css — общая шапка .home-nav для /about, /selfhosted и /legal/*.
 
-Runtime-порт задаётся WEBSERVER_PORT, по умолчанию 64641; локальный launch profile использует 5186/7208. Docker/nightly/website/docker-compose.yml подставляет WEBSERVER_PORT.
+Runtime-порт задаётся WEBSERVER_PORT, по умолчанию 64641; локальный launch profile использует 5186/7208. Deployment подставляет WEBSERVER_PORT через окружение.

@@ -1,6 +1,6 @@
 # Barkfluff.WebServer
 
-Публичный HTTP/MVC сайт, порт WEBSERVER_PORT или fallback 64641. Program явно настраивает Kestrel; launchSettings объявляет 5186/7208, но не задаёт фактический listener. Docker/nightly/website/docker-compose.yml задаёт runtime port через environment. Код: Backend/Barkfluff.WebServer/, карта: [[Backend/WebServer-ProjectMap]].
+Публичный HTTP/MVC сайт, порт WEBSERVER_PORT или fallback 64641. Program явно настраивает Kestrel; launchSettings объявляет 5186/7208, но не задаёт фактический listener. Deployment передаёт `WEBSERVER_PORT` через конфигурацию окружения. Код: Backend/Barkfluff.WebServer/, карта: [[Backend/WebServer-ProjectMap]].
 
 ## Страницы и API
 
@@ -21,6 +21,6 @@ LegalPageService обслуживает ровно четыре маршрута
 
 На главной «Орбита» по умолчанию активна master (release). Параметр `branch` принимает master, dev или nightly. Выбор меняет логотип, фон, версии и ссылки загрузок Windows, Android и macOS. В `files/orbit-*.png` лежат копии ресурсов Android app-v1 из `main` (ic_launcher_glyph_master), `dev` и `nightly` (launcher_dev и launcher_nightly). Публичные страницы используют светлую тему, а профили и 404 — тёмно-синюю.
 
-Главная содержит чат поддержки и загрузку версий по каналам (/api/versions, storage.barkfluff.com/get/barkfluff{slug}/{channel}?v={version}; query ClientStorage игнорирует, он нужен для уникального URL каждой версии, чтобы браузер не предлагал ранее скачанный файл); скрипты находятся внутри html/barkfluff.html. Блоки кода на /selfhosted копируются кнопкой .copy-btn. Compose-файлы на странице не дублируются: AssetsController отдаёт по /selfhosted/kit/{file} согласованный комплект релизной ноды из files/selfhosted/ (docker-compose.setup.yml, docker-compose.yml, env.example, livekit.yaml; whitelist имён, text/plain). Оба compose-файла в одной папке делят проект Compose, том pgdata и сеть; SETTINGS_USERNAME/PASSWORD берутся из POSTGRES_*, LiveKit вынесен в профиль calls. При изменении сервисов, переменных или bootstrap в Docker/nightly/barkfluff проверяй и этот комплект. При правке текста меняются обе языковые версии.
+Главная содержит чат поддержки и загрузку версий по каналам (/api/versions, storage.barkfluff.com/get/barkfluff{slug}/{channel}?v={version}; query ClientStorage игнорирует, он нужен для уникального URL каждой версии, чтобы браузер не предлагал ранее скачанный файл); скрипты находятся внутри html/barkfluff.html. Блоки кода на /selfhosted копируются кнопкой .copy-btn. Compose-файлы страницы — действующий отдельный release kit из `files/selfhosted/`, который AssetsController отдаёт по `/selfhosted/kit/{file}` (whitelist имён, text/plain); при изменении сервисов, переменных или bootstrap в Builder проверяй совместимость этого комплекта. При правке текста меняются обе языковые версии.
 
 Сборка: dotnet build Backend/Barkfluff.WebServer/Barkfluff.WebServer.csproj.

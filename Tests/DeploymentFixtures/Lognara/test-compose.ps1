@@ -1,25 +1,25 @@
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('barkfluff-lognara-compose-' + [guid]::NewGuid().ToString('N'))
 $repoRootForCompose = $repoRoot.Replace('\', '/')
 
 $projects = @(
-    @{ Name = 'main'; Files = @('Docker/nightly/barkfluff/docker-compose.yml', 'Docker/nightly/barkfluff/docker-compose.lognara.yml') },
-    @{ Name = 'setup'; Files = @('Docker/nightly/barkfluff/docker-compose.setup.yml', 'Docker/nightly/barkfluff/docker-compose.setup.lognara.yml') },
-    @{ Name = 'clientstorage'; Files = @('Docker/nightly/clientstorage/docker-compose.yml', 'Docker/nightly/clientstorage/docker-compose.lognara.yml') },
-    @{ Name = 'website'; Files = @('Docker/nightly/website/docker-compose.yml', 'Docker/nightly/website/docker-compose.lognara.yml') },
-    @{ Name = 'navigator'; Files = @('Docker/nightly/navigator/nginx/docker-compose.yml', 'Docker/nightly/navigator/nginx/docker-compose.lognara.yml') },
-    @{ Name = 'nginx'; Files = @('Docker/nightly/nginx/docker-compose.yml', 'Docker/nightly/nginx/docker-compose.lognara.yml') },
-    @{ Name = 'proxy'; Files = @('Docker/nightly/proxy/docker-compose.yml', 'Docker/nightly/proxy/docker-compose.lognara.yml') }
+    @{ Name = 'main'; Files = @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.lognara.yml') },
+    @{ Name = 'setup'; Files = @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.setup.yml', 'Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.setup.lognara.yml') },
+    @{ Name = 'clientstorage'; Files = @('Tests/DeploymentFixtures/nightly/clientstorage/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/clientstorage/docker-compose.lognara.yml') },
+    @{ Name = 'website'; Files = @('Tests/DeploymentFixtures/nightly/website/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/website/docker-compose.lognara.yml') },
+    @{ Name = 'navigator'; Files = @('Tests/DeploymentFixtures/nightly/navigator/nginx/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/navigator/nginx/docker-compose.lognara.yml') },
+    @{ Name = 'nginx'; Files = @('Tests/DeploymentFixtures/nightly/nginx/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/nginx/docker-compose.lognara.yml') },
+    @{ Name = 'proxy'; Files = @('Tests/DeploymentFixtures/nightly/proxy/docker-compose.yml', 'Tests/DeploymentFixtures/nightly/proxy/docker-compose.lognara.yml') }
 )
 $baseProjects = @(
-    @{ Name = 'main-base'; Files = @('Docker/nightly/barkfluff/docker-compose.yml') },
-    @{ Name = 'setup-base'; Files = @('Docker/nightly/barkfluff/docker-compose.setup.yml') },
-    @{ Name = 'clientstorage-base'; Files = @('Docker/nightly/clientstorage/docker-compose.yml') },
-    @{ Name = 'website-base'; Files = @('Docker/nightly/website/docker-compose.yml') },
-    @{ Name = 'navigator-base'; Files = @('Docker/nightly/navigator/nginx/docker-compose.yml') },
-    @{ Name = 'proxy-base'; Files = @('Docker/nightly/proxy/docker-compose.yml') }
+    @{ Name = 'main-base'; Files = @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.yml') },
+    @{ Name = 'setup-base'; Files = @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.setup.yml') },
+    @{ Name = 'clientstorage-base'; Files = @('Tests/DeploymentFixtures/nightly/clientstorage/docker-compose.yml') },
+    @{ Name = 'website-base'; Files = @('Tests/DeploymentFixtures/nightly/website/docker-compose.yml') },
+    @{ Name = 'navigator-base'; Files = @('Tests/DeploymentFixtures/nightly/navigator/nginx/docker-compose.yml') },
+    @{ Name = 'proxy-base'; Files = @('Tests/DeploymentFixtures/nightly/proxy/docker-compose.yml') }
 )
 
 $mainApplications = [ordered]@{
@@ -250,18 +250,18 @@ try {
         $testProjects[$definition.Name] = New-TestProject $definition
     }
 
-    Assert-FlagMappings @('Docker/nightly/barkfluff/docker-compose.yml') $mainApplications 'false' 'true' 'true' 'main base flags'
-    Assert-FlagMappings @('Docker/nightly/barkfluff/docker-compose.lognara.yml') $mainApplications 'true' 'false' 'true' 'main overlay flags'
-    Assert-FlagMappings @('Docker/nightly/barkfluff/docker-compose.setup.yml') ([ordered]@{ setup = 'SETUP'; settings = 'SETUP_SETTINGS' }) 'false' 'true' 'true' 'setup base flags'
-    Assert-FlagMappings @('Docker/nightly/barkfluff/docker-compose.setup.lognara.yml') ([ordered]@{ setup = 'SETUP'; settings = 'SETUP_SETTINGS' }) 'true' 'false' 'true' 'setup overlay flags'
-    Assert-FlagMappings @('Docker/nightly/clientstorage/docker-compose.yml') ([ordered]@{ 'clientstorage-nightly' = 'CLIENTSTORAGE' }) 'false' 'true' 'true' 'clientstorage base flags'
-    Assert-FlagMappings @('Docker/nightly/clientstorage/docker-compose.lognara.yml') ([ordered]@{ 'clientstorage-nightly' = 'CLIENTSTORAGE' }) 'true' 'false' 'true' 'clientstorage overlay flags'
-    Assert-FlagMappings @('Docker/nightly/website/docker-compose.yml') ([ordered]@{ 'webserver-nightly' = 'WEBSERVER' }) 'false' 'true' 'true' 'website base flags'
-    Assert-FlagMappings @('Docker/nightly/website/docker-compose.lognara.yml') ([ordered]@{ 'webserver-nightly' = 'WEBSERVER' }) 'true' 'false' 'true' 'website overlay flags'
-    Assert-FlagMappings @('Docker/nightly/navigator/nginx/docker-compose.yml') ([ordered]@{ 'navigator-dev' = 'NAVIGATOR' }) 'false' 'true' 'true' 'navigator base flags'
-    Assert-FlagMappings @('Docker/nightly/navigator/nginx/docker-compose.lognara.yml') ([ordered]@{ 'navigator-dev' = 'NAVIGATOR' }) 'true' 'false' 'true' 'navigator overlay flags'
-    Assert-FlagMappings @('Docker/nightly/proxy/docker-compose.yml') ([ordered]@{ web = 'WEB_PROXY' }) 'false' 'true' 'true' 'proxy base flags'
-    Assert-FlagMappings @('Docker/nightly/proxy/docker-compose.lognara.yml') ([ordered]@{ web = 'WEB_PROXY' }) 'true' 'false' 'true' 'proxy overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.yml') $mainApplications 'false' 'true' 'true' 'main base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.lognara.yml') $mainApplications 'true' 'false' 'true' 'main overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.setup.yml') ([ordered]@{ setup = 'SETUP'; settings = 'SETUP_SETTINGS' }) 'false' 'true' 'true' 'setup base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.setup.lognara.yml') ([ordered]@{ setup = 'SETUP'; settings = 'SETUP_SETTINGS' }) 'true' 'false' 'true' 'setup overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/clientstorage/docker-compose.yml') ([ordered]@{ 'clientstorage-nightly' = 'CLIENTSTORAGE' }) 'false' 'true' 'true' 'clientstorage base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/clientstorage/docker-compose.lognara.yml') ([ordered]@{ 'clientstorage-nightly' = 'CLIENTSTORAGE' }) 'true' 'false' 'true' 'clientstorage overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/website/docker-compose.yml') ([ordered]@{ 'webserver-nightly' = 'WEBSERVER' }) 'false' 'true' 'true' 'website base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/website/docker-compose.lognara.yml') ([ordered]@{ 'webserver-nightly' = 'WEBSERVER' }) 'true' 'false' 'true' 'website overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/navigator/nginx/docker-compose.yml') ([ordered]@{ 'navigator-dev' = 'NAVIGATOR' }) 'false' 'true' 'true' 'navigator base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/navigator/nginx/docker-compose.lognara.yml') ([ordered]@{ 'navigator-dev' = 'NAVIGATOR' }) 'true' 'false' 'true' 'navigator overlay flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/proxy/docker-compose.yml') ([ordered]@{ web = 'WEB_PROXY' }) 'false' 'true' 'true' 'proxy base flags'
+    Assert-FlagMappings @('Tests/DeploymentFixtures/nightly/proxy/docker-compose.lognara.yml') ([ordered]@{ web = 'WEB_PROXY' }) 'true' 'false' 'true' 'proxy overlay flags'
 
     $mainBase = Invoke-ComposeConfig $testProjects.'main-base'
     foreach ($service in $mainApplications.GetEnumerator()) {

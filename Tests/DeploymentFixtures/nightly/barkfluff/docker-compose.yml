@@ -276,7 +276,6 @@ services:
     image: docker.barkfluff.com/barkfluff-admin-panel-nightly:latest
     container_name: admin-panel
     restart: always
-    user: root
     environment:
       <<: *common-variables
       SettingsService__Host: "${SETTINGS_SERVICE_URL:-http://settings:7003}"
@@ -314,16 +313,11 @@ services:
       Mail__Accounts__3__Password: "${MAIL_PRIVACY_PASSWORD:-}"
       Mail__Accounts__4__Address: "security@barkfluff.com"
       Mail__Accounts__4__Password: "${MAIL_SECURITY_PASSWORD:-}"
-      Deploy__ZeroDowntime: "true"
-      Deploy__DnsSettleSeconds: "10"
       LognaraEnable: "${ADMIN_PANEL_LOGNARA_ENABLE:-false}"
       SeqEnable: "${ADMIN_PANEL_SEQ_ENABLE:-true}"
       ConsoleOutput: "${ADMIN_PANEL_CONSOLE_OUTPUT:-true}"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - ./admindata:/app/db
-      - ./docker-compose.yml:/docker-compose.yml:rw
-      - ./.env:/.env:ro
     networks:
       - barkfluff-network
     depends_on:

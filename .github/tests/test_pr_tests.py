@@ -58,6 +58,11 @@ class PrTestSelectionTests(unittest.TestCase):
         self.assertEqual({name for name, enabled in suites.items() if enabled}, {'status'})
         self.assertIsNone(projects)
 
+    def test_deployment_compose_fixtures_select_builder_without_backend_tests(self):
+        suites, projects = select(['Tests/DeploymentFixtures/nightly/barkfluff/docker-compose.yml'])
+        self.assertEqual({name for name, enabled in suites.items() if enabled}, {'builder'})
+        self.assertIsNone(projects)
+
     def test_selector_changes_run_every_suite(self):
         for path in ['.github/workflows/ci.yml', '.github/scripts/ci_plan.py', '.github/scripts/pr_tests.py']:
             with self.subTest(path=path):
@@ -87,12 +92,16 @@ class PrTestSelectionTests(unittest.TestCase):
         self.assertGreater(len(select(['Shared/BarkFluff.Proto/messages_api.proto'])[1]), 5)
 
     def test_unmapped_backend_inputs_run_every_backend_test(self):
-        for path in ['Docker/nightly/barkfluff/docker-compose.yml', 'Backend/rebuild.trigger', 'global.json',
-                     'Tests/LoadTests/run-load-test.ps1']:
+        for path in ['global.json', 'Tests/LoadTests/run-load-test.ps1']:
             with self.subTest(path=path):
                 suites, projects = select([path])
                 self.assertTrue(suites['backend'])
                 self.assertIsNone(projects)
+
+    def test_status_dockerfile_change_selects_status_tests_without_every_backend_test(self):
+        suites, projects = select(['Backend/BarkFluff.Status/Dockerfile.slim'])
+        self.assertEqual({name for name, enabled in suites.items() if enabled}, {'backend', 'status'})
+        self.assertEqual(projects, ['BarkFluff.GrpcServer.Tests', 'BarkFluff.Status.Tests'])
 
     def test_server_and_android_change_skips_other_clients(self):
         self.assert_suites(['Android/core/src/main/java/com/barkfluff/client/bft/Proxy.kt',

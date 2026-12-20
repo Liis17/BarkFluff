@@ -20,7 +20,7 @@ BarkFluff — распределённый мессенджер: каталог 
 
 ## Сервисы и порты
 
-Порты ниже — дефолты/контейнерные listener-ы, а не локальные `launchSettings.json`. Конкретное развёртывание может переопределить их. Источники: `Backend/PORTS_CONFIGURATION.md`, сервисные `Program.cs`/`appsettings.json`, `Docker/nightly/barkfluff/docker-compose.yml`.
+Порты ниже — дефолты/контейнерные listener-ы, а не локальные `launchSettings.json`. Конкретное развёртывание может переопределить их. Источники: сервисные `Program.cs`/`appsettings.json`, настройки deployment-проекта и [[Tools/Builder]].
 
 | Сервис | Listener | Ответственность |
 |--------|----------|-----------------|
@@ -41,7 +41,7 @@ BarkFluff — распределённый мессенджер: каталог 
 | [[Backend/Bots]] | gRPC 7027, HTTP/1 7028 | Bot API, BotFather и встроенные боты |
 | [[Backend/Federation]] | 7030 | Межсерверная доставка и XFed |
 | [[Backend/Web]] | 7016 | gRPC-Web gateway, файловые маршруты и статика |
-| [[Backend/AdminPanel]] | HTTP 51888 | Управление, Seq/health, Docker и SSH-мост |
+| [[Backend/AdminPanel]] | HTTP 51888 | Управление, Seq/health и SSH/Compose-мост |
 | [[Backend/WebServer]] | HTTP 64641 fallback | Публичный сайт/HTTP; `WEBSERVER_PORT` переопределяет порт |
 | [[Backend/ClientStorage]] | `CLIENTSTORAGE_PORT` | Дистрибутивы клиентов; URL listener задаёт compose |
 | [[Backend/CloudMessaging]] | ASP.NET listener из RunSettings | Firebase worker; `/health/live` и `/health/ready` |
@@ -50,8 +50,8 @@ BarkFluff — распределённый мессенджер: каталог 
 
 ## Настройки, запуск и discovery
 
-1. Bootstrap `Docker/nightly/barkfluff/docker-compose.setup.yml` запускает PostgreSQL, Settings setup mode и Setup UI.
-2. После настройки основной `docker-compose.yml` обращается к `SETTINGS_SERVICE_URL`; новые конфиги не должны использовать legacy `CONFIGURATION_SERVICE_URL`.
+1. Builder формирует bootstrap Compose для PostgreSQL, Settings setup mode и Setup UI.
+2. После настройки сгенерированный проект запускает основной Compose, который обращается к `SETTINGS_SERVICE_URL`; новые конфиги не должны использовать legacy `CONFIGURATION_SERVICE_URL`.
 3. Настраиваемые через Settings хосты вызывают `LoadConfiguration(ServiceId.Xxx)`. Wire-имя `ConfigurationApi` сохранено для совместимости; `ServiceId` маршрутизирует запрос, а не хранится как универсальная запись настроек. Общие `GlobalSettings` перекрываются сервисными значениями по полному IConfiguration-пути. Детали и границы поддержки — [[Backend/Settings]].
 4. Нативный клиент выбирает ноду через Navigator, получает service endpoints через Beacon и создаёт отдельные каналы. Межсервисные вызовы — прямой gRPC с Service JWT; асинхронные события — RabbitMQ.
 
@@ -95,10 +95,6 @@ AdminPanel (`users.block`/`users.delete`, SecurityAdmin + Owner, причина 
 
 `AddBarkFluffSerilog` подключает независимые sinks Console, Seq и Lognara. Root-level flags `ConsoleOutput=true`, `SeqEnable=true`, `LognaraEnable=false` хранятся в соответствующих service `ServiceId`; глобального наследования logging flags нет, а хосты с локальным стартом используют локальные значения. В каждом .NET-контейнере можно запустить отдельный HTTP-only Lognara agent. Middleware охватывает HTTP и все формы gRPC; listener включает штатную передачу W3C-контекста .NET/MassTransit без exporter. Outbox Messages/Federation сохраняет parent context отдельно от payload и восстанавливает его на каждой попытке. Форматы, конфигурация и lifecycle агента — [[Backend/GrpcServer]], эксплуатация — `Docs/Logging.md`. Собственные логи [[Backend/AdminPanel]] используют общий logger, но поиск/сжатие логов и кеш метрик панели остаются Seq-интеграцией; для Lognara-only используется Dock. `MetricsCollector` накапливает counters/gauges; `MetricsReporterService` сбрасывает буферизованные изменения в ServiceMetrics не чаще раза в 10 секунд, без пустых idle snapshots. Это не Prometheus endpoint. Auto-MediatR метрики подключаются по сервису, а не подразумеваются для всех handlers; реестры — компонентные `*-Metrics` заметки.
 
-## Плавное обновление
-
-Панель ([[Backend/AdminPanel]]) ставит новую версию сервиса рядом с прежней и останавливает прежнюю только после готовности `/health/ready` и паузы, в которую nginx обновляет DNS-адрес. Для этого 15 сервисов в Compose и Builder объявлены без `container_name` и с `stop_grace_period` 45 с. Стартовый гейт GrpcServer не открывает порт до готовности зависимостей ([[Backend/GrpcServer]]), а nginx ([[Backend/Nginx]]) резолвит сервисы через Docker DNS с TTL 5 с. Режим не применяется к Settings и к сервисам с публикацией портов на хосте (режим Host). Миграции EF должны оставаться обратно совместимыми на время работы двух версий; кодом это не проверяется.
-
 ## Клиентские границы
 
 Android разделяет typed domain gateways, RPC registry, token refresh и media TLS. Regular chat имеет единый state/effect/intent контракт; SQLCipher Room v5 и private staging обеспечивают durable drafts/outbox. Secret-chat handshake заблокирован отсутствующими Kyber-полями сервера; наличие scaffold не означает работающий клиентский E2E. Подробности — [[Clients/Android]].
@@ -115,9 +111,9 @@ LiveKit WebSocket/WebRTC и медиа звонков идут напрямую 
 
 ## Развёртывание и CI
 
-Канонический регистр каталога — `Docker/`. В репозитории deployment-конфиги находятся в `Docker/nightly/` и `Docker/setup/`; каталогов `Docker/dev/` и `Docker/master/` нет. CI публикует образы для каналов `dev`, `nightly`, `master` с суффиксами `-dev`, `-nightly`, без суффикса соответственно. Persistent host directories рядом с compose (`admindata/`, `data/`, `backups/`) не хранятся в Git. Конкретные mount/сети проверяй в compose; не меняй имена контейнеров только из-за image suffix. BFT Proxy использует отдельные compose Exit/Relay в `Docker/nightly/bft-proxy/`, не входит в compose ноды и выкатывается владельцем вручную после публикации образа; см. [[Backend/BftProxy]]. Страница статуса ноды — отдельный compose в `Docker/nightly/status/` с TLS-фронтом и SQLite-томом; образ `barkfluff-status` публикуется через тот же `SERVICES`, а PR-проверка status-docker запускает HTTPS-smoke из `Docker/nightly/status/smoke/`; см. [[Backend/Status]].
+Канонический регистр каталога — `Docker/`. В репозитории остаются рабочие runtime-конфиги в `Docker/nightly/` и `Docker/setup/`; примеры и Compose-файлы удалены. Каталогов `Docker/dev/` и `Docker/master/` нет. CI публикует образы для каналов `dev`, `nightly`, `master` с суффиксами `-dev`, `-nightly`, без суффикса соответственно. Persistent host directories рядом с развёртыванием (`admindata/`, `data/`, `backups/`) не хранятся в Git. Конкретные mount/сети задаёт deployment-проект, а self-hosted ноду генерирует [[Tools/Builder]]. BFT Proxy и Status имеют операторские Compose-конфиги вне репозитория; Status сохраняет test-only Compose и HTTPS-smoke в `Tests/BarkFluff.Status.Tests/DeploymentSmoke/`. См. [[Backend/BftProxy]] и [[Backend/Status]].
 
-Конфигурацию отдельной self-hosted ноды из deployment-шаблонов генерирует [[Tools/Builder|BarkFluff Builder]]. Он пишет только принадлежащие ему compose, `.env`, setup, nginx и связанные файлы; каталоги постоянных данных не принадлежат генератору.
+Конфигурацию отдельной self-hosted ноды генерирует [[Tools/Builder|BarkFluff Builder]]. Он пишет Compose, `.env`, setup, `update-all.sh`, nginx и связанные файлы в выбранный каталог; каталоги постоянных данных не принадлежат генератору.
 
 Весь CI — один workflow `.github/workflows/ci.yml` с параллельными jobs; reusable `test-backend.yml`, `test-clients.yml`, `test-scripts.yml` вызываются из него. Поток веток: разработка только через PR в `nightly`; в `dev` — только PR из `nightly`, в `master` — только PR из `dev` того же репозитория. Тесты выполняются только до попадания кода в `nightly`; push в ветки только собирает и публикует.
 
@@ -126,7 +122,7 @@ PR (`opened`, `synchronize`, `reopened`, `edited` — смена целевой 
 Push/ручной запуск `mode: build`: job `plan` (`.github/scripts/ci_plan.py`) по diff `before..sha` выбирает компоненты; ручной запуск и новая ветка собирают всё. Правка самого `ci.yml` ничего не публикует (в нём же PR-проверки и уведомления): после изменения шагов сборки нужен ручной запуск `mode: build`. Каталог backend-сервисов (образ, проект, Dockerfile, frontend, исходные пути) хранится в `SERVICES` этого файла. Исходные пути образа — граф `.csproj` (папки ProjectReference и файловые items, включая отдельные `.proto`), плюс `global.json`, `.dockerignore`, `Docker/Lognara/**` (кроме BftProxy) и явные пути, которые копирует Dockerfile (весь `Shared/BarkFluff.Proto` у Web и Developers); WinUI так же берёт Shared-пути из своего графа. Поэтому правка, например, `Shared/BarkFluff.Bft` пересобирает только BftProxy, а `calls_api.proto` — только использующие его сервисы. Те же пути проверяет promote. Изменения только тестов, `.github/tests` и test workflows ничего не публикуют.
 
 - nightly: matrix backend-образов (`fail-fast: false`, `max-parallel: 6` ограничивает одновременные push в реестр) — `dotnet publish` в `publish/` и `docker buildx build --push` (`Dockerfile.slim`, у BftProxy `Dockerfile`; Web генерирует JS proto в Docker stage). Образ получает метки `org.opencontainers.image.version` и `org.opencontainers.image.revision` (коммит).
-- dev/master: образы не пересобираются. `.github/scripts/promote_backend.py` для каждого сервиса копирует `latest` предыдущего канала по digest (`docker buildx imagetools create`), если он отличается от текущего `latest`. Копирование разрешено, только если коммит из метки revision входит в ветку и исходные пути сервиса не менялись после него; иначе сервис падает (nightly-сборка актуального коммита ещё идёт, отсутствует или упала) — после её завершения перезапусти promote. Это требует merge commit при продвижении. Образы без метки revision не переносятся; принудительно пересобрать все backend-образы nightly можно правкой `Backend/rebuild.trigger` или ручным `mode: build`.
+- dev/master: образы не пересобираются. `.github/scripts/promote_backend.py` для каждого сервиса копирует `latest` предыдущего канала по digest (`docker buildx imagetools create`), если он отличается от текущего `latest`. Копирование разрешено, только если коммит из метки revision входит в ветку и исходные пути сервиса не менялись после него; иначе сервис падает (nightly-сборка актуального коммита ещё идёт, отсутствует или упала) — после её завершения перезапусти promote. Это требует merge commit при продвижении. Образы без метки revision не переносятся; принудительно пересобрать все backend-образы nightly можно ручным запуском `mode: build`.
 - Клиенты Android/macOS/WinUI и Builder собираются по своим путям во всех трёх ветках (flavor/identity зависят от канала). Версии клиентов вычисляет `.github/scripts/client-version.sh` (WinUI — без закреплённого CA, Android/macOS — с Cloudflare Origin CA). Загрузка в ClientStorage повторяется до 6 раз с паузой 15 с. Builder создаёт release `latest=false` только в `master`; детали — [[Tools/Builder|BarkFluff Builder]].
 - Раннеры закреплены явно: `macos-26`, `windows-2025-vs2026`; actions закреплены по SHA. Concurrency: очередь (`queue: max`, без отмены) на ветку для push и на PR; `queue: max` несовместим с `cancel-in-progress: true`, а отменённый push-запуск потерял бы свой diff.
 

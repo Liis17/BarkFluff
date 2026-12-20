@@ -1,4 +1,4 @@
-# Отдельное развёртывание статуса ноды. Не связано с compose основной ноды (Docker/nightly/barkfluff).
+# Test fixture for the separate node status deployment.
 # Инструкция и переменные — в README.md и .env.example.
 name: barkfluff-status
 
@@ -36,7 +36,7 @@ services:
     ports:
       - "${STATUS_HTTPS_PORT:-443}:443"
     volumes:
-      - ./nginx/templates:/etc/nginx/templates:ro
+      - ../../../Docker/nightly/status/nginx/templates:/etc/nginx/templates:ro
       - ${STATUS_CERTS_DIR:-./certs}:/etc/nginx/certs:ro
     logging:
       driver: json-file
