@@ -14,7 +14,8 @@ header,main,footer { width:min(1160px,90%); margin:auto }
 header,footer,.brand,nav,.clients,.clients a,.switch,.web,.person { display:flex; align-items:center; gap:12px }
 header,footer { justify-content:space-between; padding:28px 0 }
 .brand { font-size:22px; letter-spacing:-1px; font-weight:bold }
-.brand img { width:40px }
+.icon { display:block; aspect-ratio:1; border-radius:23%; background:#f5f5f5 var(--icon) center/150% no-repeat }
+.brand .icon { width:40px }
 nav { gap:32px }
 nav a:hover,footer a:hover,footer [aria-current] { color:var(--accent); text-decoration:underline; text-underline-offset:6px }
 .web { padding:12px 20px; border-radius:10px; background:var(--ink); color:var(--bg); font-weight:bold }
@@ -68,7 +69,7 @@ main { min-height:calc(100svh - 220px); display:grid; align-content:center; padd
 .chat .downloads { grid-column:1/-1 }
 .chat .clients { max-width:none }
 .chat .chatBox { display:grid; gap:16px; padding:28px; border-radius:28px; background:var(--panel); box-shadow:0 32px 90px #0a0a4226 }
-.person img { width:48px }
+.person .icon { width:48px }
 .bubble { padding:14px 18px; background:var(--wash); border-radius:14px 14px 14px 0; justify-self:start }
 .reply { background:var(--accent); color:var(--bg); justify-self:end; border-radius:14px 14px 0 14px }
 .view { height:122px; width:80%; background:var(--sky) center/cover; border-radius:14px; position:relative; overflow:hidden }
@@ -86,7 +87,7 @@ main { min-height:calc(100svh - 220px); display:grid; align-content:center; padd
 @media(max-width:740px) {
   header { padding:18px 0 }
   .brand { gap:6px }
-  .brand img { width:32px }
+  .brand .icon { width:32px }
   .web { padding:10px; gap:4px }
   .clients { display:grid }
   .clients a,.poster .clients a { padding:14px 20px }
@@ -105,7 +106,7 @@ main { min-height:calc(100svh - 220px); display:grid; align-content:center; padd
 <body>
 <div class="scene"></div>
 <header>
-  <a class="brand" href="/"><img alt="">BarkFluff</a>
+  <a class="brand" href="/"><span class="icon"></span>BarkFluff</a>
   <nav>
     <a href="https://barkfluff.com/about">О проекте</a>
     <a href="https://barkfluff.com/selfhosted">Своя нода</a>
@@ -115,7 +116,7 @@ main { min-height:calc(100svh - 220px); display:grid; align-content:center; padd
 </header>
 <main>
   <section class="intro">
-    <img class="posterArt" alt="">
+    <span class="icon posterArt"></span>
     <h1></h1>
     <p></p>
     <div id="controls">
@@ -126,7 +127,7 @@ main { min-height:calc(100svh - 220px); display:grid; align-content:center; padd
     </div>
   </section>
   <div class="chatBox">
-    <div class="person"><img alt=""><strong>Поход в горы</strong></div>
+    <div class="person"><span class="icon"></span><strong>Поход в горы</strong></div>
     <div class="bubble">Нашла место для лагеря!</div>
     <div class="view"></div>
     <div class="bubble reply">Беру палатку. Во сколько выезд?</div>
@@ -174,7 +175,7 @@ let versions
 function selectBranch(branch) {
   document.body.dataset.branch = branch
   document.body.style.setProperty('--sky', 'url(/' + branch + '.webp)')
-  document.querySelectorAll('img').forEach(img => img.src = '/' + branch + '.png')
+  document.body.style.setProperty('--icon', 'url(/' + branch + '.png)')
   document.querySelectorAll('button').forEach(button =>
     button.setAttribute('aria-pressed', button.textContent === branch))
   $('#hint').textContent = hints.get(branch)
@@ -202,7 +203,7 @@ for (const button of document.querySelectorAll('button')) {
   }
 }
 const requested = new URLSearchParams(location.search).get('branch')
-selectBranch(hints.has(requested) ? requested : design === 'orbit' ? 'nightly' : 'master')
+selectBranch(hints.has(requested) ? requested : 'master')
 fetch('/api/versions').then(response => response.json()).catch(() => ({})).then(data => {
   versions = data
   selectBranch(document.body.dataset.branch)

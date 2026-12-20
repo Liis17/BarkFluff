@@ -7,7 +7,9 @@ for (const path of ['/', '/orbit', '/poster', '/chat']) {
 }
 for (const branch of ['master', 'dev', 'nightly']) {
   const channel = branch === 'master' ? 'release' : branch
-  files.set('/' + branch + '.png', [`../../Windows/BarkFluff.Client.WinUI/Assets/${branch}/StoreLogo.scale-400.png`, 'image/png'])
+  const source = branch === 'master' ? 'main' : branch
+  const icon = branch === 'master' ? 'ic_launcher_glyph_master' : 'launcher_' + branch
+  files.set('/' + branch + '.png', [`../../Android/Barkfluff.Client.Android/app/src/${source}/res/drawable-nodpi/${icon}.png`, 'image/png'])
   files.set('/' + branch + '.webp', [`../../Backend/Barkfluff.WebServer/files/channel-${channel}.webp`, 'image/webp'])
 }
 

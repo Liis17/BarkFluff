@@ -25,4 +25,4 @@ LegalPageService обслуживает ровно четыре маршрута
 
 ## Локальные варианты главной
 
-Из корня репозитория `node Tools/SitePreview/server.mjs` запускает отдельный просмотр на `http://127.0.0.1:4179`. Пути `/orbit`, `/poster` и `/chat` используют общий `Tools/SitePreview/index.html`. Параметр `branch` выбирает оформление и канал загрузки (master → release, dev → dev, nightly → nightly). Локальный сервер запрашивает версии у публичного `https://barkfluff.com/api/versions`. Эти страницы не входят в публикацию WebServer.
+Из корня репозитория `node Tools/SitePreview/server.mjs` запускает отдельный просмотр на `http://127.0.0.1:4179`. Пути `/orbit`, `/poster` и `/chat` используют общий `Tools/SitePreview/index.html`. По умолчанию открывается «Орбита» с активной веткой master. Иконки берутся из ресурсов Android app-v1 (main, dev, nightly). Параметр `branch` выбирает оформление и канал загрузки (master → release, dev → dev, nightly → nightly). Локальный сервер запрашивает версии у публичного `https://barkfluff.com/api/versions`. Эти страницы не входят в публикацию WebServer.
