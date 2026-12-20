@@ -9,6 +9,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+LEGAL_DOCS = ('Backend/Barkfluff.WebServer/html/legal/TERMS_OF_SERVICE.*.md',
+              'Backend/Barkfluff.WebServer/html/legal/PRIVACY_POLICY.*.md')
 # Image inputs outside the .csproj graph: SDK pin, Docker context and the Lognara agent layer.
 BACKEND_COMMON = ('global.json', '.dockerignore', 'Docker/Lognara/**')
 # Files that change how images are built or published, not what they contain.
@@ -34,7 +36,7 @@ def project_inputs(root, csproj, inputs, seen):
             continue
         if tag == 'ProjectReference':
             project_inputs(root, target, inputs, seen)
-        elif '*' in target:
+        elif '*' in target and target not in LEGAL_DOCS:
             inputs.add(target.split('*', 1)[0])
         else:
             inputs.add(target)
@@ -48,7 +50,7 @@ def project_patterns(csproj, root=ROOT):
     for path in inputs:
         if path.endswith('/'):
             patterns.add(path + '**')
-        elif (root / path).is_file():
+        elif path in LEGAL_DOCS or (root / path).is_file():
             patterns.add(path)
         else:  # wildcard prefix such as Protos/api_ from Protos/api_*.proto
             patterns.add(posixpath.dirname(path) + '/**')
@@ -111,7 +113,7 @@ CLIENTS = {
                 'Android/build.gradle.kts', 'Android/gradle.properties', 'Android/gradle/**',
                 'Android/gradlew', 'Android/gradlew.bat', 'Android/tools/**', 'Android/android-rebuild.trigger',
                 # Legal markdown is packaged into the APK by copyLegalDocs.
-                'Backend/Barkfluff.WebServer/html/legal/**',
+                *LEGAL_DOCS,
                 # Shared SVG icons are converted into drawables by generateSharedIcons.
                 'Icons/**', *ANDROID_PROTOS, CLIENT_VERSION),
     'macos': ('Mac/Barkfluff/**', 'Mac/macos-rebuild.trigger', CLIENT_VERSION),
@@ -127,6 +129,8 @@ CLIENTS = {
 
 
 def matches(path, pattern):
+    if pattern in LEGAL_DOCS:
+        return posixpath.dirname(path) == posixpath.dirname(pattern) and fnmatchcase(path, pattern)
     if pattern.startswith('**/'):
         return fnmatchcase(path.rsplit('/', 1)[-1], pattern[3:])
     if pattern.endswith('/**'):

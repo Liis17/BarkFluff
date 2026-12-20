@@ -18,6 +18,11 @@ class PrTestSelectionTests(unittest.TestCase):
         selected = select_suites(paths)
         self.assertEqual({name for name, enabled in selected.items() if enabled}, set(expected))
 
+    def test_android_only_uses_packaged_legal_markdown(self):
+        folder = 'Backend/Barkfluff.WebServer/html/legal/'
+        self.assertFalse(select_suites([folder + 'privacy-policy.html'])['android'])
+        self.assertTrue(select_suites([folder + 'PRIVACY_POLICY.en.md'])['android'])
+
     def test_android_icon_runs_only_android(self):
         self.assert_suites([
             'Android/Barkfluff.Client.Android/app/src/main/res/drawable/ic_verified.xml'

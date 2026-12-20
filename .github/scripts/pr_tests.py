@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from ci_plan import ANDROID_PROTOS, CLIENTS, SERVICES, matches, project_inputs
+from ci_plan import ANDROID_PROTOS, CLIENTS, LEGAL_DOCS, SERVICES, matches, project_inputs, touches
 
 SUITES = ('backend', 'windows', 'android', 'macos', 'scripts', 'frontend', 'builder', 'status')
 JOBS = ('backend', 'clients', 'scripts', 'frontend', 'builder', 'status')
@@ -50,7 +50,7 @@ def untested_services(root):
 
 
 def depends(path, inputs):
-    return any(path == item or (item.endswith('/') and path.startswith(item)) for item in inputs)
+    return any(matches(path, item) or (item.endswith('/') and path.startswith(item)) for item in inputs)
 
 
 def select(paths, projects=None):
@@ -89,7 +89,7 @@ def select(paths, projects=None):
             selected['backend'] = True
         elif path.startswith(BACKEND_FALLBACK) and not windows_users and not path.endswith('.md'):
             selected['backend'] = backend_everything = True
-        if path.startswith(('Android/', 'Backend/Barkfluff.WebServer/html/legal/', *BFT_SPEC)) or path in ANDROID_PROTOS:
+        if path.startswith(('Android/', *BFT_SPEC)) or path in ANDROID_PROTOS or touches([path], LEGAL_DOCS):
             selected['android'] = True
         if path.startswith('Mac/'):
             selected['macos'] = True
