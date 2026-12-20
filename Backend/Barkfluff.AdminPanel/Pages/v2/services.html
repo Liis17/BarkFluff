@@ -30,7 +30,7 @@
         .quick-action { display:flex; align-items:center; gap:2px; }
         .section { margin-top:26px; }
         .section h2 { font-size:16px; margin:0; }
-        .console-area { margin-top:24px; }
+        .console-area { margin-bottom:20px; }
         .console-pane { display:none; background:var(--md-surface-container-low); border-radius:var(--md-shape-lg); padding:16px; }
         .console-pane.active { display:block; }
         .console-output { min-height:220px; max-height:45vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; background:#1d1b20; color:#f5eff7; border-radius:var(--md-shape-md); font:14px/1.45 system-ui,sans-serif; }
@@ -60,6 +60,11 @@
             <div class="button-row"><button id="logoutBtn" class="md-icon-btn" title="Выйти"><span class="bf-icon" data-bf-icon="logout"></span></button></div>
         </header>
         <div class="md-page">
+            <section id="consoleArea" class="console-area md-card" hidden>
+                <div class="section-heading"><div><h2>SSH-сессии</h2><p class="form-help">У каждой вкладки отдельное SSH-подключение и история вывода.</p></div><button id="closeAllSessionsBtn" class="md-btn md-btn-text">Закрыть все</button></div>
+                <div id="sessionTabs" class="session-tabs" role="tablist" aria-label="Открытые SSH-сессии"></div>
+                <div id="sessionPanes"></div>
+            </section>
             <div class="md-card">
                 <div class="page-heading">
                     <div><h2>Compose-проекты</h2><p class="form-help">Доступны только проекты, настроенные для SSH-пользователя сервера.</p></div>
@@ -69,11 +74,7 @@
                 <div id="projectContent"><div class="empty-state">Загрузка настроенных проектов…</div></div>
             </div>
 
-            <section id="consoleArea" class="console-area md-card" hidden>
-                <div class="section-heading"><div><h2>SSH-сессии</h2><p class="form-help">У каждой вкладки отдельное SSH-подключение и история вывода.</p></div><button id="closeAllSessionsBtn" class="md-btn md-btn-text">Закрыть все</button></div>
-                <div id="sessionTabs" class="session-tabs" role="tablist" aria-label="Открытые SSH-сессии"></div>
-                <div id="sessionPanes"></div>
-            </section>
+
         </div>
     </main>
 </div>
@@ -185,9 +186,9 @@
         content.innerHTML = `<div class="project-heading"><div><h2>${escapeHtml(server.projectName)}</h2><div class="form-help">${escapeHtml(server.username)}@${escapeHtml(server.host)}:${escapeHtml(server.port)}</div></div><div class="server-actions"><button class="md-btn md-btn-tonal" data-open-console="${escapeHtml(server.id)}">${icon('terminal')}Новая SSH-сессия</button><button class="md-btn md-btn-text" data-edit-server="${escapeHtml(server.id)}">Настроить</button><button class="md-btn md-btn-text" data-delete-server="${escapeHtml(server.id)}">Удалить</button></div></div>
             <div class="project-summary"><div class="summary-item"><span class="summary-label">Каталог проекта</span><span class="summary-value">${escapeHtml(server.projectDirectory)}</span></div><div class="summary-item"><span class="summary-label">Compose-файлы</span><span class="summary-value">${server.composeFiles.map(escapeHtml).join('<br>')}</span></div></div>
             <div class="button-row"><button class="md-btn md-btn-tonal" data-project-action="restart">Перезапустить проект</button><button class="md-btn md-btn-filled" data-project-action="update">Обновить проект</button><button class="md-btn md-btn-text" data-refresh-services>Обновить список</button></div>
-            <section class="section"><div class="section-heading"><h2>Сервисы Compose</h2><span id="serviceRefreshStatus" class="form-help"></span></div><div id="serviceList" class="service-list"><div class="empty-state">Загрузка сервисов…</div></div></section>
             <section class="section"><div class="section-heading"><h2>Командные пресеты</h2></div><div class="preset-grid" id="builtInPresets"></div></section>
-            <section class="section"><div class="section-heading"><h2>Мои команды</h2><button id="addQuickActionBtn" class="md-btn md-btn-text">Добавить команду</button></div><div class="quick-action-list" id="quickActionsList"></div></section>`;
+            <section class="section"><div class="section-heading"><h2>Мои команды</h2><button id="addQuickActionBtn" class="md-btn md-btn-text">Добавить команду</button></div><div class="quick-action-list" id="quickActionsList"></div></section>
+            <section class="section"><div class="section-heading"><h2>Сервисы Compose</h2><span id="serviceRefreshStatus" class="form-help"></span></div><div id="serviceList" class="service-list"><div class="empty-state">Загрузка сервисов…</div></div></section>`;
         bindServerManagement(content);
         content.querySelector('[data-open-console]').addEventListener('click', () => openConsole(server, null, 'SSH-консоль'));
         content.querySelectorAll('[data-project-action]').forEach(button => button.addEventListener('click', () => runProjectAction(server, button.dataset.projectAction)));
@@ -301,6 +302,7 @@
         try {
             const url = editingServerId ? `/api/remote/servers/${encodeURIComponent(editingServerId)}` : '/api/remote/servers';
             await BF.request(url, { method:editingServerId ? 'PUT' : 'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) });
+            if (editingServerId) closeSessionsForServer(editingServerId);
             closeDialog('serverDialogScrim');
             await loadServers();
         } catch (error) { showDialogError('serverDialogError', error.message || 'Не удалось сохранить SSH-проект'); }
@@ -372,9 +374,17 @@
         document.getElementById('sessionPanes').appendChild(pane);
         session.pane = pane;
         session.tab = tab;
+        const history = [];
+        let position = 0;
         session.output = new BarkFluffTerminal(pane.querySelector('.console-output'));
         session.input = pane.querySelector('.console-input');
         session.sendButton = pane.querySelector('button[type="submit"]');
+        session.input.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            position = Math.max(0, Math.min(history.length, position + (event.key === 'ArrowUp' ? -1 : 1)));
+            session.input.value = history[position] ?? '';
+        });
         pane.querySelector('[data-interrupt]').addEventListener('click', () => sendSessionInput(session, '\x03'));
         pane.querySelector('[data-close-session]').addEventListener('click', () => closeSession(session.id));
         pane.querySelector('form').addEventListener('submit', event => {
@@ -382,6 +392,9 @@
             const value = session.input.value;
             if (!value.trim()) return;
             sendSessionInput(session, `${value}\n`);
+            if (value.trim() && !value.startsWith(' ') && history.at(-1) !== value) history.push(value);
+            if (history.length > 100) history.shift();
+            position = history.length;
             session.input.value = '';
         });
         document.getElementById('consoleArea').hidden = false;
