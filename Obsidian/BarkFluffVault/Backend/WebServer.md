@@ -22,3 +22,7 @@ LegalPageService обслуживает ровно четыре маршрута
 Главная содержит чат поддержки и загрузку версий по каналам (/api/versions, storage.barkfluff.com/get/barkfluff{slug}/{channel}?v={version}; query ClientStorage игнорирует, он нужен для уникального URL каждой версии, чтобы браузер не предлагал ранее скачанный файл); скрипты находятся внутри html/barkfluff.html. Блоки кода на /selfhosted копируются кнопкой .copy-btn. Compose-файлы на странице не дублируются: AssetsController отдаёт по /selfhosted/kit/{file} согласованный комплект релизной ноды из files/selfhosted/ (docker-compose.setup.yml, docker-compose.yml, env.example, livekit.yaml; whitelist имён, text/plain). Оба compose-файла в одной папке делят проект Compose, том pgdata и сеть; SETTINGS_USERNAME/PASSWORD берутся из POSTGRES_*, LiveKit вынесен в профиль calls. При изменении сервисов, переменных или bootstrap в Docker/nightly/barkfluff проверяй и этот комплект. При правке текста меняются обе языковые версии.
 
 Сборка: dotnet build Backend/Barkfluff.WebServer/Barkfluff.WebServer.csproj.
+
+## Локальные варианты главной
+
+Из корня репозитория `node Tools/SitePreview/server.mjs` запускает отдельный просмотр на `http://127.0.0.1:4179`. Пути `/orbit`, `/poster` и `/chat` используют общий `Tools/SitePreview/index.html`. Параметр `branch` выбирает оформление и канал загрузки (master → release, dev → dev, nightly → nightly). Локальный сервер запрашивает версии у публичного `https://barkfluff.com/api/versions`. Эти страницы не входят в публикацию WebServer.

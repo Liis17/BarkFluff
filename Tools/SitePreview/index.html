@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BarkFluff</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; font:16px/1.4 "Segoe UI",sans-serif; background:var(--bg); color:var(--ink); --panel:#ffffffc9; --ink:#101329; --bg:#edf1ff; --accent:#3956cf; --wash:#dbe3ff }
+[data-branch=dev] { --bg:#041635; --ink:#eeffff; --accent:#58e6ff; --panel:#10294aeb; --wash:#193c60 }
+[data-branch=nightly] { --bg:#070725; --ink:#faf8ff; --accent:#c4abff; --panel:#201c44eb; --wash:#342861 }
+a,button { font:inherit; color:inherit; text-decoration:none; cursor:pointer }
+button { background:none; border:0 }
+header,main,footer { width:min(1160px,90%); margin:auto }
+header,footer,.brand,nav,.clients,.clients a,.switch,.web,.person { display:flex; align-items:center; gap:12px }
+header,footer { justify-content:space-between; padding:28px 0 }
+.brand { font-size:22px; letter-spacing:-1px; font-weight:bold }
+.brand img { width:40px }
+nav { gap:32px }
+nav a:hover,footer a:hover,footer [aria-current] { color:var(--accent); text-decoration:underline; text-underline-offset:6px }
+.web { padding:12px 20px; border-radius:10px; background:var(--ink); color:var(--bg); font-weight:bold }
+.web:hover { background:var(--accent) }
+h1 { font-size:clamp(56px,6.6vw,100px); letter-spacing:-.065em; line-height:1; margin:0; text-wrap:balance }
+p { font-size:22px; max-width:530px; margin:24px 0 36px; text-wrap:balance }
+.switch { background:var(--panel); padding:6px; width:fit-content; gap:0; border-radius:12px }
+button { padding:11px 24px; border-radius:7px; font-weight:bold }
+button[aria-pressed=true] { background:var(--accent); color:var(--bg) }
+button:hover { text-decoration:underline }
+#hint { margin:12px 0 28px; opacity:.82 }
+.clients { max-width:900px }
+.clients a { background:var(--panel); padding:24px; flex:1; border-radius:16px; text-align:left; gap:18px }
+.clients a:hover { background:var(--wash); box-shadow:0 0 0 2px var(--accent) }
+svg { width:32px; height:32px; fill:currentColor }
+strong { display:block; font-size:22px }
+.version { opacity:.8 }
+.down { margin-left:auto; color:var(--accent); width:24px; fill:none; stroke:currentColor; stroke-width:1.8 }
+footer { flex-wrap:wrap; margin-top:36px }
+footer div { display:flex; gap:24px }
+main { min-height:calc(100svh - 220px); display:grid; align-content:center; padding:42px 0 }
+.scene,.posterArt,.chatBox { display:none }
+
+/* Орбита */
+.orbit { text-align:center; isolation:isolate; position:relative }
+.orbit .scene { display:block; position:absolute; inset:0; overflow:hidden; z-index:-1; background:var(--sky) center/cover }
+.orbit .scene:before { content:""; position:absolute; inset:0; background:linear-gradient(transparent 36%,var(--bg) 88%) }
+.orbit .scene:after { content:""; position:absolute; top:57%; left:-25%; width:150%; height:95%; border-radius:50%; background:linear-gradient(var(--wash),var(--bg) 18%); box-shadow:0 -2px 3px white,0 -6px 16px var(--accent),0 -24px 85px var(--accent) }
+.orbit main { grid-template-rows:1fr auto; align-items:center; padding:0 }
+.orbit p { margin:22px auto 0 }
+.orbit .switch,.orbit .clients { margin:auto }
+.orbit .intro { padding:60px 0 100px }
+.orbit .downloads { padding-top:30px }
+.orbit h1 span { color:var(--accent) }
+
+/* Плакат */
+.poster main { grid-template-columns:1.15fr 1fr; gap:5vw }
+.poster h1 { font-size:clamp(56px,7.4vw,118px) }
+.poster .posterArt { display:block; width:clamp(120px,14vw,200px); transform:rotate(-12deg); margin:0 0 32px 12px; filter:drop-shadow(0 18px 20px #10132933) }
+.poster .clients { display:grid }
+.poster .clients a { border-radius:0; padding:30px }
+.poster .clients a:first-child { background:var(--accent); color:var(--bg) }
+.poster .clients a:first-child .down { color:inherit }
+.poster .switch,.poster button,.poster .web { border-radius:0 }
+.poster .switch { width:100% }
+.poster button { flex:1 }
+
+/* Диалог */
+.chat main { grid-template-columns:1fr 1fr; gap:30px; align-items:center; padding:16px 0 }
+.chat h1 { font-size:clamp(40px,5.3vw,78px) }
+.chat .downloads { grid-column:1/-1 }
+.chat .clients { max-width:none }
+.chat .chatBox { display:grid; gap:16px; padding:28px; border-radius:28px; background:var(--panel); box-shadow:0 32px 90px #0a0a4226 }
+.person img { width:48px }
+.bubble { padding:14px 18px; background:var(--wash); border-radius:14px 14px 14px 0; justify-self:start }
+.reply { background:var(--accent); color:var(--bg); justify-self:end; border-radius:14px 14px 0 14px }
+.view { height:122px; width:80%; background:var(--sky) center/cover; border-radius:14px; position:relative; overflow:hidden }
+.view:before,.view:after { position:absolute; content:""; inset:0; background:var(--accent); opacity:.6; clip-path:polygon(0 82%,28% 31%,57% 73%,82% 42%,100% 66%,100% 100%,0 100%) }
+.view:after { background:#101329; opacity:.85; clip-path:polygon(0 64%,34% 88%,70% 55%,100% 85%,100% 100%,0 100%) }
+@media(max-width:900px) {
+  header nav { display:none }
+  .chat .downloads { grid-row:2 }
+  .clients a { padding:18px; gap:10px }
+  .poster main,.chat main { grid-template-columns:1fr; gap:24px }
+  .chat #hint { margin-bottom:0 }
+  .poster .posterArt { float:right; width:22% }
+  .orbit .intro { padding:46px 0 90px }
+}
+@media(max-width:740px) {
+  header { padding:18px 0 }
+  .brand { gap:6px }
+  .brand img { width:32px }
+  .web { padding:10px; gap:4px }
+  .clients { display:grid }
+  .clients a,.poster .clients a { padding:14px 20px }
+  .switch { width:100% }
+  button { padding:12px 4px; flex:1 }
+  .orbit .scene:after { top:40%; width:220%; left:-60% }
+  .orbit .intro { padding:36px 0 68px }
+  .orbit p { margin-top:18px }
+  .chat .chatBox { padding:18px }
+  footer { margin-top:8px }
+  footer div { justify-content:space-between; width:100%; gap:6px }
+  h1,.poster h1,.chat h1 { font-size:clamp(40px,11vw,64px) }
+  .poster .posterArt { float:none; margin-bottom:18px }
+}
+</style>
+<body>
+<div class="scene"></div>
+<header>
+  <a class="brand" href="/"><img alt="">BarkFluff</a>
+  <nav>
+    <a href="https://barkfluff.com/about">О проекте</a>
+    <a href="https://barkfluff.com/selfhosted">Своя нода</a>
+    <a href="https://github.com/Liis17/BarkFluff">GitHub ↗</a>
+  </nav>
+  <a class="web" href="https://web.barkfluff.com">Открыть веб ↗</a>
+</header>
+<main>
+  <section class="intro">
+    <img class="posterArt" alt="">
+    <h1></h1>
+    <p></p>
+    <div id="controls">
+      <div class="switch" role="group" aria-label="Ветка сборки">
+        <button>master</button><button>dev</button><button>nightly</button>
+      </div>
+      <div id="hint"></div>
+    </div>
+  </section>
+  <div class="chatBox">
+    <div class="person"><img alt=""><strong>Поход в горы</strong></div>
+    <div class="bubble">Нашла место для лагеря!</div>
+    <div class="view"></div>
+    <div class="bubble reply">Беру палатку. Во сколько выезд?</div>
+    <div class="bubble">В пятницу в семь ⛺</div>
+  </div>
+  <section class="downloads" aria-label="Скачать BarkFluff">
+    <div class="clients" aria-live="polite"></div>
+  </section>
+</main>
+<footer>
+  <b>Варианты дизайна</b>
+  <div><a href="/orbit">01 Орбита</a><a href="/poster">02 Плакат</a><a href="/chat">03 Диалог</a></div>
+</footer>
+<script>
+const $ = selector => document.querySelector(selector)
+const designs = {
+  orbit: ['Ближе, чем <span>кажется.</span>', 'Мессенджер для своих. Общайтесь в чатах, созванивайтесь и делитесь файлами.'],
+  poster: ['Своя нода.<br>Свои люди.', 'BarkFluff работает на независимых нодах. Подключитесь к готовой или запустите свою.'],
+  chat: ['Всё начинается с чата.', 'Соберите друзей в одной группе. Делитесь фотографиями и планируйте встречи вместе.']
+}
+const design = location.pathname.slice(1) || 'orbit'
+document.body.className = design
+$('h1').innerHTML = designs[design][0]
+$('p').textContent = designs[design][1]
+if (design !== 'chat') $('.downloads').prepend($('#controls'))
+const hints = new Map([
+  ['master', 'Стабильный выпуск для повседневного общения'],
+  ['dev', 'Предварительная сборка для проверки новых функций'],
+  ['nightly', 'Самые свежие изменения. Возможны ошибки']
+])
+const clients = [
+  ['Windows','winui','M1 4L11 2.5V11H1ZM13 2.2L23 1V11H13ZM1 13H11V21.5L1 20ZM13 13H23V23L13 21.8Z'],
+  ['Android','kotlin','M1 18Q1.5 12 6.5 9L4 5L5 4.4L7.6 8.5Q12 6.5 16.4 8.5L19 4.4L20 5L17.5 9Q22.5 12 23 18ZM7 13a1 1 0 1 0 .01 0M17 13a1 1 0 1 0 .01 0'],
+  ['macOS','macos','M17 1Q17 5 12 6Q12 2 17 1M21 8Q16 12 22 16Q19 24 16 23Q12 21 9 23C4 24 -1 10 5 7Q8 5 12 7Q18 4 21 8']
+]
+for (const [name,,path] of clients) {
+  $('.clients').insertAdjacentHTML('beforeend', `
+    <a aria-label="Скачать для ${name}">
+      <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="${path}"/></svg>
+      <div><strong>${name}</strong><span class="version"></span></div>
+      <svg class="down" viewBox="0 0 24 24"><path d="M12 2V16M6 10L12 16L18 10M3 16V21H21V16"/></svg>
+    </a>`)
+}
+let versions
+function selectBranch(branch) {
+  document.body.dataset.branch = branch
+  document.body.style.setProperty('--sky', 'url(/' + branch + '.webp)')
+  document.querySelectorAll('img').forEach(img => img.src = '/' + branch + '.png')
+  document.querySelectorAll('button').forEach(button =>
+    button.setAttribute('aria-pressed', button.textContent === branch))
+  $('#hint').textContent = hints.get(branch)
+  const channel = branch === 'master' ? 'release' : branch
+  document.querySelectorAll('.clients a').forEach((link, i) => {
+    const [name, slug] = clients[i]
+    const version = versions?.[name.toLowerCase()]?.[channel]
+    link.querySelector('.version').textContent = version ? 'v' + version : versions ? 'Нет данных' : 'Загрузка…'
+    link.href = 'https://storage.barkfluff.com/get/barkfluff' + slug + '/' + channel +
+      (version ? '?v=' + encodeURIComponent(version) : '')
+  })
+  document.querySelectorAll('footer a').forEach(link => {
+    link.search = '?branch=' + branch
+    if (link.pathname === '/' + design) {
+      link.setAttribute('aria-current','page')
+      document.title = 'BarkFluff · ' + link.textContent + ' · ' + branch
+    }
+  })
+}
+for (const button of document.querySelectorAll('button')) {
+  button.onclick = () => {
+    const branch = button.textContent
+    history.replaceState(null, '', '?branch=' + branch)
+    selectBranch(branch)
+  }
+}
+const requested = new URLSearchParams(location.search).get('branch')
+selectBranch(hints.has(requested) ? requested : design === 'orbit' ? 'nightly' : 'master')
+fetch('/api/versions').then(response => response.json()).catch(() => ({})).then(data => {
+  versions = data
+  selectBranch(document.body.dataset.branch)
+})
+</script>
+</body>
+</html>
