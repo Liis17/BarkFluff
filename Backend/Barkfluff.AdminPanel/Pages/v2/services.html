@@ -84,8 +84,9 @@
         <div class="md-dialog-body form-grid">
             <div class="form-grid-two"><input class="md-input-outlined" id="serverName" placeholder="Название" required maxlength="80"><input class="md-input-outlined" id="serverHost" placeholder="Host или IP" required></div>
             <div class="form-grid-two"><input class="md-input-outlined" id="serverPort" type="number" min="1" max="65535" value="22" required><input class="md-input-outlined" id="serverUsername" placeholder="Ограниченный SSH-пользователь, не root" required autocomplete="username"></div>
+            <input class="md-input-outlined" id="serverFingerprint" placeholder="Отпечаток ключа SSH-сервера SHA256:…" required autocomplete="off">
             <input class="md-input-outlined" id="serverPassword" type="password" placeholder="SSH-пароль" autocomplete="new-password">
-            <div id="serverPasswordHint" class="form-help" hidden>Оставьте поле пустым, чтобы сохранить текущий пароль.</div>
+            <div id="serverPasswordHint" class="form-help" hidden>При смене адреса, порта, пользователя или ключа введите пароль заново.</div>
             <div class="form-grid-two"><input class="md-input-outlined" id="projectName" placeholder="Имя Compose-проекта" required><input class="md-input-outlined" id="projectDirectory" placeholder="Абсолютный путь проекта на сервере" required></div>
             <label class="form-help" for="composeFiles">Compose-файлы относительно каталога проекта, по одному на строку</label>
             <textarea class="md-input-outlined" id="composeFiles" rows="4" placeholder="docker-compose.yml&#10;docker-compose.lognara.yml" required></textarea>
@@ -121,10 +122,9 @@
     let activeServerId = null;
     let editingServerId = null;
     let editingQuickActionId = null;
-    let currentQuickActions = [];
+
     let refreshTimer = null;
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
+
 
     const builtInPresets = [
         { name: 'Состояние проекта', operation: 'ps --all' },
@@ -218,7 +218,7 @@
         try {
             const services = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/services`, { errorToast:false });
             if (serverId !== activeServerId || !document.getElementById('serviceList')) return;
-            target.innerHTML = services.length ? services.map(service => `<div class="service-row"><div class="service-name">${escapeHtml(service.name)}</div><div class="service-state" data-state="${escapeHtml(service.state)}">${escapeHtml(service.status || service.state)}${service.image ? `<div class="form-help">${escapeHtml(service.image)}</div>` : ''}</div><div class="service-actions"><button class="md-icon-btn" title="Запустить" data-service-action="start" data-service="${escapeHtml(service.name)}">${icon('play-arrow')}</button><button class="md-icon-btn" title="Остановить" data-service-action="stop" data-service="${escapeHtml(service.name)}">${icon('stop')}</button><button class="md-icon-btn" title="Перезапустить" data-service-action="restart" data-service="${escapeHtml(service.name)}">${icon('restart')}</button></div></div>`).join('') : '<div class="empty-state">В Compose-проекте нет сервисов.</div>';
+            target.innerHTML = services.length ? services.map(service => `<div class="service-row"><div class="service-name">${escapeHtml(service.name)}</div><div class="service-state" data-state="${escapeHtml(service.state)}">${escapeHtml(service.status || service.state)}${service.image ? `<div class="form-help">${escapeHtml(service.image)}</div>` : ''}</div><div class="service-actions"><button class="md-icon-btn" title="Запустить" data-service-action="start" data-service="${escapeHtml(service.name)}">${icon('play')}</button><button class="md-icon-btn" title="Остановить" data-service-action="stop" data-service="${escapeHtml(service.name)}">${icon('stop')}</button><button class="md-icon-btn" title="Перезапустить" data-service-action="restart" data-service="${escapeHtml(service.name)}">${icon('restart')}</button></div></div>`).join('') : '<div class="empty-state">В Compose-проекте нет сервисов.</div>';
             target.querySelectorAll('[data-service-action]').forEach(button => button.addEventListener('click', () => runServiceAction(serverId, button.dataset.service, button.dataset.serviceAction)));
             const status = document.getElementById('serviceRefreshStatus');
             if (status) status.textContent = `Обновлено ${new Date().toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' })}`;
@@ -248,7 +248,7 @@
 
     async function loadQuickActions(serverId) {
         try {
-            currentQuickActions = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/quick-actions`, { errorToast:false });
+            const currentQuickActions = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/quick-actions`, { errorToast:false });
             const target = document.getElementById('quickActionsList');
             if (!target || serverId !== activeServerId) return;
             target.innerHTML = currentQuickActions.length ? currentQuickActions.map(action => `<div class="quick-action"><button class="md-btn md-btn-tonal" data-run-action="${escapeHtml(action.id)}">${escapeHtml(action.name)}</button><button class="md-icon-btn" title="Изменить" data-edit-action="${escapeHtml(action.id)}">${icon('edit')}</button><button class="md-icon-btn" title="Удалить" data-delete-action="${escapeHtml(action.id)}">${icon('delete')}</button></div>`).join('') : '<span class="form-help">Сохранённых команд пока нет.</span>';
@@ -257,8 +257,11 @@
                 if (action) openConsole(getServer(serverId), action.commands.split(/\r?\n/).filter(Boolean), action.name);
             }));
             target.querySelectorAll('[data-edit-action]').forEach(button => button.addEventListener('click', () => openQuickActionDialog(currentQuickActions.find(item => item.id === button.dataset.editAction))));
-            target.querySelectorAll('[data-delete-action]').forEach(button => button.addEventListener('click', () => deleteQuickAction(serverId, button.dataset.deleteAction)));
-        } catch { currentQuickActions = []; }
+            target.querySelectorAll('[data-delete-action]').forEach(button => button.addEventListener('click', () => deleteQuickAction(serverId, button.dataset.deleteAction, currentQuickActions)));
+        } catch {
+            const target = document.getElementById('quickActionsList');
+            if (target && serverId === activeServerId) target.textContent = 'Не удалось загрузить команды';
+        }
     }
 
     function openServerDialog(server = null) {
@@ -268,6 +271,7 @@
         document.getElementById('serverHost').value = server?.host || '';
         document.getElementById('serverPort').value = server?.port || 22;
         document.getElementById('serverUsername').value = server?.username && server.username.toLowerCase() !== 'root' ? server.username : '';
+        document.getElementById('serverFingerprint').value = server?.hostKeyFingerprint || '';
         document.getElementById('serverPassword').value = '';
         document.getElementById('serverPassword').required = !server;
         document.getElementById('serverPasswordHint').hidden = !server;
@@ -285,6 +289,7 @@
             host: document.getElementById('serverHost').value.trim(),
             port: Number(document.getElementById('serverPort').value),
             username: document.getElementById('serverUsername').value.trim(),
+            hostKeyFingerprint: document.getElementById('serverFingerprint').value.trim(),
             password: document.getElementById('serverPassword').value,
             projectName: document.getElementById('projectName').value.trim(),
             projectDirectory: document.getElementById('projectDirectory').value.trim(),
@@ -336,7 +341,7 @@
         finally { button.disabled = false; }
     }
 
-    async function deleteQuickAction(serverId, actionId) {
+    async function deleteQuickAction(serverId, actionId, currentQuickActions) {
         const action = currentQuickActions.find(item => item.id === actionId);
         if (!action || !confirm(`Удалить команду «${action.name}»?`)) return;
         try {
@@ -381,6 +386,7 @@
         });
         document.getElementById('consoleArea').hidden = false;
         activateSession(session.id);
+        document.getElementById('consoleArea').scrollIntoView({ block: 'nearest' });
         connectSession(session);
     }
 
@@ -393,18 +399,21 @@
             session.output.write(`Не удалось подтвердить открытие SSH-консоли: ${error.message}\n`);
             return;
         }
+        if (!sessions.get(session.id)) return;
+        const decoder = new TextDecoder();
         const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
         const socket = new WebSocket(`${scheme}//${location.host}/api/remote/servers/${encodeURIComponent(session.serverId)}/console?${confirmationQuery}`);
         socket.binaryType = 'arraybuffer';
         session.socket = socket;
         socket.addEventListener('open', () => setSessionStatus(session, 'Ожидание SSH-подключения…'));
         socket.addEventListener('message', event => {
+            if (!sessions.get(session.id)) return;
             if (typeof event.data === 'string') {
                 if (event.data.includes('barkfluff:console-ready')) {
                     setSessionStatus(session, 'Подключено');
                     session.input.disabled = false;
                     session.sendButton.disabled = false;
-                    session.input.focus();
+                    if (sessions.active === session) session.input.focus();
                     for (const command of session.initialCommands || []) sendSessionInput(session, `${command}\n`);
                     session.initialCommands = null;
                 } else if (event.data.includes('barkfluff:console-error:')) {
@@ -424,7 +433,7 @@
     }
 
     function sendSessionInput(session, text) {
-        if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(encoder.encode(text));
+        if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(text);
     }
 
     function setSessionStatus(session, status) {

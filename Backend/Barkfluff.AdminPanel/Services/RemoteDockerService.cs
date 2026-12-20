@@ -13,6 +13,7 @@ namespace Barkfluff.AdminPanel.Services;
 public class RemoteDockerService
 {
     private static readonly TimeSpan ServicesCacheTtl = TimeSpan.FromSeconds(10);
+    private static readonly Regex FingerprintPattern = new(@"\ASHA256:[A-Za-z0-9+/]{43}\z");
     private static readonly Regex ProjectNamePattern = new("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.Compiled);
     private static readonly Regex ServiceNamePattern = new("^[a-zA-Z0-9][a-zA-Z0-9_-]*$", RegexOptions.Compiled);
     private const string ComposePsMarker = "__BARKFLUFF_COMPOSE_PS__";
@@ -105,13 +106,16 @@ public class RemoteDockerService
         if (server is null)
             return null;
 
-        ValidateServerRequest(request, passwordRequired: false);
+        ValidateServerRequest(request, passwordRequired: server.Host != request.Host?.Trim() ||
+            server.Port != request.Port || server.Username != request.Username?.Trim() ||
+            server.HostKeyFingerprint != request.HostKeyFingerprint?.Trim());
         EnsureServerNameIsAvailable(request.Name, serverId);
 
         server.Name = request.Name.Trim();
         server.Host = request.Host.Trim();
         server.Port = request.Port;
         server.Username = request.Username.Trim();
+        server.HostKeyFingerprint = request.HostKeyFingerprint.Trim();
         server.ProjectName = request.ProjectName.Trim();
         server.ProjectDirectory = request.ProjectDirectory.Trim();
         server.ComposeFiles = request.ComposeFiles.Select(x => x.Trim()).ToList();
@@ -338,6 +342,7 @@ public class RemoteDockerService
         Port = request.Port,
         Username = request.Username.Trim(),
         Password = request.Password!,
+        HostKeyFingerprint = request.HostKeyFingerprint.Trim(),
         ProjectName = request.ProjectName.Trim(),
         ProjectDirectory = request.ProjectDirectory.Trim(),
         ComposeFiles = request.ComposeFiles.Select(x => x.Trim()).ToList()
@@ -352,6 +357,8 @@ public class RemoteDockerService
             throw new ArgumentException("Для SSH используйте отдельного ограниченного пользователя, не root");
         if (request.Port is < 1 or > 65535)
             throw new ArgumentException("SSH-порт должен быть от 1 до 65535");
+        if (!FingerprintPattern.IsMatch(request.HostKeyFingerprint?.Trim() ?? ""))
+            throw new ArgumentException("Укажите SHA256-отпечаток ключа SSH-сервера");
         if (passwordRequired && string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("SSH-пароль обязателен");
         if (!ProjectNamePattern.IsMatch(request.ProjectName?.Trim() ?? string.Empty))
@@ -389,6 +396,8 @@ public class RemoteDockerService
     {
         if (string.Equals(server.Username?.Trim(), "root", StringComparison.OrdinalIgnoreCase))
             return "Сохранённая root-сессия отключена; задайте ограниченного SSH-пользователя";
+        if (!FingerprintPattern.IsMatch(server.HostKeyFingerprint ?? ""))
+            return "Укажите проверенный SHA256-отпечаток SSH-сервера";
         if (!IsSafeProjectDirectory(server.ProjectDirectory) ||
             !ProjectNamePattern.IsMatch(server.ProjectName ?? string.Empty) ||
             server.ComposeFiles is null || server.ComposeFiles.Count == 0 || server.ComposeFiles.Any(x => !IsSafeComposeFile(x)))
@@ -411,7 +420,7 @@ public class RemoteDockerService
     private static RemoteServerDto ToDto(RemoteServer server)
     {
         var reason = GetBlockedReason(server);
-        return new RemoteServerDto(server.Id, server.Name, server.Host, server.Port, server.Username,
+        return new RemoteServerDto(server.Id, server.Name, server.Host, server.Port, server.Username, server.HostKeyFingerprint,
             server.ProjectName ?? string.Empty, server.ProjectDirectory ?? string.Empty,
             server.ComposeFiles ?? [], reason is null, reason, !string.IsNullOrWhiteSpace(server.Password),
             server.CreatedAtUtc, server.UpdatedAtUtc);

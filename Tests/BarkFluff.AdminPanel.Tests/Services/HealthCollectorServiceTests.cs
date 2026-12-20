@@ -57,6 +57,7 @@ public class HealthCollectorServiceTests
             Name = "Node",
             Host = "host",
             Username = "barkfluff-admin",
+            HostKeyFingerprint = "SHA256:" + new string('A', 43),
             Password = "test-password",
             ProjectName = "barkfluff",
             ProjectDirectory = "/srv/barkfluff",

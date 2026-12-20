@@ -38,6 +38,19 @@ public class RemoteDockerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateServerAsync_DoesNotForwardStoredPasswordToDifferentHost()
+    {
+        using var db = new RemoteDockerDbContext(_dbPath);
+        var ssh = new FakeSshClient();
+        var server = SeedServer(db);
+        var request = Request();
+        request.Host = "other-host";
+        request.Password = null;
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService(db, ssh).UpdateServerAsync(server.Id, request));
+        Assert.False(ssh.ConnectionWasTested);
+    }
+
+    [Fact]
     public async Task CreateServerAsync_RejectsRootWithoutTryingConnection()
     {
         using var db = new RemoteDockerDbContext(_dbPath);
@@ -166,6 +179,7 @@ public class RemoteDockerServiceTests : IDisposable
         Port = 22,
         Username = "barkfluff-admin",
         Password = "secret",
+        HostKeyFingerprint = "SHA256:" + new string('A', 43),
         ProjectName = "barkfluff",
         ProjectDirectory = "/srv/barkfluff",
         ComposeFiles = ["docker-compose.yml", "docker-compose.lognara.yml"]
@@ -180,6 +194,7 @@ public class RemoteDockerServiceTests : IDisposable
             Host = request.Host,
             Port = request.Port,
             Username = request.Username,
+            HostKeyFingerprint = request.HostKeyFingerprint,
             Password = request.Password!,
             ProjectName = request.ProjectName,
             ProjectDirectory = request.ProjectDirectory,

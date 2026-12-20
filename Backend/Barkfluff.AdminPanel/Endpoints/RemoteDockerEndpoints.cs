@@ -37,7 +37,7 @@ public static class RemoteDockerEndpoints
             var request = context.Arguments.OfType<SaveRemoteServerRequest>().FirstOrDefault();
             return request is null
                 ? string.Empty
-                : $"name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
+                : $"name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.HostKeyFingerprint}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
         });
 
         group.MapPut("/servers/{serverId:guid}", async (RemoteDockerService service, Guid serverId,
@@ -58,7 +58,7 @@ public static class RemoteDockerEndpoints
             var serverId = context.HttpContext.Request.RouteValues["serverId"];
             return request is null
                 ? $"serverId={serverId}"
-                : $"serverId={serverId};name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
+                : $"serverId={serverId};name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.HostKeyFingerprint}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
         });
 
         group.MapDelete("/servers/{serverId:guid}", (RemoteDockerService service, Guid serverId) =>

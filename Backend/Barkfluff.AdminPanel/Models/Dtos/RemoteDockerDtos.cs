@@ -7,12 +7,13 @@ public class SaveRemoteServerRequest
     public int Port { get; set; } = 22;
     public string Username { get; set; } = string.Empty;
     public string? Password { get; set; }
+    public string HostKeyFingerprint { get; set; } = string.Empty;
     public string ProjectName { get; set; } = string.Empty;
     public string ProjectDirectory { get; set; } = string.Empty;
     public List<string> ComposeFiles { get; set; } = [];
 }
 
-public record RemoteServerDto(Guid Id, string Name, string Host, int Port, string Username,
+public record RemoteServerDto(Guid Id, string Name, string Host, int Port, string Username, string HostKeyFingerprint,
     string ProjectName, string ProjectDirectory, IReadOnlyList<string> ComposeFiles,
     bool CanConnect, string? BlockedReason, bool IsPasswordConfigured, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 

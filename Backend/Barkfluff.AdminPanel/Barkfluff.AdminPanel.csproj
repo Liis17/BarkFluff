@@ -33,6 +33,7 @@
     <None Remove="Pages\v2\assets\preview-mode.js" />
     <None Remove="Pages\v2\assets\admin-panel-wait.js" />
     <None Remove="Pages\v2\assets\terminal.js" />
+    <None Remove="Pages\v2\assets\ssh-sessions.js" />
   </ItemGroup>
 
   <ItemGroup>
@@ -112,6 +113,9 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="Pages\v2\assets\terminal.js">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Pages\v2\assets\ssh-sessions.js">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -21,3 +21,14 @@ assert.match(service, /Сервис не найден в настроенном 
 assert.doesNotMatch(service, /docker\.sock|IDockerCommandRunner|DockerCommandRunner/);
 
 console.log('PASS: services use independent SSH sessions, project-scoped actions and step-up');
+
+const vm = require('node:vm');
+const script = page.split('<script>').pop().split('</script>')[0];
+const sent = [];
+const context = { SshSessionRegistry: require('../../../Backend/Barkfluff.AdminPanel/Pages/v2/assets/ssh-sessions.js').SshSessionRegistry,
+    window: { addEventListener() {} }, WebSocket: { OPEN: 1 }, BF: { requireAuth: () => false } };
+vm.runInNewContext(script, context);
+const session = { socket: { readyState: 1, send: data => sent.push(data) } };
+context.sendSessionInput(session, 'echo привет\n');
+context.sendSessionInput(session, '\x03');
+assert.deepEqual(sent, ['echo привет\n', '\x03']);
