@@ -9,15 +9,15 @@
 
   <style>
     :root {
-      --bg-0: #14070a;
-      --bg-1: #1c0d0a;
-      --line: rgba(255, 240, 220, 0.08);
-      --line-strong: rgba(255, 240, 220, 0.14);
-      --ink: #fef6ea;
-      --ink-dim: #c9a893;
-      --ink-mute: #8a6a5b;
-      --brand: #ff7a29;
-      --shadow-brand: 0 12px 30px -8px rgba(255, 122, 41, 0.45);
+      --bg-0: #030e25;
+      --bg-1: #041635;
+      --line: rgba(212, 235, 255, 0.08);
+      --line-strong: rgba(212, 235, 255, 0.14);
+      --ink: #eeffff;
+      --ink-dim: #bed9ed;
+      --ink-mute: #a2bad6;
+      --brand: #58e6ff;
+      --shadow-brand: 0 12px 30px -8px rgba(88, 182, 255, 0.45);
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -27,17 +27,16 @@
       background: var(--bg-1);
       color: var(--ink);
       /* Manrope не подгружаем: если он уже в кеше с главной — применится, иначе системный шрифт. */
-      font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
 
     .bg-mesh {
       position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:
-        radial-gradient(900px 600px at 85% 10%, rgba(255, 122, 41, 0.18), transparent 60%),
-        radial-gradient(700px 500px at 15% 90%, rgba(138, 46, 6, 0.28), transparent 60%),
-        linear-gradient(180deg, #1c0d0a 0%, #14070a 100%);
+      background:radial-gradient(ellipse 90% 66% at 50% 117%,#041635 82%,#193c60 98%,#86dfff 99%,transparent 100%),
+      radial-gradient(ellipse 95% 70% at 50% 117%,#2869ca 92%,transparent 100%),
+      linear-gradient(160deg,#041635,#10294a);
     }
 
     .page {
@@ -55,16 +54,16 @@
     }
     .brand-mark .glyph {
       width: 28px; height: 28px; border-radius: 8px;
-      background: linear-gradient(135deg, #ff8a3c, #c23f07);
+      background: linear-gradient(135deg, #3673e0, #243dae);
       display: grid; place-items: center;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 4px 12px -4px rgba(255,122,41,0.5);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 4px 12px -4px rgba(88,182,255,0.5);
     }
     .brand-mark .glyph svg { width: 16px; height: 16px; fill: #fff; }
 
     .code {
       font-size: clamp(72px, 18vw, 132px); font-weight: 800;
       line-height: 1; letter-spacing: -0.05em;
-      background: linear-gradient(120deg, #ffc997 10%, #ff7a29 50%, #b93d0a 95%);
+      background: linear-gradient(120deg, #a5f4ff 10%, #58e6ff 50%, #6896ff 95%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     }
 
@@ -76,11 +75,11 @@
       padding: 14px 22px; border: 1px solid transparent; border-radius: 14px;
       font-family: inherit; font-size: 14px; font-weight: 600;
       text-decoration: none; color: #fff;
-      background: linear-gradient(180deg, #ff8a3c 0%, #e65c12 100%);
+      background: linear-gradient(180deg, #3673e0 0%, #273ccb 100%);
       box-shadow: var(--shadow-brand), inset 0 1px 0 rgba(255,255,255,0.25);
       transition: transform 0.15s ease, box-shadow 0.2s;
     }
-    .btn:hover { transform: translateY(-1px); box-shadow: 0 16px 40px -8px rgba(255,122,41,0.6); }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 16px 40px -8px rgba(88,182,255,0.6); }
     .btn:active { transform: translateY(1px); }
 
     @media (prefers-reduced-motion: reduce) {

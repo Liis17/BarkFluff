@@ -7,9 +7,6 @@
   <meta name="description" content="Независимый некоммерческий мессенджер с открытым исходным кодом. Разрабатывается с апреля 2025 года.">
   <link rel="canonical" href="https://barkfluff.com/">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/site-landing.css">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://barkfluff.com/">
@@ -24,18 +21,11 @@
   <meta name="twitter:description" content="Независимый некоммерческий мессенджер с открытым исходным кодом. Разрабатывается с апреля 2025 года.">
   <meta name="twitter:image" content="https://barkfluff.com/assets/linkpreview.png">
   <style>
-.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px;align-items:center;padding:56px 0 120px}
-.badge{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--accent);border:1px solid var(--accent);padding:6px 14px;border-radius:999px}
-.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--success)}
-.hero h1{font-size:clamp(56px,8.4vw,128px);line-height:.94;letter-spacing:-0.04em;margin:24px 0 28px;font-weight:800}
-.hero h1 span{display:block}
-.hero h1 .acc{color:var(--accent)}
-.lead{font-size:20px;line-height:1.55;color:var(--ink-sub);max-width:36em;margin-bottom:40px;text-wrap:pretty}
-.hero-art{position:relative;width:100%;max-width:480px;aspect-ratio:1/1;justify-self:end}
-.blob{position:absolute;display:block}
-.b1{left:0;top:8%;width:68%;height:62%;background:var(--accent);border-radius:58% 42% 51% 49%/45% 55% 45% 55%}
-.b2{right:0;top:0;width:46%;height:46%;background:var(--peach);border-radius:50%}
-.b3{right:12%;bottom:0;width:36%;height:30%;background:var(--ink);border-radius:999px}
+.hero h1{margin:0}
+.hero{padding:clamp(48px,9vh,100px) 0 110px}
+.hero h1{font-size:clamp(42px,6.6vw,100px);letter-spacing:-.065em;line-height:1;text-wrap:balance}
+.hero .acc{color:var(--accent)}
+.lead{font-size:22px;max-width:530px;margin:22px auto 0;text-wrap:balance;line-height:1.4}
 .features{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;margin-bottom:120px}
 .features article{border-top:1px solid var(--line);padding-top:28px}
 .features h3{font-size:22px;margin-bottom:12px}
@@ -44,27 +34,22 @@
 .web p{font-size:18px;color:var(--ink-sub)}
 .chips{list-style:none;padding:0;margin:24px 0 0;display:flex;gap:10px;flex-wrap:wrap}
 .chips li{background:var(--chip);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:500}
-.downloads{margin-bottom:120px}
-.sec-head{max-width:720px;margin-bottom:40px}
-.sec-head p{color:var(--ink-sub);margin-top:12px;font-size:17px}
-.channel{position:relative;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:40px}
-.channel-label{font-weight:600;font-size:15px;margin-right:6px}
-.channel input{position:absolute;opacity:0;pointer-events:none}
-.channel label{display:inline-flex;align-items:baseline;gap:8px;padding:10px 18px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;font-size:15px}
-.channel label small{font-weight:400;color:var(--ink-sub);font-size:13px}
-.channel input:checked + label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.channel input:checked + label small{color:var(--bg);opacity:.75}
-.channel input:focus-visible + label{outline:3px solid var(--accent);outline-offset:3px}
-.channel-note{width:100%;font-size:14px;color:var(--ink-sub)}
-.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-.group{background:var(--surface);border-radius:24px;padding:36px}
-.group-idx{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-sub);font-weight:600;margin-bottom:14px}
-.group h3{font-size:30px;margin-bottom:8px}
-.group > p{color:var(--ink-sub);margin-bottom:12px}
-.platform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:22px 0;border-top:1px solid var(--line)}
-.platform h4{font-size:18px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.platform .spec{font-size:14px;color:var(--ink-sub);margin-top:4px}
-.status{font:500 12px/1 var(--body);padding:5px 10px;border-radius:999px;background:var(--chip);color:var(--ink-sub)}
+.downloads{max-width:940px;margin:24px auto 100px;text-align:center}
+.channel{display:flex;position:relative;width:fit-content;margin:auto;padding:6px;background:var(--surface);border-radius:12px}
+.channel input{position:absolute;opacity:0}
+.channel label{padding:10px clamp(12px,4vw,24px);border-radius:7px;cursor:pointer;font-weight:700}
+.channel input:checked+label{background:var(--accent);color:var(--accent-ink)}
+.channel input:focus-visible+label{outline:3px solid var(--accent);outline-offset:3px}
+#channelDesc{margin:12px auto 24px}
+.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.platform{display:flex;align-items:center;gap:16px;text-align:left;text-decoration:none;background:var(--surface);border-radius:16px;padding:22px}
+.platform:hover{outline:2px solid var(--accent)}
+.platform svg{width:30px;fill:currentColor}
+.platform strong{font-size:22px;display:block}
+.platform::after{content:"↓";color:var(--accent);font-size:24px;margin-left:auto}
+.status,.load-info{color:var(--ink-sub)}
+.load-info{margin-top:14px}
+.load-info summary{cursor:pointer}
 .dev{margin-bottom:120px}
 .dev-intro{max-width:720px;margin-bottom:48px}
 .dev-intro p{color:var(--ink-sub);font-size:18px;margin-top:14px}
@@ -84,20 +69,18 @@
 .support p{color:var(--ink-sub);font-size:15px}
 .close{background:transparent;border:0;font-size:26px;line-height:1;color:var(--ink);cursor:pointer;padding:0 4px}
 @media (max-width:980px){
-.hero{grid-template-columns:1fr;padding-top:24px;gap:40px}
-.hero-art{max-width:300px;justify-self:start}
 .features{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 28px}
 .web{grid-template-columns:1fr;padding:40px}
-.groups{grid-template-columns:1fr}
+.groups{grid-template-columns:1fr;max-width:540px;margin:auto}
 .dev-grid{grid-template-columns:1fr}
 }
 @media (max-width:600px){
+.hero{padding:24px 0 64px}
 .lead{font-size:18px}
+.platform{padding:14px 20px}
+.downloads{margin-top:14px}
 .features{grid-template-columns:1fr}
 .web{padding:28px 22px;border-radius:24px}
-.group{padding:24px}
-.platform{grid-template-columns:1fr}
-.platform .btn{justify-self:start}
 .support{flex-direction:column;margin-left:0}
 .web .btn{justify-self:start}
 }
@@ -133,6 +116,7 @@
     <header class="top">
       <a class="brand" href="/">BarkFluff</a>
       <div class="top-right">
+        <a class="btn btn-primary" href="https://web.barkfluff.com" data-ru="Открыть веб ↗" data-en="Open web ↗">Открыть веб ↗</a>
         <button class="lang" id="langToggle" type="button" aria-label="Language / Язык">EN</button>
         <nav class="nav" aria-label="Основная навигация">
           <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
@@ -144,25 +128,44 @@
       </div>
     </header>
 
+    <section class="hero">
+      <h1><span data-ru="Ближе, чем" data-en="Closer than">Ближе, чем</span> <span class="acc" data-ru="кажется." data-en="you think.">кажется.</span></h1>
+      <p class="lead" data-ru="Мессенджер для своих. Общайтесь в чатах, созванивайтесь и делитесь файлами." data-en="A messenger for your circle. Chat, make calls and share files.">Мессенджер для своих. Общайтесь в чатах, созванивайтесь и делитесь файлами.</p>
+    </section>
+    <section class="downloads" id="downloads">
+      <div class="channel" role="radiogroup" aria-labelledby="channelDesc">
+        <input type="radio" id="ch-release" name="channel" value="release" checked><label for="ch-release">master</label>
+        <input type="radio" id="ch-dev" name="channel" value="dev"><label for="ch-dev">dev</label>
+        <input type="radio" id="ch-nightly" name="channel" value="nightly"><label for="ch-nightly">nightly</label>
+      </div>
+      <p id="channelDesc"></p>
+      <div class="groups" aria-live="polite">
+        <a class="platform" id="winDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffwinui/release" title="WinUI 3 · x64 · Windows 10+">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 4L11 2.5V11H1ZM13 2.2L23 1V11H13ZM1 13H11V21.5L1 20ZM13 13H23V23L13 21.8Z"/></svg>
+          <span><strong>Windows</strong><span class="status" id="winStatus"></span></span>
+        </a>
+        <a class="platform" id="andDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffkotlin/release" title="Android 12+ · arm64-v8a">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 18Q1.5 12 6.5 9L4 5L5 4.4L7.6 8.5Q12 6.5 16.4 8.5L19 4.4L20 5L17.5 9Q22.5 12 23 18ZM7 13a1 1 0 1 0 .01 0M17 13a1 1 0 1 0 .01 0"/></svg>
+          <span><strong>Android</strong><span class="status" id="andStatus"></span></span>
+        </a>
+        <a class="platform" id="macosDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffmacos/release" title="macOS 12+ · Intel &amp; Apple Silicon">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M17 1Q17 5 12 6Q12 2 17 1M21 8Q16 12 22 16Q19 24 16 23Q12 21 9 23C4 24 -1 10 5 7Q8 5 12 7Q18 4 21 8"/></svg>
+          <span><strong>macOS</strong><span class="status" id="macosStatus"></span></span>
+        </a>
+      </div>
+      <details class="load-info">
+        <summary data-ru="Требования к устройствам" data-en="System requirements">Требования к устройствам</summary>
+        <p>Windows 10+ (x64) · Android 12+ (arm64-v8a) · macOS 12+ (Intel &amp; Apple Silicon)</p>
+        <p data-ru="Сборки для iOS и Linux пока недоступны." data-en="Builds for iOS and Linux are currently unavailable.">Сборки для iOS и Linux пока недоступны.</p>
+      </details>
+      <p class="load-info"><span id="channelStatusText"></span> <button class="link" id="channelStatusRetry" type="button" hidden><span lang="ru">Повторить</span><span lang="en">Retry</span></button></p>
+    </section>
     <div class="notice" id="domainNotice" role="note">
       <p id="domainNoticeText">BarkFluff — некоммерческий проект мессенджера с открытым исходным кодом. Мы не связаны с прежним магазином товаров для животных, который использовал barkfluff.com.</p>
       <a id="domainNoticeLink" href="/about#domain-history">Подробнее о проекте и истории домена →</a>
       <button id="domainNoticeClose" type="button" aria-label="Закрыть уведомление об истории домена" hidden>&times;</button>
     </div>
 
-
-    <section class="hero">
-      <div>
-        <h1><span data-ru="Лёгкий." data-en="Lightweight.">Лёгкий.</span><span data-ru="Быстрый." data-en="Fast.">Быстрый.</span><span class="acc" data-ru="Пушистый." data-en="Fluffy.">Пушистый.</span></h1>
-        <p class="lead"><span lang="ru">Мессенджер, который работает, и слава богу. Без рекламы, без трекинга, без лишнего шума. Просто отправляй сообщения — друзьям, себе, кому угодно.</span><span lang="en">A messenger that works, thank God. No ads, no tracking, no extra noise. Just send messages — to friends, to yourself, to anyone.</span></p>
-        <a class="btn btn-primary" href="#downloads" ><span lang="ru">Скачать<span class="arr"><span class="arr">↓</span></span></span><span lang="en">Download<span class="arr"><span class="arr">↓</span></span></span></a>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <span class="blob b1"></span>
-        <span class="blob b2"></span>
-        <span class="blob b3"></span>
-      </div>
-    </section>
 
     <section class="features" aria-label="Особенности">
       <article>
@@ -193,76 +196,6 @@
         </ul>
       </div>
       <a class="btn btn-primary" href="https://web.barkfluff.com" target="_blank" rel="noopener"><span lang="ru">Открыть<span class="arr">↗</span></span><span lang="en">Open<span class="arr">↗</span></span></a>
-    </section>
-
-    <section class="downloads" id="downloads" aria-labelledby="dl-title">
-      <div class="sec-head">
-        <h2 class="sec-title" id="dl-title"><span lang="ru">BarkFluff на ваших устройствах</span><span lang="en">BarkFluff on your devices</span></h2>
-        <p id="channelDesc">Рекомендуемые стабильные версии из ветки master.</p>
-        <p><span id="channelStatusText">Версии обновляются автоматически</span> <button class="link" id="channelStatusRetry" type="button" hidden><span lang="ru">Повторить</span><span lang="en">Retry</span></button></p>
-      </div>
-
-      <div class="channel" role="radiogroup" aria-labelledby="chan-label">
-        <span class="channel-label" id="chan-label"><span lang="ru">Канал сборки</span><span lang="en">Build channel</span></span>
-        <input type="radio" id="ch-nightly" name="channel" value="nightly">
-        <label for="ch-nightly">Nightly <small>nightly</small></label>
-        <input type="radio" id="ch-dev" name="channel" value="dev">
-        <label for="ch-dev">Dev <small>dev</small></label>
-        <input type="radio" id="ch-release" name="channel" value="release" checked>
-        <label for="ch-release">Release <small>master</small></label>
-      </div>
-
-      <div class="groups">
-        <div class="group">
-          <p class="group-idx">01 / Desktop</p>
-          <h3><span lang="ru">На компьютере</span><span lang="en">On your computer</span></h3>
-          <p><span lang="ru">Нативные сборки для компьютера.</span><span lang="en">Native builds for your computer.</span></p>
-
-          <div class="platform">
-            <div>
-              <h4>Windows WinUI <span class="status" id="winStatus">Проверяем</span></h4>
-              <p class="spec">WinUI 3 · x64 · Windows 10+</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="winDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffwinui/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>macOS <span class="status" id="macosStatus">Проверяем</span></h4>
-              <p class="spec">macOS 12+ · Intel &amp; Apple Silicon</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="macosDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffmacos/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>Linux <span class="status"><span lang="ru">В разработке</span><span lang="en">In development</span></span></h4>
-            </div>
-            <button class="btn btn-ghost btn-sm" type="button" disabled><span lang="ru">Недоступно</span><span lang="en">Unavailable</span></button>
-          </div>
-        </div>
-
-        <div class="group">
-          <p class="group-idx">02 / Mobile</p>
-          <h3><span lang="ru">На телефоне</span><span lang="en">On your phone</span></h3>
-          <p><span lang="ru">Нативные приложения для мобильных устройств.</span><span lang="en">Native apps for mobile devices.</span></p>
-
-          <div class="platform">
-            <div>
-              <h4>Android <span class="status" id="andStatus">Проверяем</span></h4>
-              <p class="spec">Android 12+ · arm64-v8a</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="andDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffkotlin/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>iOS <span class="status"><span lang="ru">В разработке</span><span lang="en">In development</span></span></h4>
-            </div>
-            <button class="btn btn-ghost btn-sm" type="button" disabled><span lang="ru">Недоступно</span><span lang="en">Unavailable</span></button>
-          </div>
-        </div>
-      </div>
     </section>
 
     <section class="dev" id="developers" aria-labelledby="dev-title">
@@ -452,13 +385,16 @@
         dev: { ru: 'Актуальный dev-код: раньше релиза, без гарантий.', en: 'Current dev code: ahead of release, no guarantees.' },
         release: { ru: 'Рекомендуемые стабильные версии из ветки master.', en: 'Recommended stable versions from the master branch.' }
       };
-      var channel = 'release';
+      var requested = new URLSearchParams(location.search).get('branch');
+      var channel = requested === 'dev' || requested === 'nightly' ? requested : 'release';
+      document.getElementById('ch-' + channel).checked = true;
       var versions = null;
       var state = 'loading';
 
       function t(ru, en) { return window.bfLang() === 'en' ? en : ru; }
 
       function render() {
+        document.documentElement.dataset.channel = channel;
         document.getElementById('channelDesc').textContent = channelText[channel][window.bfLang()];
         var status = document.getElementById('channelStatusText');
         var retry = document.getElementById('channelStatusRetry');
@@ -498,6 +434,9 @@
       document.querySelectorAll('input[name="channel"]').forEach(function (input) {
         input.addEventListener('change', function () {
           channel = input.value;
+          var url = new URL(location.href);
+          url.searchParams.set('branch', channel === 'release' ? 'master' : channel);
+          history.replaceState(null, '', url);
           render();
         });
       });
