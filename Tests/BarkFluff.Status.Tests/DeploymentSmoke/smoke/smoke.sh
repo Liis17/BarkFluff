@@ -17,6 +17,17 @@ compose() {
     -f "$status_dir/docker-compose.yml" -f "$here/docker-compose.smoke.yml" "$@"
 }
 
+mkdir -p "$work/certs"
+cat > "$work/base.env" <<EOF
+NODE_DOMAIN=smoke.test
+STATUS_IMAGE=$STATUS_IMAGE
+STATUS_CERTS_DIR=$work/certs
+STATUS_HTTPS_PORT=443
+STATUS_SERVER_NAME=$public_host
+STATUS_DISABLED_SERVICES=
+FEDERATION_SPKI_PIN=
+EOF
+
 cleanup() {
   local status=$?
   if [ "$status" -ne 0 ]; then
@@ -34,8 +45,8 @@ fetch() {
   curl -fsS --max-time 10 --resolve "$public_host:443:127.0.0.1" --cacert "$work/ca.pem" "$@" "https://$public_host$path"
 }
 
-echo "== Compose: отдельное развёртывание со стандартным .env.example"
-docker compose -f "$status_dir/docker-compose.yml" --env-file "$status_dir/.env.example" config -q
+echo "== Compose: проверка отдельного развёртывания с тестовыми значениями"
+docker compose -f "$status_dir/docker-compose.yml" --env-file "$work/base.env" config -q
 
 echo "== Тестовый CA и сертификаты"
 mkdir -p "$work/certs"

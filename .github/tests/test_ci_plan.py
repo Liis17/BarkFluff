@@ -31,6 +31,8 @@ class CiPlanTests(unittest.TestCase):
         self.assertEqual(built('nightly', ['Backend/BarkFluff.Messages/Host/Api.cs']), ['messages'])
         self.assertEqual(built('nightly', ['Backend/BarkFluff.Identity/Program.cs']), ['fast-auth', 'identity'])
         self.assertEqual(built('nightly', ['Frontend/Developers/src/App.tsx']), ['developers'])
+        developers = next(service for service in SERVICES if service['name'] == 'developers')
+        self.assertEqual(developers['node_version'], '24')
 
     def test_shared_inputs_rebuild_only_images_that_build_from_them(self):
         everything = sorted(s['name'] for s in SERVICES)
@@ -50,7 +52,7 @@ class CiPlanTests(unittest.TestCase):
         self.assertEqual(built('nightly', ['Backend/BarkFluff.Status/Program.cs']), ['status'])
         self.assertIn('status', built('nightly', ['Backend/BarkFluff.Settings/Catalog/NodeSubdomains.cs']))
         self.assertNotIn('status', built('nightly', ['Backend/BarkFluff.GrpcServer/Interceptor.cs']))
-        self.assertEqual(built('nightly', ['Docker/nightly/status/docker-compose.yml']), [])
+        self.assertEqual(built('nightly', ['Tests/BarkFluff.Status.Tests/DeploymentSmoke/docker-compose.yml']), [])
 
     def test_tests_and_docs_do_not_publish_images(self):
         for path in ['Tests/BarkFluff.Messages.Tests/Test.cs', 'Tests/BarkFluff.GrpcServer.Tests/Test.cs',

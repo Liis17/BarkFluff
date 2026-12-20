@@ -21,24 +21,17 @@ namespace BarkFluff.AdminPanel.Tests.Endpoints;
 public class SeqEndpointsDisabledTests
 {
     [Fact]
-    public async Task LogsReturnUnavailableWhileServiceListStillUsesDocker()
+    public async Task LogsReturnUnavailableAndServiceListLoadsWithoutLocalDocker()
     {
-        var runner = new StubDockerCommandRunner();
-        var resolver = new DockerContainerNameResolver(
-            runner,
-            NullLogger<DockerContainerNameResolver>.Instance,
-            "panel-id");
+        using var db = new RemoteDockerDbContext(Path.Combine(Path.GetTempPath(), $"seq-status-{Guid.NewGuid():N}.db"));
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<SeqService>(_ => new SeqService(
             new HttpClient(new ThrowingHandler()),
             Options.Create(new SeqSettings { Enabled = false, ServerUrl = "" }),
             NullLogger<SeqService>.Instance));
-        builder.Services.AddSingleton(new DockerService(
-            new MemoryCache(new MemoryCacheOptions()),
-            NullLogger<DockerService>.Instance,
-            runner,
-            resolver));
+        builder.Services.AddSingleton(new RemoteDockerService(db, new NoSshClient(),
+            new MemoryCache(new MemoryCacheOptions()), NullLogger<RemoteDockerService>.Instance));
         builder.Services.AddSingleton(new DockerRegistryService(
             new HttpClient(new ThrowingHandler()),
             new MemoryCache(new MemoryCacheOptions()),
@@ -63,24 +56,11 @@ public class SeqEndpointsDisabledTests
         Assert.Equal("postgres", postgres.GetProperty("container").GetString());
     }
 
-    private sealed class StubDockerCommandRunner : IDockerCommandRunner
+    private sealed class NoSshClient : IRemoteSshClient
     {
-        private const string PsOutput = """
-            {"ID":"id-postgres","Names":"barkfluff-postgres","Image":"example:latest","State":"running","Status":"Up","Ports":"","Labels":"com.docker.compose.project=barkfluff,com.docker.compose.service=postgres"}
-            {"ID":"id-admin","Names":"barkfluff-admin-panel","Image":"example:latest","State":"running","Status":"Up","Ports":"","Labels":"com.docker.compose.project=barkfluff,com.docker.compose.service=admin-panel"}
-            """;
-
-        public List<string[]> Commands { get; } = [];
-        public Task<string> RunAsync(CancellationToken cancellationToken, params string[] arguments)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Commands.Add(arguments);
-            if (arguments.SequenceEqual(["ps", "--all", "--format", "json"]))
-                return Task.FromResult(PsOutput);
-            if (arguments.Length >= 4 && arguments[0] == "inspect" && arguments[2] == "{{json .Config.Labels}}")
-                return Task.FromResult("{\"com.docker.compose.project\":\"barkfluff\",\"com.docker.compose.service\":\"admin-panel\"}");
-            return Task.FromResult("");
-        }
+        public Task TestConnectionAsync(RemoteServer server, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RemoteSshCommandResult> RunAsync(RemoteServer server, string command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IRemoteSshShell> OpenShellAsync(RemoteServer server, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class ThrowingHandler : HttpMessageHandler

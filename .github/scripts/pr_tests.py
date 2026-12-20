@@ -12,7 +12,7 @@ SUITES = ('backend', 'windows', 'android', 'macos', 'scripts', 'frontend', 'buil
 JOBS = ('backend', 'clients', 'scripts', 'frontend', 'builder', 'status')
 FRONTEND = ('Backend/BarkFluff.Web/', 'Frontend/Developers/', 'Backend/BarkFluff.Navigator/Admin/',
             'Shared/BarkFluff.Proto/')
-BUILDER = (*CLIENTS['builder'], 'Tests/BarkFluff.Builder.Tests/**')
+BUILDER = (*CLIENTS['builder'], 'Tests/BarkFluff.Builder.Tests/**', 'Tests/DeploymentFixtures/**')
 # Статус ноды: образ и его входы (проект, общий NodeSubdomains, Docker-конфиги отдельного развёртывания).
 STATUS = (*next(s['sources'] for s in SERVICES if s['name'] == 'status'), 'Tests/BarkFluff.Status.Tests/**',
           'Docker/nightly/status/**')
@@ -63,9 +63,12 @@ def select(paths, projects=None):
             continue
         if path in SELECTOR_FILES:
             return dict.fromkeys(SUITES, True), None
+        if path.startswith('Tests/DeploymentFixtures/'):
+            selected['builder'] = True
+            continue
         if any(matches(path, pattern) for pattern in STATUS):
             selected['status'] = True
-        if path.startswith('Docker/nightly/status/'):
+        if path.startswith(('Docker/nightly/status/', 'Tests/BarkFluff.Status.Tests/DeploymentSmoke/')):
             # Отдельное развёртывание не входит в backend-граф: не запускать все backend-тесты из-за Docker-файла.
             continue
         users = {name for name, (_, inputs) in projects.items() if depends(path, inputs)}

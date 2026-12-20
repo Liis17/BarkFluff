@@ -45,88 +45,45 @@ The global `Lognara:AgentUrl` defaults to the loopback URL above and can be over
 through CLI/environment configuration. When `Lognara:AgentExecutable` is set, this URL must remain
 the loopback endpoint; URL overrides apply when using an external agent.
 
-## Docker Compose deployment
+## Generated Compose deployment
 
-The nightly Compose overlays use one `lognara-relay` for the installation and attach the service
-bundles to the external `barkfluff-network`. Create that network once if it does not exist:
+Deployment Compose files and `.env` values are generated into the operator's private output folder
+by BarkFluff Builder; deployment examples are not stored under `Docker/`. With Lognara enabled,
+configure the Core URL, relay-to-Core token and source registrations in that folder's `.env`. Each
+enabled application or infrastructure source needs its own agent-to-relay token in the matching
+`*_LOGNARA_RELAY_TOKEN` entry. Do not reuse tokens between sources. Compose does not create
+Core/Dock registrations.
 
-```sh
-docker network create barkfluff-network
-```
+The generated node uses one `lognara-relay`. It requires `LOGNARA_CORE_URL` and
+`LOGNARA_RELAY_CORE_TOKEN`; `LOGNARA_SERVER` identifies the captured node. `LOGNARA_BACKEND`
+defaults to `barkfluff`, `LOGNARA_RELAY_URL` defaults to
+`http://lognara-relay:7401/v1/batches`, and `LOGNARA_ENVIRONMENT` is optional. Core credentials
+stay on the relay; application and infrastructure agents receive the relay URL and their own source
+tokens. The app-to-agent HTTP endpoint and relay port are not published on the host.
 
-Start Lognara Core/Dock first, create a Relay connection there, then create a separate agent
-registration for every source and bind each agent to that relay. Put the Core URL and relay-to-Core
-token in the private Compose environment. Put each agent-to-relay token in the matching `*_LOGNARA_RELAY_TOKEN`
-entry from [`Docker/Lognara/lognara.env.example`](../Docker/Lognara/lognara.env.example). The
-template contains blank placeholders; keep real tokens in a private env file and do not commit it.
-Do not reuse agent tokens between sources. Compose does not create Core/Dock registrations.
+For a first install, start the generated setup Compose in the generated folder, complete Settings
+setup, then stop setup without deleting persistent data and run `bash ./update-all.sh`. On an
+existing installation, run that root script directly. It validates Compose, pulls non-buildable
+images, rebuilds enabled Lognara/infrastructure images with `--pull`, starts the full project with
+`--remove-orphans`, and prints `ps --all`. This covers BarkFluff services and configured
+PostgreSQL/bootstrap, Redis, RabbitMQ, LiveKit, Seq, optional MinIO and Nginx agents in one
+deployment action. Do not run it against a host that contains another Compose project with the same
+project name.
 
-The relay requires `LOGNARA_CORE_URL` and `LOGNARA_CORE_TOKEN`. `LOGNARA_SERVER` is required for
-the captured sources. `LOGNARA_BACKEND` defaults to `barkfluff`, `LOGNARA_RELAY_URL` defaults to
-`http://lognara-relay:7401/v1/batches`, and `LOGNARA_ENVIRONMENT` is optional. Ensure the relay
-container can reach Core at the configured URL. The application agent receives the relay URL and
-its own source token; Core credentials are only configured on the relay. The app-to-agent HTTP
-endpoint and relay port are not published on the host: the app endpoint listens on loopback, and
-the relay is reachable to other bundles over `barkfluff-network`.
+Each service can independently enable its Lognara agent. Enabled infrastructure Dockerfiles wrap
+the original entrypoint and command. Application and agent buffers use separate named volumes at
+`/app/logs` and `/var/lib/lognara-agent/spool`; the relay has its own spool. Preserve those volumes
+if queued events must survive container replacement. Run `python3 Docker/Lognara/update-agent.py` before publishing backend images to verify both archives and refresh the repository pins. Default builds download the pinned Lognara agent
+release and verify the published amd64/arm64 SHA-256 before extraction. The agent version and
+checksums are kept in sync between Builder, `Docker/Lognara/Dockerfile.infrastructure`, and
+`Docker/Lognara/agent/`. The generated `update-all.sh` also refreshes the infrastructure agent from the latest stable GitHub agent release and checks the archive digest before extraction. Published application images receive their agent at build time.
 
-Add the Lognara variables from the template to the existing private `.env` for each bundle, or pass
-that file with Compose's `--env-file` option. Run each command from its listed directory. For a
-first-time installation, from `Docker/nightly/barkfluff` start only the shared relay first:
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d lognara-relay
-```
-
-Then run the Setup overlay when needed. After the existing Settings setup flow completes, start the
-full main bundle. On an already configured installation, start the full main bundle directly. The
-other bundles can then use its relay over `barkfluff-network`.
-
-| Bundle directory | Command |
-| --- | --- |
-| `Docker/nightly/barkfluff` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d --build` |
-| `Docker/nightly/barkfluff` (Setup) | `docker compose -f docker-compose.setup.yml -f docker-compose.setup.lognara.yml up -d --build` |
-| `Docker/nightly/clientstorage` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d` |
-| `Docker/nightly/website` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d` |
-| `Docker/nightly/navigator/nginx` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d --build` |
-| `Docker/nightly/nginx` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d --build` |
-| `Docker/nightly/proxy` | `docker compose -f docker-compose.yml -f docker-compose.lognara.yml up -d --build` |
-
-The main overlay starts the relay and captures PostgreSQL/bootstrap, Redis, RabbitMQ, LiveKit, and
-Seq. MinIO capture is optional; start it from the main bundle directory with:
-
-```sh
-docker compose --profile lognara-minio -f docker-compose.yml -f docker-compose.lognara.yml up -d --build
-```
-
-The Setup overlay includes separate `setup`, `settings-setup`, `postgres-setup`, and
-`postgres-bootstrap-setup` sources and expects the main relay to be running. Each bundle has
-separate named volumes for the .NET sink buffer at `/app/logs` and the agent spool at
-`/var/lib/lognara-agent/spool`; the relay has its own spool volume. These volumes are separate from
-business data volumes. Preserve them across container replacement if queued events must survive.
-The base Setup Compose file does not include Seq but defaults `SETUP_SEQ_ENABLE` and
-`SETUP_SETTINGS_SEQ_ENABLE` to `true`; when running without the Lognara overlay, make Seq reachable
-externally or set the corresponding variable to `false`, otherwise events stay in the bounded
-100 MiB Seq buffers while Seq is unreachable.
-The slim .NET images remain non-root (UID 1654) and seed both writable paths with that owner. Their
-build installs static agent release `agent-20261018-041923-6db0c80dd298` and checks the published
-SHA-256 for amd64 and arm64. Infrastructure images run the agent around the original container
-entrypoint and command, preserving their arguments. The app, agent, and relay named volumes need no
-host-side permission changes or init container.
-
-Compose overrides each .NET service's flags to Lognara on, Seq off, and Console on. Set the
-service-prefixed variables in the private env file to change them, for example
-`BEACON_LOGNARA_ENABLE=false`, `BEACON_SEQ_ENABLE=true`, and `BEACON_CONSOLE_OUTPUT=true` to roll
-Beacon back to Seq. Apply the same three variables with the relevant service prefix, then rerun
-that bundle's `up -d` command to recreate its container. The default application flags outside the
-Lognara overlays remain Lognara off, Seq on, and Console on. Infrastructure capture in the main
-overlay remains enabled while that overlay is active.
-
-When Lognara is enabled with an embedded agent, its relay token must be configured; a missing
-token or agent readiness failure prevents the .NET host from starting. If the embedded agent exits
-unexpectedly, the host exits nonzero even when Seq or Console is enabled, and Docker restarts it
-under the service's existing restart policy. A relay/Core outage keeps events in the agent/relay
-spools for retries. During host shutdown, the other workers stop, Serilog flushes, and then the
-agent receives SIGTERM. Agent diagnostics appear directly in the Docker console only when
+The generated environment defaults application flags to Lognara off, Seq on, and Console on. Set
+service-prefixed variables to change them, such as `BEACON_LOGNARA_ENABLE=false`,
+`BEACON_SEQ_ENABLE=true`, and `BEACON_CONSOLE_OUTPUT=true` to use Seq for Beacon. A missing relay
+token or agent readiness failure prevents a .NET host with Lognara enabled from starting. A relay
+or Core outage keeps events in agent/relay spools for retry. During shutdown, Serilog flushes before
+the embedded agent receives SIGTERM. Agent diagnostics appear on the Docker console only when
 `ConsoleOutput` is enabled; they do not re-enter the application logger.
 
 ## Event format and buffering

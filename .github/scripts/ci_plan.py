@@ -14,8 +14,7 @@ LEGAL_DOCS = ('Backend/Barkfluff.WebServer/html/legal/TERMS_OF_SERVICE.*.md',
 # Image inputs outside the .csproj graph: SDK pin, Docker context and the Lognara agent layer.
 BACKEND_COMMON = ('global.json', '.dockerignore', 'Docker/Lognara/**')
 # Files that change how images are built or published, not what they contain.
-BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh',
-                   'Backend/rebuild.trigger')
+BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh')
 # MSBuild items whose Include is not a file path.
 NON_FILE_ITEMS = ('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'PackageVersion')
 
@@ -84,7 +83,7 @@ SERVICES = [
     service('client-storage', 'Backend/BarkFluff.ClientStorage'),
     service('cloud-messaging', 'Backend/Barkfluff.CloudMessaging'),
     service('developers', 'Backend/Barkfluff.Developers', extra=('Frontend/Developers/**', 'Shared/BarkFluff.Proto/**'),
-            node=('Frontend/Developers', '20')),
+            node=('Frontend/Developers', '24')),
     service('fast-auth', 'Backend/BarkFluff.FastAuth', extra=('Backend/BarkFluff.Identity/**',)),
     service('federation', 'Backend/BarkFluff.Federation'),
     service('files', 'Backend/BarkFluff.Files'),

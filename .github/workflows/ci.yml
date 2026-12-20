@@ -182,6 +182,9 @@ jobs:
           --configuration Release
           --filter FullyQualifiedName~BuilderSampleOutputTests.GenerateSamplesWhenOutputDirectoryIsConfigured
 
+      - name: Validate Lognara Compose fixtures
+        run: pwsh -NoProfile -File Tests/DeploymentFixtures/Lognara/test-compose.ps1
+
       - name: Validate generated Compose files
         env:
           BUILDER_SAMPLE_OUTPUT: ${{ runner.temp }}/builder-samples
@@ -304,7 +307,7 @@ jobs:
         env:
           STATUS_IMAGE: barkfluff-status:ci
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: bash Docker/nightly/status/smoke/smoke.sh
+        run: bash Tests/BarkFluff.Status.Tests/DeploymentSmoke/smoke/smoke.sh
 
   required:
     name: Tests passed

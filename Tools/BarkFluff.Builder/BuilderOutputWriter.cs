@@ -17,6 +17,7 @@ public static class BuilderOutputWriter
         ".env",
         "docker-compose.yml",
         "docker-compose.setup.yml",
+        "update-all.sh",
         "secrets/setup_token",
         "livekit/livekit.yaml",
         "nginx/nginx.conf",
@@ -96,6 +97,7 @@ public static class BuilderOutputWriter
             [".env"] = ComposeGenerator.BuildEnv(model),
             ["docker-compose.yml"] = ComposeGenerator.BuildCompose(model),
             ["docker-compose.setup.yml"] = ComposeGenerator.BuildSetupCompose(model),
+            ["update-all.sh"] = ComposeGenerator.BuildUpdateScript(model),
             ["secrets/setup_token"] = model.SetupToken,
             ["livekit/livekit.yaml"] = ComposeGenerator.BuildLiveKitConfig(model),
             ["NEXT_STEPS.md"] = BuilderNextStepsGenerator.Build(model)

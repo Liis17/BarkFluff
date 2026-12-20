@@ -125,9 +125,8 @@ public class SeqEndpointsLastUploadTests
                 new HttpClient(handler),
                 Options.Create(new SeqSettings { ServerUrl = "http://seq" }),
                 NullLogger<SeqService>.Instance));
-            builder.Services.AddSingleton<DockerService>(_ => null!);
+            builder.Services.AddSingleton<RemoteDockerService>(_ => null!);
             builder.Services.AddSingleton<DockerRegistryService>(_ => null!);
-
             app = builder.Build();
             app.MapSeqEndpoints();
             await app.StartAsync();

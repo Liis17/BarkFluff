@@ -7,7 +7,7 @@ Parent: [[Architecture]]. BFT Proxy is a standalone TCP service for clients that
 - Host and CLI entry point: `Backend/BarkFluff.BftProxy/Program.cs` and `BftProxyCli.cs`.
 - Exit: `BftProxyHost.cs` accepts direct client connections on `BFT_LISTEN` and, when configured, Relay connections on `BFT_RELAY_LISTEN`.
 - Relay: `BftRelayHost.cs` accepts clients on `BFT_LISTEN` and connects to the configured `BFT_NEXT_HOP`.
-- `Backend/BarkFluff.BftProxy/Dockerfile` packages `dotnet publish` output on `aspnet:10.0-noble-chiseled` and runs as the base image's non-root application UID. Deployment examples are in `Docker/nightly/bft-proxy/README.md`; Exit and Relay compose files are independent and are not part of the node compose.
+- `Backend/BarkFluff.BftProxy/Dockerfile` packages `dotnet publish` output on `aspnet:10.0-noble-chiseled` and runs as the base image's non-root application UID. Exit and Relay are operator-managed deployments; their Compose files and environment examples are not stored in the repository.
 - The service does not use Settings, XAuth, RabbitMQ, or a database. It has no HTTP health endpoint; the image has no Docker healthcheck.
 
 ## Modes and configuration
@@ -48,13 +48,7 @@ Pending handshakes have separate limits: 16 per source IP and 1024 total. Relay'
 
 ## Client keys and CLI
 
-`BftProxyCli.RunAsync` dispatches `genkey`, `add-client`, and `remove-client`; with no command it starts the configured server. Run all commands through the Exit compose service so they receive `exit.env` and the same writable `client-keys` volume as the server:
-
-```sh
-docker compose -f docker-compose.exit.yml run --rm --no-deps exit genkey
-docker compose -f docker-compose.exit.yml run --rm --no-deps exit add-client --label phone --name "Phone" --host relay-ru.barkfluff.com --port 443
-docker compose -f docker-compose.exit.yml run --rm --no-deps exit remove-client --label phone
-```
+`BftProxyCli.RunAsync` dispatches `genkey`, `add-client`, and `remove-client`; with no command it starts the configured server. Run CLI operations in the operator's Exit deployment environment so they receive the same private configuration and writable `client-keys` storage as the server. Runtime deployment manifests are maintained by the operator.
 
 `add-client` prints the encoded link `bft://<base64url(body)>` (`BftConnectionString.FormatEncoded`, see `Docs/BFTv1.md` §3). `--host` and `--port` identify the public client-facing endpoint: the Exit host/port for direct access or Relay host/port when routed through Relay. Key-file changes are picked up without restart; a removed key revokes its active tunnels on the next reload. The volume must be writable by UID 1654 so the CLI can append/remove entries.
 

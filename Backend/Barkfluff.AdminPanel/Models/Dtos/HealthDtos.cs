@@ -3,7 +3,7 @@ namespace Barkfluff.AdminPanel.Models.Dtos;
 /// <summary>
 /// Снимок состояния платформы, собирается HealthCollectorService в фоне:
 /// liveness (/health/live с fallback /ping), readiness (/health/ready),
-/// docker-статусы, инфраструктура. SeqEnabled — Seq:Enabled на момент сбора: при false
+/// состояния настроенных SSH Compose-проектов и инфраструктура. SeqEnabled — Seq:Enabled на момент сбора: при false
 /// страница health предлагает переход к сервисам вместо ссылки на логи.
 /// </summary>
 public sealed record HealthSnapshot(
@@ -27,7 +27,7 @@ public sealed record ServiceHealthStatus(
     bool HasProbe,
     bool? ProbeUp,
     int? ProbeLatencyMs,
-    string? DockerState,
+    string? ComposeState,
     string? LastSeenUtc,
     ReadinessHealth? Readiness);
 
