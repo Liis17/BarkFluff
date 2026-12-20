@@ -214,7 +214,7 @@ public class RemoteDockerService
         try
         {
             var command = action == "update"
-                ? $"docker compose{ComposeOptions(server)} pull --ignore-buildable && docker compose{ComposeOptions(server)} build --pull && docker compose{ComposeOptions(server)} up -d --remove-orphans"
+                ? $"docker compose{ComposeOptions(server)} pull --ignore-buildable && docker compose{ComposeOptions(server)} build --pull --build-arg LOGNARA_REFRESH=$(date +%s) && docker compose{ComposeOptions(server)} up -d --pull never"
                 : BuildComposeCommand(server, "restart");
             var result = await _sshClient.RunAsync(server, command, cancellationToken);
             if (result.ExitCode != 0)

@@ -49,7 +49,7 @@ docker compose -f docker-compose.setup.yml down
    bash ./update-all.sh
 ```
 
-При обновлении `update-all.sh` проверяет конфигурацию, загружает актуальные образы, пересобирает buildable Lognara/infra образы с `--pull`, поднимает проект с `--remove-orphans` и показывает `ps --all`. При включённом Lognara шаг сборки использует встроенный зафиксированный агент и проверяет его SHA-256 на этапе Docker build. При MinIO начальные S3 credentials берутся из `.env`; без MinIO в Setup вводятся credentials внешнего S3.
+Перед публикацией backend-образов `python3 Docker/Lognara/update-agent.py` обновляет закреплённые версию агента и контрольные суммы обеих архитектур в установщике и Builder. При обновлении `update-all.sh` проверяет конфигурацию, загружает актуальные образы, пересобирает buildable Lognara/infra образы с `--pull`, поднимает проект с `--pull never` и показывает `ps --all`. При включённом Lognara при обновлении аргумент `LOGNARA_REFRESH` сбрасывает кеш установки агента. Сборка выбирает последний стабильный релиз `agent-*` из 100 последних релизов GitHub и сверяет SHA-256 архива с digest для целевой архитектуры. При обычной сборке без аргумента используется закреплённая версия. При MinIO начальные S3 credentials берутся из `.env`; без MinIO в Setup вводятся credentials внешнего S3.
 
 ## Lognara
 

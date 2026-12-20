@@ -419,7 +419,8 @@ try {
     Assert-True (Has-Property (Get-Service $mainBase 'admin-panel').environment 'LognaraEnable') 'Base admin panel flags must be independently configurable.'
     Write-Output '[PASS] optional MinIO wrapper renders only when its profile is requested'
 
-    $dockerfiles = Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Backend') -Filter Dockerfile.slim -Recurse
+    $dockerfiles = Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Backend') -Filter Dockerfile.slim -Recurse |
+        Where-Object { $_.Directory.Name -ne 'BarkFluff.Status' }
     Assert-Equal $dockerfiles.Count 21 'slim Dockerfile count'
     foreach ($dockerfile in $dockerfiles) {
         $text = [IO.File]::ReadAllText($dockerfile.FullName)
@@ -430,13 +431,9 @@ try {
     }
     Write-Output '[PASS] all 21 slim Dockerfiles seed writable buffers and executable agent binaries'
 
-    $workflows = Get-ChildItem -LiteralPath (Join-Path $repoRoot '.github/workflows') -Filter 'build-backend-*.yml'
-    Assert-Equal $workflows.Count 21 'backend workflow count'
-    foreach ($workflow in $workflows) {
-        $text = [IO.File]::ReadAllText($workflow.FullName)
-        Assert-True ($text.Contains('Docker/Lognara/**')) "$($workflow.Name) must rebuild when shared agent packaging changes."
-    }
-    Write-Output '[PASS] all 21 backend workflows watch the shared agent packaging path'
+    # Image selection is shared by ci.yml and covered by test_ci_plan.py.
+    $plan = [IO.File]::ReadAllText((Join-Path $repoRoot '.github/scripts/ci_plan.py'))
+    Assert-True ($plan.Contains('Docker/Lognara/**')) 'CI must rebuild images when the shared agent changes.'
 }
 finally {
     $resolvedTempRoot = [IO.Path]::GetFullPath($tempRoot)

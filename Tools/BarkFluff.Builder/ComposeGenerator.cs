@@ -275,8 +275,8 @@ public static class ComposeGenerator
         script.AppendLine("\"${compose[@]}\" config --quiet");
         script.AppendLine("\"${compose[@]}\" pull --ignore-buildable");
         if (model.IncludeLognara)
-            script.AppendLine("\"${compose[@]}\" build --pull");
-        script.AppendLine("\"${compose[@]}\" up -d --remove-orphans");
+            script.AppendLine("\"${compose[@]}\" build --pull --build-arg LOGNARA_REFRESH=$(date +%s)");
+        script.AppendLine("\"${compose[@]}\" up -d --pull never");
         script.AppendLine("\"${compose[@]}\" ps --all");
         return script.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
@@ -456,11 +456,18 @@ webhook:
     private static string BuildInfrastructureDockerfile(string baseImage) => $$"""
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS lognara-agent
 ARG TARGETARCH
-RUN apk add --no-cache ca-certificates coreutils curl tar
+RUN apk add --no-cache ca-certificates coreutils curl jq tar
+ARG LOGNARA_REFRESH
 ARG LOGNARA_AGENT_RELEASE={{LognaraAgentRelease}}
 RUN set -eu; \
     case "$TARGETARCH" in amd64) checksum="{{LognaraAmd64Sha256}}" ;; arm64) checksum="{{LognaraArm64Sha256}}" ;; *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; esac; \
     archive="lognara-agent-linux-${TARGETARCH}.tar.gz"; \
+    if [ -n "$LOGNARA_REFRESH" ]; then \
+        curl -fsSL --retry 3 'https://api.github.com/repos/Liis17/Lognara/releases?per_page=100' -o /tmp/releases.json; \
+        release="$(jq -ce '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^agent-[0-9]{8}-[0-9]{6}-[a-f0-9]+$")))] | max_by(.published_at) // error("No agent release")' /tmp/releases.json)"; \
+        LOGNARA_AGENT_RELEASE="$(printf '%s' "$release" | jq -er '.tag_name')"; \
+        checksum="$(printf '%s' "$release" | jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")')"; \
+    fi; \
     curl --fail --location --silent --show-error "https://github.com/Liis17/Lognara/releases/download/${LOGNARA_AGENT_RELEASE}/${archive}" --output "/tmp/${archive}"; \
     printf '%s  %s\n' "$checksum" "/tmp/${archive}" | sha256sum --check --strict -; \
     tar -xzf "/tmp/${archive}" -C /usr/local/bin lognara-agent; \

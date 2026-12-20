@@ -73,10 +73,10 @@ project name.
 Each service can independently enable its Lognara agent. Enabled infrastructure Dockerfiles wrap
 the original entrypoint and command. Application and agent buffers use separate named volumes at
 `/app/logs` and `/var/lib/lognara-agent/spool`; the relay has its own spool. Preserve those volumes
-if queued events must survive container replacement. Dockerfiles download the pinned Lognara agent
+if queued events must survive container replacement. Run `python3 Docker/Lognara/update-agent.py` before publishing backend images to verify both archives and refresh the repository pins. Default builds download the pinned Lognara agent
 release and verify the published amd64/arm64 SHA-256 before extraction. The agent version and
 checksums are kept in sync between Builder, `Docker/Lognara/Dockerfile.infrastructure`, and
-`Docker/Lognara/agent/`.
+`Docker/Lognara/agent/`. The generated `update-all.sh` also refreshes the infrastructure agent from the latest stable GitHub agent release and checks the archive digest before extraction. Published application images receive their agent at build time.
 
 The generated environment defaults application flags to Lognara off, Seq on, and Console on. Set
 service-prefixed variables to change them, such as `BEACON_LOGNARA_ENABLE=false`,

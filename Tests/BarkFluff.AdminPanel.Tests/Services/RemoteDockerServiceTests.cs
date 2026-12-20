@@ -132,8 +132,8 @@ public class RemoteDockerServiceTests : IDisposable
         Assert.True(result.Success);
         var command = Assert.Single(ssh.Commands);
         Assert.Contains("pull --ignore-buildable", command);
-        Assert.Contains("build --pull", command);
-        Assert.Contains("up -d --remove-orphans", command);
+        Assert.Contains("build --pull --build-arg LOGNARA_REFRESH=", command);
+        Assert.Contains("up -d --pull never", command);
         Assert.Equal(3, command.Split("--project-name 'barkfluff'", StringSplitOptions.None).Length - 1);
     }
 

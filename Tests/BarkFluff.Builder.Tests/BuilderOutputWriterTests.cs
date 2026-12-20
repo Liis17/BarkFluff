@@ -144,8 +144,8 @@ public sealed class BuilderOutputWriterTests
             var updateScript = File.ReadAllText(Path.Combine(output, "update-all.sh"));
             Assert.Contains("--project-name barkfluff", updateScript);
             Assert.Contains("pull --ignore-buildable", updateScript);
-            Assert.Contains("build --pull", updateScript);
-            Assert.Contains("up -d --remove-orphans", updateScript);
+            Assert.Contains("build --pull --build-arg LOGNARA_REFRESH=", updateScript);
+            Assert.Contains("up -d --pull never", updateScript);
             Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(output, "certs", "barkfluff-crt.pem")));
             Assert.Equal([4, 5, 6], File.ReadAllBytes(Path.Combine(output, "certs", "barkfluff-key.pem")));
             Assert.True(File.Exists(Path.Combine(output, "nginx", "sites", "00-real-ip.conf")));
