@@ -18,7 +18,7 @@ export function Header({ onMenuToggle, onLogout }: HeaderProps) {
           <span className="glyph">
             <img src="/favicon.ico" width="28" height="28" alt="" />
           </span>
-          <span>barkfluff</span>
+          <span>BarkFluff</span>
         </a>
         <span className="header-badge">Dev Portal</span>
       </div>

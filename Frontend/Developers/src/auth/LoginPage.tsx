@@ -38,7 +38,7 @@ export function LoginPage() {
           <span className="glyph">
             <img src="/favicon.ico" width="36" height="36" alt="" />
           </span>
-          <span className="brand-text">barkfluff</span>
+          <span className="brand-text">BarkFluff</span>
           <span className="header-badge">Dev Portal</span>
         </div>
 

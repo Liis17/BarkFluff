@@ -152,7 +152,8 @@ export function ProtoFileSection({ protoFile, token }: Props) {
         {meta.rpcs && meta.rpcs.length > 0 && (
           <>
             <h3 className="sub-heading">RPC методы</h3>
-            <div className="doc-table-wrap">
+            <p className="scroll-hint">Прокрутите таблицу по горизонтали пальцем или клавишами ← →.</p>
+            <div className="doc-table-wrap" tabIndex={0} role="region" aria-label="Справочник API">
               <table className="doc-table">
                 <thead><tr><th>Метод</th><th>Тип</th><th>Request</th><th>Response</th><th>Описание</th></tr></thead>
                 <tbody>
@@ -174,7 +175,8 @@ export function ProtoFileSection({ protoFile, token }: Props) {
         {meta.subsections && meta.subsections.map((sub: { title: string; type: string; items: { name: string; type: string; description: string; num?: string }[] }) => (
           <div key={sub.title}>
             <h3 className="sub-heading">{sub.title}</h3>
-            <div className="doc-table-wrap">
+            <p className="scroll-hint">Прокрутите таблицу по горизонтали пальцем или клавишами ← →.</p>
+            <div className="doc-table-wrap" tabIndex={0} role="region" aria-label="Справочник API">
               <table className="doc-table">
                 <thead>
                   <tr>

@@ -50,14 +50,15 @@ export function Sidebar({ sections, protoFiles, activeSection, onNavigate, isOpe
     <aside className={`sidebar${isOpen ? ' open' : ''}`}>
       {groups.map(group => (
         <div key={group.id} className={`nav-group${openGroups.has(group.id) ? ' open' : ''}`}>
-          <button className="nav-group-toggle" onClick={() => toggleGroup(group.id)}>
+          <button className="nav-group-toggle" aria-expanded={openGroups.has(group.id)} onClick={() => toggleGroup(group.id)}>
             {group.title}
             <svg className="chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9" /></svg>
           </button>
-          <div className="nav-items">
+          <div className="nav-items" hidden={!openGroups.has(group.id)}>
             {group.items.map(item => (
               <a
                 key={item.key}
+                href={`#${item.key}`}
                 className={`nav-link${activeSection === item.key ? ' active' : ''}`}
                 onClick={() => onNavigate(item.key)}
               >

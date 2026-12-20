@@ -27,6 +27,6 @@ Build выполняет sync → buf generate → tsc → vite и создаё�
 
 ## UI и deployment
 
-`src/components/DocsPage.tsx` запрашивает три каталога через `Promise.allSettled`: частичный отказ не скрывает успешно полученные данные. Proto content загружается лениво у viewport. `Sections/sectionData.tsx` валидирует JSON; `ErrorBoundary` даёт fallback при ошибке render. Основные секции — overview, quickstart, implementation, auth headers, connection flow, error codes и proto viewer.
+`src/components/DocsPage.tsx` запрашивает три каталога через `Promise.allSettled`: частичный отказ не скрывает успешно полученные данные. При ожидании и ошибках доступна повторная загрузка каталогов без выхода из аккаунта. Устаревшие ответы игнорируются. Proto content загружается лениво у viewport. `Sections/sectionData.tsx` валидирует JSON; `ErrorBoundary` даёт fallback при ошибке render. Основные секции — overview, quickstart, implementation, auth headers, connection flow, error codes и proto viewer.
 
 Header/Login используют `public/favicon.ico`, исходный asset — `Backend/Barkfluff.WebServer/files/favicon.ico`; это отдельная копия. Сервисный `Backend/Barkfluff.Developers/Dockerfile.slim` собирает frontend и копирует dist в `/app/wwwroot`. Backend раздаёт SPA на HTTP/1 7021 и API на HTTP/2 7020; внешний Nginx разделяет `/grpc/...` и статику. Источник этой конфигурации — [[Backend/Developers]], общий auth — [[Shared/Auth]] и [[Architecture]].

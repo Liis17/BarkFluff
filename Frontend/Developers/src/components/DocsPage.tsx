@@ -20,6 +20,9 @@ export function DocsPage() {
   const [errorCodes, setErrorCodes] = useState<ErrorCode[]>([]);
   const [activeSection, setActiveSection] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [catalogWarnings, setCatalogWarnings] = useState<string[]>([]);
 
@@ -27,6 +30,9 @@ export function DocsPage() {
     if (!token) return;
 
     let cancelled = false;
+    setSlow(false);
+    const timer = window.setTimeout(() => setSlow(true), 8000);
+    setLoading(true);
     setLoadError('');
     setCatalogWarnings([]);
     setSections([]);
@@ -40,6 +46,8 @@ export function DocsPage() {
     ]).then(([sectionsResult, protoFilesResult, errorCodesResult]) => {
       if (cancelled) return;
 
+      window.clearTimeout(timer);
+      setLoading(false);
       const warnings: string[] = [];
       if (sectionsResult.status === 'fulfilled') {
         setSections(sectionsResult.value);
@@ -70,9 +78,10 @@ export function DocsPage() {
     });
 
     return () => {
+      window.clearTimeout(timer);
       cancelled = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   const renderSection = (section: DocSection) => {
     let content: ReactNode;
@@ -93,11 +102,18 @@ export function DocsPage() {
     );
   };
 
+  const retry = <button className="proto-btn" onClick={() => setAttempt(n => n + 1)}>Повторить загрузку</button>;
+
+  if (loading) {
+    return <main className="catalog-status" role="status">Загружаем документацию… {slow && retry}</main>;
+  }
+
   if (loadError) {
     return (
       <div style={{ padding: 48, textAlign: 'center', color: '#f87171' }}>
         <h2>Ошибка загрузки</h2>
-        <p>{loadError}</p>
+        <p role="alert">{loadError}</p>
+        {retry}
         <button onClick={logout} style={{ marginTop: 16, padding: '8px 24px', cursor: 'pointer' }}>Выйти</button>
       </div>
     );
@@ -109,6 +125,7 @@ export function DocsPage() {
       {catalogWarnings.length > 0 && (
         <div className="warn-box" style={{ margin: '16px 32px 0' }} role="status">
           {catalogWarnings.map(warning => <div key={warning}>{warning}</div>)}
+          {retry}
         </div>
       )}
       <div className="layout">
@@ -119,7 +136,6 @@ export function DocsPage() {
           onNavigate={(key) => {
             setActiveSection(key);
             setSidebarOpen(false);
-            document.getElementById(key)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }}
           isOpen={sidebarOpen}
         />
@@ -133,7 +149,7 @@ export function DocsPage() {
         </main>
       </div>
       <footer className="site-footer">
-        <span>&copy; 2026 Barkfluff — Developer Portal</span>
+        <span>&copy; 2026 BarkFluff — Developer Portal</span>
         <span><a href="https://barkfluff.com" target="_blank" rel="noreferrer">barkfluff.com</a></span>
       </footer>
     </>
