@@ -10,8 +10,9 @@ HomeController отдаёт / и /about. FallbackController обслуживае
 
 ## Клиенты и содержимое
 
-На главной нет галереи скриншотов клиентов; удалённые `barkfluff.android.jpg`, `barkfluff.web.png`
-и `barkfluff.windows.png` не входят в публикацию приложения.
+Главная показывает снимок веб-клиента и ссылку на него. Для Release, Dev и Nightly отображаются версии из /api/versions и ссылка на историю ветки. При пустой версии после успешного ответа ссылка на сборку скрыта. На узких экранах мобильные загрузки идут первыми, чат открывается из раздела поддержки. Перед отправкой видны уведомление о Telegram и ссылка на политику.
+
+site-landing.js собирает оглавление юридических страниц из заголовков секций и добавляет обратные ссылки в них и в шагах Self-hosted.
 
 UsersServerApi client вручную прикладывает plain x-auth-token service token. VersionPollingService опрашивает ClientStorage каждые 10 минут по Android Kotlin, WinUI и macOS для release/beta/dev/nightly; iOS не входит в /api/versions.
 

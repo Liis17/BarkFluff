@@ -70,3 +70,12 @@ pre code{font-size:inherit}
 .notice{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .notice p{margin:0}
 .notice button{flex:0 0 32px;height:32px;margin-left:auto;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:20px;cursor:pointer}
+
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.legal-contents{display:grid;gap:12px;margin-bottom:48px}
+.legal-contents a{justify-self:start}
+@media (max-width:600px){
+  .top,.top-right,.foot-nav{gap:16px}
+  .wrap{overflow-wrap:anywhere}
+  .btn{white-space:normal;max-width:100%;text-align:center}
+}

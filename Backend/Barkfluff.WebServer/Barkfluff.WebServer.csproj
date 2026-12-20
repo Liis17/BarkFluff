@@ -17,6 +17,7 @@
     <None Remove="files\install.sh" />
     <None Remove="files\installbeta.sh" />
     <None Remove="files\linkpreview.png" />
+    <None Remove="files\barkfluff.web.png" />
     <None Remove="files\selfhosted\*" />
     <None Remove="html\legal\account-deletion.html" />
     <None Remove="html\legal\ACCOUNT_DELETION.md" />
@@ -49,6 +50,9 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="files\linkpreview.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="files\barkfluff.web.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="files\cookie-notice.js">

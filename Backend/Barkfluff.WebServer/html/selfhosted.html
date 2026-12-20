@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-ru="Self-hosted — Barkfluff" data-en="Self-hosted — Barkfluff">Self-hosted — Barkfluff</title>
+  <title data-ru="Self-hosted — BarkFluff" data-en="Self-hosted — BarkFluff">Self-hosted — BarkFluff</title>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,7 +45,7 @@
 .foot{background:var(--ink);color:var(--bg);padding:40px 0;margin-top:120px}
 @media (max-width:980px){
 .callout{grid-template-columns:1fr;gap:18px;padding:32px}
-.steps{grid-template-columns:1fr}
+.steps{grid-template-columns:minmax(0,1fr)}
 .table{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:600px){
@@ -58,15 +58,15 @@
 .toc a{font-size:14px;border:1px solid var(--line);border-radius:999px;padding:8px 16px;text-decoration:none;color:var(--ink-sub)}
 .toc a:hover{color:var(--ink);border-color:var(--ink)}
 .callout{grid-template-columns:1fr;gap:18px;padding:32px}
-.steps{grid-template-columns:1fr}
+.steps{grid-template-columns:minmax(0,1fr)}
 .sub-h{font-size:18px;font-weight:600;margin:24px 0 8px}
 figure.code{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--chip)}
-figure.code figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);color:var(--ink-sub);font-size:12px}
+figure.code figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);color:var(--ink-sub);font-size:12px}
 figure.code figcaption b{color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 figure.code pre{margin:0;border-radius:0;background:transparent;padding:18px;font-size:12px;line-height:1.65;color:var(--ink)}
 figure.code pre code{background:none;padding:0;font-size:inherit;white-space:pre}
 figure.code.tall pre{max-height:520px}
-.copy-btn{flex:none;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-sub);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.copy-btn{flex:none;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-sub);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .copy-btn:hover{color:var(--ink)}
   </style>
 </head>
@@ -94,14 +94,14 @@ figure.code.tall pre{max-height:520px}
 
     <section class="hero">
       <p class="eyebrow">Self-hosted</p>
-      <h1><span lang="ru">Своя нода Barkfluff</span><span lang="en">Run your own Barkfluff node</span></h1>
+      <h1><span lang="ru">Своя нода BarkFluff</span><span lang="en">Run your own BarkFluff node</span></h1>
       <div class="lead">
-        <p lang="ru">Barkfluff — федеративная сеть независимых серверов. Каждый может поднять свою ноду: аккаунты, сообщения и файлы остаются на вашем железе, а с пользователями других нод ваши пользователи общаются через межсерверный протокол.</p>
-        <p lang="en">Barkfluff is a federated network of independent servers. Anyone can run their own node: accounts, messages and files stay on your hardware, while your users talk to users of other nodes through the server-to-server protocol.</p>
+        <p lang="ru">BarkFluff — федеративная сеть независимых серверов. Каждый может поднять свою ноду: аккаунты, сообщения и файлы остаются на вашем железе, а с пользователями других нод ваши пользователи общаются через межсерверный протокол.</p>
+        <p lang="en">BarkFluff is a federated network of independent servers. Anyone can run their own node: accounts, messages and files stay on your hardware, while your users talk to users of other nodes through the server-to-server protocol.</p>
       </div>
     </section>
 
-    <nav class="toc" aria-label="Разделы руководства / Guide sections">
+    <nav id="contents" class="toc" aria-label="Разделы руководства / Guide sections">
       <a href="#otvetstvennost"><span lang="ru">Ответственность</span><span lang="en">Responsibility</span></a>
       <a href="#trebovaniya"><span lang="ru">Требования</span><span lang="en">Requirements</span></a>
       <a href="#dns"><span lang="ru">DNS и TLS</span><span lang="en">DNS and TLS</span></a>
@@ -113,6 +113,7 @@ figure.code.tall pre{max-height:520px}
       <a href="#zvonki"><span lang="ru">Звонки</span><span lang="en">Calls</span></a>
       <a href="#federaciya"><span lang="ru">Федерация</span><span lang="en">Federation</span></a>
       <a href="#obsluzhivanie"><span lang="ru">Обслуживание</span><span lang="en">Maintenance</span></a>
+      <a href="#podderzhka"><span lang="ru">Устранение проблем</span><span lang="en">Troubleshooting</span></a>
     </nav>
 
     <section class="callout" id="otvetstvennost">
@@ -121,12 +122,12 @@ figure.code.tall pre{max-height:520px}
         <div lang="ru">
           <span class="tag">Прочитайте до установки</span>
           <p>Развернув ноду, вы становитесь её <strong>администратором и оператором персональных данных</strong> ваших пользователей. У вас будет технический доступ к базе данных, файловому хранилищу, резервным копиям и логам — то есть к содержимому обычных переписок. Вы отвечаете за хранение, выдачу и удаление этих данных, за модерацию и за соблюдение применимого к вам законодательства.</p>
-          <p>Разработчики Barkfluff публикуют программное обеспечение и протокол. Они не размещают вашу ноду, не имеют доступа к её данным и не отвечают за то, как вы их обрабатываете.</p>
+          <p>Разработчики BarkFluff публикуют программное обеспечение и протокол. Они не размещают вашу ноду, не имеют доступа к её данным и не отвечают за то, как вы их обрабатываете.</p>
         </div>
         <div lang="en">
           <span class="tag">Read before installing</span>
           <p>By running a node you become its <strong>administrator and the controller of your users' personal data</strong>. You will have technical access to the database, file storage, backups and logs — that is, to the contents of ordinary conversations. You are responsible for storing, providing and deleting that data, for moderation, and for complying with the laws that apply to you.</p>
-          <p>The Barkfluff developers publish the software and the protocol. They do not host your node, have no access to its data and are not responsible for how you process it.</p>
+          <p>The BarkFluff developers publish the software and the protocol. They do not host your node, have no access to its data and are not responsible for how you process it.</p>
         </div>
       </div>
       <p lang="ru">Опубликуйте на своей ноде собственные <a href="/legal/privacy-policy">политику конфиденциальности</a>, <a href="/legal/terms-of-service">условия использования</a> и <a href="/legal/account-deletion">порядок удаления аккаунта</a> — документы barkfluff.com можно взять за основу, но контакты и юрисдикция в них должны быть ваши. Что именно уходит на чужие ноды при федеративной переписке, описано на странице <a href="/legal/encryption">о шифровании</a>.</p>
@@ -159,10 +160,10 @@ figure.code.tall pre{max-height:520px}
       </ul>
       <div class="callout">
         <div lang="ru">
-        <p>Barkfluff в активной разработке. Ломающие изменения схемы БД случаются между релизами — держите бэкапы и не обновляйте продовую ноду без проверки на тестовой.</p>
+        <p>BarkFluff в активной разработке. Ломающие изменения схемы БД случаются между релизами — держите бэкапы и не обновляйте продовую ноду без проверки на тестовой.</p>
         </div>
         <div lang="en">
-        <p>Barkfluff is under active development. Breaking database schema changes happen between releases — keep backups and don't update a production node without trying it on a test one first.</p>
+        <p>BarkFluff is under active development. Breaking database schema changes happen between releases — keep backups and don't update a production node without trying it on a test one first.</p>
         </div>
       </div>
       </li>
@@ -513,7 +514,7 @@ docker compose up -d          <span lang="ru"># со звонками: docker co
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <p class="copy">2026 Barkfluff</p>
+      <p class="copy">2026 BarkFluff</p>
       <nav class="foot-nav" aria-label="Нижнее меню">
         <a href="/" data-ru="Главная" data-en="Home">Главная</a>
         <a href="/legal/privacy-policy" data-ru="Конфиденциальность" data-en="Privacy">Конфиденциальность</a>
