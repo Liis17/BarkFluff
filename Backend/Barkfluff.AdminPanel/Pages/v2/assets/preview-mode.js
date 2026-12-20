@@ -333,33 +333,22 @@
     servicesStatus() {
       return SERVICES.map((s, i) => ({
         name: s,
-        dockerState: i % 8 === 7 ? 'exited' : (i % 11 === 10 ? 'restarting' : 'running'),
+        composeState: i % 8 === 7 ? 'exited' : (i % 11 === 10 ? 'restarting' : 'running'),
         lastSeen: minutesAgo(rnd(0, 60)),
         errorCount: i % 4 === 0 ? rnd(0, 8) : 0,
         eventCount: rnd(120, 14820)
       }));
     },
 
-    remoteServers() {
-      return {
-        navigator: {
-          host: 'nav.barkfluff.app', port: 22, user: 'deploy', password: '••••••••••',
-          services: [
-            { name: 'navigator-api', status: 'running' },
-            { name: 'navigator-worker', status: 'running' },
-            { name: 'navigator-cache', status: 'stopped' }
-          ]
-        },
-        msk: {
-          host: 'msk.barkfluff.app', port: 22, user: 'deploy', password: '••••••••••',
-          services: [
-            { name: 'msk-edge', status: 'running' },
-            { name: 'msk-relay', status: 'running' }
-          ]
-        }
-      };
-    }
   };
+
+  const previewServer = {
+    id: '8e67d02a-6d47-45fb-bcc8-d9ed963004da', name: 'Preview server', host: 'node.example.test', port: 22,
+    username: 'barkfluff-admin', projectName: 'barkfluff', projectDirectory: '/srv/barkfluff',
+    composeFiles: ['docker-compose.yml', 'docker-compose.lognara.yml'], canConnect: true,
+    blockedReason: null, isPasswordConfigured: true
+  };
+  let previewQuickActions = [];
 
   // -------- Router --------
   function match(url, pattern) {
@@ -445,10 +434,34 @@
     // ---- Services ----
     if (match(url, '/api/services')) return json(fix.servicesList());
     if (match(url, '/api/seq/services/status')) return json(fix.servicesStatus());
-    if (match(url, '/api/docker/containers/.+/(start|stop|restart|pull|restart-own)')) {
-      return json({ success: true, message: 'Действие выполнено успешно' });
+    if (match(url, '/api/remote/servers') && method === 'GET') return json([previewServer]);
+    if (match(url, '/api/remote/servers') && method === 'POST') return json(previewServer, 201);
+    if (match(url, '/api/remote/servers/:serverId') && method === 'PUT') return json(previewServer);
+    if (match(url, '/api/remote/servers/:serverId') && method === 'DELETE') return new Response(null, { status:204 });
+    if (match(url, '/api/remote/servers/:serverId/services') && method === 'GET') return json([
+      { name:'identity', state:'running', status:'Up 6 hours', image:'docker.barkfluff.com/identity:nightly' },
+      { name:'files', state:'running', status:'Up 6 hours', image:'docker.barkfluff.com/files:nightly' },
+      { name:'postgres', state:'running', status:'Up 6 hours', image:'postgres:17' },
+      { name:'redis', state:'running', status:'Up 6 hours', image:'redis:7' }
+    ]);
+    if (match(url, '/api/remote/servers/:serverId/services/:serviceName/:action') && method === 'POST') return json({ success:true, message:'Действие выполнено в настроенном Compose-проекте' });
+    if (match(url, '/api/remote/servers/:serverId/actions/:action') && method === 'POST') return json({ success:true, message:'Действие с настроенным Compose-проектом выполнено' });
+    if (match(url, '/api/remote/servers/:serverId/quick-actions') && method === 'GET') return json(previewQuickActions);
+    if (match(url, '/api/remote/servers/:serverId/quick-actions') && method === 'POST') {
+      const payload = JSON.parse(init?.body || '{}');
+      const saved = { id: rs(), ...payload };
+      previewQuickActions.push(saved);
+      return json(saved);
     }
-    if (match(url, '/api/remote-servers')) return json(fix.remoteServers());
+    if (match(url, '/api/remote/servers/:serverId/quick-actions/:actionId') && method === 'PUT') {
+      const payload = JSON.parse(init?.body || '{}');
+      previewQuickActions = previewQuickActions.map(action => action.id === match(url, '/api/remote/servers/:serverId/quick-actions/:actionId')?.[2] ? { ...action, ...payload } : action);
+      return json(previewQuickActions);
+    }
+    if (match(url, '/api/remote/servers/:serverId/quick-actions/:actionId') && method === 'DELETE') {
+      previewQuickActions = previewQuickActions.filter(action => action.id !== match(url, '/api/remote/servers/:serverId/quick-actions/:actionId')?.[2]);
+      return new Response(null, { status:204 });
+    }
 
     // anything we don't know → 404 (so the page can handle it)
     return json({ error: 'mocked-404', url }, 404);

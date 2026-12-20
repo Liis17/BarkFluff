@@ -1,5 +1,6 @@
-using Barkfluff.AdminPanel.Services;
+using Barkfluff.AdminPanel.Data;
 using Barkfluff.AdminPanel.Models;
+using Barkfluff.AdminPanel.Services;
 
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +16,7 @@ using Xunit;
 
 namespace BarkFluff.AdminPanel.Tests.Services;
 
+[Collection("LiteDb")]
 public class HealthCollectorServiceTests
 {
     [Fact]
@@ -22,34 +24,20 @@ public class HealthCollectorServiceTests
     {
         var httpClientFactory = new RecordingHttpClientFactory();
         using var serviceProvider = new ServiceCollection().BuildServiceProvider();
-        var runner = new StubDockerCommandRunner("", "{}");
+        using var db = new RemoteDockerDbContext(Path.Combine(Path.GetTempPath(), $"health-{Guid.NewGuid():N}.db"));
         var collector = new HealthCollectorService(
             serviceProvider,
-            new DockerService(
-                new MemoryCache(new MemoryCacheOptions()),
-                NullLogger<DockerService>.Instance,
-                runner,
-                new DockerContainerNameResolver(
-                    runner,
-                    NullLogger<DockerContainerNameResolver>.Instance,
-                    "admin-panel")),
+            new RemoteDockerService(db, new FakeSshClient(), new MemoryCache(new MemoryCacheOptions()), NullLogger<RemoteDockerService>.Instance),
             new S3BrowserService(serviceProvider),
             httpClientFactory,
             new ConfigurationBuilder().Build(),
             NullLogger<HealthCollectorService>.Instance);
 
-        var probeMethod = typeof(HealthCollectorService).GetMethod(
-            "ProbeAllAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
+        var probeMethod = typeof(HealthCollectorService).GetMethod("ProbeAllAsync", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(probeMethod);
-        var probeTask = (Task)probeMethod!.Invoke(collector, [CancellationToken.None])!;
-        await probeTask;
+        await (Task)probeMethod!.Invoke(collector, [CancellationToken.None])!;
 
-        var developersRequests = httpClientFactory.Requests
-            .Where(request => request.Uri.Host == "developers")
-            .ToArray();
-
+        var developersRequests = httpClientFactory.Requests.Where(request => request.Uri.Host == "developers").ToArray();
         Assert.NotEmpty(developersRequests);
         Assert.All(developersRequests, request =>
         {
@@ -59,21 +47,23 @@ public class HealthCollectorServiceTests
     }
 
     [Fact]
-    public async Task SeqDisabledKeepsServiceAndInfrastructureHealthAvailable()
+    public async Task SeqDisabled_UsesOnlyConfiguredSshComposeStatusesForServiceAndInfrastructureHealth()
     {
-        var psOutput = string.Join('\n', new[]
+        var directory = Path.Combine(Path.GetTempPath(), $"health-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        using var db = new RemoteDockerDbContext(Path.Combine(directory, "remote.db"));
+        db.Servers.Insert(new RemoteServer
         {
-            DockerPsRow("barkfluff-cloud-messaging", "cloud-messaging"),
-            DockerPsRow("barkfluff-postgres", "postgres"),
-            DockerPsRow("barkfluff-redis", "redis"),
-            DockerPsRow("barkfluff-rabbitmq", "rabbitmq")
+            Name = "Node",
+            Host = "host",
+            Username = "barkfluff-admin",
+            Password = "test-password",
+            ProjectName = "barkfluff",
+            ProjectDirectory = "/srv/barkfluff",
+            ComposeFiles = ["compose.yml"]
         });
-        var runner = new StubDockerCommandRunner(psOutput, OwnerLabels("barkfluff"));
-        var docker = new DockerService(
-            new MemoryCache(new MemoryCacheOptions()),
-            NullLogger<DockerService>.Instance,
-            runner,
-            new DockerContainerNameResolver(runner, NullLogger<DockerContainerNameResolver>.Instance, "panel-id"));
+        var ssh = new FakeSshClient();
+        var remote = new RemoteDockerService(db, ssh, new MemoryCache(new MemoryCacheOptions()), NullLogger<RemoteDockerService>.Instance);
         var services = new ServiceCollection();
         services.AddSingleton(new SeqService(
             new HttpClient(),
@@ -82,34 +72,34 @@ public class HealthCollectorServiceTests
         using var serviceProvider = services.BuildServiceProvider();
         var collector = new HealthCollectorService(
             serviceProvider,
-            docker,
+            remote,
             new S3BrowserService(serviceProvider),
             new RecordingHttpClientFactory(),
             new ConfigurationBuilder().Build(),
             NullLogger<HealthCollectorService>.Instance);
 
-        var collectMethod = typeof(HealthCollectorService).GetMethod(
-            "CollectAsync",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(collectMethod);
-        await (Task)collectMethod!.Invoke(collector, [CancellationToken.None])!;
+        try
+        {
+            var collectMethod = typeof(HealthCollectorService).GetMethod("CollectAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(collectMethod);
+            await (Task)collectMethod!.Invoke(collector, [CancellationToken.None])!;
 
-        var snapshot = Assert.IsType<Barkfluff.AdminPanel.Models.Dtos.HealthSnapshot>(collector.GetSnapshot());
-        Assert.False(snapshot.SeqEnabled);
-        var worker = Assert.Single(snapshot.Services, service => service.Name == "BarkFluff.CloudMessaging");
-        Assert.Equal("cloud-messaging", worker.Container);
-        Assert.Equal("running", worker.DockerState);
-        Assert.Equal("healthy", worker.Status);
-        Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "PostgreSQL").Status);
-        Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "Redis").Status);
-        Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "RabbitMQ").Status);
+            var snapshot = Assert.IsType<Barkfluff.AdminPanel.Models.Dtos.HealthSnapshot>(collector.GetSnapshot());
+            Assert.False(snapshot.SeqEnabled);
+            var worker = Assert.Single(snapshot.Services, service => service.Name == "BarkFluff.CloudMessaging");
+            Assert.Equal("cloud-messaging", worker.Container);
+            Assert.Equal("running", worker.ComposeState);
+            Assert.Equal("healthy", worker.Status);
+            Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "PostgreSQL").Status);
+            Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "Redis").Status);
+            Assert.Equal("healthy", Assert.Single(snapshot.Infrastructure, item => item.Name == "RabbitMQ").Status);
+            Assert.All(ssh.Commands, command => Assert.Contains("--project-name 'barkfluff'", command));
+        }
+        finally
+        {
+            try { Directory.Delete(directory, recursive:true); } catch (IOException) { }
+        }
     }
-
-    private static string OwnerLabels(string project) =>
-        $$"""{"com.docker.compose.project":"{{project}}","com.docker.compose.service":"admin-panel"}""";
-
-    private static string DockerPsRow(string name, string service) =>
-        $$"""{"ID":"id-{{service}}","Names":"{{name}}","Image":"example:latest","State":"running","Status":"Up","Ports":"","Labels":"com.docker.compose.project=barkfluff,com.docker.compose.service={{service}}"}""";
 
     private sealed record ProbeRequest(string ClientName, Uri Uri, Version Version);
 
@@ -117,7 +107,6 @@ public class HealthCollectorServiceTests
     {
         private readonly HttpClient _h2cClient;
         private readonly HttpClient _http1Client;
-
         public ConcurrentQueue<ProbeRequest> Requests { get; } = new();
 
         public RecordingHttpClientFactory()
@@ -126,30 +115,20 @@ public class HealthCollectorServiceTests
             _http1Client = CreateClient("health-probes-http1", HttpVersion.Version11);
         }
 
-        public HttpClient CreateClient(string name) =>
-            name == "health-probes-http1" ? _http1Client : _h2cClient;
+        public HttpClient CreateClient(string name) => name == "health-probes-http1" ? _http1Client : _h2cClient;
 
-        private HttpClient CreateClient(string name, Version version)
+        private HttpClient CreateClient(string name, Version version) => new(new RecordingHandler(name, Requests))
         {
-            var client = new HttpClient(new RecordingHandler(name, Requests))
-            {
-                DefaultRequestVersion = version,
-                DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
-            };
-            return client;
-        }
+            DefaultRequestVersion = version,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
     }
 
-    private sealed class RecordingHandler(
-        string clientName,
-        ConcurrentQueue<ProbeRequest> requests) : HttpMessageHandler
+    private sealed class RecordingHandler(string clientName, ConcurrentQueue<ProbeRequest> requests) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             requests.Enqueue(new ProbeRequest(clientName, request.RequestUri!, request.Version));
-
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"status\":\"healthy\",\"checks\":[]}")
@@ -157,18 +136,30 @@ public class HealthCollectorServiceTests
         }
     }
 
-    private sealed class StubDockerCommandRunner(
-        string psOutput,
-        string ownerLabels) : IDockerCommandRunner
+    private sealed class FakeSshClient : IRemoteSshClient
     {
-        public Task<string> RunAsync(CancellationToken cancellationToken, params string[] arguments)
+        public List<string> Commands { get; } = [];
+        public Task TestConnectionAsync(RemoteServer server, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<RemoteSshCommandResult> RunAsync(RemoteServer server, string command, CancellationToken cancellationToken = default)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.SequenceEqual(["ps", "--all", "--format", "json"]))
-                return Task.FromResult(psOutput);
-            if (arguments.Length >= 4 && arguments[0] == "inspect" && arguments[2] == "{{json .Config.Labels}}")
-                return Task.FromResult(ownerLabels);
-            return Task.FromResult("");
+            Commands.Add(command);
+            var output = "cloud-messaging\npostgres\nredis\nrabbitmq\n__BARKFLUFF_COMPOSE_PS__\n" +
+                         "{\"Service\":\"cloud-messaging\",\"State\":\"running\",\"Status\":\"Up\",\"Image\":\"example:latest\"}\n" +
+                         "{\"Service\":\"postgres\",\"State\":\"running\",\"Status\":\"Up\",\"Image\":\"postgres:17\"}\n" +
+                         "{\"Service\":\"redis\",\"State\":\"running\",\"Status\":\"Up\",\"Image\":\"redis:7\"}\n" +
+                         "{\"Service\":\"rabbitmq\",\"State\":\"running\",\"Status\":\"Up\",\"Image\":\"rabbitmq:4\"}";
+            return Task.FromResult(new RemoteSshCommandResult(output, string.Empty, 0));
         }
+
+        public Task<IRemoteSshShell> OpenShellAsync(RemoteServer server, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IRemoteSshShell>(new FakeShell());
+    }
+
+    private sealed class FakeShell : IRemoteSshShell
+    {
+        public Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

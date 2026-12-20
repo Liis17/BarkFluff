@@ -81,10 +81,6 @@
                 <span class="md-status md-status-info"><span class="dot"></span>Конфигурация</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
-                <button id="restart-files-btn" class="md-btn md-btn-tonal md-btn-square-press" data-perm="docker.control" style="background:var(--md-warning-container);color:var(--md-on-warning-container);">
-                    <span class="bf-icon size-18" style="--bf-icon-url:url(/assets/icons/restart.svg);" aria-hidden="true"></span>
-                    Перезапустить Files
-                </button>
                 <button id="logout-btn" class="md-icon-btn" title="Выйти"><span class="bf-icon" style="--bf-icon-url:url(/assets/icons/logout.svg);" aria-hidden="true"></span></button>
             </div>
         </header>
@@ -94,7 +90,7 @@
                 <span class="bf-icon" style="--bf-icon-url:url(/assets/icons/info.svg);" aria-hidden="true"></span>
                 <div>
                     <h4>Управление конфигурацией S3 бакетов</h4>
-                    <p>Здесь отображаются все S3 бакеты и их параметры из таблицы configuration. Ключи доступа не передаются в браузер: оставьте поле пустым, чтобы не менять значение, или введите новое для замены. После сохранения изменений может потребоваться перезапуск сервиса Files.</p>
+                    <p>Здесь отображаются все S3 бакеты и их параметры из таблицы configuration. Ключи доступа не передаются в браузер: оставьте поле пустым, чтобы не менять значение, или введите новое для замены. Если сервис Files нужно перезапустить, используйте страницу «Сервисы» и SSH-подключение к его Compose-проекту.</p>
                 </div>
             </div>
 
@@ -284,13 +280,6 @@
             if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<span class="bf-icon size-18" style="--bf-icon-url:url(/assets/icons/check.svg);" aria-hidden="true"></span>Сохранить'; }
         }
     };
-
-    document.getElementById('restart-files-btn').addEventListener('click', async () => {
-        if (!confirm('Перезапустить сервис Files? Загрузка/выгрузка файлов будет недоступна.')) return;
-        try {
-            await BF.request('/api/docker/containers/files/restart', { method:'POST', successToast: 'Перезапуск запущен' });
-        } catch {}
-    });
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
         if (!confirm('Выйти?')) return;

@@ -13,7 +13,7 @@ public static class RemoteDockerEndpoints
     public static void MapRemoteDockerEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/remote")
-            .WithTags("RemoteDocker")
+            .WithTags("Remote SSH")
             .RequirePermission(AdminPermissions.RemoteServers);
 
         group.MapGet("/servers", (RemoteDockerService service) =>
@@ -30,14 +30,14 @@ public static class RemoteDockerEndpoints
             }
             catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
-            catch (Exception ex) { return Results.BadRequest(new { message = $"Не удалось подключиться по SSH: {ex.Message}" }); }
+            catch (Exception) { return Results.BadRequest(new { message = "Не удалось проверить SSH-подключение и настроенный Compose-проект" }); }
         })
         .RequireStepUpFromArguments(StepUpActions.RemoteServerSave, context =>
         {
             var request = context.Arguments.OfType<SaveRemoteServerRequest>().FirstOrDefault();
             return request is null
                 ? string.Empty
-                : $"name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.Password}")}";
+                : $"name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
         });
 
         group.MapPut("/servers/{serverId:guid}", async (RemoteDockerService service, Guid serverId,
@@ -50,7 +50,7 @@ public static class RemoteDockerEndpoints
             }
             catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
-            catch (Exception ex) { return Results.BadRequest(new { message = $"Не удалось подключиться по SSH: {ex.Message}" }); }
+            catch (Exception) { return Results.BadRequest(new { message = "Не удалось проверить SSH-подключение и настроенный Compose-проект" }); }
         })
         .RequireStepUpFromArguments(StepUpActions.RemoteServerSave, context =>
         {
@@ -58,7 +58,7 @@ public static class RemoteDockerEndpoints
             var serverId = context.HttpContext.Request.RouteValues["serverId"];
             return request is null
                 ? $"serverId={serverId}"
-                : $"serverId={serverId};name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.Password}")}";
+                : $"serverId={serverId};name={request.Name};host={request.Host};port={request.Port};username={request.Username};payloadHash={StepUpService.ComputeParamsHash("remote.server", $"{request.Name}|{request.Host}|{request.Port}|{request.Username}|{request.ProjectName}|{request.ProjectDirectory}|{string.Join(',', request.ComposeFiles ?? [])}|{request.Password}")}";
         });
 
         group.MapDelete("/servers/{serverId:guid}", (RemoteDockerService service, Guid serverId) =>
@@ -119,49 +119,44 @@ public static class RemoteDockerEndpoints
             .RequireStepUp(StepUpActions.RemoteQuickActionDelete, context =>
                 $"serverId={context.Request.RouteValues["serverId"]};actionId={context.Request.RouteValues["actionId"]}");
 
-        group.MapGet("/servers/{serverId:guid}/discover", async (RemoteDockerService service, Guid serverId,
+        group.MapGet("/servers/{serverId:guid}/services", async (RemoteDockerService service, Guid serverId,
             CancellationToken cancellationToken) =>
         {
-            try { return Results.Ok(await service.DiscoverContainersAsync(serverId, cancellationToken)); }
+            try { return Results.Ok(await service.GetServicesAsync(serverId, cancellationToken)); }
             catch (KeyNotFoundException) { return Results.NotFound(); }
-            catch (Exception ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (Exception) { return Results.Problem("Не удалось получить сервисы настроенного Compose-проекта через SSH", statusCode: 502); }
         });
 
-        group.MapGet("/servers/{serverId:guid}/containers", async (RemoteDockerService service, Guid serverId,
-            CancellationToken cancellationToken) =>
-        {
-            try { return Results.Ok(await service.GetContainersStatusAsync(serverId, cancellationToken)); }
-            catch (KeyNotFoundException) { return Results.NotFound(); }
-            catch (Exception ex) { return Results.BadRequest(new { message = ex.Message }); }
-        });
-
-        group.MapPost("/servers/{serverId:guid}/containers", async (RemoteDockerService service, Guid serverId,
-            AddRemoteContainerRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/servers/{serverId:guid}/services/{serviceName}/{action}", async (
+            RemoteDockerService service, Guid serverId, string serviceName, string action, CancellationToken cancellationToken) =>
         {
             try
             {
-                var container = await service.AddContainerAsync(serverId, request.ContainerName, cancellationToken);
-                return container is null ? Results.NotFound(new { message = "Контейнер не найден на сервере" }) : Results.Ok(container);
+                var result = await service.ExecuteServiceActionAsync(serverId, serviceName, action, cancellationToken);
+                return result.Success ? Results.Ok(result) : Results.BadRequest(result);
             }
             catch (KeyNotFoundException) { return Results.NotFound(); }
-            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
-            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
-            catch (Exception ex) { return Results.BadRequest(new { message = $"Не удалось подключиться по SSH: {ex.Message}" }); }
         })
-        .RequireStepUpFromArguments(StepUpActions.RemoteServerSave, context =>
+        .RequireStepUpFromArguments(StepUpActions.RemoteComposeAction, context =>
         {
-            var request = context.Arguments.OfType<AddRemoteContainerRequest>().FirstOrDefault();
             var serverId = context.HttpContext.Request.RouteValues["serverId"];
-            return $"serverId={serverId};container={request?.ContainerName}";
+            var serviceName = context.HttpContext.Request.RouteValues["serviceName"];
+            var action = context.HttpContext.Request.RouteValues["action"];
+            return $"serverId={serverId};service={serviceName};action={action}";
         });
 
-        group.MapDelete("/servers/{serverId:guid}/containers/{containerId:guid}",
-            (RemoteDockerService service, Guid serverId, Guid containerId) =>
+        group.MapPost("/servers/{serverId:guid}/actions/{action}", async (
+            RemoteDockerService service, Guid serverId, string action, CancellationToken cancellationToken) =>
             {
-                    return service.DeleteContainer(serverId, containerId) ? Results.NoContent() : Results.NotFound();
+                try
+                {
+                    var result = await service.ExecuteProjectActionAsync(serverId, action, cancellationToken);
+                    return result.Success ? Results.Ok(result) : Results.BadRequest(result);
+                }
+                catch (KeyNotFoundException) { return Results.NotFound(); }
             })
-            .RequireStepUp(StepUpActions.RemoteServerDelete, context =>
-                $"serverId={context.Request.RouteValues["serverId"]};containerId={context.Request.RouteValues["containerId"]}");
+            .RequireStepUp(StepUpActions.RemoteComposeAction, context =>
+                $"serverId={context.Request.RouteValues["serverId"]};action={context.Request.RouteValues["action"]}");
 
         group.MapGet("/servers/{serverId:guid}/console", async (RemoteDockerService service, HttpContext context,
             Guid serverId, ILogger<RemoteDockerService> logger, CancellationToken cancellationToken) =>
@@ -190,17 +185,6 @@ public static class RemoteDockerEndpoints
         .RequirePermission(AdminPermissions.RemoteConsole)
         .RequireStepUp(StepUpActions.RemoteConsole, context => $"serverId={context.Request.RouteValues["serverId"]}");
 
-        group.MapPost("/servers/{serverId:guid}/containers/{containerId:guid}/{action}", async (
-            RemoteDockerService service, Guid serverId, Guid containerId, string action,
-            CancellationToken cancellationToken) =>
-        {
-            try
-            {
-                var result = await service.ExecuteActionAsync(serverId, containerId, action, cancellationToken);
-                return result.Success ? Results.Ok(result) : Results.BadRequest(result);
-            }
-            catch (KeyNotFoundException) { return Results.NotFound(); }
-        });
     }
 
     private static bool IsSameOrigin(HttpContext context)

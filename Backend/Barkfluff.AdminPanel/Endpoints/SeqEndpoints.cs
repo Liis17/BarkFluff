@@ -398,7 +398,7 @@ public static class SeqEndpoints
 
         group.MapGet("/services/status", async (
             SeqService seqService,
-            DockerService dockerService,
+            RemoteDockerService remoteDockerService,
             DockerRegistryService dockerRegistryService,
             int hours = 24,
             CancellationToken ct = default) =>
@@ -433,46 +433,48 @@ public static class SeqEndpoints
                 serviceData[app] = data;
             }
 
-            // Получаем статусы контейнеров Docker
-            Dictionary<string, ContainerStatusDto>? containersByName = null;
+            // Статусы читаются только из настроенных SSH Compose-проектов.
+            Dictionary<string, RemoteComposeServiceDto>? composeServicesByName = null;
             try
             {
-                var containers = await dockerService.GetContainersAsync(ct);
-                containersByName = new Dictionary<string, ContainerStatusDto>(StringComparer.OrdinalIgnoreCase);
-                foreach (var container in containers.Where(c => !string.IsNullOrEmpty(c.Name) && !string.IsNullOrEmpty(c.State)))
+                var servers = remoteDockerService.GetServers().Where(x => x.CanConnect).ToArray();
+                if (servers.Length > 0)
                 {
-                    var serviceName = await dockerService.TryResolveComposeServiceNameAsync(container.Name, ct);
-                    if (serviceName is not null)
-                        containersByName[serviceName] = container;
+                    composeServicesByName = new Dictionary<string, RemoteComposeServiceDto>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var server in servers)
+                    {
+                        foreach (var service in await remoteDockerService.GetServicesAsync(server.Id, ct))
+                            composeServicesByName[service.Name] = service;
+                    }
                 }
             }
             catch
             {
-                // Если Docker недоступен — fallback на Seq-логику
+                // При недоступности SSH остаётся статус по свежести Seq-событий.
             }
 
             var now = DateTime.UtcNow;
 
-            async Task<object> BuildEntryAsync(string name, ContainerStatusDto? container)
+            async Task<object> BuildEntryAsync(string name, RemoteComposeServiceDto? composeServiceStatus)
             {
                 serviceData.TryGetValue(name, out var data);
-                var dockerState = container?.State;
-                bool isActive = dockerState != null
-                    ? dockerState == "running"
+                var composeState = composeServiceStatus?.State;
+                bool isActive = composeState != null
+                    ? string.Equals(composeState, "running", StringComparison.OrdinalIgnoreCase)
                     : data.lastSeen.HasValue && (now - data.lastSeen.Value).TotalMinutes < 5;
 
-                var versionStatus = container is null
+                var versionStatus = string.IsNullOrWhiteSpace(composeServiceStatus?.Image)
                     ? new ImageVersionStatusDto()
-                    : await dockerRegistryService.GetVersionStatusAsync(container.Image, container.ImageDigest);
-                var composeService = PlatformServiceRegistry.All
+                    : await dockerRegistryService.GetVersionStatusAsync(composeServiceStatus.Image);
+                var composeServiceName = PlatformServiceRegistry.All
                     .FirstOrDefault(service => service.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Container;
 
                 return new
                 {
                     name,
-                    container = composeService,
+                    container = composeServiceName,
                     isActive,
-                    dockerState,
+                    composeState,
                     lastSeen = data.lastSeen?.ToString("o"),
                     errorCount = data.errorCount,
                     eventCount = data.eventCount,
@@ -483,24 +485,22 @@ public static class SeqEndpoints
             }
 
             List<object> result;
-            if (containersByName != null)
+            if (composeServicesByName != null)
             {
-                // Динамически: показываем только реально присутствующие контейнеры известных сервисов.
-                // Так на проде не светятся сервисы, которых нет в развёрнутом compose (например Minio,
-                // если используется арендованный S3).
-                var containerToService = PlatformServiceRegistry.ServiceToContainer
+                // Показываем известные сервисы только из настроенного Compose-проекта.
+                var serviceToName = PlatformServiceRegistry.ServiceToContainer
                     .ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.OrdinalIgnoreCase);
 
-                result = (await Task.WhenAll(containersByName
-                    .Where(cs => containerToService.ContainsKey(cs.Key))
-                    .OrderBy(cs => containerToService[cs.Key], StringComparer.Ordinal)
-                    .Select(cs => BuildEntryAsync(containerToService[cs.Key], cs.Value))))
+                result = (await Task.WhenAll(composeServicesByName
+                    .Where(cs => serviceToName.ContainsKey(cs.Key))
+                    .OrderBy(cs => serviceToName[cs.Key], StringComparer.Ordinal)
+                    .Select(cs => BuildEntryAsync(serviceToName[cs.Key], cs.Value))))
                     .Cast<object>()
                     .ToList();
             }
             else
             {
-                // Docker недоступен — fallback на данные Seq.
+                // SSH-проект ещё не настроен — сервисы строятся по данным Seq.
                 result = (await Task.WhenAll(PlatformServiceRegistry.All
                     .Select(s => s.Name)
                     .Concat(serviceData.Keys).Distinct()

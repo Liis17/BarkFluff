@@ -20,8 +20,6 @@ public class AdminPermissionsTests
         { AdminPermissions.ReservedNamesManage, new[] { AdminRole.ContentAdmin }, true },
         { AdminPermissions.S3Browse, new[] { AdminRole.ContentAdmin }, true },
         { AdminPermissions.NotificationsManage, new[] { AdminRole.ContentAdmin }, true },
-        { AdminPermissions.DockerControl, new[] { AdminRole.OperationsAdmin }, true },
-        { AdminPermissions.DockerDeploy, new[] { AdminRole.OperationsAdmin }, true },
         { AdminPermissions.RemoteServers, new[] { AdminRole.OperationsAdmin }, true },
         { AdminPermissions.RemoteConsole, new[] { AdminRole.OperationsAdmin }, true },
         { AdminPermissions.ConfigRead, new[] { AdminRole.OperationsAdmin, AdminRole.SecurityAdmin }, true },

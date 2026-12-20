@@ -57,9 +57,9 @@ Parent: [[Architecture]]. Status — отдельный ASP.NET-сервис с 
 
 ## Развёртывание и CI
 
-- Отдельный compose: `Docker/nightly/status/` (статус + TLS-фронт Nginx, сертификат кладёт оператор, том `status-data`; фронт резолвит `status` через Docker DNS `127.0.0.11` с `valid=10s`, поэтому пересоздание контейнера статуса не требует перезапуска nginx). Инструкция в `Docker/nightly/status/README.md`.
+- Операторский Compose принадлежит развёртыванию и не хранится в `Docker/`. В `Docker/nightly/status/` остаётся рабочий Nginx template; compose и HTTPS smoke fixtures для CI находятся в `Tests/BarkFluff.Status.Tests/DeploymentSmoke/`. Фронт резолвит `status` через Docker DNS `127.0.0.11` с `valid=10s`, поэтому пересоздание контейнера статуса не требует перезапуска nginx.
 - Образ `barkfluff-status` публикуется через `ci_plan.py` (`SERVICES`) как остальные backend-образы, с `global.json` и `.dockerignore` в исходных путях; Lognara-слой не используется.
-- PR в `nightly`: suite `status` выбирается по путям `Backend/BarkFluff.Status/**`, `Tests/BarkFluff.Status.Tests/**`, `Docker/nightly/status/**` и общему `NodeSubdomains.cs`; job `status-docker` собирает образ локально и запускает `Docker/nightly/status/smoke/smoke.sh`. Результат входит в `Tests passed`.
+- PR в `nightly`: suite `status` выбирается по путям `Backend/BarkFluff.Status/**`, `Tests/BarkFluff.Status.Tests/**`, `Docker/nightly/status/**` и общему `NodeSubdomains.cs`; job `status-docker` собирает образ локально и запускает `Tests/BarkFluff.Status.Tests/DeploymentSmoke/smoke/smoke.sh`. Результат входит в `Tests passed`.
 - Smoke: тестовый CA, mock-нода за TLS-фронтом (`grpc_pass` по HTTP/2 с явным `Host` и `proxy_pass` с `Host`, только точный маршрут `/health/ready`). Сначала поднимаются mock и фронт, и smoke ждёт реальные HTTPS-коды всех 13 фикстур (onliner 503 идёт через `grpc_pass`); только потом запускаются статус и nginx. Далее проверяется состояние каждого сервиса, отсутствие адресов в ответе и сохранность истории после `force-recreate` контейнера `status` (том `status-data` тот же, фронт переподключается через retry).
 
 ## Ограничения
