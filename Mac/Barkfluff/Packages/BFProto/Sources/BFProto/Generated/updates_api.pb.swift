@@ -593,6 +593,9 @@ public struct Barkfluff_Updates_SecretChatInviteEvent: Sendable {
   /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
   public mutating func clearExpiresAt() {self._expiresAt = nil}
 
+  /// Группа инвайтов на все устройства получателя (пусто для одиночного инвайта)
+  public var inviteGroupID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -620,6 +623,13 @@ public struct Barkfluff_Updates_SecretChatInviteResolutionEvent: Sendable {
 
   /// Опциональный ответный SignalMessage от получателя (если он включил его в Accept)
   public var responseEnvelope: Data = Data()
+
+  /// Группа инвайтов (пусто для одиночного инвайта)
+  public var inviteGroupID: String = String()
+
+  /// true — событие для другого устройства получателя: группа закрыта на устройстве recipient_device_id,
+  /// локальное входящее приглашение invite_id нужно удалить. false — событие для устройства-инициатора.
+  public var resolvedElsewhere: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1637,7 +1647,7 @@ extension Barkfluff_Updates_SubscribeSecretMessagesRequest: SwiftProtobuf.Messag
 
 extension Barkfluff_Updates_SecretChatInviteEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SecretChatInviteEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invite_id\0\u{3}sender_user_id\0\u{3}sender_device_id\0\u{3}initial_envelope\0\u{3}invited_at\0\u{3}expires_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invite_id\0\u{3}sender_user_id\0\u{3}sender_device_id\0\u{3}initial_envelope\0\u{3}invited_at\0\u{3}expires_at\0\u{3}invite_group_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1651,6 +1661,7 @@ extension Barkfluff_Updates_SecretChatInviteEvent: SwiftProtobuf.Message, SwiftP
       case 4: try { try decoder.decodeSingularBytesField(value: &self.initialEnvelope) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._invitedAt) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.inviteGroupID) }()
       default: break
       }
     }
@@ -1679,6 +1690,9 @@ extension Barkfluff_Updates_SecretChatInviteEvent: SwiftProtobuf.Message, SwiftP
     try { if let v = self._expiresAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    if !self.inviteGroupID.isEmpty {
+      try visitor.visitSingularStringField(value: self.inviteGroupID, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1689,6 +1703,7 @@ extension Barkfluff_Updates_SecretChatInviteEvent: SwiftProtobuf.Message, SwiftP
     if lhs.initialEnvelope != rhs.initialEnvelope {return false}
     if lhs._invitedAt != rhs._invitedAt {return false}
     if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.inviteGroupID != rhs.inviteGroupID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1696,7 +1711,7 @@ extension Barkfluff_Updates_SecretChatInviteEvent: SwiftProtobuf.Message, SwiftP
 
 extension Barkfluff_Updates_SecretChatInviteResolutionEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SecretChatInviteResolutionEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invite_id\0\u{3}recipient_user_id\0\u{3}recipient_device_id\0\u{1}accepted\0\u{3}response_envelope\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invite_id\0\u{3}recipient_user_id\0\u{3}recipient_device_id\0\u{1}accepted\0\u{3}response_envelope\0\u{3}invite_group_id\0\u{3}resolved_elsewhere\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1709,6 +1724,8 @@ extension Barkfluff_Updates_SecretChatInviteResolutionEvent: SwiftProtobuf.Messa
       case 3: try { try decoder.decodeSingularStringField(value: &self.recipientDeviceID) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.accepted) }()
       case 5: try { try decoder.decodeSingularBytesField(value: &self.responseEnvelope) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.inviteGroupID) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.resolvedElsewhere) }()
       default: break
       }
     }
@@ -1730,6 +1747,12 @@ extension Barkfluff_Updates_SecretChatInviteResolutionEvent: SwiftProtobuf.Messa
     if !self.responseEnvelope.isEmpty {
       try visitor.visitSingularBytesField(value: self.responseEnvelope, fieldNumber: 5)
     }
+    if !self.inviteGroupID.isEmpty {
+      try visitor.visitSingularStringField(value: self.inviteGroupID, fieldNumber: 6)
+    }
+    if self.resolvedElsewhere != false {
+      try visitor.visitSingularBoolField(value: self.resolvedElsewhere, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1739,6 +1762,8 @@ extension Barkfluff_Updates_SecretChatInviteResolutionEvent: SwiftProtobuf.Messa
     if lhs.recipientDeviceID != rhs.recipientDeviceID {return false}
     if lhs.accepted != rhs.accepted {return false}
     if lhs.responseEnvelope != rhs.responseEnvelope {return false}
+    if lhs.inviteGroupID != rhs.inviteGroupID {return false}
+    if lhs.resolvedElsewhere != rhs.resolvedElsewhere {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

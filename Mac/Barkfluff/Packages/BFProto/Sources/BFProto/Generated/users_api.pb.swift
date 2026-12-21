@@ -2434,9 +2434,43 @@ public struct Barkfluff_Users_PrivacySettings: Sendable {
   /// Запретить входящие сообщения с других серверов (default false = разрешено)
   public var denyFederatedDm: Bool = false
 
+  /// Кто может добавлять пользователя в групповые чаты, создавать с ним приватный и секретный чат.
+  /// optional: UpdatePrivacySettings меняет поле только при его наличии, чтобы старые клиенты не сбрасывали
+  /// значение. В ответах поле всегда заполнено (ALL по умолчанию). FRIENDS пока трактуется как NONE.
+  public var groupInvitePermission: Barkfluff_Users_ProfileFieldVisibility {
+    get {_groupInvitePermission ?? .all}
+    set {_groupInvitePermission = newValue}
+  }
+  /// Returns true if `groupInvitePermission` has been explicitly set.
+  public var hasGroupInvitePermission: Bool {self._groupInvitePermission != nil}
+  /// Clears the value of `groupInvitePermission`. Subsequent reads from it will return its default value.
+  public mutating func clearGroupInvitePermission() {self._groupInvitePermission = nil}
+
+  public var privateChatPermission: Barkfluff_Users_ProfileFieldVisibility {
+    get {_privateChatPermission ?? .all}
+    set {_privateChatPermission = newValue}
+  }
+  /// Returns true if `privateChatPermission` has been explicitly set.
+  public var hasPrivateChatPermission: Bool {self._privateChatPermission != nil}
+  /// Clears the value of `privateChatPermission`. Subsequent reads from it will return its default value.
+  public mutating func clearPrivateChatPermission() {self._privateChatPermission = nil}
+
+  public var secretChatPermission: Barkfluff_Users_ProfileFieldVisibility {
+    get {_secretChatPermission ?? .all}
+    set {_secretChatPermission = newValue}
+  }
+  /// Returns true if `secretChatPermission` has been explicitly set.
+  public var hasSecretChatPermission: Bool {self._secretChatPermission != nil}
+  /// Clears the value of `secretChatPermission`. Subsequent reads from it will return its default value.
+  public mutating func clearSecretChatPermission() {self._secretChatPermission = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _groupInvitePermission: Barkfluff_Users_ProfileFieldVisibility? = nil
+  fileprivate var _privateChatPermission: Barkfluff_Users_ProfileFieldVisibility? = nil
+  fileprivate var _secretChatPermission: Barkfluff_Users_ProfileFieldVisibility? = nil
 }
 
 public struct Barkfluff_Users_GetPrivacySettingsRequest: Sendable {
@@ -8171,7 +8205,7 @@ extension Barkfluff_Users_GetMutedChatIdsResponse: SwiftProtobuf.Message, SwiftP
 
 extension Barkfluff_Users_PrivacySettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PrivacySettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}profile_visible_on_site\0\u{3}avatar_visibility\0\u{3}bio_visibility\0\u{3}email_visibility\0\u{3}search_visible\0\u{3}online_visibility\0\u{3}deny_federated_dm\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}profile_visible_on_site\0\u{3}avatar_visibility\0\u{3}bio_visibility\0\u{3}email_visibility\0\u{3}search_visible\0\u{3}online_visibility\0\u{3}deny_federated_dm\0\u{3}group_invite_permission\0\u{3}private_chat_permission\0\u{3}secret_chat_permission\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8186,12 +8220,19 @@ extension Barkfluff_Users_PrivacySettings: SwiftProtobuf.Message, SwiftProtobuf.
       case 5: try { try decoder.decodeSingularBoolField(value: &self.searchVisible) }()
       case 6: try { try decoder.decodeSingularEnumField(value: &self.onlineVisibility) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.denyFederatedDm) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self._groupInvitePermission) }()
+      case 9: try { try decoder.decodeSingularEnumField(value: &self._privateChatPermission) }()
+      case 10: try { try decoder.decodeSingularEnumField(value: &self._secretChatPermission) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.profileVisibleOnSite != false {
       try visitor.visitSingularBoolField(value: self.profileVisibleOnSite, fieldNumber: 1)
     }
@@ -8213,6 +8254,15 @@ extension Barkfluff_Users_PrivacySettings: SwiftProtobuf.Message, SwiftProtobuf.
     if self.denyFederatedDm != false {
       try visitor.visitSingularBoolField(value: self.denyFederatedDm, fieldNumber: 7)
     }
+    try { if let v = self._groupInvitePermission {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 8)
+    } }()
+    try { if let v = self._privateChatPermission {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 9)
+    } }()
+    try { if let v = self._secretChatPermission {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 10)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -8224,6 +8274,9 @@ extension Barkfluff_Users_PrivacySettings: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.searchVisible != rhs.searchVisible {return false}
     if lhs.onlineVisibility != rhs.onlineVisibility {return false}
     if lhs.denyFederatedDm != rhs.denyFederatedDm {return false}
+    if lhs._groupInvitePermission != rhs._groupInvitePermission {return false}
+    if lhs._privateChatPermission != rhs._privateChatPermission {return false}
+    if lhs._secretChatPermission != rhs._secretChatPermission {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
