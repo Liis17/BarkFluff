@@ -72,7 +72,7 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 | Блокировка приложения | ✓ | — | — | — | — |
 | BFT-прокси | ✓ | — | — | — | — |
 | Федеративные пользователи: `ResolveFederatedUser` | ✓ | — | — | — | — |
-| Переименование устройства: `RenameDevice` | ✓ | ✓ | — | — | — |
+| Переименование устройства: `RenameDevice` | ✓ | ✓ | ✓ | — | — |
 | Постер профиля | ✓ | ✓ | — | ✓ | ✓ |
 
 ## Бэклог по клиентам
@@ -94,7 +94,7 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 1. Группы: `CreateGroupChat`, `AddUser`, `KickUser`, `UpdateGroupChat`, `DeleteChat`.
 2. Настройки безопасности, регистрация и восстановление пароля через challenge API.
 3. `SubscribeChatHidden`, `MarkChatAsReadUpTo`, правка и удаление приватных сообщений.
-4. Коллекция стикеров, `SearchChats`, `SetPrimaryBadge`, постер профиля, `RenameDevice`. Методы `SetProfilePoster`, `UpdatePersonalization`, `RenameDevice` уже есть в `Windows/BarkFluff.WebApi.Core`, но WinUI их не вызывает.
+4. Коллекция стикеров, `SearchChats`, `SetPrimaryBadge`, постер профиля. Методы `SetProfilePoster`, `UpdatePersonalization` уже есть в `Windows/BarkFluff.WebApi.Core`, но WinUI их не вызывает.
 
 ### Web
 

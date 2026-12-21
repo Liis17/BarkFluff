@@ -186,6 +186,10 @@
     <x:String x:Key="Messenger_SearchReset">Сбросить фильтры</x:String>
     <x:String x:Key="Messenger_Reconnecting">Переподключение…</x:String>
     <x:String x:Key="Messenger_Send">Отправить</x:String>
+    <x:String x:Key="Messenger_Compose">Напишите сообщение</x:String>
+    <x:String x:Key="Messenger_PinChat">Закрепить чат</x:String>
+    <x:String x:Key="Messenger_UnpinChat">Открепить чат</x:String>
+    <x:String x:Key="Messenger_PinChatFailed">Не удалось изменить закрепление. Можно закрепить до 10 чатов.</x:String>
     <x:String x:Key="Messenger_Empty">Выберите чат, чтобы начать переписку</x:String>
     <x:String x:Key="Messenger_StatusOffline">Не в сети</x:String>
     <x:String x:Key="Messenger_StatusOnline">В сети</x:String>
