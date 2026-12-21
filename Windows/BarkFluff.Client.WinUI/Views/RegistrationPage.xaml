@@ -2,9 +2,9 @@
     x:Class="BarkFluff.Client.WinUI.Views.RegistrationPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer HorizontalContentAlignment="Stretch"
+    <ScrollViewer MaxWidth="536" HorizontalContentAlignment="Stretch"
                   VerticalContentAlignment="Center">
-        <Border MaxWidth="496"
+        <Border VerticalAlignment="Center"
                 Margin="20,24"
                 Style="{StaticResource OnboardingCard}">
             <Grid>

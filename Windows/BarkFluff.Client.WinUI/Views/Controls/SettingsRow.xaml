@@ -13,13 +13,13 @@
         </Grid.ColumnDefinitions>
 
         <FontIcon FontSize="16"
-                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                   Glyph="{x:Bind Glyph, Mode=OneWay}"
                   VerticalAlignment="Center"
                   Visibility="{x:Bind Glyph, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock Text="{x:Bind Header, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock FontWeight="Bold" Text="{x:Bind Header, Mode=OneWay}" TextWrapping="Wrap" />
             <TextBlock Margin="0,2,0,0"
                        FontSize="12"
                        Style="{StaticResource MutedText}"

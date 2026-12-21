@@ -8,7 +8,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Grid Margin="24,24,0,12">
+        <Grid Margin="12,24,12,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -107,6 +107,9 @@
             </ListView>
         </Grid>
 
-        <Frame x:Name="SectionFrame" Grid.Column="1" />
+        <Border Grid.Column="1" Margin="0,0,12,12" CornerRadius="12"
+                Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <Frame x:Name="SectionFrame" />
+        </Border>
     </Grid>
 </Page>

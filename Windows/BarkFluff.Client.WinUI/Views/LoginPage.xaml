@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:behaviors="using:BarkFluff.Client.WinUI.Infrastructure.Behaviors"
     xmlns:vm="using:BarkFluff.Client.Core.ViewModels">
-    <ScrollViewer HorizontalContentAlignment="Stretch"
+    <ScrollViewer x:Name="LoginScroll" MaxWidth="520" HorizontalContentAlignment="Stretch"
                   VerticalContentAlignment="Center">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
@@ -13,7 +13,7 @@
                         <AdaptiveTrigger MinWindowWidth="800" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="Card.MaxWidth" Value="760" />
+                        <Setter Target="LoginScroll.MaxWidth" Value="800" />
                         <Setter Target="Card.HorizontalAlignment" Value="Center" />
                         <Setter Target="Form.Width" Value="372" />
                         <Setter Target="FastAuth.(Grid.Row)" Value="0" />
@@ -28,8 +28,8 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Border x:Name="Card"
-                MaxWidth="480"
+        <Border VerticalAlignment="Center"
+                x:Name="Card"
                 Margin="20,24"
                 Style="{StaticResource OnboardingCard}">
             <Grid>
