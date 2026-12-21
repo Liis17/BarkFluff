@@ -18,6 +18,8 @@ public struct Chat: Identifiable, Hashable, Sendable {
     public var isGroupChat: Bool
     public var lastMessage: Message?
     public var unreadCount: Int64
+    public var pinnedAt: Date?
+    public var markedUnread: Bool
     public var members: [ChatMember]
 
     public init(
@@ -27,6 +29,8 @@ public struct Chat: Identifiable, Hashable, Sendable {
         isGroupChat: Bool,
         lastMessage: Message? = nil,
         unreadCount: Int64 = 0,
+        pinnedAt: Date? = nil,
+        markedUnread: Bool = false,
         members: [ChatMember] = []
     ) {
         self.id = id
@@ -35,6 +39,8 @@ public struct Chat: Identifiable, Hashable, Sendable {
         self.isGroupChat = isGroupChat
         self.lastMessage = lastMessage
         self.unreadCount = unreadCount
+        self.pinnedAt = pinnedAt
+        self.markedUnread = markedUnread
         self.members = members
     }
 

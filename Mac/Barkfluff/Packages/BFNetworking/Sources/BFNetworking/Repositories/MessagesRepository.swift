@@ -39,10 +39,42 @@ public actor MessagesRepository: MessagesRepositoryProtocol {
                         isGroupChat: chat.isGroupChat,
                         lastMessage: chat.hasLastMessage ? self.mapMessage(chat.lastMessage, chatID: chat.id, mediaOrigin: mediaOrigin) : nil,
                         unreadCount: chat.countUnread,
+                        pinnedAt: chat.pinned ? chat.pinnedAt.date : nil,
+                        markedUnread: chat.markedUnread,
                         members: chat.members.map { self.mapChatMember($0) }
                     )
                 }
                 return (chats: chats, totalCount: response.totalCount)
+            }
+        } catch let error as RPCError {
+            throw GRPCErrorMapper.map(error)
+        }
+    }
+
+    public func setChatPinned(chatID: String, pinned: Bool) async throws {
+        var request = Barkfluff_Messages_SetChatPinnedRequest()
+        request.chatID = chatID
+        request.pinned = pinned
+        let req = request
+        do {
+            try await connectionManager.withAuthorizedClient(for: .messages) { client in
+                let messages = Barkfluff_Messages_MessagesApi.Client(wrapping: client)
+                _ = try await messages.setChatPinned(req)
+            }
+        } catch let error as RPCError {
+            throw GRPCErrorMapper.map(error)
+        }
+    }
+
+    public func setChatMarkedUnread(chatID: String, markedUnread: Bool) async throws {
+        var request = Barkfluff_Messages_SetChatMarkedUnreadRequest()
+        request.chatID = chatID
+        request.markedUnread = markedUnread
+        let req = request
+        do {
+            try await connectionManager.withAuthorizedClient(for: .messages) { client in
+                let messages = Barkfluff_Messages_MessagesApi.Client(wrapping: client)
+                _ = try await messages.setChatMarkedUnread(req)
             }
         } catch let error as RPCError {
             throw GRPCErrorMapper.map(error)
