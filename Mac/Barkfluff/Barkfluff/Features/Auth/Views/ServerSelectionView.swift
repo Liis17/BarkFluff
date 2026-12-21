@@ -12,93 +12,56 @@ struct ServerSelectionView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(DependencyContainer.self) private var container
     @State private var viewModel: ServerSelectionViewModel?
-    @State private var appeared = false
 
     var body: some View {
-        ZStack {
-            serverBackground
-
+        GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: Theme.Spacing.xl) {
-                    headerSection
+                let wide = geometry.size.width >= 800
+                let layout = wide ? AnyLayout(HStackLayout(spacing: 48)) : AnyLayout(VStackLayout(spacing: 24))
+                layout {
+                    VStack(spacing: 12) {
+                        Image(systemName: "network")
+                            .font(.system(size: 54))
+                            .foregroundStyle(.tint)
+                            .frame(width: 96, height: 96)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
+                            .accessibilityHidden(true)
+                        Text("auth.server_selection.title").font(.title.bold())
+                        Text("auth.server_selection.subtitle")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: wide ? 260 : 440)
 
                     if let viewModel {
-                        serverListSection(viewModel)
-                        manualSection(viewModel)
-
-                        if let error = viewModel.errorMessage {
-                            ErrorBannerView(message: error)
-                                .frame(maxWidth: 440)
-                                .transition(.move(edge: .top).combined(with: .opacity))
+                        VStack(spacing: 20) {
+                            serverListSection(viewModel)
+                            manualSection(viewModel)
+                            if let error = viewModel.errorMessage {
+                                ErrorBannerView(message: error)
+                            }
                         }
+                        .frame(maxWidth: 440)
                     }
                 }
-                .padding(.vertical, Theme.Spacing.xxl)
-                .frame(maxWidth: .infinity)
+                .padding(28)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
+        .background {
+            RadialGradient(colors: [.accentColor.opacity(0.18), .clear],
+                           center: UnitPoint(x: 0.22, y: 0.42), startRadius: 0, endRadius: 480)
+                .ignoresSafeArea()
+        }
+        .task {
             if viewModel == nil {
                 viewModel = ServerSelectionViewModel(
                     serverDiscoveryService: container.serverDiscoveryService,
                     coordinator: coordinator
                 )
             }
-            appeared = false
-            Task {
-                try? await Task.sleep(for: .milliseconds(40))
-                appeared = true
-            }
-        }
-        .task { await viewModel?.loadServers() }
-    }
-
-    // MARK: - Background
-
-    private var serverBackground: some View {
-        LinearGradient(
-            colors: [
-                Color.accentColor.opacity(0.14),
-                Color.accentColor.opacity(0.04),
-                Color(nsColor: .windowBackgroundColor)
-            ],
-            startPoint: .topTrailing,
-            endPoint: .bottomLeading
-        )
-        .ignoresSafeArea()
-    }
-
-    // MARK: - Header
-
-    private var headerSection: some View {
-        VStack(spacing: Theme.Spacing.md) {
-            ZStack {
-                Circle()
-                    .fill(Color.accentColor.opacity(0.12))
-                    .frame(width: 96, height: 96)
-                Circle()
-                    .fill(Color.accentColor.opacity(0.07))
-                    .frame(width: 76, height: 76)
-                Image(systemName: "network")
-                    .font(.system(size: 36, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .symbolRenderingMode(.hierarchical)
-            }
-            .scaleEffect(appeared ? 1 : 0.7)
-            .opacity(appeared ? 1 : 0)
-            .animation(.spring(response: 0.5, dampingFraction: 0.7), value: appeared)
-
-            VStack(spacing: 3) {
-                Text("auth.server_selection.title")
-                    .font(.title.bold())
-                Text("auth.server_selection.subtitle")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 6)
-            .animation(.easeOut(duration: 0.4).delay(0.1), value: appeared)
+            await viewModel?.loadServers()
         }
     }
 
@@ -121,19 +84,13 @@ struct ServerSelectionView: View {
 
             case .loaded(let servers):
                 VStack(spacing: Theme.Spacing.xs) {
-                    ForEach(Array(servers.enumerated()), id: \.element.id) { index, server in
+                    ForEach(servers, id: \.id) { server in
                         ServerCardView(
                             server: server,
                             isConnecting: viewModel.connectingServerID == server.id,
                             isDisabled: viewModel.isAnyConnectionInProgress
                                 && viewModel.connectingServerID != server.id,
                             onTap: { Task { await viewModel.connectToServer(server) } }
-                        )
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 8)
-                        .animation(
-                            .easeOut(duration: 0.35).delay(0.15 + Double(index) * 0.06),
-                            value: appeared
                         )
                     }
                 }
@@ -178,81 +135,27 @@ struct ServerSelectionView: View {
 
     @ViewBuilder
     private func manualSection(_ viewModel: ServerSelectionViewModel) -> some View {
-        VStack(spacing: Theme.Spacing.md) {
-            // Разделитель
-            HStack(spacing: Theme.Spacing.md) {
-                Rectangle().fill(.separator).frame(height: 1)
-                Text("auth.server_selection.manual.title")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
-                Rectangle().fill(.separator).frame(height: 1)
-            }
-            .frame(maxWidth: 440)
-
-            // Карточка ручного ввода
-            VStack(spacing: Theme.Spacing.md) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: "link")
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 20)
-
-                    TextField("auth.server_selection.manual.placeholder", text: Bindable(viewModel).serverAddress)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.large)
-                        .onSubmit {
-                            guard isAddressComplete(viewModel.serverAddress),
-                                  !viewModel.isAnyConnectionInProgress else { return }
-                            Task { await viewModel.connectManually() }
-                        }
+        VStack(alignment: .leading, spacing: 12) {
+            Label("auth.server_selection.manual.title", systemImage: "link")
+                .font(.headline)
+            TextField("auth.server_selection.manual.placeholder", text: Bindable(viewModel).serverAddress)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.large)
+                .onSubmit { Task { await viewModel.connectManually() } }
+            HStack {
+                if viewModel.isLoading { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("auth.server_selection.connect") {
+                    Task { await viewModel.connectManually() }
                 }
-
-                // Кнопка появляется когда введены и хост и порт
-                if isAddressComplete(viewModel.serverAddress) || viewModel.isLoading {
-                    ZStack {
-                        Button("auth.server_selection.connect") {
-                            Task { await viewModel.connectManually() }
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity)
-                        .disabled(viewModel.isAnyConnectionInProgress)
-                        .opacity(viewModel.isLoading ? 0 : 1)
-
-                        if viewModel.isLoading {
-                            ProgressView()
-                                .progressViewStyle(.circular)
-                                .controlSize(.regular)
-                        }
-                    }
-                    .frame(height: 36)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(viewModel.endpoint == nil)
             }
-            .padding(Theme.Spacing.xl)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
-                    .shadow(color: .black.opacity(0.03), radius: 3, x: 0, y: 1)
-            )
-            .animation(.easeInOut(duration: 0.22), value: isAddressComplete(viewModel.serverAddress))
-            .frame(maxWidth: 440)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 8)
-            .animation(.easeOut(duration: 0.4).delay(0.3), value: appeared)
         }
-    }
-
-    // MARK: - Helpers
-
-    /// Адрес считается полным если введены и хост, и числовой порт (формат host:port)
-    private func isAddressComplete(_ address: String) -> Bool {
-        let trimmed = address.trimmingCharacters(in: .whitespaces)
-        guard let colonIdx = trimmed.lastIndex(of: ":") else { return false }
-        let portStr = String(trimmed[trimmed.index(after: colonIdx)...])
-        let host = String(trimmed[..<colonIdx])
-        return !host.isEmpty && Int(portStr) != nil
+        .disabled(viewModel.isAnyConnectionInProgress)
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 }
 

@@ -35,19 +35,19 @@ struct ServerCardView: View {
 
                     HStack(spacing: 6) {
                         Image(systemName: "globe")
-                            .font(.caption2)
+                            .font(.caption)
                         Text(server.host)
                             .font(.caption)
 
                         if !server.serverPublicName.isEmpty {
                             Text("·")
-                                .font(.caption2)
+                                .font(.caption)
                             Text("@\(server.serverPublicName)")
                                 .font(.caption)
-                                .fontWeight(.medium)
+
                         }
                     }
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 }
 
                 Spacer()
@@ -59,8 +59,8 @@ struct ServerCardView: View {
                         .tint(serverColor)
                 } else {
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 16)
@@ -68,12 +68,8 @@ struct ServerCardView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .opacity(isDisabled ? 0.45 : 1.0)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .disabled(isDisabled || isConnecting)
-        .scaleEffect(isConnecting ? 0.99 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: isConnecting)
     }
 
     // MARK: - Subviews
@@ -89,32 +85,13 @@ struct ServerCardView: View {
         }
     }
 
-    private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 14)
-            .fill(.regularMaterial)
-            .shadow(color: .black.opacity(0.06), radius: 10, x: 0, y: 4)
-            .shadow(color: .black.opacity(0.03), radius: 2, x: 0, y: 1)
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(
-                        isConnecting
-                            ? serverColor.opacity(0.4)
-                            : Color.primary.opacity(0.06),
-                        lineWidth: 1
-                    )
-            )
-    }
-
     // MARK: - Helpers
 
     private var serverInitial: String {
         String(server.name.prefix(1)).uppercased()
     }
 
-    private var serverColor: Color {
-        let palette: [Color] = [.blue, .purple, .green, .orange, .pink, .cyan, .indigo, .mint]
-        return palette[abs(server.name.hashValue) % palette.count]
-    }
+    private var serverColor: Color { .accentColor }
 }
 
 #Preview {

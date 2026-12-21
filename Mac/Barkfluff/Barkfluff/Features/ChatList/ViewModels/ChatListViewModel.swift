@@ -8,6 +8,7 @@
 import SwiftUI
 import Observation
 import BFCore
+import class BFNetworking.MessagesRepository
 
 @Observable
 final class ChatListViewModel {
@@ -20,6 +21,9 @@ final class ChatListViewModel {
     /// Последняя ревалидация с сервера упала по сети, но в UI остался валидный кеш.
     /// Используется для ненавязчивого «оффлайн»-баннера поверх списка.
     var isOffline = false
+    var unreadOnly = false {
+        didSet { applyFilter() }
+    }
     var searchText = ""
     var searchResults: [User] = []
     var isSearching = false
@@ -42,8 +46,11 @@ final class ChatListViewModel {
 
     private var allChats: [Chat] = []
     private var totalCount: Int32 = 0
-    private var currentUserID: Int64 = 0
+    var currentUserID: Int64 = 0
 
+    private let messagesRepository: MessagesRepository
+    private(set) var updatingChats: [String: Task<Void, Never>] = [:]
+    var actionError: String?
     private let chatService: ChatServiceProtocol
     private let chatFolderService: ChatFolderServiceProtocol?
     private let userService: UserServiceProtocol
@@ -62,6 +69,7 @@ final class ChatListViewModel {
 
     init(
         chatService: ChatServiceProtocol,
+        messagesRepository: MessagesRepository,
         userService: UserServiceProtocol,
         updatesService: UpdatesServiceProtocol,
         onlineStatusService: OnlineStatusServiceProtocol,
@@ -70,6 +78,7 @@ final class ChatListViewModel {
         chatFolderService: ChatFolderServiceProtocol? = nil
     ) {
         self.chatService = chatService
+        self.messagesRepository = messagesRepository
         self.userService = userService
         self.updatesService = updatesService
         self.onlineStatusService = onlineStatusService
@@ -304,6 +313,7 @@ final class ChatListViewModel {
     }
 
     func stopListeningForUpdates() {
+        for task in updatingChats.values { task.cancel() }
         newMessagesTask?.cancel()
         readEventsTask?.cancel()
         editedMessagesTask?.cancel()
@@ -370,6 +380,7 @@ final class ChatListViewModel {
             // If current user read, zero unread
             if event.readBy.contains(currentUserID) {
                 allChats[index].unreadCount = 0
+                allChats[index].markedUnread = false
             }
             applyFilter()
         }
@@ -394,10 +405,27 @@ final class ChatListViewModel {
 
     // MARK: - Mark as Read
 
-    /// Локально пометить чат как прочитанный (вызывается при открытии чата)
+    func insertCreatedGroup(_ chat: Chat) {
+        allChats.removeAll { $0.id == chat.id }
+        allChats.insert(chat, at: 0)
+        searchText = ""
+        onSearchTextChanged()
+        selectedFolderID = nil
+        unreadOnly = false
+    }
+
     func markChatAsReadLocally(chatID: String) {
         if let index = allChats.firstIndex(where: { $0.id == chatID }) {
             allChats[index].unreadCount = 0
+            if let pending = updatingChats[chatID] {
+                Task { [weak self] in
+                    await pending.value
+                    guard !pending.isCancelled else { return }
+                    self?.clearManualMarkIfNeeded(chatID)
+                }
+            } else if allChats[index].markedUnread {
+                changeState(chatID, .markUnread(false))
+            }
             applyFilter()
         }
     }
@@ -413,53 +441,71 @@ final class ChatListViewModel {
     // MARK: - Open Conversation
 
     /// Открыть диалог с пользователем из результатов поиска
-    func openConversation(with user: User, coordinator: AppCoordinator) async {
-        // 1. Проверяем локальный список чатов
-        if let existingChat = allChats.first(where: { chat in
-            !chat.isGroupChat && chat.otherUserID(excluding: currentUserID) == user.id
+    func openConversation(with user: User, coordinator: AppCoordinator) async throws {
+        let chat: Chat
+        if let existing = allChats.first(where: {
+            !$0.isGroupChat && $0.otherUserID(excluding: currentUserID) == user.id
         }) {
-            coordinator.selectedChat = existingChat
-            searchText = ""
-            searchResults = []
-            applyFilter()
-            return
+            chat = existing
+        } else if let chatID = try await chatService.getPersonChatId(userID: user.id) {
+            chat = Chat(
+                id: chatID,
+                title: user.displayName,
+                pictureURL: user.profilePicturePreviewURL,
+                isGroupChat: false,
+                members: [
+                    ChatMember(
+                        userID: user.id,
+                        username: user.username,
+                        firstName: user.firstName,
+                        lastName: user.lastName,
+                        profilePictureURL: user.profilePicturePreviewURL,
+                        role: .member
+                    )
+                ]
+            )
+        } else {
+            chat = Chat.newConversationPlaceholder(with: user)
         }
-
-        // 2. Проверяем на сервере (чат может быть не загружен из-за пагинации)
-        do {
-            if let chatID = try await chatService.getPersonChatId(userID: user.id) {
-                let chat = Chat(
-                    id: chatID,
-                    title: user.displayName,
-                    pictureURL: user.profilePicturePreviewURL,
-                    isGroupChat: false,
-                    members: [
-                        ChatMember(
-                            userID: user.id,
-                            username: user.username,
-                            firstName: user.firstName,
-                            lastName: user.lastName,
-                            profilePictureURL: user.profilePicturePreviewURL,
-                            role: .member
-                        )
-                    ]
-                )
-                coordinator.selectedChat = chat
-                searchText = ""
-                searchResults = []
-                applyFilter()
-                return
-            }
-        } catch {
-            // Ошибка сервера — переходим к созданию нового диалога
-        }
-
-        // 3. Чата нет — создаём placeholder для нового диалога
-        let placeholderChat = Chat.newConversationPlaceholder(with: user)
-        coordinator.selectedChat = placeholderChat
         searchText = ""
-        searchResults = []
-        applyFilter()
+        onSearchTextChanged()
+        coordinator.selectedChat = chat
+    }
+
+    private func clearManualMarkIfNeeded(_ chatID: String) {
+        if allChats.contains(where: { $0.id == chatID && $0.markedUnread }) {
+            changeState(chatID, .markUnread(false))
+        }
+    }
+
+    enum ListChange {
+        case pin(Bool)
+        case markUnread(Bool)
+    }
+
+    func changeState(_ chatID: String, _ change: ListChange) {
+        guard updatingChats[chatID] == nil else { return }
+        updatingChats[chatID] = Task {
+            defer { updatingChats[chatID] = nil }
+            do {
+                switch change {
+                case .pin(let value):
+                    try await messagesRepository.setChatPinned(chatID: chatID, pinned: value)
+                case .markUnread(let value):
+                    try await messagesRepository.setChatMarkedUnread(chatID: chatID, markedUnread: value)
+                }
+                await revalidateTask?.value
+                guard !Task.isCancelled, let index = allChats.firstIndex(where: { $0.id == chatID }) else { return }
+                switch change {
+                case .pin(let value): allChats[index].pinnedAt = value ? Date() : nil
+                case .markUnread(let value): allChats[index].markedUnread = value
+                }
+                applyFilter()
+                try? await localChatRepository?.upsertChats([allChats[index]])
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - Search
@@ -497,7 +543,7 @@ final class ChatListViewModel {
                 )
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    self.searchResults = result.items
+                    self.searchResults = result.items.filter { $0.id != self.currentUserID }
                     self.isSearching = false
                 }
             } catch {
@@ -523,10 +569,14 @@ final class ChatListViewModel {
             base = allChats
         }
 
-        let filtered = searchText.isEmpty
-            ? base
-            : base.filter { $0.title.localizedCaseInsensitiveContains(searchText) }
+        let filtered = base.filter {
+            (!unreadOnly || $0.hasUnread || $0.markedUnread) &&
+                (searchText.isEmpty || $0.title.localizedCaseInsensitiveContains(searchText))
+        }
         chats = filtered.sorted { lhs, rhs in
+            if lhs.pinnedAt != rhs.pinnedAt {
+                return (lhs.pinnedAt ?? .distantPast) > (rhs.pinnedAt ?? .distantPast)
+            }
             let lhsDate = lhs.lastMessage?.sentAt ?? .distantPast
             let rhsDate = rhs.lastMessage?.sentAt ?? .distantPast
             return lhsDate > rhsDate
