@@ -273,7 +273,57 @@ public static class ComposeGenerator
         script.AppendLine("root=\"$(cd -- \"$(dirname -- \"${BASH_SOURCE[0]}\")\" && pwd)\"");
         script.AppendLine("compose=(docker compose --project-name barkfluff --project-directory \"$root\" --env-file \"$root/.env\" -f \"$root/docker-compose.yml\")");
         script.AppendLine("\"${compose[@]}\" config --quiet");
+        script.AppendLine("""
+if (( $# > 1 )) || [[ $# == 1 && $1 != --repair-admin-db ]]; then
+    echo "Usage: bash update-all.sh [--repair-admin-db]" >&2
+    exit 2
+fi
+if [[ -L "$root/admindata" ]]; then
+    echo "Refusing to change a symlinked admindata directory" >&2
+    exit 1
+fi
+
+admin_shell=("${compose[@]}" run --rm --no-deps -T --pull never --entrypoint /bin/sh)
+check_admin_db() {
+    "${admin_shell[@]}" admin-panel -ec '
+        cd /app/db
+        test "$(id -u)" != 0
+        test -r . && test -w . && test -x . || exit 1
+        for file in ./*.db; do
+            test ! -L "$file"
+            test -e "$file" || continue
+            test -f "$file" && test -r "$file" && test -w "$file" || exit 1
+        done
+    '
+}
+
+if [[ ${1:-} == --repair-admin-db ]]; then
+    "${compose[@]}" stop admin-panel
+    "${admin_shell[@]}" --user 0:0 admin-panel -ec '
+        cd /app/db
+        for file in ./*.db; do
+            test ! -L "$file"
+            test -e "$file" || continue
+            test -f "$file"
+            chown -h 1654:1654 "$file"
+            chmod 600 "$file"
+        done
+        chown 1654:1654 .
+        chmod 700 .
+    '
+    check_admin_db
+    "${compose[@]}" up -d --no-deps --pull never admin-panel
+    "${compose[@]}" ps --all admin-panel
+    exit 0
+fi
+""");
         script.AppendLine("\"${compose[@]}\" pull --ignore-buildable");
+        script.AppendLine("""
+if ! check_admin_db; then
+    echo "AdminPanel preflight failed. Check Docker output and admindata permissions. For legacy root-owned files run: bash ./update-all.sh --repair-admin-db" >&2
+    exit 1
+fi
+""");
         if (model.IncludeLognara)
             script.AppendLine("\"${compose[@]}\" build --pull --build-arg LOGNARA_REFRESH=$(date +%s)");
         script.AppendLine("\"${compose[@]}\" up -d --pull never");
