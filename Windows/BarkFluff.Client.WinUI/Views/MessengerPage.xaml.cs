@@ -145,6 +145,11 @@ public sealed partial class MessengerPage : Page
         mute.CommandParameter = chat;
         mute.IsEnabled = !chat.IsChangingMute;
         PopulateFolders((MenuFlyoutSubItem)menu.Items[1], chat);
+        var pin = (MenuFlyoutItem)menu.Items[2];
+        pin.Visibility = chat.CanPin ? Visibility.Visible : Visibility.Collapsed;
+        pin.Text = ResourceString(chat.IsPinned ? "Messenger_UnpinChat" : "Messenger_PinChat");
+        pin.Command = ViewModel.ToggleChatPinCommand;
+        pin.CommandParameter = chat;
         if (position is { } point)
         {
             menu.ShowAt(list, point);
@@ -211,6 +216,7 @@ public sealed partial class MessengerPage : Page
         var menu = (MenuFlyout)sender;
         ((MenuFlyoutItem)menu.Items[0]).CommandParameter = null;
         ((MenuFlyoutSubItem)menu.Items[1]).Items.Clear();
+        ((MenuFlyoutItem)menu.Items[2]).CommandParameter = null;
     }
 
     /// <summary>

@@ -12,6 +12,7 @@
         <MenuFlyout x:Key="ChatListMenu" Closed="OnChatListMenuClosed">
             <MenuFlyoutItem />
             <MenuFlyoutSubItem Text="{StaticResource Messenger_ChatFolders}" />
+            <MenuFlyoutItem />
         </MenuFlyout>
 
         <!--  Строка списка чатов.  -->
@@ -53,6 +54,10 @@
 
                 <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="12" Glyph="&#xE718;"
+                                  AutomationProperties.Name="{StaticResource Messenger_PinChat}"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                  Visibility="{x:Bind IsPinned, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <FontIcon FontSize="12"
                                   Glyph="&#xE74F;"
                                   AutomationProperties.Name="{StaticResource Messenger_ChatMuted}"
@@ -493,11 +498,11 @@
         </Grid>
         <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.SecretChats.IsMainMessengerVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="336" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Grid Margin="16">
+        <Grid Margin="12,16,12,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -523,15 +528,22 @@
                            Text="{x:Bind ViewModel.FolderActionError, Mode=OneWay}"
                            TextWrapping="Wrap"
                            Visibility="{x:Bind ViewModel.FolderActionError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
-                <Button Margin="0,0,0,8" Click="OnOpenSecretChats"
-                        AutomationProperties.Name="{StaticResource Secret_Title}"
-                        Visibility="{x:Bind ViewModel.SecretChats.IsAvailable, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{StaticResource Secret_Title}" />
-                        <TextBlock Text="{StaticResource Secret_Invitation}" AutomationProperties.LiveSetting="Polite"
-                                   Visibility="{x:Bind ViewModel.SecretChats.HasIncomingInvites, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    </StackPanel>
-                </Button>
+                <Grid Margin="4,0,0,12">
+                    <TextBlock Style="{StaticResource OnboardingTitle}" Text="{StaticResource Messenger_SearchChats}" />
+                    <Button HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnOpenSecretChats"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            AutomationProperties.Name="{StaticResource Secret_Title}"
+                            ToolTipService.ToolTip="{StaticResource Secret_Title}"
+                            Visibility="{x:Bind ViewModel.SecretChats.IsAvailable, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Grid>
+                            <FontIcon Glyph="&#xE72E;" FontSize="16" />
+                            <Ellipse Width="8" Height="8" Margin="12,-4,-4,12"
+                                     Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                     AutomationProperties.Name="{StaticResource Secret_Invitation}" AutomationProperties.LiveSetting="Polite"
+                                     Visibility="{x:Bind ViewModel.SecretChats.HasIncomingInvites, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        </Grid>
+                    </Button>
+                </Grid>
             </StackPanel>
 
             <Grid Grid.Row="1" ColumnSpacing="8">
@@ -674,7 +686,8 @@
             </Grid>
         </Grid>
 
-        <Grid Grid.Column="1" Margin="0,0,16,16">
+        <Grid Grid.Column="1" Margin="0,0,12,12" CornerRadius="12"
+              Background="{ThemeResource LayerFillColorDefaultBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -684,7 +697,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Grid Margin="12,12,12,8"
+            <Grid Padding="12,8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                   Visibility="{x:Bind ViewModel.HasSelectedChat, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -901,13 +914,15 @@
             </Button>
 
             <!--  Заглушка лежит в строке ленты, чтобы центрироваться по всей свободной области.  -->
-            <TextBlock Grid.Row="2"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       FontSize="18"
-                       Opacity=".6"
-                       Text="{StaticResource Messenger_Empty}"
-                       Visibility="{x:Bind ViewModel.IsChatPlaceholderVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <StackPanel Grid.Row="2" Margin="24" Spacing="16" VerticalAlignment="Center"
+                        Visibility="{x:Bind ViewModel.IsChatPlaceholderVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Border Padding="20" HorizontalAlignment="Center" CornerRadius="12"
+                        Background="{StaticResource OnboardingAccentSurfaceBrush}">
+                    <FontIcon Glyph="&#xE8BD;" FontSize="28" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </Border>
+                <TextBlock FontSize="18" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap"
+                           Text="{StaticResource Messenger_Empty}" />
+            </StackPanel>
 
             <!--  Одна панель на два режима: в правке кнопка отправки применяет правку,
                   в ответе — отправляет сообщение со ссылкой на оригинал.  -->
@@ -1032,8 +1047,8 @@
             </StackPanel>
 
             <Grid Grid.Row="5"
-                  Margin="12,8,12,0"
-                  Background="Transparent"
+                  Margin="12" Padding="8" CornerRadius="12"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                   AllowDrop="True"
                   DragOver="OnAttachmentDragOver"
                   DragLeave="OnAttachmentDragLeave"
@@ -1046,14 +1061,14 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
                     <Button Margin="0,0,8,0" VerticalAlignment="Bottom"
-                            Click="OnAttachClick"
+                            Style="{StaticResource SubtleButtonStyle}" Click="OnAttachClick"
                             IsEnabled="{x:Bind CanBeginAttachmentInput(ViewModel.CanAddAttachments, ViewModel.AttachmentComposer.IsSending), Mode=OneWay}"
                             AutomationProperties.Name="{StaticResource Messenger_AttachmentAdd}"
                             ToolTipService.ToolTip="{StaticResource Messenger_AttachmentAdd}">
                         <FontIcon Glyph="&#xE723;" />
                     </Button>
                     <Button Margin="0,0,8,0"
-                            IsEnabled="{x:Bind CanPickSticker(ViewModel.CanAddAttachments, ViewModel.AttachmentComposer.IsSending, ViewModel.StickerPicker.IsSending), Mode=OneWay}"
+                            Style="{StaticResource SubtleButtonStyle}" IsEnabled="{x:Bind CanPickSticker(ViewModel.CanAddAttachments, ViewModel.AttachmentComposer.IsSending, ViewModel.StickerPicker.IsSending), Mode=OneWay}"
                             AutomationProperties.Name="{StaticResource Messenger_Stickers}"
                             ToolTipService.ToolTip="{StaticResource Messenger_Stickers}">
                         <FontIcon Glyph="&#xE899;" />
@@ -1126,7 +1141,7 @@
                     </Button>
                 </StackPanel>
                 <TextBox x:Name="ComposerBox" Grid.Column="1" MinHeight="42"
-                         MaxHeight="120"
+                         PlaceholderText="{StaticResource Messenger_Compose}" MaxHeight="120"
                          AcceptsReturn="True"
                          Paste="OnComposerPaste"
                          ToolTipService.ToolTip="{StaticResource Messenger_ShortcutEdit}"
@@ -1140,8 +1155,11 @@
                         Command="{x:Bind ViewModel.SendCommand}"
                         Visibility="{x:Bind ViewModel.ShowComposerSend, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
                         IsEnabled="{x:Bind ViewModel.SelectedChat.CanSend, Mode=OneWay}"
-                        Content="{StaticResource Messenger_Send}"
-                        Style="{StaticResource AccentButtonStyle}" />
+                        AutomationProperties.Name="{StaticResource Messenger_Send}"
+                        ToolTipService.ToolTip="{StaticResource Messenger_Send}"
+                        Style="{StaticResource AccentButtonStyle}">
+                    <FontIcon Glyph="&#xE724;" />
+                </Button>
                 <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Bottom"
                         Command="{x:Bind ViewModel.RecordVoiceCommand}"
                         Visibility="{x:Bind ViewModel.ShowVoiceMicrophone, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"

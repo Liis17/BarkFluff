@@ -76,6 +76,9 @@ public sealed class MessengerService : IMessengerService, IOutgoingMessageTransp
         }
     }
 
+    public Task<ErrorReturner> SetChatPinnedAsync(string chatId, bool pinned, CancellationToken token) =>
+        WithParametersAsync(parameters => _webApi.SetChatPinned(parameters, chatId, pinned, token));
+
     public Task<ErrorReturner> SetChatMutedAsync(string chatId, bool muted, CancellationToken cancellationToken) =>
         WithParametersAsync(parameters => _webApi.SetChatMuted(chatId, muted, parameters, null, cancellationToken));
 

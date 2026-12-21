@@ -272,6 +272,42 @@ public sealed partial class MessengerViewModel : ObservableObject
         CancelPrivateUnlock();
     }
 
+    [RelayCommand]
+    private async Task ToggleChatPinAsync(ChatItemViewModel? chat)
+    {
+        if (_realtimeSession is not { } session || !IsCurrent(session) ||
+            chat is null || !chat.CanPin || !Chats.Contains(chat)) return;
+
+        var pinned = !chat.IsPinned;
+        var token = session.Lifetime.Token;
+        FolderActionError = null;
+        bool success;
+        try
+        {
+            success = (await _messenger.SetChatPinnedAsync(chat.Id, pinned, token)).IsSuccess;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            success = false;
+        }
+
+        PostSession(session, current =>
+        {
+            if (!success)
+            {
+                FolderActionError = _localization.GetString("Messenger_PinChatFailed");
+                return;
+            }
+            if (!Chats.Contains(chat)) return;
+            chat.SetPinned(pinned, _muteClock.GetUtcNow(), current.ChatSnapshotRequest);
+            ApplyChatFilter();
+        });
+    }
+
     /// <summary>
     /// Поиск по всем чатам обновляется отдельно от списка, ограниченного папкой.
     /// </summary>
@@ -282,7 +318,10 @@ public sealed partial class MessengerViewModel : ObservableObject
         var filtered = Chats.Where(IsInActiveFolder).Where(chat =>
             query.Length == 0
             || chat == SelectedChat
-            || MatchesChat(chat, query)).ToArray();
+            || MatchesChat(chat, query))
+            .OrderByDescending(chat => chat.IsPinned)
+            .ThenByDescending(chat => chat.Definition.PinnedAt)
+            .ToArray();
         UpdateVisibleChats(filtered);
         UpdateFolderUnreadCounts();
     }
@@ -1340,7 +1379,10 @@ public sealed partial class ChatItemViewModel : ObservableObject
         if (!ReferenceEquals(Definition, chat))
         {
             var wasAccepted = IsPrivateAccepted;
+            var wasPinned = IsPinned;
             Definition = chat;
+            if (wasPinned != IsPinned)
+                OnPropertyChanged(nameof(IsPinned));
             if (wasAccepted != IsPrivateAccepted)
                 OnPropertyChanged(nameof(IsPrivateAccepted));
         }
@@ -1388,6 +1430,18 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
     public string Id { get; }
     internal Chat Definition { get; private set; }
+    public bool CanPin => Definition.ChatType != ChatType.Secret;
+    public bool IsPinned => Definition.Pinned;
+    internal long PinSnapshotBarrier { get; private set; }
+
+    internal void SetPinned(bool pinned, DateTimeOffset now, long request)
+    {
+        PinSnapshotBarrier = request;
+        Definition = Definition.Clone();
+        Definition.Pinned = pinned;
+        Definition.PinnedAt = pinned ? Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(now) : null;
+        OnPropertyChanged(nameof(IsPinned));
+    }
     public string Title { get => _title; private set => SetProperty(ref _title, value); }
     public string FirstName { get => _firstName; private set => SetProperty(ref _firstName, value); }
     public string LastName { get => _lastName; private set => SetProperty(ref _lastName, value); }
