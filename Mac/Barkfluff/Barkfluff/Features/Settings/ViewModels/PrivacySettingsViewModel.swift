@@ -38,7 +38,7 @@ final class PrivacySettingsViewModel {
     /// Применить мутацию к локальной копии и отправить на сервер.
     /// При ошибке возвращаем UI в исходное состояние и показываем сообщение.
     func update(_ mutate: (inout PrivacySettingsInfo) -> Void) async {
-        guard let dc = dependencyContainer, var current = settings else { return }
+        guard !isSaving, let dc = dependencyContainer, var current = settings else { return }
         let previous = current
         mutate(&current)
         guard current != previous else { return }

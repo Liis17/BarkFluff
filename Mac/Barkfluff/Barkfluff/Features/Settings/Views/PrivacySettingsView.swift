@@ -19,6 +19,18 @@ struct PrivacySettingsView: View {
             if viewModel.settings != nil {
                 profileSection
                 searchOnlineSection
+                Section {
+                    permissionPicker("settings.privacy.group", \.groupInvitePermission)
+                    permissionPicker("settings.privacy.private", \.privateChatPermission)
+                    permissionPicker("settings.privacy.secret", \.secretChatPermission)
+                    Toggle("settings.privacy.federated", isOn: boolBinding(\.denyFederatedDm))
+                } header: {
+                    Text("settings.privacy.contacts")
+                } footer: {
+                    if viewModel.settings?.groupInvitePermission != nil {
+                        Text("settings.privacy.friends_note")
+                    }
+                }
             } else if viewModel.isLoading {
                 Section {
                     HStack(spacing: 8) {
@@ -42,7 +54,7 @@ struct PrivacySettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
+        .disabled(viewModel.isSaving)
         .task {
             viewModel.dependencyContainer = container
             if viewModel.settings == nil {
@@ -78,6 +90,25 @@ struct PrivacySettingsView: View {
     }
 
     // MARK: - Subviews
+
+    @ViewBuilder
+    private func permissionPicker(
+        _ title: LocalizedStringKey,
+        _ key: WritableKeyPath<PrivacySettingsInfo, ProfileFieldVisibility?>
+    ) -> some View {
+        if let value = viewModel.settings?[keyPath: key] {
+            Picker(title, selection: Binding(
+                get: { value },
+                set: { newValue in
+                    Task { await viewModel.update { $0[keyPath: key] = newValue } }
+                }
+            )) {
+                ForEach(ProfileFieldVisibility.allCases, id: \.self) { option in
+                    Text(option.displayNameKey).tag(option)
+                }
+            }
+        }
+    }
 
     private func visibilityPicker(
         _ titleKey: LocalizedStringKey,

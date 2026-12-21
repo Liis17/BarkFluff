@@ -11,6 +11,7 @@ import BFCore
 struct ChatListView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(DependencyContainer.self) private var container
+    @State private var actionError: String?
     @State private var viewModel: ChatListViewModel?
 
     @AppStorage("folders.compact") private var compactFolders: Bool = false
@@ -29,6 +30,7 @@ struct ChatListView: View {
             if viewModel == nil {
                 let vm = ChatListViewModel(
                     chatService: container.chatService,
+                    messagesRepository: container.messagesRepository,
                     userService: container.userService,
                     updatesService: container.updatesService,
                     onlineStatusService: container.onlineStatusService,
@@ -70,6 +72,23 @@ struct ChatListView: View {
                 )
             }
         }
+        .onChange(of: viewModel?.actionError) { _, error in
+            if let error {
+                actionError = error
+                viewModel?.actionError = nil
+            }
+        }
+        .onChange(of: container.currentUserID) { _, id in
+            viewModel?.currentUserID = id
+        }
+        .alert("navigation.title.chats", isPresented: Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )) {
+            Button("common.ok") { actionError = nil }
+        } message: {
+            Text(actionError ?? "")
+        }
         .onChange(of: excludeFolderChatsFromAll) { _, newValue in
             viewModel?.excludeFolderChatsFromAll = newValue
         }
@@ -97,7 +116,7 @@ struct ChatListView: View {
     @ViewBuilder
     private func topInset(viewModel: ChatListViewModel) -> some View {
         VStack(spacing: Theme.Spacing.xs) {
-            if viewModel.isOffline && !viewModel.chats.isEmpty {
+            if viewModel.isOffline {
                 ErrorBannerView(
                     message: LocalizedStringResource("chat_list.offline_banner"),
                     onRetry: { Task { await viewModel.revalidateChats() } }
@@ -131,10 +150,11 @@ struct ChatListView: View {
                     ForEach(viewModel.searchResults) { user in
                         Button {
                             Task {
-                                await viewModel.openConversation(
-                                    with: user,
-                                    coordinator: coordinator
-                                )
+                                do {
+                                    try await viewModel.openConversation(with: user, coordinator: coordinator)
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
                             }
                         } label: {
                             UserSearchRowView(user: user)
@@ -150,8 +170,12 @@ struct ChatListView: View {
                     ForEach(0..<5, id: \.self) { _ in
                         ChatRowPlaceholderView()
                     }
-                } else if viewModel.chats.isEmpty && !viewModel.isLoading {
-                    if viewModel.searchText.isEmpty {
+                } else if viewModel.chats.isEmpty && viewModel.errorMessage == nil {
+                    if viewModel.unreadOnly && viewModel.searchText.isEmpty {
+                        Label("chat_list.caught_up", systemImage: "checkmark.circle")
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 12)
+                    } else if viewModel.searchText.isEmpty {
                         Text("chat_list.empty.title")
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .center)
@@ -170,6 +194,28 @@ struct ChatListView: View {
                             onlineStatusService: container.onlineStatusService
                         )
                         .tag(chat.id)
+                        .contextMenu {
+                            Button {
+                                viewModel.changeState(chat.id, .pin(chat.pinnedAt == nil))
+                            } label: {
+                                if chat.pinnedAt == nil {
+                                    Label("chat_list.pin", systemImage: "pin")
+                                } else {
+                                    Label("chat_list.unpin", systemImage: "pin.slash")
+                                }
+                            }
+                            .disabled(viewModel.updatingChats[chat.id] != nil)
+                            Button {
+                                viewModel.changeState(chat.id, .markUnread(!chat.markedUnread))
+                            } label: {
+                                if chat.markedUnread {
+                                    Label("chat_list.clear_mark", systemImage: "envelope.open")
+                                } else {
+                                    Label("chat_list.mark", systemImage: "envelope.badge")
+                                }
+                            }
+                            .disabled(viewModel.updatingChats[chat.id] != nil)
+                        }
                         .onAppear {
                             if chat.id == viewModel.chats.last?.id {
                                 Task { await viewModel.loadMoreChats() }
@@ -214,11 +260,21 @@ struct ChatListView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    coordinator.presentedSheet = .createGroupChat
-                } label: {
-                    Image(systemName: "square.and.pencil")
+                Toggle(isOn: Bindable(viewModel).unreadOnly) {
+                    Label("chat_list.unread_only", systemImage: "line.3.horizontal.decrease.circle")
                 }
+                .toggleStyle(.button)
+                .help("chat_list.unread_only")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ComposeActions()
+                } label: {
+                    Label("chat_list.compose", systemImage: "square.and.pencil")
+                } primaryAction: {
+                    coordinator.presentedSheet = .userSearch
+                }
+                .disabled(!coordinator.isConnectionReady)
             }
         }
         .refreshable {

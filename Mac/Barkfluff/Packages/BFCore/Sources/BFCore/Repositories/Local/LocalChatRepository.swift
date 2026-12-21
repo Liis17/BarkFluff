@@ -79,7 +79,9 @@ public actor LocalChatRepository {
             unreadCount: chat.unreadCount,
             membersJson: membersJson,
             updatedAt: updatedAt,
-            lastMessageJson: lastMessageJson
+            lastMessageJson: lastMessageJson,
+            pinnedAt: chat.pinnedAt?.timeIntervalSince1970,
+            markedUnread: chat.markedUnread
         )
     }
 
@@ -105,6 +107,8 @@ public actor LocalChatRepository {
             isGroupChat: record.isGroup,
             lastMessage: lastMessage,
             unreadCount: record.unreadCount,
+            pinnedAt: record.pinnedAt.map(Date.init(timeIntervalSince1970:)),
+            markedUnread: record.markedUnread,
             members: members
         )
     }

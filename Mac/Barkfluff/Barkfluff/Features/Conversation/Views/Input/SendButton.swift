@@ -16,7 +16,7 @@ struct SendButton: View {
 
     private var iconName: String {
         if isEditMode { return "checkmark" }
-        return canSend ? "arrow.up" : "mic"
+        return "arrow.up"
     }
 
     var body: some View {

@@ -186,7 +186,7 @@ public actor UsersRepository: UsersRepositoryProtocol {
             return try await connectionManager.withAuthorizedClient(for: .users) { client in
                 let usersClient = Barkfluff_Users_UsersApi.Client(wrapping: client)
                 let response = try await usersClient.getPrivacySettings(req)
-                return self.mapPrivacySettings(response.settings)
+                return Self.mapPrivacySettings(response.settings)
             }
         } catch let error as RPCError {
             throw GRPCErrorMapper.map(error)
@@ -194,16 +194,8 @@ public actor UsersRepository: UsersRepositoryProtocol {
     }
 
     public func updatePrivacySettings(_ settings: PrivacySettingsInfo) async throws {
-        var proto = Barkfluff_Users_PrivacySettings()
-        proto.profileVisibleOnSite = settings.profileVisibleOnSite
-        proto.avatarVisibility = mapVisibilityToProto(settings.avatarVisibility)
-        proto.bioVisibility = mapVisibilityToProto(settings.bioVisibility)
-        proto.emailVisibility = mapVisibilityToProto(settings.emailVisibility)
-        proto.searchVisible = settings.searchVisible
-        proto.onlineVisibility = mapVisibilityToProto(settings.onlineVisibility)
-
         var request = Barkfluff_Users_UpdatePrivacySettingsRequest()
-        request.settings = proto
+        request.settings = Self.privacyProto(settings)
         let req = request
 
         do {
@@ -298,18 +290,37 @@ public actor UsersRepository: UsersRepositoryProtocol {
 
     // MARK: - Mapping Helpers
 
-    private nonisolated func mapPrivacySettings(_ p: Barkfluff_Users_PrivacySettings) -> PrivacySettingsInfo {
+    static func privacyProto(_ settings: PrivacySettingsInfo) -> Barkfluff_Users_PrivacySettings {
+        var proto = Barkfluff_Users_PrivacySettings()
+        proto.profileVisibleOnSite = settings.profileVisibleOnSite
+        proto.avatarVisibility = mapVisibilityToProto(settings.avatarVisibility)
+        proto.bioVisibility = mapVisibilityToProto(settings.bioVisibility)
+        proto.emailVisibility = mapVisibilityToProto(settings.emailVisibility)
+        proto.searchVisible = settings.searchVisible
+        proto.onlineVisibility = mapVisibilityToProto(settings.onlineVisibility)
+        proto.denyFederatedDm = settings.denyFederatedDm
+        if let value = settings.groupInvitePermission { proto.groupInvitePermission = mapVisibilityToProto(value) }
+        if let value = settings.privateChatPermission { proto.privateChatPermission = mapVisibilityToProto(value) }
+        if let value = settings.secretChatPermission { proto.secretChatPermission = mapVisibilityToProto(value) }
+        return proto
+    }
+
+    static func mapPrivacySettings(_ p: Barkfluff_Users_PrivacySettings) -> PrivacySettingsInfo {
         PrivacySettingsInfo(
             profileVisibleOnSite: p.profileVisibleOnSite,
             avatarVisibility: mapVisibilityFromProto(p.avatarVisibility),
             bioVisibility: mapVisibilityFromProto(p.bioVisibility),
             emailVisibility: mapVisibilityFromProto(p.emailVisibility),
             searchVisible: p.searchVisible,
-            onlineVisibility: mapVisibilityFromProto(p.onlineVisibility)
+            onlineVisibility: mapVisibilityFromProto(p.onlineVisibility),
+            denyFederatedDm: p.denyFederatedDm,
+            groupInvitePermission: p.hasGroupInvitePermission ? mapVisibilityFromProto(p.groupInvitePermission) : nil,
+            privateChatPermission: p.hasPrivateChatPermission ? mapVisibilityFromProto(p.privateChatPermission) : nil,
+            secretChatPermission: p.hasSecretChatPermission ? mapVisibilityFromProto(p.secretChatPermission) : nil
         )
     }
 
-    private nonisolated func mapVisibilityToProto(_ v: ProfileFieldVisibility) -> Barkfluff_Users_ProfileFieldVisibility {
+    private static func mapVisibilityToProto(_ v: ProfileFieldVisibility) -> Barkfluff_Users_ProfileFieldVisibility {
         switch v {
         case .all: return .all
         case .friends: return .friends
@@ -317,7 +328,7 @@ public actor UsersRepository: UsersRepositoryProtocol {
         }
     }
 
-    private nonisolated func mapVisibilityFromProto(_ v: Barkfluff_Users_ProfileFieldVisibility) -> ProfileFieldVisibility {
+    private static func mapVisibilityFromProto(_ v: Barkfluff_Users_ProfileFieldVisibility) -> ProfileFieldVisibility {
         switch v {
         case .all: return .all
         case .friends: return .friends

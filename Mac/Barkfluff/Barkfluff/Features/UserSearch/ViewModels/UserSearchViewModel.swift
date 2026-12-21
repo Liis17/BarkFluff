@@ -1,62 +1,28 @@
-//
-//  UserSearchViewModel.swift
-//  Barkfluff
-//
-//  ViewModel для поиска пользователей
-//
-
 import SwiftUI
-import Observation
 import BFCore
 
 @Observable
 final class UserSearchViewModel {
+    var query = ""
+    private(set) var results: [User] = []
+    private(set) var isLoading = false
+    private(set) var errorMessage: String?
 
-    // MARK: - State
-
-    var searchQuery: String = ""
-    var searchResults: [User] = []
-    var isLoading: Bool = false
-    var errorMessage: String?
-
-    // MARK: - Dependencies
-
-    private let userService: UserServiceProtocol
-
-    // MARK: - Init
-
-    init(userService: UserServiceProtocol) {
-        self.userService = userService
-    }
-
-    // MARK: - Actions
-
-    func search() async {
-        guard !searchQuery.isEmpty else {
-            searchResults = []
-            return
-        }
-
-        isLoading = true
+    func search(using service: UserServiceProtocol, excluding currentUserID: Int64) async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        results = []
         errorMessage = nil
-        defer { isLoading = false }
-
+        isLoading = !text.isEmpty
+        guard isLoading else { return }
         do {
-            let result = try await userService.searchUsers(
-                query: searchQuery,
-                offset: 0,
-                size: 20
-            )
-            searchResults = result.items
+            try await Task.sleep(for: .milliseconds(300))
+            let page = try await service.searchUsers(query: text, offset: 0, size: 20)
+            try Task.checkCancellation()
+            results = page.items.filter { $0.id != currentUserID }
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
-            searchResults = []
         }
-    }
-
-    func clearSearch() {
-        searchQuery = ""
-        searchResults = []
-        errorMessage = nil
+        isLoading = false
     }
 }

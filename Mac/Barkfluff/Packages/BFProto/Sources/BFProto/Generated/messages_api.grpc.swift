@@ -618,6 +618,32 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "SendSecretChatUserInvite" metadata.
+        public enum SendSecretChatUserInvite: Sendable {
+            /// Request type for "SendSecretChatUserInvite".
+            public typealias Input = Barkfluff_Messages_SendSecretChatUserInviteRequest
+            /// Response type for "SendSecretChatUserInvite".
+            public typealias Output = Barkfluff_Messages_SendSecretChatUserInviteResponse
+            /// Descriptor for "SendSecretChatUserInvite".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "SendSecretChatUserInvite",
+                type: .unary
+            )
+        }
+        /// Namespace for "ListPendingSecretChatInvites" metadata.
+        public enum ListPendingSecretChatInvites: Sendable {
+            /// Request type for "ListPendingSecretChatInvites".
+            public typealias Input = Barkfluff_Messages_ListPendingSecretChatInvitesRequest
+            /// Response type for "ListPendingSecretChatInvites".
+            public typealias Output = Barkfluff_Messages_ListPendingSecretChatInvitesResponse
+            /// Descriptor for "ListPendingSecretChatInvites".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "barkfluff.messages.MessagesApi"),
+                method: "ListPendingSecretChatInvites",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "barkfluff.messages.MessagesApi" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             ListChats.descriptor,
@@ -665,7 +691,9 @@ public enum Barkfluff_Messages_MessagesApi: Sendable {
             AcceptSecretChatInvite.descriptor,
             RejectSecretChatInvite.descriptor,
             SendSecretMessage.descriptor,
-            AckSecretMessage.descriptor
+            AckSecretMessage.descriptor,
+            SendSecretChatUserInvite.descriptor,
+            ListPendingSecretChatInvites.descriptor
         ]
     }
 }
@@ -1751,6 +1779,56 @@ extension Barkfluff_Messages_MessagesApi {
             deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_AckSecretMessageResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_AckSecretMessageResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SendSecretChatUserInvite" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+        /// > его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+        /// > инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+        /// > Учитывает настройку приватности получателя secret_chat_permission.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SendSecretChatUserInviteRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SendSecretChatUserInviteRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SendSecretChatUserInviteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func sendSecretChatUserInvite<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SendSecretChatUserInviteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SendSecretChatUserInviteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SendSecretChatUserInviteResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendSecretChatUserInviteResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ListPendingSecretChatInvites" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+        /// > Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ListPendingSecretChatInvitesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ListPendingSecretChatInvitesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ListPendingSecretChatInvitesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        func listPendingSecretChatInvites<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -3339,6 +3417,78 @@ extension Barkfluff_Messages_MessagesApi {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "SendSecretChatUserInvite" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+        /// > его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+        /// > инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+        /// > Учитывает настройку приватности получателя secret_chat_permission.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_SendSecretChatUserInviteRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_SendSecretChatUserInviteRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_SendSecretChatUserInviteResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func sendSecretChatUserInvite<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_SendSecretChatUserInviteRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_SendSecretChatUserInviteRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_SendSecretChatUserInviteResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendSecretChatUserInviteResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.SendSecretChatUserInvite.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ListPendingSecretChatInvites" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+        /// > Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Barkfluff_Messages_ListPendingSecretChatInvitesRequest` message.
+        ///   - serializer: A serializer for `Barkfluff_Messages_ListPendingSecretChatInvitesRequest` messages.
+        ///   - deserializer: A deserializer for `Barkfluff_Messages_ListPendingSecretChatInvitesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response, the result of which is
+        ///       returned to the caller. Returning from the closure will cancel the RPC if it
+        ///       hasn't already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func listPendingSecretChatInvites<Result>(
+            request: GRPCCore.ClientRequest<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Barkfluff_Messages_MessagesApi.Method.ListPendingSecretChatInvites.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -4680,6 +4830,68 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_AckSecretMessageRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_AckSecretMessageResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SendSecretChatUserInvite" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+    /// > его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+    /// > инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+    /// > Учитывает настройку приватности получателя secret_chat_permission.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_SendSecretChatUserInviteRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func sendSecretChatUserInvite<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_SendSecretChatUserInviteRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendSecretChatUserInviteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.sendSecretChatUserInvite(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_SendSecretChatUserInviteRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_SendSecretChatUserInviteResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListPendingSecretChatInvites" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+    /// > Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Barkfluff_Messages_ListPendingSecretChatInvitesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listPendingSecretChatInvites<Result>(
+        request: GRPCCore.ClientRequest<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.listPendingSecretChatInvites(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -6207,6 +6419,76 @@ extension Barkfluff_Messages_MessagesApi.ClientProtocol {
             metadata: metadata
         )
         return try await self.ackSecretMessage(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SendSecretChatUserInvite" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Пригласить пользователя в секретный чат: по одному initial envelope (PreKeySignalMessage) на каждое
+    /// > его устройство. Все инвайты объединяются в группу: первое устройство, принявшее или отклонившее
+    /// > инвайт, закрывает группу для остальных устройств получателя (они получают resolved_elsewhere).
+    /// > Учитывает настройку приватности получателя secret_chat_permission.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func sendSecretChatUserInvite<Result>(
+        _ message: Barkfluff_Messages_SendSecretChatUserInviteRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_SendSecretChatUserInviteResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_SendSecretChatUserInviteRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.sendSecretChatUserInvite(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ListPendingSecretChatInvites" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Инвайты секретных чатов, ещё ожидающие ответа на текущем устройстве (device-scope).
+    /// > Клиент сверяет локальные входящие приглашения: отсутствующие в ответе закрыты или истекли.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response, the result of which is
+    ///       returned to the caller. Returning from the closure will cancel the RPC if it
+    ///       hasn't already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func listPendingSecretChatInvites<Result>(
+        _ message: Barkfluff_Messages_ListPendingSecretChatInvitesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Barkfluff_Messages_ListPendingSecretChatInvitesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Barkfluff_Messages_ListPendingSecretChatInvitesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.listPendingSecretChatInvites(
             request: request,
             options: options,
             onResponse: handleResponse

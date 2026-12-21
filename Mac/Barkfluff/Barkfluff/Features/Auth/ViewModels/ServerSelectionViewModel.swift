@@ -71,6 +71,7 @@ final class ServerSelectionViewModel {
 
     /// Подключиться к серверу из списка Navigator
     func connectToServer(_ server: NavigatorServer) async {
+        guard !isAnyConnectionInProgress else { return }
         connectingServerID = server.id
         errorMessage = nil
 
@@ -92,10 +93,9 @@ final class ServerSelectionViewModel {
 
     /// Подключиться по введённому адресу
     func connectManually() async {
+        guard !isAnyConnectionInProgress, let (host, port) = endpoint else { return }
         isLoading = true
         errorMessage = nil
-
-        let (host, port) = parseAddress(serverAddress)
 
         do {
             _ = try await serverDiscoveryService.connect(host: host, port: port)
@@ -116,11 +116,11 @@ final class ServerSelectionViewModel {
         connectingServerID != nil || isLoading
     }
 
-    private func parseAddress(_ address: String) -> (host: String, port: Int) {
-        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = trimmed.split(separator: ":", maxSplits: 1)
-        let host = String(parts[0])
-        let port = parts.count > 1 ? Int(parts[1]) ?? 7004 : 7004
-        return (host, port)
+    var endpoint: (host: String, port: Int)? {
+        let trimmed = serverAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[0].contains(where: \.isWhitespace),
+              let port = Int(parts[1]), (1...65535).contains(port) else { return nil }
+        return (String(parts[0]), port)
     }
 }

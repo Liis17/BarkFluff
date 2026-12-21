@@ -29,6 +29,8 @@ public actor ChatService: ChatServiceProtocol {
                 isGroupChat: chatInfo.isGroupChat,
                 lastMessage: chatInfo.lastMessage.map { toDomainMessage($0) },
                 unreadCount: chatInfo.unreadCount,
+                pinnedAt: chatInfo.pinnedAt,
+                markedUnread: chatInfo.markedUnread,
                 members: chatInfo.members.map { toDomainMember($0) }
             )
         }.sorted { lhs, rhs in
