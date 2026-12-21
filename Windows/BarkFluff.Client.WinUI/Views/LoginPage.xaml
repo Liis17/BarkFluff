@@ -4,27 +4,53 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:behaviors="using:BarkFluff.Client.WinUI.Infrastructure.Behaviors"
     xmlns:vm="using:BarkFluff.Client.Core.ViewModels">
-    <Grid Margin="40,24,40,40">
-        <Border Width="820"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
+    <ScrollViewer HorizontalContentAlignment="Stretch"
+                  VerticalContentAlignment="Center">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="800" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Card.MaxWidth" Value="760" />
+                        <Setter Target="Card.HorizontalAlignment" Value="Center" />
+                        <Setter Target="Form.Width" Value="372" />
+                        <Setter Target="FastAuth.(Grid.Row)" Value="0" />
+                        <Setter Target="FastAuth.(Grid.Column)" Value="1" />
+                        <Setter Target="FastAuth.Margin" Value="40,0,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Compact">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Border x:Name="Card"
+                MaxWidth="480"
+                Margin="20,24"
                 Style="{StaticResource OnboardingCard}">
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Margin="0,0,32,0">
+                <StackPanel x:Name="Form" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource OnboardingTitle}" Text="{StaticResource Login_Title}" />
                     <TextBlock Margin="0,10,0,24"
                                Style="{StaticResource OnboardingDescription}"
                                Text="{StaticResource Login_Subtitle}" />
 
-                    <TextBlock Style="{StaticResource SectionTitle}" Text="{StaticResource Login_Identifier}" />
-                    <TextBox x:Name="IdentifierInput"
-                             Margin="0,8,0,8"
+                    <TextBox Header="{StaticResource Login_Identifier}"
+                             x:Name="IdentifierInput"
+                             Margin="0,0,0,8"
                              PlaceholderText="{StaticResource Login_IdentifierPlaceholder}"
                              IsReadOnly="{x:Bind ViewModel.IsResolvedIdentifier, Mode=OneWay}"
                              Text="{x:Bind ViewModel.LoginOrEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -36,9 +62,9 @@
                                      Visibility="{x:Bind ViewModel.IsResolvedIdentifier, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                     <StackPanel Visibility="{x:Bind ViewModel.IsPasswordStep, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="{StaticResource Login_Password}" />
-                        <PasswordBox x:Name="PasswordInput"
-                                     Margin="0,8,0,12"
+                        <PasswordBox Header="{StaticResource Login_Password}"
+                                     x:Name="PasswordInput"
+                                     Margin="0,0,0,12"
                                      Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
                                      PasswordRevealMode="Peek"
                                      PlaceholderText="{StaticResource Login_PasswordPlaceholder}"
@@ -104,48 +130,49 @@
 
                     <TextBlock Margin="0,14,0,0"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                               Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                                TextWrapping="Wrap"
+                               Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                                Visibility="{x:Bind ViewModel.ErrorMessage, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
                     <TextBlock Margin="0,14,0,0"
                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                               TextWrapping="Wrap"
                                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                                Visibility="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
 
-                    <StackPanel Margin="0,24,0,0" Orientation="Horizontal">
-                        <Button Command="{x:Bind ViewModel.LoginCommand}"
+                    <StackPanel Margin="0,16,0,0" Spacing="8">
+                        <Button HorizontalAlignment="Stretch"
+                                MinHeight="40"
+                                Command="{x:Bind ViewModel.LoginCommand}"
                                 Content="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Visibility="{x:Bind ViewModel.CanSubmitChallenge, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <Button Margin="8,0,0,0"
+                        <Button HorizontalAlignment="Stretch"
                                 Command="{x:Bind ViewModel.RetryCommand}"
                                 Content="{StaticResource Login_Retry}"
                                 Visibility="{x:Bind ViewModel.CanRetry, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <ProgressRing Width="22"
                                       Height="22"
-                                      Margin="14,0,0,0"
+                                      HorizontalAlignment="Center"
                                       VerticalAlignment="Center"
                                       IsActive="True"
                                       Visibility="{x:Bind ViewModel.IsAuthenticating, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
-                    <StackPanel Margin="0,18,0,0" Orientation="Horizontal">
-                        <HyperlinkButton Command="{x:Bind ViewModel.ShowPasswordRecoveryCommand}" Content="{StaticResource Login_ForgotPassword}" />
-                        <HyperlinkButton Margin="14,0,0,0"
+                    <StackPanel Margin="0,12,0,0" HorizontalAlignment="Center">
+                        <HyperlinkButton HorizontalAlignment="Center" Command="{x:Bind ViewModel.ShowPasswordRecoveryCommand}" Content="{StaticResource Login_ForgotPassword}" />
+                        <HyperlinkButton HorizontalAlignment="Center"
                                          Command="{x:Bind ViewModel.ShowRegistrationCommand}"
                                          Content="{StaticResource Login_Register}" />
-                        <HyperlinkButton Margin="14,0,0,0"
+                        <HyperlinkButton HorizontalAlignment="Center"
                                          Command="{x:Bind ViewModel.ChooseAnotherNodeCommand}"
                                          Content="{StaticResource Login_ChooseAnotherNode}" />
                     </StackPanel>
                 </StackPanel>
 
-                <Border Grid.Column="1"
-                        Width="1"
-                        Background="{ThemeResource ControlStrokeColorSecondaryBrush}"
-                        Visibility="{x:Bind ViewModel.IsIdentifierStep, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                <StackPanel Grid.Column="2"
-                            Width="260"
-                            Margin="32,0,0,0"
+                <StackPanel x:Name="FastAuth"
+                            Grid.Row="1"
+                            MaxWidth="248"
+                            Margin="0,28,0,0"
+                            VerticalAlignment="Center"
                             HorizontalAlignment="Center"
                             Visibility="{x:Bind ViewModel.IsIdentifierStep, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock HorizontalAlignment="Center"
@@ -156,7 +183,7 @@
                                Style="{StaticResource MutedText}"
                                Text="{StaticResource Login_FastAuthHint}"
                                TextAlignment="Center" />
-                    <Border Width="188"
+                    <Border MaxWidth="188"
                             Height="188"
                             Padding="10"
                             Background="White"
@@ -183,5 +210,5 @@
                 </StackPanel>
             </Grid>
         </Border>
-    </Grid>
+    </ScrollViewer>
 </Page>
