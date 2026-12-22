@@ -8,7 +8,7 @@
     document.querySelectorAll('[data-ru]').forEach(function (el) {
       el.textContent = el.getAttribute('data-' + lang);
     });
-    if (toggle) toggle.textContent = lang === 'ru' ? 'EN' : 'RU';
+    if (toggle) toggle.textContent = lang === 'ru' ? 'English' : 'Русский';
     document.dispatchEvent(new CustomEvent('bf:langchange', { detail: lang }));
   }
 

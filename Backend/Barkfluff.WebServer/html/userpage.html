@@ -1,376 +1,52 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Barkfluff: @%%username%%</title>
-  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="/assets/site-landing.css?v=75c15499c56e">
   <style>
-    /* ===== BASE (styles.css) ===== */
-    :root {
-      --bg-0: #030e25;
-      --bg-1: #041635;
-      --bg-2: #10294a;
-      --bg-3: #193c60;
-      --line: rgba(212, 235, 255, 0.08);
-      --line-strong: rgba(212, 235, 255, 0.14);
-      --ink: #eeffff;
-      --ink-dim: #bed9ed;
-      --ink-mute: #a2bad6;
-      --brand: #58e6ff;
-      --brand-2: #77baff;
-      --brand-glow: rgba(88, 182, 255, 0.35);
-      --shadow-card: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
-      --shadow-brand: 0 12px 30px -8px rgba(88, 182, 255, 0.45);
-    }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; }
-
-    body {
-      background: var(--bg-1);
-      color: var(--ink);
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      font-feature-settings: "ss01", "cv11";
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    .bg-mesh {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:radial-gradient(ellipse 90% 66% at 50% 117%,#041635 82%,#193c60 98%,#86dfff 99%,transparent 100%),
-      radial-gradient(ellipse 95% 70% at 50% 117%,#2869ca 92%,transparent 100%),
-      linear-gradient(160deg,#041635,#10294a);
-    }
-    .bg-grain {
-      position: fixed; inset: 0; z-index: 1; pointer-events: none;
-      opacity: 0.22; mix-blend-mode: overlay;
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-    }
-    .grid-overlay {
-      position: fixed; inset: 0; z-index: 1; pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(212,235,255,0.025) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(212,235,255,0.025) 1px, transparent 1px);
-      background-size: 80px 80px;
-      mask-image: radial-gradient(1000px 700px at 50% 40%, #000 30%, transparent 80%);
-      -webkit-mask-image: radial-gradient(1000px 700px at 50% 40%, #000 30%, transparent 80%);
-    }
-
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 14px 20px; border: 1px solid transparent; border-radius: 14px;
-      font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-      text-decoration: none; color: inherit;
-      transition: transform 0.15s ease, background 0.2s, border-color 0.2s, box-shadow 0.2s;
-    }
-    .btn svg { width: 16px; height: 16px; }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary {
-      background: linear-gradient(180deg, #3673e0 0%, #273ccb 100%);
-      color: #fff;
-      box-shadow: var(--shadow-brand), inset 0 1px 0 rgba(255,255,255,0.25);
-    }
-    .btn-primary:hover {
-      box-shadow: 0 16px 40px -8px rgba(88,182,255,0.6), inset 0 1px 0 rgba(255,255,255,0.3);
-      transform: translateY(-1px);
-    }
-    .btn-ghost { background: rgba(212,235,255,0.04); border-color: var(--line-strong); color: var(--ink); }
-    .btn-ghost:hover { background: rgba(212,235,255,0.08); border-color: rgba(212,235,255,0.22); }
-
-    .page {
-      position: relative; z-index: 2; min-height: 100vh;
-      animation: pageIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    @keyframes pageIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    /* ===== PROFILE (profile.css) ===== */
-    .profile-page {
-      min-height: 100vh;
-      display: flex; flex-direction: column; align-items: center;
-      padding: 80px 24px 40px; position: relative;
-    }
-
-    .profile-nav {
-      position: absolute; top: 24px; left: 0; right: 0;
-      display: flex; justify-content: space-between; align-items: center; padding: 0 28px;
-    }
-    .profile-nav-link {
-      font-size: 12px; font-weight: 600; color: var(--ink-mute); text-decoration: none;
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
-      border-radius: 8px; transition: background 0.15s, color 0.15s;
-    }
-    .profile-nav-link:hover { color: var(--ink-dim); background: rgba(212,235,255,0.04); }
-    .profile-nav-link svg { width: 12px; height: 12px; fill: currentColor; }
-
-    .profile-card {
-      width: 100%; max-width: 440px;
-      border-radius: 28px; border: 1px solid var(--line);
-      background: linear-gradient(180deg, rgba(16,41,74,0.72), rgba(4,22,53,0.78));
-      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-      box-shadow: var(--shadow-card); overflow: hidden; position: relative;
-      animation: cardIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    }
-    @keyframes cardIn {
-      from { opacity: 0; transform: translateY(20px) scale(0.98); }
-      to   { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    .state { display: none; }
-    .state.active { display: block; }
-
-    /* Loading */
-    .pc-loading {
-      width: 100%; padding: 72px 28px;
-      display: flex; flex-direction: column; align-items: center; gap: 16px;
-    }
-    .pc-spinner {
-      width: 48px; height: 48px; border-radius: 50%;
-      border: 3px solid rgba(88,182,255,0.15); border-top-color: var(--brand);
-      animation: spin 0.9s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .pc-loading-text { font-size: 13px; color: var(--ink-dim); font-weight: 500; }
-
-    /* Cover */
-    .pc-cover {
-      height: 116px; position: relative; overflow: hidden; border-bottom: 1px solid var(--line);
-      background:
-        radial-gradient(400px 200px at 50% 120%, rgba(88,182,255,0.45), transparent 70%),
-        linear-gradient(135deg, #3a1a11 0%, #1a0a07 100%);
-    }
-    .pc-cover-poster {
-      position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; object-position: center;
-      display: none;
-    }
-    .pc-cover-poster.visible { display: block; }
-    .pc-cover::after {
-      content: ""; position: absolute; inset: 0; opacity: 0.6;
-      background-image:
-        radial-gradient(circle at 20% 30%, rgba(255,180,100,0.08) 0, transparent 2px),
-        radial-gradient(circle at 80% 60%, rgba(255,180,100,0.10) 0, transparent 2px),
-        radial-gradient(circle at 50% 80%, rgba(255,180,100,0.06) 0, transparent 2px);
-      background-size: 120px 120px, 80px 80px, 150px 150px;
-    }
-
-    .pc-body {
-      padding: 0 28px 28px; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative;
-    }
-
-    /* Avatar */
-    .pc-avatar-wrap { margin-top: -52px; width: 112px; height: 112px; position: relative; margin-bottom: 14px; }
-    .pc-avatar-ring {
-      position: absolute; inset: -5px; border-radius: 50%;
-      background: conic-gradient(from 90deg, #3673e0, #77baff, #58e6ff, #3673e0);
-      padding: 3px;
-      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0.9;
-    }
-    .pc-avatar {
-      width: 112px; height: 112px; border-radius: 50%; object-fit: cover;
-      background: #041635; border: 4px solid var(--bg-2);
-      box-shadow: 0 8px 20px -4px rgba(0,0,0,0.5); position: relative; z-index: 1;
-    }
-
-    .pc-fullname { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); text-align: center; line-height: 1.15; }
-    .pc-username { font-size: 14px; font-weight: 600; color: #58e6ff; font-family: 'JetBrains Mono', monospace; }
-    .pc-bio { font-size: 14px; line-height: 1.55; color: var(--ink-dim); text-align: center; margin: 16px 0 4px; max-width: 340px; }
-
-    /* Divider */
-    .pc-divider {
-      display: flex; align-items: center; gap: 10px; width: 100%; margin: 24px 0 16px;
-      font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: var(--ink-mute); text-transform: uppercase;
-    }
-    .pc-divider::before, .pc-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-
-    /* Open button */
-    .pc-open-status { width: 100%; display: flex; flex-direction: column; gap: 10px; }
-    .pc-open-btn {
-      width: 100%; padding: 15px 20px; font-size: 14px; border-radius: 14px;
-      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      cursor: pointer; font-weight: 700; border: none; color: #fff;
-      background: linear-gradient(180deg, #3673e0 0%, #273ccb 100%);
-      box-shadow: var(--shadow-brand), inset 0 1px 0 rgba(255,255,255,0.22);
-      transition: transform 0.15s, box-shadow 0.2s; font-family: inherit;
-    }
-    .pc-open-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 16px 40px -8px rgba(88,182,255,0.65), inset 0 1px 0 rgba(255,255,255,0.3);
-    }
-    .pc-open-btn svg { width: 17px; height: 17px; fill: currentColor; }
-
-    /* Opening indicator */
-    .pc-opening {
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 12px 16px; background: rgba(88,182,255,0.08); border: 1px solid rgba(88,182,255,0.2);
-      border-radius: 12px; font-size: 12px; color: #58e6ff; font-weight: 500;
-    }
-    .pc-opening .dots { display: inline-flex; gap: 3px; }
-    .pc-opening .dots span {
-      width: 5px; height: 5px; border-radius: 50%; background: #58e6ff;
-      animation: bounce 1.2s infinite ease-in-out;
-    }
-    .pc-opening .dots span:nth-child(2) { animation-delay: 0.15s; }
-    .pc-opening .dots span:nth-child(3) { animation-delay: 0.30s; }
-    @keyframes bounce {
-      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
-      40%            { transform: translateY(-3px); opacity: 1; }
-    }
-
-    /* Downloads slide-in */
-    .pc-downloads {
-      width: 100%; display: grid; grid-template-rows: 0fr;
-      opacity: 0; transition: grid-template-rows 0.6s ease, opacity 0.4s ease, margin-top 0.4s ease; margin-top: 0;
-    }
-    .pc-downloads.show { grid-template-rows: 1fr; opacity: 1; margin-top: 16px; }
-    .pc-downloads-inner { overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
-    .pc-dl-label {
-      font-size: 11px; font-weight: 700; letter-spacing: 0.16em;
-      text-transform: uppercase; color: var(--ink-mute); text-align: center;
-    }
-    .pc-dl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .pc-dl-grid .btn { padding: 11px 12px; font-size: 12px; border-radius: 11px; }
-
-    /* 404 */
-    .pc-404 {
-      width: 100%; padding: 56px 28px;
-      display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
-    }
-    .pc-404-glyph {
-      width: 88px; height: 88px; border-radius: 24px;
-      background: rgba(88,182,255,0.08); border: 1px solid rgba(88,182,255,0.2);
-      display: grid; place-items: center; margin-bottom: 10px; color: #58e6ff;
-    }
-    .pc-404-glyph svg { width: 40px; height: 40px; fill: currentColor; }
-    .pc-404-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-    .pc-404-desc { font-size: 14px; line-height: 1.5; color: var(--ink-dim); max-width: 320px; }
-    .pc-404-desc strong { color: var(--ink); font-family: 'JetBrains Mono', monospace; font-weight: 600; }
-    .pc-404-actions { display: flex; gap: 10px; margin-top: 12px; width: 100%; max-width: 280px; }
-    .pc-404-actions .btn { flex: 1; padding: 12px; font-size: 13px; }
-
-    /* Web client button */
-    .pc-web-btn {
-      width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 15px 20px; font-size: 14px; font-weight: 600; border-radius: 14px;
-      border: 1px solid var(--line-strong); background: rgba(212,235,255,0.04);
-      color: var(--ink); text-decoration: none; font-family: inherit; cursor: pointer;
-      transition: background 0.2s, border-color 0.2s, transform 0.15s;
-    }
-    .pc-web-btn:hover { background: rgba(212,235,255,0.08); border-color: rgba(212,235,255,0.22); }
-    .pc-web-btn:active { transform: translateY(1px); }
-    .pc-web-btn svg { width: 17px; height: 17px; fill: currentColor; }
-
-    @media (max-width: 480px) {
-      .profile-page { padding: 64px 16px 24px; }
-      .pc-body { padding: 0 20px 22px; }
-      .pc-fullname { font-size: 22px; }
-    }
+.poster{display:none;width:100%;max-width:680px;height:180px;object-fit:cover;margin-bottom:20px}
+.poster.visible{display:block}
+.avatar{display:block;width:140px;height:140px;object-fit:cover;margin-bottom:16px}
+.state{display:none}
+.state.active{display:block}
+.bio{white-space:pre-line}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 12px}
   </style>
 </head>
 <body>
+<div class="wrap">
+  <header class="top">
+    <a href="/"><img src="/assets/title.png" width="298" height="84" alt="BarkFluff"></a>
+    <button class="link" id="shareBtn" type="button">Поделиться</button>
+  </header>
 
-  <div class="bg-mesh"></div>
-  <div class="grid-overlay"></div>
-  <div class="bg-grain"></div>
+  <section>
+    <p id="state-loading" class="state active">Загружаем профиль</p>
 
-  <div class="page">
-    <div class="profile-page">
-
-      <div class="profile-nav">
-        <a href="/" class="profile-nav-link">
-          <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-          barkfluff.com
-        </a>
-        <button class="profile-nav-link" id="shareBtn" style="background:none;border:none;cursor:pointer;">
-          Поделиться
-          <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
-        </button>
+    <div id="state-profile" class="state hero">
+      <img class="poster" id="profile-poster" alt="">
+      <img class="avatar" id="profile-avatar" alt="">
+      <h1 id="profile-fullname"></h1>
+      <p>@%%username%%</p>
+      <p class="bio" id="profile-bio"></p>
+      <div class="actions">
+        <button class="btn" id="openProtocolBtn" type="button">Открыть в Barkfluff</button>
+        <a class="btn" id="webChatBtn" href="https://web.barkfluff.com">Написать в браузере</a>
       </div>
-
-      <div class="profile-card">
-
-        <!-- Загрузка -->
-        <div id="state-loading" class="state active">
-          <div class="pc-loading">
-            <div class="pc-spinner"></div>
-            <div class="pc-loading-text">Загружаем профиль…</div>
-          </div>
-        </div>
-
-        <!-- Профиль найден -->
-        <div id="state-profile" class="state">
-          <div class="pc-cover">
-            <img class="pc-cover-poster" id="profile-poster" src="" alt="Profile cover image" />
-          </div>
-          <div class="pc-body">
-            <div class="pc-avatar-wrap">
-              <div class="pc-avatar-ring"></div>
-              <img class="pc-avatar" id="profile-avatar" src="" alt="Avatar" />
-            </div>
-
-            <div class="pc-fullname" id="profile-fullname"></div>
-            <div class="pc-username">@%%username%%</div>
-            <div class="pc-bio" id="profile-bio"></div>
-
-            <div class="pc-divider">Открыть переписку</div>
-
-            <div class="pc-open-status">
-              <button class="pc-open-btn" id="openProtocolBtn">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
-                Открыть в Barkfluff
-              </button>
-              <a class="pc-web-btn" id="webChatBtn" href="#">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-                Написать в браузере
-              </a>
-              <div class="pc-opening" id="openingIndicator" style="display: none;">
-                <span class="dots"><span></span><span></span><span></span></span>
-                <span id="openingText">Запрашиваем приложение…</span>
-              </div>
-            </div>
-
-            <div class="pc-downloads" id="pcDownloads">
-              <div class="pc-downloads-inner">
-                <a href="/" class="btn btn-ghost" style="width:100%;">
-                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                  Скачать Barkfluff
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 404 -->
-        <div id="state-notfound" class="state">
-          <div class="pc-404">
-            <div class="pc-404-glyph">
-              <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-            </div>
-            <div class="pc-404-title">Пользователь не найден</div>
-            <div class="pc-404-desc">
-              Пользователь <strong>@%%username%%</strong> не зарегистрирован в Barkfluff или удалил аккаунт.
-            </div>
-            <div class="pc-404-actions">
-              <a href="/" class="btn btn-ghost">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-                На главную
-              </a>
-            </div>
-          </div>
-        </div>
-
-      </div>
+      <p id="openingText" role="status" hidden>Запрашиваем приложение</p>
+      <p id="pcDownloads" hidden><a href="/">Скачать Barkfluff</a></p>
     </div>
-  </div>
+
+    <div id="state-notfound" class="state hero">
+      <h1>Пользователь не найден</h1>
+      <p>Пользователь <b>@%%username%%</b> не зарегистрирован в Barkfluff или удалил аккаунт.</p>
+      <p><a href="/">На главную</a></p>
+    </div>
+  </section>
+</div>
 
   <script>
     const USERNAME = "%%username%%";
@@ -401,7 +77,7 @@
       });
     }
     const REVEAL_DELAY = 5000;
-    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238a6a5b'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E";
+    const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E";
 
     function showState(id) {
       document.querySelectorAll('.state').forEach(s => s.classList.remove('active'));
@@ -409,12 +85,12 @@
     }
 
     document.getElementById('openProtocolBtn').addEventListener('click', function () {
-      document.getElementById('openingIndicator').style.display = 'flex';
+      document.getElementById('openingText').hidden = false;
       window.location.href = PROTOCOL_URL;
       setTimeout(() => {
         if (document.visibilityState === 'visible') {
           document.getElementById('openingText').textContent = 'Не удалось. Приложение не установлено?';
-          document.getElementById('pcDownloads').classList.add('show');
+          document.getElementById('pcDownloads').hidden = false;
         }
       }, REVEAL_DELAY);
     });
@@ -466,7 +142,7 @@
         // Через 5 секунд показываем кнопки скачивания
         setTimeout(() => {
           if (document.visibilityState === 'visible') {
-            document.getElementById('pcDownloads').classList.add('show');
+            document.getElementById('pcDownloads').hidden = false;
           }
         }, REVEAL_DELAY);
 
@@ -479,16 +155,16 @@
     document.getElementById('shareBtn').addEventListener('click', function () {
       navigator.clipboard.writeText(window.location.href).then(() => {
         const btn = document.getElementById('shareBtn');
-        const orig = btn.innerHTML;
-        btn.innerHTML = 'Скопировано <svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>';
-        setTimeout(() => { btn.innerHTML = orig; }, 2000);
+        const orig = btn.textContent;
+        btn.textContent = 'Скопировано';
+        setTimeout(() => { btn.textContent = orig; }, 2000);
       }).catch(() => {});
     });
 
     window.addEventListener('load', loadProfile);
   </script>
 
-  <script src="/assets/cookie-notice.js" defer></script>
+  <script src="/assets/cookie-notice.js?v=4c885de0aed3" defer></script>
 
 </body>
 </html>
