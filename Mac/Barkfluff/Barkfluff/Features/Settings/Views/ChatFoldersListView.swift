@@ -16,20 +16,7 @@ struct ChatFoldersListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("settings.chat_folders.title").font(.title2.weight(.semibold))
-                Spacer()
-                Button {
-                    isCreating = true
-                } label: {
-                    Label("settings.chat_folders.new", systemImage: "plus")
-                }
-                .keyboardShortcut("n", modifiers: [.command])
-            }
-            .padding(.horizontal)
-            .padding(.top)
-
-            if let err = viewModel.errorMessage {
+            if let err = viewModel.errorMessage, !viewModel.folders.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(err).font(.caption).foregroundStyle(.red)
@@ -42,6 +29,14 @@ struct ChatFoldersListView: View {
             if viewModel.isLoading && viewModel.folders.isEmpty {
                 HStack { Spacer(); ProgressView(); Spacer() }
                     .frame(maxHeight: .infinity)
+            } else if let error = viewModel.errorMessage, viewModel.folders.isEmpty {
+                ContentUnavailableView {
+                    Label("settings.chat_folders.title", systemImage: "folder.badge.questionmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("common.retry") { Task { await viewModel.load() } }
+                }
             } else if viewModel.folders.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "folder.badge.questionmark")
@@ -77,7 +72,15 @@ struct ChatFoldersListView: View {
                 .listStyle(.inset)
             }
         }
-        .frame(minWidth: 480, minHeight: 400)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { isCreating = true } label: {
+                    Label("settings.chat_folders.new", systemImage: "plus")
+                }
+                .keyboardShortcut("n", modifiers: [.command])
+            }
+        }
         .task {
             viewModel.dependencyContainer = container
             await viewModel.load()

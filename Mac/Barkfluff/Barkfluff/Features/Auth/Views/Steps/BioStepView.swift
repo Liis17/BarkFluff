@@ -25,7 +25,7 @@ struct BioStepView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(Color.accentColor)
 
-            // Контент в glass-контейнере
+            // Контент в контейнере
             VStack(spacing: Theme.Spacing.md) {
                 // Текстовое поле
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -65,11 +65,12 @@ struct BioStepView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: 300)
+            .frame(maxWidth: 320)
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
-        .padding(Theme.Spacing.md) // Отступ для тени glass
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(Theme.Spacing.md)
         .onChange(of: data.bio) { _, newValue in
             if newValue.count > maxBioLength {
                 data.bio = String(newValue.prefix(maxBioLength))

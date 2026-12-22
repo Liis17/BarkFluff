@@ -690,10 +690,11 @@ jobs:
         run: sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${NEW_VERSION};/g" Barkfluff.xcodeproj/project.pbxproj
 
       - name: Archive (без подписи)
+        env:
+          BARKFLUFF_BRANCH: ${{ github.ref_name }}
         run: |
           set -o pipefail
-          NSUnbufferedIO=YES xcodebuild -project Barkfluff.xcodeproj \
-            -scheme Barkfluff \
+          NSUnbufferedIO=YES sh Packaging/build.sh \
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -archivePath build/Barkfluff.xcarchive \

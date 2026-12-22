@@ -14,7 +14,6 @@ struct MessagesListView: View {
     let currentUserID: Int64
     let isGroupChat: Bool
     let isLoadingMore: Bool
-    let headerHeight: CGFloat
     let inputHeight: CGFloat
     let firstUnreadMessageID: Int64?
     let onLoadMore: () -> Void
@@ -35,10 +34,6 @@ struct MessagesListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Theme.Spacing.xxs) {
-                    // Отступ сверху под плавающий заголовок
-                    Color.clear
-                        .frame(height: max(headerHeight, 120))
-
                     // Индикатор загрузки старых сообщений
                     if isLoadingMore {
                         ProgressView()
@@ -88,9 +83,10 @@ struct MessagesListView: View {
 
                     // Отступ внизу под плавающее поле ввода
                     Color.clear
-                        .frame(height: max(inputHeight, 90) + Theme.Spacing.md)
+                        .frame(height: max(inputHeight, 68) + Theme.Spacing.md)
                         .id("bottom")
                 }
+                .padding(.top, Theme.Spacing.md)
                 .padding(.horizontal, Theme.Spacing.md)
                 .background(
                     ScrollOffsetReader(scrollPosition: scrollPosition)
@@ -211,7 +207,6 @@ class ScrollOffsetNSView: NSView {
         currentUserID: 1,
         isGroupChat: false,
         isLoadingMore: false,
-        headerHeight: 120,
         inputHeight: 60,
         firstUnreadMessageID: nil,
         onLoadMore: {},

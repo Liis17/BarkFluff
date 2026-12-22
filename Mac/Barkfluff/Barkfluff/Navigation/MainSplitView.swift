@@ -34,7 +34,6 @@ struct MainSplitView: View {
             case .profile:
                 // Профиль: зависит от выбранной категории настроек
                 SettingsCategoryView(category: coordinator.selectedSettingsCategory ?? .general)
-                    .navigationTitle("")
             }
         }
         .navigationSplitViewStyle(.balanced)

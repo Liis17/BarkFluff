@@ -23,32 +23,31 @@ struct FolderTabChip: View {
                     Text(icon).font(.system(size: 14))
                 } else {
                     Image(systemName: "tray.full.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.body)
                 }
 
                 if !compact {
                     Text(title)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(isSelected ? .body.bold() : .body)
                         .lineLimit(1)
                 }
 
                 if unreadCount > 0 {
-                    Text("\(unreadCount)")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(.red, in: Capsule())
+                    Text(unreadCount, format: .number)
+                        .monospacedDigit()
+                        .font(.body.bold())
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(
-                Capsule()
-                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.gray.opacity(0.12))
-            )
-            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            .frame(height: 30)
+            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+            .background(isSelected ? Color.accentColor.opacity(0.12) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(unreadCount, format: .number))
+        .help(title)
         .buttonStyle(.plain)
     }
 }
@@ -89,7 +88,6 @@ struct ChatFolderTabsBar: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
             }
-            .background(.ultraThinMaterial)
         }
     }
 }

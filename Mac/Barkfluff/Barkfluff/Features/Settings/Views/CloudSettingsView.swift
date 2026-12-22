@@ -14,6 +14,27 @@ struct CloudSettingsView: View {
     @State private var viewModel = CloudSettingsViewModel()
 
     var body: some View {
+        Group {
+            if viewModel.info == nil, let error = viewModel.errorMessage {
+                ContentUnavailableView {
+                    Label("settings.category.cloud", systemImage: "icloud.slash")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("common.retry") { Task { await viewModel.refresh() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                usageForm
+            }
+        }
+        .task {
+            viewModel.dependencyContainer = container
+            await viewModel.refresh()
+        }
+    }
+
+    private var usageForm: some View {
         Form {
             Section("settings.cloud.section.usage") {
                 VStack(alignment: .leading, spacing: 12) {
@@ -72,11 +93,6 @@ struct CloudSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
-        .task {
-            viewModel.dependencyContainer = container
-            await viewModel.refresh()
-        }
     }
 
     // MARK: - Subviews

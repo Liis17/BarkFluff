@@ -12,17 +12,14 @@ import BFNetworking
 struct LoginView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(DependencyContainer.self) private var container
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var viewModel: LoginViewModel?
     @State private var fastAuthViewModel: FastAuthViewModel?
-    @State private var appeared = false
 
     private enum Metrics {
-        static let contentWidth: CGFloat = 760
         static let panelPadding: CGFloat = 28
-        static let columnSpacing: CGFloat = 28
+        static let columnSpacing: CGFloat = 48
         static let formWidth: CGFloat = 320
         static let qrWidth: CGFloat = 280
     }
@@ -32,18 +29,13 @@ struct LoginView: View {
             loginBackground
 
             ScrollView {
-                VStack(spacing: Theme.Spacing.xl) {
-                    logoSection
-
-                    if let viewModel {
-                        authPanel(viewModel)
-                    }
+                if let viewModel {
+                    authPanel(viewModel)
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: Metrics.contentWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, Theme.Spacing.xxl)
-                .padding(.vertical, 36)
             }
+            .defaultScrollAnchor(.center, for: .alignment)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
@@ -78,11 +70,6 @@ struct LoginView: View {
                     }
                 }
                 fastAuthViewModel = vm
-            }
-
-            guard !appeared else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
-                appeared = true
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -121,108 +108,46 @@ struct LoginView: View {
         .ignoresSafeArea()
     }
 
-    // MARK: - Header
-
-    private var logoSection: some View {
-        VStack(spacing: Theme.Spacing.md) {
-            Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 64, height: 64)
-                .background(
-                    Color.accentColor.opacity(0.11),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.12), lineWidth: 1)
-                }
-                .accessibilityHidden(true)
-
-            VStack(spacing: Theme.Spacing.xs) {
-                Text(verbatim: "BarkFluff")
-                    .font(.largeTitle)
-                    .fontWeight(.semibold)
-
-                Text("auth.login.subtitle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 8)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: appeared)
-    }
-
     // MARK: - Auth Panel
 
-    @ViewBuilder
     private func authPanel(_ viewModel: LoginViewModel) -> some View {
         ViewThatFits(in: .horizontal) {
-            wideAuthContent(viewModel)
-            narrowAuthContent(viewModel)
+            HStack(spacing: Metrics.columnSpacing) {
+                formColumn(viewModel)
+                    .frame(width: Metrics.formWidth)
+                if let fastAuthViewModel {
+                    QRPanelView(viewModel: fastAuthViewModel)
+                        .frame(width: Metrics.qrWidth)
+                }
+            }
+
+            VStack(spacing: 32) {
+                formColumn(viewModel)
+                if let fastAuthViewModel {
+                    QRPanelView(viewModel: fastAuthViewModel)
+                }
+            }
+            .frame(maxWidth: Metrics.formWidth)
         }
         .padding(Metrics.panelPadding)
-        .frame(maxWidth: Metrics.contentWidth)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.regularMaterial)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.08), radius: 24, x: 0, y: 10)
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 8)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: appeared)
-        .animation(
-            reduceMotion ? nil : .smooth(duration: 0.2),
-            value: viewModel.flow.step
-        )
-        .animation(
-            reduceMotion ? nil : .smooth(duration: 0.2),
-            value: viewModel.flow.error
-        )
-    }
-
-    private func wideAuthContent(_ viewModel: LoginViewModel) -> some View {
-        HStack(alignment: .top, spacing: Metrics.columnSpacing) {
-            formColumn(viewModel)
-                .frame(width: Metrics.formWidth, alignment: .topLeading)
-
-            Divider()
-                .frame(minHeight: 368)
-
-            if let fastAuthViewModel {
-                QRPanelView(viewModel: fastAuthViewModel)
-                    .frame(width: Metrics.qrWidth, alignment: .top)
-            }
-        }
-    }
-
-    private func narrowAuthContent(_ viewModel: LoginViewModel) -> some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            formColumn(viewModel)
-
-            if fastAuthViewModel != nil {
-                Divider()
-            }
-
-            if let fastAuthViewModel {
-                QRPanelView(viewModel: fastAuthViewModel)
-            }
-        }
-        .frame(maxWidth: .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
     }
 
     // MARK: - Identifier-first Sign-in Form
 
     private func formColumn(_ viewModel: LoginViewModel) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-            Text("auth.login.title")
-                .font(.title3)
-                .fontWeight(.semibold)
+            HStack(spacing: 12) {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.tint)
+                    .font(.largeTitle)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "BarkFluff").font(.title.bold())
+                    Text("auth.login.subtitle").foregroundStyle(.secondary)
+                }
+            }
 
             VStack(alignment: .leading, spacing: Theme.Spacing.md) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -348,15 +273,13 @@ struct LoginView: View {
                 .disabled(viewModel.isLoading)
             }
 
-            Divider()
-
             HStack {
                 Button("auth.login.create_account") {
                     viewModel.goToRegister()
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
-                .font(.callout.weight(.medium))
+                .font(.callout)
 
                 Spacer()
 
@@ -364,7 +287,7 @@ struct LoginView: View {
                     viewModel.chooseServer()
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tint)
                 .font(.callout)
             }
         }
@@ -385,7 +308,7 @@ struct LoginView: View {
                     && (viewModel.flow.loginMode == .telegramLogin || challenge.factor == .telegram) {
             VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
                 Label("auth.login.telegram_waiting", systemImage: "paperplane.fill")
-                    .font(.callout.weight(.medium))
+                    .font(.callout)
                     .foregroundStyle(.primary)
                     .accessibilityElement(children: .combine)
 

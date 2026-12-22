@@ -24,10 +24,10 @@ struct SessionsView: View {
                         Spacer()
                     }
                     .padding(.vertical, 8)
-                } else if viewModel.sessions.isEmpty {
+                } else if viewModel.sessions.isEmpty && viewModel.errorMessage == nil {
                     Text("settings.sessions.empty")
                         .foregroundStyle(.secondary)
-                } else {
+                } else if !viewModel.sessions.isEmpty {
                     let currentSession = viewModel.sessions.first {
                         $0.deviceId.caseInsensitiveCompare(viewModel.currentDeviceId) == .orderedSame
                     }
@@ -43,10 +43,17 @@ struct SessionsView: View {
                         sessionRow(session, isCurrent: false)
                     }
                 }
+                if let error = viewModel.errorMessage {
+                    HStack {
+                        Text(error).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("common.retry") { Task { await viewModel.loadSessions() } }
+                    }
+                }
             } header: {
                 Text("settings.sessions.section")
             } footer: {
-                Text("settings.sessions.footer")
+                if !viewModel.sessions.isEmpty { Text("settings.sessions.footer") }
             }
 
             if viewModel.sessions.count > 1 {
@@ -58,17 +65,8 @@ struct SessionsView: View {
                     }
                 }
             }
-
-            if let error = viewModel.errorMessage {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.red)
-                        .font(.caption)
-                }
-            }
         }
         .formStyle(.grouped)
-        .padding()
         .task {
             await viewModel.loadSessions()
         }

@@ -44,11 +44,11 @@ struct PrivacySettingsView: View {
             if let error = viewModel.errorMessage {
                 Section {
                     HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        Text(error).foregroundStyle(.secondary)
+                        if viewModel.settings == nil {
+                            Spacer()
+                            Button("common.retry") { Task { await viewModel.load() } }
+                        }
                     }
                 }
             }
