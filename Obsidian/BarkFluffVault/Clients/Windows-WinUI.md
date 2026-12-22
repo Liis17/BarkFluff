@@ -11,6 +11,12 @@ BarkFluff.Client.WinUI содержит App, MainWindow, Pages и WinUI adapters
 
 В приложении используются Frame/Page и ViewLocator; локализованные строки загружаются из RU/EN ResourceDictionary при старте. Trim и AOT отключены в проекте: XAML-типы, gRPC/Protobuf и сериализация StoredSession используют runtime metadata/reflection.
 
+## Окно и варианты сборки
+
+`MainWindow` при первом запуске без сохранённой позиции ограничивает начальный размер окна входа до 880 × 720. При ширине контента менее 760 эффективных пикселей `MessengerPage` показывает либо список, либо переписку. Кнопка возврата в TitleBar закрывает открытый диалог переписки или возвращает к списку. В настройках при ширине окна менее 800 раздел выбирается из раскрывающегося списка. Диалоги наследуют тему открывшей их страницы.
+
+Цель `PrepareChannelIcons` в `Windows/BarkFluff.Client.WinUI/BarkFluff.Client.WinUI.csproj` выбирает канал по `BARKFLUFF_BRANCH` или текущей ветке Git. Для master и dev используются одноимённые наборы, для остальных веток и detached HEAD по умолчанию nightly. В MSIX идут PNG из `Assets/<канал>`, логотип приветствия и ICO из `Resources/Icons/<канал>.ico` для EXE, окна и трея. Локальная сборка подставляет пути в промежуточную копию манифеста. CI передаёт канал явно и сверяет хеши иконки и логотипа в MSIX.
+
 ## Запуск, нода и сохранение данных
 
 App.OnLaunched импортирует legacy DB при необходимости, инициализирует SQLite, тему, язык и сервисы, затем восстанавливает выбранную ноду и сессию. NodeConnectionService подключается к Beacon через GetServerInfo и сохраняет endpoint-конфигурацию; AuthenticationService поддерживает пароль/OTP, FastAuth QR, регистрацию и восстановление пароля. ClientMetadata задаёт одинаковые имя и версию клиента в gRPC metadata и показывает читаемую версию Windows.

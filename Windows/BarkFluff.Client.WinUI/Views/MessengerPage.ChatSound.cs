@@ -35,7 +35,8 @@ public sealed partial class MessengerPage
             return null;
 
         var sounds = Enum.GetValues<ChatNotificationSound>();
-        var choices = new ComboBox { Header = ResourceString("Messenger_ChatSound"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var choices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(choices, ResourceString("Messenger_ChatSound"));
         foreach (var sound in sounds)
             choices.Items.Add(ResourceString("Messenger_ChatSound" + sound));
         choices.SelectedIndex = Array.IndexOf(sounds, current);
