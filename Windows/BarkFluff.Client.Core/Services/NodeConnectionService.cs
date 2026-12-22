@@ -12,11 +12,14 @@ public sealed class NodeConnectionService : INodeConnectionService
     private readonly INodeAddressParser _addressParser;
     private readonly IClientSession _session;
 
-    public NodeConnectionService(WebApiClient webApi, INodeAddressParser addressParser, IClientSession session)
+    private readonly IApplicationDataStore _dataStore;
+
+    public NodeConnectionService(WebApiClient webApi, INodeAddressParser addressParser, IClientSession session, IApplicationDataStore dataStore)
     {
         _webApi = webApi;
         _addressParser = addressParser;
         _session = session;
+        _dataStore = dataStore;
     }
 
     public async Task<IReadOnlyList<PublicNode>> GetPublicNodesAsync(CancellationToken cancellationToken = default)
@@ -75,6 +78,7 @@ public sealed class NodeConnectionService : INodeConnectionService
 
     public bool RestoreConnection(NodeConnection connection)
     {
+        connection.ConnectionParameters.DeviceId = _dataStore.DeviceId.ToString();
         var initialized = _webApi.CreateAC(
             connection.ConnectionParameters,
             Environment.MachineName,

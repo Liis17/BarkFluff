@@ -49,6 +49,8 @@ public sealed class SelectNodeViewModelTests
     {
         public NodeConnection? Connection { get; private set; }
 
+        public Guid DeviceId { get; } = Guid.NewGuid();
+
         public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> HasSeenWelcomeAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task MarkWelcomeSeenAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

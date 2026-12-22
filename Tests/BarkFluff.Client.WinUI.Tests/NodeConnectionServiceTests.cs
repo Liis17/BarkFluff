@@ -20,10 +20,16 @@ public sealed class NodeConnectionServiceTests
     {
         await using var firstNode = await TestBeaconNode.StartAsync("First node");
         using var webApi = new BarkFluff.WebApi.Core.WebApi();
-        var service = new NodeConnectionService(webApi, new NodeAddressParser(), new TestClientSession());
+        var store = new TestApplicationDataStore();
+        var service = new NodeConnectionService(webApi, new NodeAddressParser(), new TestClientSession(), store);
 
         var firstResult = await service.ConnectAsync(firstNode.Address);
         Assert.True(firstResult.IsSuccess);
+        Assert.Equal(store.DeviceId.ToString(), firstResult.Connection!.ConnectionParameters.DeviceId);
+
+        var restored = NodeServiceConfiguration.From(firstResult.Connection).ToConnection();
+        Assert.True(service.RestoreConnection(restored));
+        Assert.Equal(store.DeviceId.ToString(), restored.ConnectionParameters.DeviceId);
 
         await firstNode.StopAsync();
 
