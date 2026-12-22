@@ -12,6 +12,8 @@ public sealed partial class SettingsDevicesPage : Page
     public SettingsDevicesViewModel ViewModel { get; private set; } = null!;
     protected override async void OnNavigatedTo(NavigationEventArgs e) { base.OnNavigatedTo(e); ViewModel = App.Services.GetRequiredService<SettingsDevicesViewModel>(); Bindings.Update(); await ViewModel.LoadAsync(); }
 
+    private Visibility HasDevice(DeviceSessionItem? device) => device is null ? Visibility.Collapsed : Visibility.Visible;
+
     private string ErrorText(string? key) => string.IsNullOrEmpty(key) ? "" : ResourceString(key);
 
     private async void OnRenameClick(object sender, RoutedEventArgs e)
@@ -25,7 +27,7 @@ public sealed partial class SettingsDevicesPage : Page
         };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Settings_Devices_RenameTitle"),
             Content = input,
             PrimaryButtonText = ResourceString("Common_Save"),
@@ -41,7 +43,7 @@ public sealed partial class SettingsDevicesPage : Page
         if (sender is not Button { CommandParameter: DeviceSessionItem item }) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = item.Name,
             Content = ResourceString("Settings_Devices_TerminateText"),
             PrimaryButtonText = ResourceString("Settings_Devices_Terminate"),
@@ -56,7 +58,7 @@ public sealed partial class SettingsDevicesPage : Page
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Settings_Devices_TerminateOthersTitle"),
             Content = ResourceString("Settings_Devices_TerminateOthersText"),
             PrimaryButtonText = ResourceString("Settings_Devices_TerminateOthers"),

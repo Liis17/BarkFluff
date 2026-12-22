@@ -7,7 +7,7 @@
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="False"
     PrimaryButtonText="{StaticResource Common_Next}">
-    <StackPanel MinWidth="320" Spacing="16">
+    <StackPanel Spacing="16">
         <TextBlock Style="{StaticResource MutedText}" Text="{StaticResource Settings_Account_PickImageHint}" />
         <Button x:Name="ChooseFileButton"
                 Click="OnChooseFileClick"
@@ -15,7 +15,7 @@
                 Style="{StaticResource SecondaryButton}" />
         <Image x:Name="Preview"
                MaxHeight="240"
-               HorizontalAlignment="Left"
+               HorizontalAlignment="Center"
                Stretch="Uniform"
                Visibility="Collapsed" />
     </StackPanel>

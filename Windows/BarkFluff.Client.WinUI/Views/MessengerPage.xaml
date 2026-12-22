@@ -498,11 +498,11 @@
         </Grid>
         <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.SecretChats.IsMainMessengerVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="336" />
+            <ColumnDefinition x:Name="ChatListColumn" Width="336" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Grid Margin="12,16,12,12">
+        <Grid x:Name="ChatSidebar" Margin="16,16,16,12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -686,7 +686,7 @@
             </Grid>
         </Grid>
 
-        <Grid Grid.Column="1" Margin="0,0,12,12" CornerRadius="12"
+        <Grid x:Name="Conversation" Grid.Column="1" Margin="0,0,12,12" CornerRadius="12"
               Background="{ThemeResource LayerFillColorDefaultBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -711,8 +711,8 @@
                         BorderThickness="0"
                         Command="{x:Bind ViewModel.OpenPeerProfileCommand}">
                     <StackPanel>
-                        <TextBlock FontSize="20"
-                                   FontWeight="SemiBold"
+                        <TextBlock FontSize="18" TextTrimming="CharacterEllipsis"
+                                   FontWeight="Bold"
                                    Text="{x:Bind ViewModel.SelectedChat.Title, Mode=OneWay}" />
                         <TextBlock Opacity=".7"
                                    Style="{StaticResource MutedText}"
@@ -734,27 +734,27 @@
                     </StackPanel>
                 </Button>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
-                    <Button AutomationProperties.Name="{StaticResource Calls_Start}"
+                    <Button Style="{StaticResource SubtleButtonStyle}" Padding="8" AutomationProperties.Name="{StaticResource Calls_Start}"
                             ToolTipService.ToolTip="{StaticResource Calls_Start}"
                             Command="{x:Bind ViewModel.StartAudioCallCommand}"
                             IsEnabled="{x:Bind ViewModel.CanStartAudioCall, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.ShowAudioCall, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <FontIcon FontSize="16" Glyph="&#xE717;" />
                     </Button>
-                    <Button AutomationProperties.Name="{StaticResource Calls_Video}"
+                    <Button Style="{StaticResource SubtleButtonStyle}" Padding="8" AutomationProperties.Name="{StaticResource Calls_Video}"
                             ToolTipService.ToolTip="{StaticResource Calls_Video}"
                             Command="{x:Bind ViewModel.StartVideoCallCommand}"
                             IsEnabled="{x:Bind ViewModel.CanStartAudioCall, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.ShowAudioCall, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <FontIcon FontSize="16" Glyph="&#xE714;" />
                     </Button>
-                    <Button Click="OnCreateSecretChat"
+                    <Button Style="{StaticResource SubtleButtonStyle}" Padding="8" Click="OnCreateSecretChat"
                             AutomationProperties.Name="{StaticResource Secret_Create}"
                             ToolTipService.ToolTip="{StaticResource Secret_Create}"
                             Visibility="{x:Bind ViewModel.SecretChats.IsAvailable, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <FontIcon Glyph="&#xE72E;" />
                     </Button>
-                    <Button AutomationProperties.Name="{StaticResource Messenger_ChatOptions}"
+                    <Button Style="{StaticResource SubtleButtonStyle}" Padding="8" AutomationProperties.Name="{StaticResource Messenger_ChatOptions}"
                             ToolTipService.ToolTip="{StaticResource Messenger_ChatOptions}">
                         <FontIcon FontSize="16" Glyph="&#xE712;" />
                         <Button.Flyout>
@@ -1059,8 +1059,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <Button Margin="0,0,8,0" VerticalAlignment="Bottom"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Margin="0,0,8,0" VerticalAlignment="Center"
                             Style="{StaticResource SubtleButtonStyle}" Click="OnAttachClick"
                             IsEnabled="{x:Bind CanBeginAttachmentInput(ViewModel.CanAddAttachments, ViewModel.AttachmentComposer.IsSending), Mode=OneWay}"
                             AutomationProperties.Name="{StaticResource Messenger_AttachmentAdd}"
@@ -1075,7 +1075,7 @@
                         <Button.Flyout>
                             <Flyout x:Name="StickerFlyout" Placement="Top"
                                     Opened="OnStickerFlyoutOpened" Closed="OnStickerFlyoutClosed">
-                                <Grid Width="320" RowSpacing="8">
+                                <Grid MaxWidth="320" RowSpacing="8">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -1140,7 +1140,7 @@
                         </Button.Flyout>
                     </Button>
                 </StackPanel>
-                <TextBox x:Name="ComposerBox" Grid.Column="1" MinHeight="42"
+                <TextBox x:Name="ComposerBox" Grid.Column="1" MinHeight="40" Padding="12,8"
                          PlaceholderText="{StaticResource Messenger_Compose}" MaxHeight="120"
                          AcceptsReturn="True"
                          Paste="OnComposerPaste"
@@ -1151,7 +1151,7 @@
                          behaviors:SendOnEnterBehavior.Command="{x:Bind ViewModel.SendCommand}" />
                 <Button Grid.Column="2"
                         Margin="8,0,0,0"
-                        VerticalAlignment="Bottom"
+                        VerticalAlignment="Center"
                         Command="{x:Bind ViewModel.SendCommand}"
                         Visibility="{x:Bind ViewModel.ShowComposerSend, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
                         IsEnabled="{x:Bind ViewModel.SelectedChat.CanSend, Mode=OneWay}"
@@ -1160,7 +1160,7 @@
                         Style="{StaticResource AccentButtonStyle}">
                     <FontIcon Glyph="&#xE724;" />
                 </Button>
-                <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Bottom"
+                <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"
                         Command="{x:Bind ViewModel.RecordVoiceCommand}"
                         Visibility="{x:Bind ViewModel.ShowVoiceMicrophone, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
                         AutomationProperties.Name="{StaticResource Messenger_VoiceRecord}"
@@ -1183,70 +1183,74 @@
               Background="{StaticResource MessengerModalScrimBrush}"
               Canvas.ZIndex="12"
               Visibility="{x:Bind ViewModel.IsForwardVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Width="400"
-                    HorizontalAlignment="Center"
+            <Border Margin="16" MaxWidth="400"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
-                    Padding="20"
-                    Style="{StaticResource OnboardingCard}">
-                <StackPanel>
-                    <TextBlock FontSize="20"
-                               FontWeight="SemiBold"
-                               Text="{StaticResource Messenger_ForwardTitle}" />
-                    <ScrollViewer Margin="0,12,0,0" MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.ForwardTargets}">
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ForwardTargetViewModel">
-                                    <Button Margin="0,0,0,4"
-                                            Padding="8"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
-                                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                                            BorderThickness="0"
-                                            Command="{x:Bind Owner.ToggleForwardTargetCommand}"
-                                            CommandParameter="{x:Bind}"
-                                            CornerRadius="6">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <PersonPicture Width="32"
-                                                           Height="32"
-                                                           Margin="0,0,10,0"
-                                                           DisplayName="{x:Bind Title}" />
-                                            <TextBlock Grid.Column="1"
-                                                       VerticalAlignment="Center"
-                                                       Text="{x:Bind Title}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <FontIcon Grid.Column="2"
-                                                      FontSize="14"
-                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                      Glyph="&#xE73E;"
-                                                      Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
+                    Padding="24" CornerRadius="12"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock FontSize="20" TextWrapping="Wrap"
+                                       FontWeight="SemiBold"
+                                       Text="{StaticResource Messenger_ForwardTitle}" />
+                            <ScrollViewer Margin="0,12,0,0" MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.ForwardTargets}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ForwardTargetViewModel">
+                                            <Button Margin="0,0,0,4"
+                                                    Padding="8"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                                    BorderThickness="0"
+                                                    Command="{x:Bind Owner.ToggleForwardTargetCommand}"
+                                                    CommandParameter="{x:Bind}"
+                                                    CornerRadius="6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <PersonPicture Width="32"
+                                                                   Height="32"
+                                                                   Margin="0,0,10,0"
+                                                                   DisplayName="{x:Bind Title}" />
+                                                    <TextBlock Grid.Column="1"
+                                                               VerticalAlignment="Center"
+                                                               Text="{x:Bind Title}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <FontIcon Grid.Column="2"
+                                                              FontSize="14"
+                                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                              Glyph="&#xE73E;"
+                                                              Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
+                            <TextBox Margin="0,12,0,0"
+                                     PlaceholderText="{StaticResource Messenger_ForwardComment}"
+                                     Text="{x:Bind ViewModel.ForwardComment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       FontSize="12"
+                                       Opacity=".75"
+                                       Text="{x:Bind ViewModel.ForwardSelectionSummary, Mode=OneWay}" />
+                        </StackPanel>
                     </ScrollViewer>
-                    <TextBox Margin="0,12,0,0"
-                             PlaceholderText="{StaticResource Messenger_ForwardComment}"
-                             Text="{x:Bind ViewModel.ForwardComment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Margin="0,10,0,0"
-                               FontSize="12"
-                               Opacity=".75"
-                               Text="{x:Bind ViewModel.ForwardSelectionSummary, Mode=OneWay}" />
-                    <StackPanel Margin="0,16,0,0" Orientation="Horizontal">
-                        <Button Command="{x:Bind ViewModel.SubmitForwardCommand}"
+                    <Grid Grid.Row="1" Margin="0,24,0,0" ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.SubmitForwardCommand}"
                                 Content="{StaticResource Messenger_ForwardSend}"
                                 IsEnabled="{x:Bind ViewModel.CanSubmitForward, Mode=OneWay}"
                                 Style="{StaticResource AccentButtonStyle}" />
-                        <Button Margin="8,0,0,0"
+                        <Button Grid.Column="1" HorizontalAlignment="Stretch"
                                 Command="{x:Bind ViewModel.CancelForwardCommand}"
                                 Content="{StaticResource Messenger_Cancel}" />
-                    </StackPanel>
-                </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
 
@@ -1254,28 +1258,32 @@
               Background="{StaticResource MessengerModalScrimBrush}"
               Canvas.ZIndex="11"
               Visibility="{x:Bind ViewModel.IsDeleteConfirmVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Width="360"
-                    HorizontalAlignment="Center"
+            <Border Margin="16" MaxWidth="360"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
-                    Padding="20"
-                    Style="{StaticResource OnboardingCard}">
-                <StackPanel>
-                    <TextBlock FontSize="20"
-                               FontWeight="SemiBold"
-                               Text="{StaticResource Messenger_DeleteConfirmTitle}" />
-                    <TextBlock Margin="0,8,0,0"
-                               Opacity=".75"
-                               Text="{StaticResource Messenger_DeleteConfirmText}"
-                               TextWrapping="Wrap" />
-                    <StackPanel Margin="0,20,0,0" Orientation="Horizontal">
-                        <Button Command="{x:Bind ViewModel.ConfirmDeleteMessageCommand}"
+                    Padding="24" CornerRadius="12"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock FontSize="20" TextWrapping="Wrap"
+                                       FontWeight="SemiBold"
+                                       Text="{StaticResource Messenger_DeleteConfirmTitle}" />
+                            <TextBlock Margin="0,8,0,0"
+                                       Opacity=".75"
+                                       Text="{StaticResource Messenger_DeleteConfirmText}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid Grid.Row="1" Margin="0,24,0,0" ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.ConfirmDeleteMessageCommand}"
                                 Content="{StaticResource Messenger_Delete}"
                                 Style="{StaticResource DangerButton}" />
-                        <Button Margin="8,0,0,0"
+                        <Button Grid.Column="1" HorizontalAlignment="Stretch"
                                 Command="{x:Bind ViewModel.CancelDeleteMessageCommand}"
                                 Content="{StaticResource Messenger_Cancel}" />
-                    </StackPanel>
-                </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
 
@@ -1283,36 +1291,40 @@
               Background="{StaticResource MessengerModalScrimBrush}"
               Canvas.ZIndex="10"
               Visibility="{x:Bind ViewModel.IsPrivateUnlockVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Width="360"
-                    HorizontalAlignment="Center"
+            <Border Margin="16" MaxWidth="360"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
-                    Padding="20"
-                    Style="{StaticResource OnboardingCard}">
-                <StackPanel>
-                    <TextBlock FontSize="20"
-                               FontWeight="SemiBold"
-                               Text="{StaticResource Messenger_PrivateUnlockTitle}" />
-                    <TextBlock Margin="0,8,0,16"
-                               Opacity=".75"
-                               Text="{StaticResource Messenger_PrivateUnlockHint}"
-                               TextWrapping="Wrap" />
-                    <PasswordBox Password="{x:Bind ViewModel.PrivatePassphrase, Mode=TwoWay}"
-                                 PasswordRevealMode="Peek"
-                                 PlaceholderText="{StaticResource Messenger_PrivatePassphrase}" />
-                    <TextBlock Margin="0,10,0,0"
-                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                               Text="{x:Bind ViewModel.PrivateUnlockError, Mode=OneWay}"
-                               TextWrapping="Wrap"
-                               Visibility="{x:Bind ViewModel.PrivateUnlockError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
-                    <StackPanel Margin="0,20,0,0" Orientation="Horizontal">
-                        <Button Command="{x:Bind ViewModel.UnlockPrivateChatCommand}"
+                    Padding="24" CornerRadius="12"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock FontSize="20" TextWrapping="Wrap"
+                                       FontWeight="SemiBold"
+                                       Text="{StaticResource Messenger_PrivateUnlockTitle}" />
+                            <TextBlock Margin="0,8,0,16"
+                                       Opacity=".75"
+                                       Text="{StaticResource Messenger_PrivateUnlockHint}"
+                                       TextWrapping="Wrap" />
+                            <PasswordBox Password="{x:Bind ViewModel.PrivatePassphrase, Mode=TwoWay}"
+                                         PasswordRevealMode="Peek"
+                                         PlaceholderText="{StaticResource Messenger_PrivatePassphrase}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                       Text="{x:Bind ViewModel.PrivateUnlockError, Mode=OneWay}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{x:Bind ViewModel.PrivateUnlockError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid Grid.Row="1" Margin="0,24,0,0" ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.UnlockPrivateChatCommand}"
                                 Content="{StaticResource Messenger_PrivateUnlock}"
                                 Style="{StaticResource AccentButtonStyle}" />
-                        <Button Margin="8,0,0,0"
+                        <Button Grid.Column="1" HorizontalAlignment="Stretch"
                                 Command="{x:Bind ViewModel.CancelPrivateUnlockCommand}"
                                 Content="{StaticResource Messenger_PrivateCancel}" />
-                    </StackPanel>
-                </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
 
@@ -1324,12 +1336,12 @@
               Background="{StaticResource MessengerModalScrimBrush}"
               Canvas.ZIndex="13"
               Visibility="{x:Bind ViewModel.IsProfileVisible, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <Border Width="560"
+            <Border MaxWidth="560" Margin="16"
                     MaxHeight="680"
-                    HorizontalAlignment="Center"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
                     Padding="24"
-                    Style="{StaticResource OnboardingCard}">
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" CornerRadius="12">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -1350,7 +1362,7 @@
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <ProgressRing Margin="0,0,0,12"
-                                          HorizontalAlignment="Left"
+                                          HorizontalAlignment="Center"
                                           IsActive="True"
                                           Visibility="{x:Bind ViewModel.Profile.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
@@ -1362,19 +1374,19 @@
 
                             <PersonPicture Width="96"
                                            Height="96"
-                                           HorizontalAlignment="Left"
+                                           HorizontalAlignment="Center"
                                            DisplayName="{x:Bind ViewModel.Profile.DisplayName, Mode=OneWay}"
                                            ProfilePicture="{x:Bind ViewModel.Profile.AvatarUrl, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}}" />
-                            <TextBlock Margin="0,18,0,0"
+                            <TextBlock TextAlignment="Center" Margin="0,16,0,0"
                                        FontSize="24"
                                        FontWeight="SemiBold"
                                        Text="{x:Bind ViewModel.Profile.DisplayName, Mode=OneWay}"
                                        TextWrapping="Wrap" />
-                            <TextBlock Margin="0,4,0,0"
+                            <TextBlock TextAlignment="Center" Margin="0,4,0,0"
                                        Style="{StaticResource MutedText}"
                                        Text="{x:Bind ViewModel.Profile.Username, Mode=OneWay}"
                                        Visibility="{x:Bind ViewModel.Profile.Username, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
-                            <TextBlock Margin="0,4,0,0"
+                            <TextBlock TextAlignment="Center" Margin="0,4,0,0"
                                        Style="{StaticResource MutedText}"
                                        Text="{x:Bind ViewModel.Profile.PresenceLabel, Mode=OneWay}"
                                        Visibility="{x:Bind ViewModel.Profile.PresenceLabel, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
@@ -1382,7 +1394,7 @@
                             <!--  Почту сервер отдаёт только для собственного профиля — пустая строка прячет блок целиком.  -->
                             <StackPanel Margin="0,20,0,0" Visibility="{x:Bind ViewModel.Profile.Email, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
                                 <TextBlock Style="{StaticResource SectionTitle}" Text="{StaticResource Profile_Email}" />
-                                <TextBlock Margin="0,4,0,0" Text="{x:Bind ViewModel.Profile.Email, Mode=OneWay}" />
+                                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Text="{x:Bind ViewModel.Profile.Email, Mode=OneWay}" />
                             </StackPanel>
 
                             <StackPanel Margin="0,16,0,0" Visibility="{x:Bind ViewModel.Profile.Description, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
@@ -1406,28 +1418,28 @@
                                     бы с автоматическим снятием отметки у соседей). Запись индекса — через
                                     Checked в code-behind, чтение — OneWay через конвертер.
                                 -->
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <RadioButton Content="{StaticResource Profile_TabPhotos}"
+                                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <RadioButton Grid.Row="0" Grid.Column="0" MinWidth="0" Content="{StaticResource Profile_TabPhotos}"
                                                  Checked="OnProfileAttachmentTabChecked"
                                                  GroupName="ProfileAttachmentTabs"
                                                  IsChecked="{x:Bind ViewModel.Profile.SelectedAttachmentTabIndex, Mode=OneWay, Converter={StaticResource IntEqualsToBoolConverter}, ConverterParameter=0}"
                                                  Tag="0" />
-                                    <RadioButton Content="{StaticResource Profile_TabVideos}"
+                                    <RadioButton Grid.Row="0" Grid.Column="1" MinWidth="0" Content="{StaticResource Profile_TabVideos}"
                                                  Checked="OnProfileAttachmentTabChecked"
                                                  GroupName="ProfileAttachmentTabs"
                                                  IsChecked="{x:Bind ViewModel.Profile.SelectedAttachmentTabIndex, Mode=OneWay, Converter={StaticResource IntEqualsToBoolConverter}, ConverterParameter=1}"
                                                  Tag="1" />
-                                    <RadioButton Content="{StaticResource Profile_TabFiles}"
+                                    <RadioButton Grid.Row="1" Grid.Column="0" MinWidth="0" Content="{StaticResource Profile_TabFiles}"
                                                  Checked="OnProfileAttachmentTabChecked"
                                                  GroupName="ProfileAttachmentTabs"
                                                  IsChecked="{x:Bind ViewModel.Profile.SelectedAttachmentTabIndex, Mode=OneWay, Converter={StaticResource IntEqualsToBoolConverter}, ConverterParameter=2}"
                                                  Tag="2" />
-                                    <RadioButton Content="{StaticResource Profile_TabVoice}"
+                                    <RadioButton Grid.Row="1" Grid.Column="1" MinWidth="0" Content="{StaticResource Profile_TabVoice}"
                                                  Checked="OnProfileAttachmentTabChecked"
                                                  GroupName="ProfileAttachmentTabs"
                                                  IsChecked="{x:Bind ViewModel.Profile.SelectedAttachmentTabIndex, Mode=OneWay, Converter={StaticResource IntEqualsToBoolConverter}, ConverterParameter=3}"
                                                  Tag="3" />
-                                </StackPanel>
+                                </Grid>
 
                                 <!--  Фото  -->
                                 <StackPanel Margin="0,12,0,0" Visibility="{x:Bind ViewModel.Profile.SelectedAttachmentTabIndex, Mode=OneWay, Converter={StaticResource IntEqualsToVisibilityConverter}, ConverterParameter=0}">
@@ -1524,22 +1536,24 @@
                 <Button x:Name="SecretChatsBackButton" Click="OnCloseSecretChats" Content="{StaticResource Secret_Back}" />
                 <TextBlock VerticalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="{StaticResource Secret_Title}" />
             </StackPanel>
-            <Grid Grid.Row="1" RowDefinitions="Auto,*">
-                <ItemsControl ItemsSource="{x:Bind ViewModel.SecretChats.Invites}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SecretInviteRow">
-                            <StackPanel Margin="0,0,0,8" Spacing="4">
-                                <TextBlock Text="{StaticResource Secret_Invitation}" />
-                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
-                                <TextBlock Text="{x:Bind DevicePrefix}" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="{StaticResource Secret_Accept}" Tag="{x:Bind}" Click="OnAcceptSecretInvite" />
-                                    <Button Content="{StaticResource Secret_Reject}" Tag="{x:Bind}" Click="OnRejectSecretInvite" />
+            <Grid x:Name="SecretSidebar" Grid.Row="1" RowDefinitions="Auto,*">
+                <ScrollViewer MaxHeight="180">
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.SecretChats.Invites}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SecretInviteRow">
+                                <StackPanel Margin="0,0,0,8" Spacing="4">
+                                    <TextBlock Text="{StaticResource Secret_Invitation}" />
+                                    <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind DevicePrefix}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="{StaticResource Secret_Accept}" Tag="{x:Bind}" Click="OnAcceptSecretInvite" />
+                                        <Button Content="{StaticResource Secret_Reject}" Tag="{x:Bind}" Click="OnRejectSecretInvite" />
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
                 <ListView Grid.Row="1" ItemsSource="{x:Bind ViewModel.SecretChats.Chats}"
                           IsItemClickEnabled="True" SelectionMode="None" ItemClick="OnSecretChatItemClick"
                           AutomationProperties.Name="{StaticResource Secret_Title}">
@@ -1552,10 +1566,10 @@
             </Grid>
             <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8"
                   Visibility="{x:Bind ViewModel.SecretChats.HasChat, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <TextBlock Text="{x:Bind ViewModel.SecretChats.SelectedChat.Title, Mode=OneWay}" VerticalAlignment="Center" />
-                    <Button Content="{StaticResource Secret_Forget}" Click="OnForgetSecretChat" />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Text="{x:Bind ViewModel.SecretChats.SelectedChat.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="{StaticResource Secret_Forget}" Click="OnForgetSecretChat" />
+                </Grid>
                 <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.SecretChats.Status, Mode=OneWay}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" />
                 <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.SecretChats.Messages, Mode=OneWay}"
@@ -1572,7 +1586,7 @@
                     </ListView.ItemTemplate>
                 </ListView>
             </Grid>
-            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="8">
+            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
                 <TextBlock Text="{x:Bind ViewModel.SecretChats.Error, Mode=OneWay}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"

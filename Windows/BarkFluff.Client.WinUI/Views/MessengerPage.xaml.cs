@@ -24,6 +24,24 @@ public sealed partial class MessengerPage : Page
 
     public MessengerViewModel ViewModel { get; private set; } = null!;
 
+    internal bool UpdateLayoutForWidth(double width)
+    {
+        var compact = width < 760;
+        var selected = ViewModel.HasSelectedChat;
+        ChatSidebar.Visibility = compact && selected ? Visibility.Collapsed : Visibility.Visible;
+        Conversation.Visibility = compact && !selected ? Visibility.Collapsed : Visibility.Visible;
+        ChatListColumn.Width = compact ? new GridLength(0) : new GridLength(336);
+        Grid.SetColumnSpan(ChatSidebar, compact ? 2 : 1);
+        Conversation.Margin = compact ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 12, 12);
+
+        var secret = ViewModel.SecretChats;
+        SecretChatsOverlay.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 280);
+        SecretChatsOverlay.ColumnSpacing = compact ? 0 : 16;
+        SecretSidebar.Visibility = compact && secret.HasChat ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(SecretSidebar, compact ? 2 : 1);
+        return compact && (secret.IsOpen ? secret.HasChat : selected);
+    }
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

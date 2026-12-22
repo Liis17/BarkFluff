@@ -1182,6 +1182,7 @@ jobs:
             '-p:Platform=x64'
             '-p:PublishProfile='
             '-p:PublishAppxPackage=true'
+            "-p:BARKFLUFF_BRANCH=$env:ASSET_DIRECTORY"
             '-p:AppxBundle=Never'
             '-p:GenerateAppInstallerFile=false'
             '-p:GenerateTemporaryStoreCertificate=false'
@@ -1233,6 +1234,21 @@ jobs:
                   [string]$candidateIdentity.Name -eq $env:EXPECTED_IDENTITY) {
                 if ($null -eq $candidatePackage.GetEntry('barkfluff_signal_shim.dll')) {
                   throw 'В MSIX отсутствует barkfluff_signal_shim.dll'
+                }
+                $icons = @{
+                  'Resources/Icons/barkfluff.ico' = "Resources/Icons/$env:ASSET_DIRECTORY.ico"
+                  'Resources/Icons/WelcomeLogo.png' = "Assets/$env:ASSET_DIRECTORY/StoreLogo.scale-400.png"
+                }
+                foreach ($path in $icons.Keys) {
+                  $source = Join-Path (Split-Path $projectPath) $icons[$path]
+                  $stream = $candidatePackage.GetEntry($path).Open()
+                  try {
+                    if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+                      throw "Иконка $path в MSIX не соответствует $source"
+                    }
+                  } finally {
+                    $stream.Dispose()
+                  }
                 }
                 $msix = $candidate
                 $manifestText = $candidateManifestText
