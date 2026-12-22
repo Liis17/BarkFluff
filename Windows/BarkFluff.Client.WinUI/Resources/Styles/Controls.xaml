@@ -87,6 +87,11 @@
         <Setter Property="Padding" Value="10,5" />
     </Style>
 
+    <Style x:Key="SettingsPageBody" TargetType="StackPanel">
+        <Setter Property="Padding" Value="24,24,24,32" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
     <!--
         Группа настроек: карточка без собственных отступов, потому что каждая SettingsRow
         приносит свои. Padding 4 не даёт строкам упереться в скруглённые углы карточки.

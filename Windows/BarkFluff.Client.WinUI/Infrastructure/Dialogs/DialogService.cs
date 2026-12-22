@@ -34,6 +34,7 @@ public sealed class DialogService : IDialogService
         var dialog = new ContentDialog
         {
             XamlRoot = _xamlRoot,
+            RequestedTheme = (_xamlRoot.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             Title = title,
             Content = content,
             CloseButtonText = _localization.GetString(closeTextKey)

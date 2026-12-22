@@ -63,7 +63,7 @@ public sealed partial class MessengerPage
 
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Messenger_ChatSound"),
             Content = content,
             PrimaryButtonText = ResourceString("Common_Save"),

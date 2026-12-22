@@ -4,10 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:BarkFluff.Client.WinUI.Views.Controls"
     xmlns:models="using:BarkFluff.Client.Core.ViewModels.Settings">
-    <ScrollViewer>
-        <StackPanel Margin="32,24,32,40"
-                    MaxWidth="720"
-                    HorizontalAlignment="Stretch">
+    <ScrollViewer MaxWidth="768" HorizontalContentAlignment="Stretch">
+        <StackPanel Style="{StaticResource SettingsPageBody}">
             <TextBlock Margin="0,0,0,20"
                        Style="{StaticResource OnboardingTitle}"
                        Text="{StaticResource Settings_Devices_Title}" />
@@ -17,7 +15,7 @@
                        Text="{x:Bind ErrorText(ViewModel.ErrorMessage), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.ErrorMessage, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
             <TextBlock Style="{StaticResource SettingsGroupTitle}" Text="{StaticResource Settings_Devices_ThisDevice}" />
-            <Border Style="{StaticResource SettingsHeroCard}" Visibility="{x:Bind ViewModel.CurrentDevice.Name, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+            <Border Style="{StaticResource SettingsHeroCard}" Visibility="{x:Bind HasDevice(ViewModel.CurrentDevice), Mode=OneWay}">
                 <controls:SettingsRow Glyph="&#xE770;"
                                       Description="{x:Bind ViewModel.CurrentDevice.Details, Mode=OneWay}"
                                       Header="{x:Bind ViewModel.CurrentDevice.Name, Mode=OneWay}">

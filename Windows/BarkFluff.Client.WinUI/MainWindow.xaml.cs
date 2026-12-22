@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        ContentFrame.SizeChanged += (_, _) => UpdateTitleBar();
 
         // WinUI-версия H.NotifyIcon не даёт событий клика, только команды.
         TrayIcon.DoubleClickCommand = new RelayCommand(ShowFromTray);
@@ -73,6 +74,13 @@ public sealed partial class MainWindow : Window
         var settings = _viewModel.Settings;
         var width = settings.RememberWindowSize ? settings.WindowWidth : WindowPreferences.DefaultWidth;
         var height = settings.RememberWindowSize ? settings.WindowHeight : WindowPreferences.DefaultHeight;
+
+        if (_viewModel.CurrentViewModel is not MessengerViewModel &&
+            (!settings.RememberWindowSize || settings.WindowPositionX is null))
+        {
+            width = Math.Min(width, 880);
+            height = Math.Min(height, 720);
+        }
 
         if (settings.RememberWindowSize && settings.WindowPositionX is int x && settings.WindowPositionY is int y)
         {
@@ -175,11 +183,11 @@ public sealed partial class MainWindow : Window
 
         // Бургер появляется только после входа: экранам онбординга он ни к чему.
         RootNavigation.IsPaneVisible = viewModel is MessengerViewModel;
-        AppTitleBar.IsPaneToggleButtonVisible = viewModel is MessengerViewModel;
         ContentFrame.Navigate(pageType, viewModel, new EntranceNavigationTransitionInfo());
         // Онбординг — линейная цепочка, «назад» в ней не нужно, а стек от неё мешал бы
         // возврату с профиля к мессенджеру.
         ContentFrame.BackStack.Clear();
+        UpdateTitleBar();
     }
 
     /// <summary>
@@ -201,11 +209,38 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private MessengerViewModel? _activeMessenger;
+
     private void OnContentFrameNavigated(object sender, NavigationEventArgs eventArgs)
     {
-        RootNavigation.IsBackEnabled = ContentFrame.CanGoBack;
-        AppTitleBar.IsBackButtonEnabled = ContentFrame.CanGoBack;
+        if (_activeMessenger is not null)
+        {
+            _activeMessenger.PropertyChanged -= OnChatNavigationChanged;
+            _activeMessenger.SecretChats.PropertyChanged -= OnChatNavigationChanged;
+        }
+        _activeMessenger = eventArgs.Parameter as MessengerViewModel ?? (ContentFrame.Content as MessengerPage)?.ViewModel;
+        if (_activeMessenger is not null)
+        {
+            _activeMessenger.PropertyChanged += OnChatNavigationChanged;
+            _activeMessenger.SecretChats.PropertyChanged += OnChatNavigationChanged;
+        }
+        UpdateTitleBar();
         UpdateNotificationWindowState();
+    }
+
+    private void OnChatNavigationChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(MessengerViewModel.SelectedChat) or nameof(SecretChatsViewModel.IsOpen))
+            UpdateTitleBar();
+    }
+
+    private void UpdateTitleBar()
+    {
+        var chatBack = ContentFrame.Content is MessengerPage { ViewModel: not null } page &&
+                       page.UpdateLayoutForWidth(ContentFrame.ActualWidth);
+        RootNavigation.IsBackEnabled = ContentFrame.CanGoBack;
+        AppTitleBar.IsBackButtonVisible = AppTitleBar.IsBackButtonEnabled = ContentFrame.CanGoBack || chatBack;
+        AppTitleBar.IsPaneToggleButtonVisible = ContentFrame.Content is MessengerPage && !chatBack;
     }
 
     private void OnTitleBarBackRequested(TitleBar sender, object args)
@@ -213,6 +248,15 @@ public sealed partial class MainWindow : Window
         if (ContentFrame.CanGoBack)
         {
             ContentFrame.GoBack();
+        }
+        else if (_activeMessenger is { } messenger && ContentFrame.ActualWidth < 760)
+        {
+            if (messenger.IsProfileVisible) messenger.CloseProfileCommand.Execute(null);
+            else if (messenger.IsForwardVisible) messenger.CancelForwardCommand.Execute(null);
+            else if (messenger.IsDeleteConfirmVisible) messenger.CancelDeleteMessageCommand.Execute(null);
+            else if (messenger.IsPrivateUnlockVisible) messenger.CancelPrivateUnlockCommand.Execute(null);
+            else if (messenger.SecretChats.IsOpen) messenger.SecretChats.SelectedChat = null;
+            else messenger.SelectedChat = null;
         }
     }
 
