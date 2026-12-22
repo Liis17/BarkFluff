@@ -37,7 +37,7 @@ struct EditChatFolderView: View {
             }
 
             Section("settings.chat_folders.icon.section") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
                     ForEach(folderIcons, id: \.self) { emoji in
                         Button {
                             viewModel.icon = (viewModel.icon == emoji) ? "" : emoji
@@ -48,10 +48,6 @@ struct EditChatFolderView: View {
                                 .background(
                                     RoundedRectangle(cornerRadius: 10)
                                         .fill(viewModel.icon == emoji ? Color.accentColor.opacity(0.2) : Color.clear)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(viewModel.icon == emoji ? Color.accentColor : Color.gray.opacity(0.2), lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)

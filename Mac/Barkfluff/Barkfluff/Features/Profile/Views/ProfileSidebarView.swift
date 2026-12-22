@@ -23,15 +23,7 @@ struct ProfileSidebarView: View {
 
             // Секция 2: Категории настроек
             Section("profile.sidebar.settings") {
-                ForEach(SettingsCategory.allCases) { category in
-                    Label {
-                        Text(category.title)
-                    } icon: {
-                        Image(systemName: category.icon)
-                            .foregroundStyle(category.iconColor)
-                    }
-                    .tag(category)
-                }
+                SettingsRows()
             }
         }
         .listStyle(.sidebar)

@@ -39,7 +39,7 @@ struct CompletionStepView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Краткая информация о созданном аккаунте в glass-контейнере
+            // Краткая информация о созданном аккаунте в контейнере
             VStack(spacing: Theme.Spacing.md) {
                 infoRow(icon: "person.fill", label: "auth.register.step.completion.row.name", value: "\(data.firstName) \(data.lastName)")
                 infoRow(icon: "at", label: "auth.register.step.completion.row.username", value: data.username)
@@ -55,8 +55,8 @@ struct CompletionStepView: View {
             }
             .padding(Theme.Spacing.lg)
             .frame(maxWidth: 280)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
-            .padding(Theme.Spacing.md) // Отступ для тени glass
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+            .padding(Theme.Spacing.md)
 
             // Кнопка продолжения
             Button(action: onComplete) {

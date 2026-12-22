@@ -8,6 +8,7 @@
 
 | Файл / область | Точка входа и назначение |
 |---|---|
+| Mac/Barkfluff/Packaging/build.sh | Выбор иконки приложения из Resources по ветке сборки и запуск xcodebuild |
 | Mac/Barkfluff/Barkfluff/App/BarkfluffApp.swift | @main; создаёт coordinator/container, регистрирует WindowGroup и Settings |
 | Mac/Barkfluff/Barkfluff/App/DI/DependencyContainer.swift | Composition root; сетевые репозитории, сервисы, токены, DB и кеши |
 | Mac/Barkfluff/Barkfluff/Navigation/AppCoordinator.swift | loading/authentication/main state, connection gate, logout |
@@ -23,7 +24,7 @@
 | Mac/Barkfluff/Barkfluff/Features/Conversation/Views/MessageBubbleView.swift | Markdown, attachments, context menu |
 | Mac/Barkfluff/Barkfluff/Features/Call/Views/CallOverlayView.swift | Плавающий звонковый оверлей |
 | Mac/Barkfluff/Barkfluff/Features/Profile/ | ProfileEditViewModel и редактирование профиля |
-| Mac/Barkfluff/Barkfluff/Features/Settings/ | SettingsCategoryView, token security, privacy, personalization, cache/cloud |
+| Mac/Barkfluff/Barkfluff/Features/Settings/ | SettingsRows, SettingsCategoryView, token security, privacy, personalization, cache/cloud |
 | Mac/Barkfluff/Barkfluff/App/Notifications/NotificationService.swift | Локальные системные уведомления из UpdatesService stream |
 | Mac/Barkfluff/Barkfluff/DesignSystem/Components/ImageCropperView.swift | AppKit NSImage cropper для аватара и постера |
 | Mac/Barkfluff/Barkfluff/Entitlements/Barkfluff.entitlements | Sandbox; network.client/network.server, камера, микрофон, Files/Downloads |

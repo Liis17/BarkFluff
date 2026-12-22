@@ -34,7 +34,7 @@ BarkfluffApp создаёт DependencyContainer и AppCoordinator. Coordinator �
 - Beacon может объявить отдельный files_media_endpoint. ConnectionManager.rewriteHost подменяет только origin файловых URL; репозитории сообщений, пользователей, обновлений, стикеров и файлов должны применять его ко всем URL-файлам из ответа сервиса.
 - В клиенте нет реализации E2E-шифрования/secret chat или проверки собственного certificate pin. Транспортная защита — конфигурация gRPC TLS; она не заменяет E2E.
 - Тип хранения токенов выбирается в Settings → Безопасность. Начальное значение — UserDefaults; доступны Keychain и Keychain+iCloud. При переключении клиент переносит экспортированные данные, очищает старое хранилище (сохраняя device ID) и требует перезапуска. Keychain использует after-first-unlock доступ. Локальной блокировки приложения PIN/Face ID/Touch ID нет. GRDB открывает обычный SQLite DatabasePool без SQLCipher.
-- Переключатель серверной 2FA показан, но `enable2FA` и `disable2FA` пока TODO в SettingsViewModel на macOS и iOS; переключатель сейчас не включает серверную защиту.
+- Переключатель серверной 2FA показан, но `enable2FA` и `disable2FA` пока TODO в SettingsViewModel на macOS и iOS; переключатель сейчас не включает серверную защиту. ChangePasswordSheet тоже остаётся заглушкой, кнопка сохранения только закрывает окно.
 - PrivacySettingsViewModel оптимистично меняет отображаемые настройки и откатывает их при ошибке сохранения на сервере.
 - Logout сначала вызывает серверный Identity.Logout; при ошибке локальные данные остаются. После успеха AuthService вызывает purgeAll, который удаляет токены, device_id и сохранённый адрес сервера. DependencyContainer.reset очищает базы и кеши, сбрасывает тему, персонализацию и язык. Поэтому текущий код возвращает к выбору сервера. Force logout выполняет тот же локальный wipe без серверного вызова; удалённая сессия остаётся до её истечения или отзыва на сервере. Настройка типа token storage сохраняется.
 
@@ -50,7 +50,7 @@ BarkfluffApp создаёт DependencyContainer и AppCoordinator. Coordinator �
 
 ## UI и функции macOS
 
-- RootView показывает MainSplitView с боковым списком чатов и detail-панелью. Вкладка профиля открывает общие настройки или последнюю выбранную категорию.
+- RootView показывает MainSplitView с боковым списком чатов и detail-панелью. Вкладка профиля открывает общие настройки или последнюю выбранную категорию. Окно Settings и вкладка профиля используют один список SettingsRows и общий SettingsCategoryView. Заголовок открытого чата с переходом в профиль находится в системной панели инструментов.
 - ServerSelectionView показывает каталог и ручной ввод host:port. На широком экране заголовок и список расположены рядом. Допустимый порт от 1 до 65535.
 - Из пустого диалога и меню создания доступны поиск собеседника и новая группа. PeoplePicker использует SearchUsers, исключает текущего пользователя и показывает первые 20 результатов. При выборе собеседника проверяется локальный список, затем GetPersonChatId. Только отсутствие чата ведёт к новому диалогу. CreateGroupChat возвращает группу, которая сразу открывается в списке всех чатов.
 - Контекстное меню чата вызывает SetChatPinned и SetChatMarkedUnread. Закреплённые чаты идут первыми по времени закрепления. Фильтр непрочитанных учитывает счётчик сообщений и ручную отметку внутри текущей папки. При открытии чата клиент отдельно снимает ручную отметку, даже если новых сообщений нет.
@@ -74,4 +74,4 @@ LocalizationSettings применяется через environment locale на W
 
 ## Сборка
 
-Из корня репозитория: cd Mac/Barkfluff && xcodebuild -project Barkfluff.xcodeproj -scheme Barkfluff -configuration Debug build
+Из корня репозитория запусти `sh Mac/Barkfluff/Packaging/build.sh -configuration Debug build`. Скрипт берёт ветку из Git или переменной BARKFLUFF_BRANCH, которую CI передаёт при архивировании. Для master используется AppIconStable, для dev — AppIconDev, для nightly и рабочих веток — AppIconNightly. При прямой сборке из Xcode без скрипта Debug использует Nightly, Release — Stable. Наборы Icon Composer находятся в Mac/Barkfluff/Barkfluff/Resources/*.icon и используют изображения соответствующих вариантов Android.

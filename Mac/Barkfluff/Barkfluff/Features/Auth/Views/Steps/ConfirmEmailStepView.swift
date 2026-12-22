@@ -86,8 +86,9 @@ struct ConfirmEmailStepView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
-        .padding(Theme.Spacing.md) // Отступ для тени glass
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(Theme.Spacing.md)
         .animation(.smooth, value: isVerifying)
         .animation(.smooth, value: isVerified)
         .animation(.smooth, value: validationError)

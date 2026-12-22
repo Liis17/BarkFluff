@@ -38,7 +38,7 @@ struct ForwardChatPickerView: View {
                 }
             }
         }
-        .frame(minWidth: 400, minHeight: 520)
+        .frame(minWidth: 440, minHeight: 520)
         .task {
             if viewModel == nil {
                 viewModel = ForwardChatPickerViewModel(
@@ -79,8 +79,6 @@ struct ForwardChatPickerView: View {
                     .padding(.top, Theme.Spacing.xs)
             }
 
-            Divider()
-
             commentBar(viewModel: viewModel)
         }
     }
@@ -96,8 +94,6 @@ struct ForwardChatPickerView: View {
                     ) {
                         viewModel.toggle(chatID: chat.id)
                     }
-                    Divider()
-                        .padding(.leading, 60)
                 }
             }
         }
@@ -119,7 +115,7 @@ struct ForwardChatPickerView: View {
             }
             .padding(.horizontal, Theme.Spacing.md)
             .padding(.vertical, Theme.Spacing.sm)
-            .glassEffect(.regular, in: .capsule)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
 
             Button {
                 performForward(viewModel: viewModel)

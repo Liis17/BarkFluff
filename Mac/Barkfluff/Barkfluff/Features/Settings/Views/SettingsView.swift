@@ -9,23 +9,31 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(DependencyContainer.self) private var container
+    @State private var selection: SettingsCategory? = .general
 
     var body: some View {
-        TabView {
-            ForEach(SettingsCategory.allCases) { category in
-                SettingsCategoryView(category: category)
-                    .tabItem {
-                        Label {
-                            Text(category.title)
-                        } icon: {
-                            Image(systemName: category.icon)
-                        }
-                    }
-                    .tag(category)
+        NavigationSplitView {
+            List(selection: $selection) {
+                SettingsRows()
             }
+            .listStyle(.sidebar)
+            .navigationTitle("navigation.title.settings")
+            .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 280)
+        } detail: {
+            SettingsCategoryView(category: selection ?? .general)
         }
-        .frame(minWidth: 540, minHeight: 440)
+        .frame(minWidth: 760, idealWidth: 880, minHeight: 520, idealHeight: 600)
+    }
+}
+
+struct SettingsRows: View {
+    var body: some View {
+        ForEach(SettingsCategory.allCases) { category in
+            Label(category.title, systemImage: category.icon)
+                .labelStyle(.titleAndIcon)
+                .padding(.vertical, 3)
+                .tag(category)
+        }
     }
 }
 

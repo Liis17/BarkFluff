@@ -45,7 +45,8 @@ struct TwoFAStepView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding(Theme.Spacing.md)
     }
 

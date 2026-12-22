@@ -32,7 +32,7 @@ struct ChatRowView: View {
             )
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack {
+                HStack(spacing: 5) {
                     if chat.isGroupChat {
                         Image(systemName: "person.2.fill")
                             .foregroundStyle(.secondary)
@@ -42,7 +42,7 @@ struct ChatRowView: View {
                         .font(.headline)
                         .lineLimit(1)
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     if let date = chat.lastMessageDate {
                         Text(DateFormatterHelper.formatForChatList(date, locale: locale))
@@ -52,7 +52,7 @@ struct ChatRowView: View {
                     }
                 }
 
-                HStack {
+                HStack(alignment: .top, spacing: 6) {
                     if let preview = chat.lastMessagePreview {
                         Text(preview)
                             .font(.subheadline)
@@ -61,10 +61,11 @@ struct ChatRowView: View {
                     } else {
                         Text("chat_list.row.no_messages")
                             .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2, reservesSpace: true)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     if chat.pinnedAt != nil {
                         Image(systemName: "pin.fill").foregroundStyle(.secondary)

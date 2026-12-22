@@ -30,7 +30,7 @@ struct EmailStepView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(Color.accentColor)
 
-            // Поле ввода в glass-контейнере
+            // Поле ввода в контейнере
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 HStack(spacing: Theme.Spacing.sm) {
                     TextField("auth.register.step.email.label", text: $data.email)
@@ -68,7 +68,8 @@ struct EmailStepView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding(Theme.Spacing.md)
         .onAppear {
             if !data.email.isEmpty {
