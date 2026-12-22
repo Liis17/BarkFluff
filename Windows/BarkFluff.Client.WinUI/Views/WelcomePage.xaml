@@ -11,7 +11,7 @@
                 <Image Width="64"
                        Height="64"
                        HorizontalAlignment="Center"
-                       Source="ms-appx:///Assets/master/StoreLogo.png" />
+                       Source="ms-appx:///Resources/Icons/WelcomeLogo.png" />
                 <TextBlock Margin="0,24,0,0"
                            Style="{StaticResource OnboardingTitle}"
                            Text="{StaticResource Welcome_Title}"

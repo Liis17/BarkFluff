@@ -30,8 +30,6 @@
     <Content Include="..\BarkFluff.SignalShim\target\$(SignalShimTarget)\release\barkfluff_signal_shim.dll"
              Link="barkfluff_signal_shim.dll" Condition="'$(SignalShimTarget)' != ''"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!--  Иконка трея адресуется как ms-appx:///Resources/Icons/barkfluff.ico — без Content она не попадёт в пакет.  -->
-    <Content Include="Resources\Icons\barkfluff.ico" />
     <Content Include="Resources\Calls\room.html;Resources\Calls\room.js;Resources\Calls\room.css"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\Backend\BarkFluff.Web\wwwroot\js\vendor\livekit-client.bundle.js"
@@ -106,6 +104,34 @@
     <AppxBundle>Never</AppxBundle>
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
   </PropertyGroup>
+  <Target Name="PrepareChannelIcons" BeforeTargets="PrepareForBuild">
+    <Exec Command="git branch --show-current" ConsoleToMSBuild="true" IgnoreExitCode="true"
+          StandardOutputImportance="Low" Condition="'$(BARKFLUFF_BRANCH)' == ''">
+      <Output TaskParameter="ConsoleOutput" PropertyName="BARKFLUFF_BRANCH" />
+    </Exec>
+    <PropertyGroup>
+      <_IconChannel>nightly</_IconChannel>
+      <_IconChannel Condition="'$(BARKFLUFF_BRANCH)' == 'master'">master</_IconChannel>
+      <_IconChannel Condition="'$(BARKFLUFF_BRANCH)' == 'dev'">dev</_IconChannel>
+      <ApplicationIcon>Resources\Icons\$(_IconChannel).ico</ApplicationIcon>
+      <_IconManifest>$(IntermediateOutputPath)Package.appxmanifest</_IconManifest>
+    </PropertyGroup>
+    <!-- CI уже подставляет канал в manifest. Локально меняем только промежуточную копию. -->
+    <WriteLinesToFile File="$(_IconManifest)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Package.appxmanifest').Replace('Assets\master\', 'Assets\$(_IconChannel)\'))" />
+    <Copy SourceFiles="Assets\$(_IconChannel)\StoreLogo.scale-400.png"
+          DestinationFiles="$(IntermediateOutputPath)WelcomeLogo.png" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <AppxManifest Remove="Package.appxmanifest" />
+      <AppxManifest Include="$(_IconManifest)" />
+      <CustomAdditionalCompileInputs Include="$(_IconManifest)" />
+      <Content Remove="Assets\**\*.png" />
+      <Content Include="Assets\$(_IconChannel)\*.png" />
+      <Content Include="$(ApplicationIcon)" Link="Resources\Icons\barkfluff.ico" CopyToOutputDirectory="Always" />
+      <Content Include="$(IntermediateOutputPath)WelcomeLogo.png" Link="Resources\Icons\WelcomeLogo.png" CopyToOutputDirectory="Always" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="ValidateNotificationActivatorExecutable" AfterTargets="_GenerateAppxManifest"
           Condition="'@(FinalAppxManifest)' != ''">
     <XmlPeek XmlInputPath="@(FinalAppxManifest)"

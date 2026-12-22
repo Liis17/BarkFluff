@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         _viewModel = viewModel;
         _languageSettings = App.Services.GetRequiredService<SettingsLanguageViewModel>();
         InitializeComponent();
+        AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, @"Resources\Icons\barkfluff.ico"));
         InitializeCalls();
         ApplySavedWindowBounds();
 
