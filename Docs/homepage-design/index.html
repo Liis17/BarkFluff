@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BarkFluff</title>
+<style>
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(rubik-cyrillic.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(rubik-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(rubik-cyrillic.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(rubik-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Идея: страница и есть переписка. Чёрные сообщения справа пишет посетитель, белые слева пишет BarkFluff. */
+:root{
+  --sun:#ffc42e;--ink:#17130a;--paper:#fff;
+  --s:18px;--m:clamp(22px,2vw,28px);--l:clamp(34px,4.2vw,60px);--xl:clamp(46px,10vw,148px);
+  --r:clamp(20px,2.4vw,34px);--gap:clamp(20px,2.8vw,40px);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sun);color:var(--ink);font:400 var(--s)/1.5 Rubik,"Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure,ul{margin:0;padding:0}
+h1,h2,h3{font-weight:700;letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+h2{font-size:var(--l)}h3{font-size:var(--m);letter-spacing:-.02em;line-height:1.2}
+a{color:inherit;text-decoration-thickness:2px;text-underline-offset:4px}
+img{display:block;width:100%;height:auto}
+:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+.wrap{width:min(1320px,100% - clamp(32px,8vw,120px));margin:auto}
+
+.top{display:flex;align-items:center;gap:12px 30px;flex-wrap:wrap;padding:22px 0}
+.brand{display:flex;align-items:center;gap:8px;margin-right:auto;font-size:var(--m);font-weight:700;letter-spacing:-.03em;text-decoration:none}
+.brand i{width:52px;height:52px;background:url(orbit-master.png) center/185%}
+.top nav{display:flex;flex-wrap:wrap;gap:6px 26px}
+.top nav a{text-decoration:none}.top nav a:hover{text-decoration:underline}
+.top button{border:0;background:none;color:inherit;font:inherit;font-weight:700;padding:8px;cursor:pointer}
+.go{display:inline-block;background:var(--ink);color:var(--sun);font-weight:700;text-decoration:none;padding:13px 20px;border-radius:14px}
+
+/* сообщения */
+.in,.out{width:fit-content;border-radius:var(--r);padding:clamp(18px,2vw,28px) clamp(20px,2.4vw,34px)}
+.in{background:var(--paper);border-bottom-left-radius:6px}
+.out{background:var(--ink);color:var(--sun);border-bottom-right-radius:6px;margin-left:auto}
+.in>*+*{margin-top:12px}
+.big{font-size:var(--xl);font-weight:700;letter-spacing:-.055em;line-height:1;padding:.13em .3em .2em;border-radius:clamp(24px,3.6vw,54px);border-bottom-left-radius:8px}
+
+.hello{display:grid;gap:10px;padding-top:clamp(12px,2vw,28px)}
+.hello .big{display:block}
+.ask{margin-block:clamp(28px,3vw,44px)}
+
+/* версии как вложения */
+.files{width:100%}
+.files header{display:flex;justify-content:space-between;align-items:center;gap:16px 32px;flex-wrap:wrap}
+.pick{display:flex;gap:4px;border:0;margin:0;padding:0}
+.pick label{position:relative;cursor:pointer;padding:10px 16px;border-radius:12px}
+.pick input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.pick label:has(:checked){background:var(--ink);color:var(--paper);font-weight:700}
+.pick label:has(:focus-visible){outline:4px solid var(--sun)}
+.files ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:28px 0 24px}
+.file{display:grid;grid-template-columns:auto 1fr;gap:0 18px;align-items:center;text-decoration:none;border-radius:20px;padding:10px;margin:-10px}
+.file:hover{background:var(--sun)}.file:hover svg{background:var(--ink);color:var(--sun)}
+.file svg{grid-row:span 2;width:72px;height:72px;padding:20px;border-radius:18px;background:var(--sun);color:var(--ink)}
+.file strong{font-size:var(--m);line-height:1.2;align-self:end}
+.file span{align-self:start;font-variant-numeric:tabular-nums}
+
+/* клиенты: три колонки, блоки входят друг в друга по высоте */
+.clients{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:clamp(90px,10vw,150px)}
+.left{grid-column:1/3;display:grid;gap:var(--gap);align-content:start}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.right{display:grid;gap:var(--gap);grid-template-rows:auto auto auto 1fr}
+.right .out{max-width:100%}.win{align-self:end}
+.phone{padding:clamp(5px,.6vw,9px);border-radius:clamp(22px,3.3vw,48px);background:var(--ink)}
+.phone img{border-radius:clamp(17px,2.8vw,40px)}
+.shot{border-radius:clamp(8px,1.2vw,18px);overflow:hidden}
+.mac{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--gap);align-items:end}
+
+.no{margin-top:clamp(90px,10vw,150px)}
+.no .in:not(.big){margin-top:10px}
+
+/* ночь */
+.night{background:var(--ink);margin-top:clamp(90px,10vw,150px);padding:clamp(70px,8vw,120px) 0}
+.night .out{background:var(--sun);color:var(--ink)}
+.night .phone{background:var(--sun)}
+.night .shot{border:clamp(4px,.6vw,8px) solid var(--sun)}
+.collage{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap);margin-top:var(--gap);align-items:start}
+.collage .a{grid-column:1/9}.collage .b{grid-column:9/13;grid-row:1/3}.collage .c{grid-column:1/9}
+
+.code{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;padding-top:clamp(70px,8vw,120px)}
+.code .out{grid-column:1/-1;margin-bottom:30px}
+.code .in{width:auto}
+.code .in:nth-of-type(1){grid-column:1/8}.code .in:nth-of-type(2){grid-column:1/10}.code .in:nth-of-type(3){grid-column:1/9}
+
+.compose{margin-top:clamp(90px,10vw,150px)}
+.compose form{display:flex;gap:12px;background:var(--paper);border-radius:var(--r);padding:12px;margin-top:26px}
+.compose input{flex:1;min-width:0;border:0;background:none;color:inherit;font:inherit;font-size:var(--m);padding:14px 20px;outline-offset:-4px;border-radius:20px}
+.compose input::placeholder{color:var(--ink);opacity:.62}
+.compose button{border:0;border-radius:22px;background:var(--ink);color:var(--sun);font:inherit;font-weight:700;padding:0 30px;cursor:pointer}
+.foot{display:flex;gap:10px 28px;flex-wrap:wrap;padding:44px 0 40px}
+.foot p{flex-basis:100%;max-width:62em;margin-bottom:14px}
+
+@media (max-width:860px){
+  .top nav{order:3;width:100%}
+  .files ul,.clients,.mac{grid-template-columns:minmax(0,1fr)}
+  .files ul{gap:22px}
+  .left,.right{display:contents}
+  .clients>*,.pair{grid-column:auto}
+  .right .out{order:-3}.right .in.droid{order:-2}.left .pair{order:-1}
+  .pair{gap:12px}.right .phone{display:none}
+  .mac figure{order:-1}
+  .collage .a,.collage .c{grid-column:1/-1}.collage .b{grid-column:3/11;grid-row:auto}
+  .code .in:nth-of-type(n){grid-column:1/-1}
+  .pick label{padding:10px 12px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><i></i>BarkFluff</a>
+    <nav aria-label="Основная навигация"><a href="/about">О проекте</a><a href="#code">Разработчикам</a><a href="/selfhosted">Своя нода</a><a href="https://github.com/Liis17/BarkFluff">GitHub</a><a href="https://t.me/barkfluff?direct">Telegram</a></nav>
+    <button type="button">EN</button>
+    <a class="go" href="https://web.barkfluff.com">Открыть в браузере</a>
+  </header>
+
+  <main>
+  <section>
+    <h1 class="hello"><span class="in big">Привет!</span> <span class="in big">Я BarkFluff,</span> <span class="in big">чат для своих.</span></h1>
+    <h2 class="out ask">Где скачать?</h2>
+    <div class="in files" id="download">
+      <header><h3>Вот, держите</h3>
+        <fieldset class="pick" aria-label="Канал сборки">
+          <label><input type="radio" name="ch" value="release" checked>master</label><label><input type="radio" name="ch" value="dev">dev</label><label><input type="radio" name="ch" value="nightly">nightly</label>
+        </fieldset></header>
+      <ul id="files"></ul>
+      <p id="note" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="clients">
+    <div class="left">
+      <div class="pair">
+        <figure class="phone"><img src="screenshots/android-list-light.png" alt="Список чатов в BarkFluff для Android"></figure>
+        <figure class="phone"><img src="screenshots/android-chat-light.png" alt="Групповая переписка в BarkFluff для Android"></figure>
+      </div>
+      <h2 class="out pc">А на компьютере?</h2>
+      <figure class="shot"><img src="screenshots/windows-chat-light.png" alt="BarkFluff для Windows"></figure>
+    </div>
+    <div class="right">
+      <h2 class="out">А на телефоне?</h2>
+      <div class="in droid"><h3>Android 12 и новее</h3><p>Чаты, папки, файлы. Есть секретные чаты со сквозным шифрованием.</p></div>
+      <figure class="phone"><img src="screenshots/android-call-light.png" alt="Звонок в BarkFluff для Android"></figure>
+      <div class="in win"><h3>Windows 10 и новее</h3><p>Нативное приложение, x64.</p></div>
+    </div>
+    <div class="mac">
+      <div class="in"><h3>macOS 26 и новее</h3><p>Отдельное приложение, написанное для Mac.</p></div>
+      <figure class="shot"><img src="screenshots/macos-chat-light.png" alt="BarkFluff для macOS"></figure>
+    </div>
+  </section>
+
+  <section class="no">
+    <h2 class="out ask">Реклама будет?</h2>
+    <p class="in big">Нет.</p>
+    <p class="in">И телеметрии нет. BarkFluff некоммерческий, код открыт.</p>
+  </section>
+  </main>
+</div>
+
+<section class="night">
+  <div class="wrap">
+    <h2 class="out ask">Уже ночь, глаза болят</h2>
+    <div class="in"><h3>Включите тёмную тему</h3><p>Она есть в каждом клиенте. В браузере тоже, ставить ничего не нужно.</p><p><a href="https://web.barkfluff.com"><b>Открыть в браузере</b></a></p></div>
+    <div class="collage">
+      <figure class="shot a"><img src="screenshots/web-chat-dark.png" alt="Веб-клиент в тёмной теме"></figure>
+      <figure class="phone b"><img src="screenshots/android-chat-dark.png" alt="Android в тёмной теме"></figure>
+      <figure class="shot c"><img src="screenshots/macos-chat-dark.png" alt="macOS в тёмной теме"></figure>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="code" id="code">
+    <h2 class="out">Можно посмотреть код?</h2>
+    <div class="in"><h3>Весь, он на GitHub</h3><p>Сервер на .NET 10 и все приложения в одном репозитории. Лицензия MIT.</p><p><a href="https://github.com/Liis17/BarkFluff"><b>Открыть репозиторий</b></a></p></div>
+    <div class="in"><h3>Можно написать свой клиент</h3><p>API описан в открытых .proto-файлах. Сгенерируйте код для своего языка и подключайтесь по gRPC.</p><p><a href="https://github.com/Liis17/BarkFluff/tree/master/Shared/BarkFluff.Proto"><b>Открыть .proto</b></a> &nbsp; <a href="https://developers.barkfluff.com"><b>Документация</b></a></p></div>
+    <div class="in"><h3>И поднять свою ноду</h3><p>Нужен сервер с Docker. Все шаги в руководстве.</p><p><a href="/selfhosted"><b>Развернуть ноду</b></a></p></div>
+  </section>
+
+  <section class="compose" id="support">
+    <h2>Теперь ваша очередь</h2>
+    <form><input id="msg" aria-label="Сообщение в поддержку" placeholder="Спросите что угодно" autocomplete="off"><button>Отправить</button></form>
+  </section>
+
+  <footer class="foot">
+    <p>Мы не связаны с прежним магазином товаров для животных, который использовал barkfluff.com. <a href="/about#domain-history">История домена</a></p>
+    <span>2026 BarkFluff</span><a href="/about">О проекте</a><a href="/legal/privacy-policy">Конфиденциальность</a><a href="mailto:support@barkfluff.com">support@barkfluff.com</a>
+  </footer>
+</div>
+
+<script>
+// Макет: снимок /api/versions от 22.12.2026. На сайте версии придут с сервера.
+const versions={windows:{release:"1.0.42",dev:"1.0.42",nightly:"1.0.43"},android:{release:"0.0.240",dev:"0.0.240",nightly:"0.0.243"},macos:{release:"1.0.25",dev:"1.0.25",nightly:"1.0.25"}};
+const clients=[["windows","Windows","winui"],["android","Android","kotlin"],["macos","macOS","macos"]];
+const notes={release:"Стабильная версия, подойдёт большинству.",dev:"Выходит раньше стабильной, без гарантий.",nightly:"Самая свежая сборка, возможны ошибки."};
+function render(){const ch=document.querySelector("[name=ch]:checked").value;
+  document.getElementById("files").innerHTML=clients.map(([k,n,s])=>`<li><a class="file" href="https://storage.barkfluff.com/get/barkfluff${s}/${ch}?v=${versions[k][ch]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 2v17M4 12l8 8 8-8"/></svg><strong>${n}</strong><span>Скачать ${versions[k][ch]}</span></a></li>`).join("");
+  document.getElementById("note").textContent=notes[ch]}
+document.querySelectorAll("[name=ch]").forEach(i=>i.onchange=render);render();
+document.querySelector("form").onsubmit=e=>e.preventDefault();
+</script>
+</body>
+</html>

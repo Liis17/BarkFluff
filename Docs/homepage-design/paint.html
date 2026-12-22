@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BarkFluff</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#000;font:20px/1.5 Arial,Helvetica,sans-serif}
+a{color:inherit}
+a:hover{background:#ffc42e}
+h1,h2,p,fieldset{margin:0;padding:0;border:0;font-size:inherit}
+.page{max-width:760px;padding:40px 24px 40px 60px}
+.title{margin-left:-12px}
+.title img{display:block;width:596px;max-width:100%;image-rendering:pixelated}
+section,footer{margin-top:48px}
+.pick label{margin-right:18px;cursor:pointer}
+.pick input{accent-color:#000;margin:0 6px 0 0;width:16px;height:16px}
+table{border-spacing:0;margin:12px 0}
+td{padding:3px 36px 3px 0}
+textarea{display:block;width:100%;height:110px;margin:12px 0;padding:10px;border:2px solid #000;border-radius:0;font:inherit;resize:vertical}
+button{font:inherit;color:#000;background:#ffc42e;border:2px solid #000;border-radius:0;padding:6px 18px;cursor:pointer}
+footer a{display:inline-block;margin-right:18px}
+@media(max-width:600px){
+ body{font-size:18px}
+ .page{padding:20px 16px}
+ .title{margin-left:-6px}
+ td{padding-right:14px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1 class="title"><img src="paint/title.png" alt="BarkFluff"></h1>
+  <p>Мессенджер. Бесплатный, без рекламы, с открытым кодом.<br><a href="https://web.barkfluff.com">Открыть в браузере</a></p>
+
+  <section id="download">
+    <h2>Скачать</h2>
+    <fieldset class="pick" aria-label="Канал сборки">
+      <label><input type="radio" name="ch" value="release" checked>master</label><label><input type="radio" name="ch" value="dev">dev</label><label><input type="radio" name="ch" value="nightly">nightly</label>
+    </fieldset>
+    <table><tbody id="files"></tbody></table>
+    <p id="note" aria-live="polite"></p>
+  </section>
+
+  <section><h2>Разработчикам</h2>
+    <p><a href="https://github.com/Liis17/BarkFluff">Код на GitHub</a></p>
+    <p><a href="https://developers.barkfluff.com">Документация API</a></p>
+    <p><a href="/selfhosted">Поднять свою ноду</a></p>
+  </section>
+
+  <section id="support"><h2>Написать нам</h2>
+    <form><textarea aria-label="Сообщение в поддержку"></textarea><button>Отправить</button></form>
+  </section>
+
+  <footer>
+    <p><a href="/about">О проекте</a><a href="/legal/privacy-policy">Конфиденциальность</a><a href="https://t.me/barkfluff?direct">Telegram</a><a href="#">English</a></p>
+    <p>Мы не связаны с прежним магазином товаров для животных на barkfluff.com. <a href="/about#domain-history">История домена</a></p>
+  </footer>
+</div>
+<script>
+// Макет: снимок /api/versions от 22.12.2026. На сайте версии придут с сервера.
+const versions={windows:{release:"1.0.42",dev:"1.0.42",nightly:"1.0.43"},android:{release:"0.0.240",dev:"0.0.240",nightly:"0.0.243"},macos:{release:"1.0.25",dev:"1.0.25",nightly:"1.0.25"}};
+const clients=[["windows","Windows 10+","winui"],["android","Android 12+","kotlin"],["macos","macOS 26+","macos"]];
+const notes={release:"Стабильная версия.",dev:"Выходит раньше стабильной.",nightly:"Самая свежая, возможны ошибки."};
+function render(){const ch=document.querySelector("[name=ch]:checked").value;
+  document.getElementById("files").innerHTML=clients.map(([k,n,s])=>`<tr><td>${n}</td><td>${versions[k][ch]}</td><td><a href="https://storage.barkfluff.com/get/barkfluff${s}/${ch}?v=${versions[k][ch]}" aria-label="Скачать для ${n}">скачать</a></td></tr>`).join("");
+  document.getElementById("note").textContent=notes[ch]}
+document.querySelectorAll("[name=ch]").forEach(i=>i.onchange=render);render();
+document.querySelector("form").onsubmit=e=>e.preventDefault();
+</script>
+</body>
+</html>

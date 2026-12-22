@@ -5,76 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-ru="Self-hosted — Barkfluff" data-en="Self-hosted — Barkfluff">Self-hosted — Barkfluff</title>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="/assets/site-landing.css?v=434fdb5c0d9e">
-  <style>
-.ph{color:var(--ink-sub);font-style:italic}
-.hero{padding:72px 0 56px}
-.hero .lead{font-size:20px;line-height:1.55;color:var(--ink-sub);max-width:36em}
-.callout{background:var(--surface);border-radius:28px;padding:44px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:40px;margin-bottom:96px}
-.callout h2{font-size:36px;letter-spacing:-0.02em}
-.callout p{color:var(--ink-sub);font-size:17px}
-.steps{list-style:none;padding:0;margin:0 0 96px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-.step{border-top:1px solid var(--line);padding-top:28px;display:flex;flex-direction:column;gap:14px}
-.step h3{font-size:24px}
-.step .idx{font-family:var(--display);font-weight:700;color:var(--accent);font-size:15px}
-.step p{color:var(--ink-sub)}
-.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--chip);border-radius:14px;padding:18px 20px;color:var(--ink-sub)}
-.sub{margin-top:auto}
-.table{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.table span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.sub-h{font-size:18px;font-weight:600;margin:0 0 6px}
-.foot{background:var(--ink);color:var(--bg);padding:40px 0;margin-top:120px}
-@media (max-width:980px){
-.callout{grid-template-columns:1fr;gap:18px;padding:32px}
-.steps{grid-template-columns:1fr}
-.table{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media (max-width:600px){
-.hero .lead{font-size:18px}
-}
-
-.hero{padding:56px 0 40px}
-.hero .lead{margin-top:28px;display:grid;gap:12px}
-.toc{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 56px}
-.toc a{font-size:14px;border:1px solid var(--line);border-radius:999px;padding:8px 16px;text-decoration:none;color:var(--ink-sub)}
-.toc a:hover{color:var(--ink);border-color:var(--ink)}
-.callout{grid-template-columns:1fr;gap:18px;padding:32px}
-.steps{grid-template-columns:1fr}
-.sub-h{font-size:18px;font-weight:600;margin:24px 0 8px}
-figure.code{margin:8px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--chip)}
-figure.code figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);color:var(--ink-sub);font-size:12px}
-figure.code figcaption b{color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-figure.code pre{margin:0;border-radius:0;background:transparent;padding:18px;font-size:12px;line-height:1.65;color:var(--ink)}
-figure.code pre code{background:none;padding:0;font-size:inherit;white-space:pre}
-figure.code.tall pre{max-height:520px}
-.copy-btn{flex:none;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-sub);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
-.copy-btn:hover{color:var(--ink)}
-  </style>
+  <link rel="stylesheet" href="/assets/site-landing.css?v=75c15499c56e">
 </head>
 <body>
 <div class="wrap">
     <header class="top">
-      <a class="brand" href="/">BarkFluff</a>
-      <div class="top-right">
-        <button class="lang" id="langToggle" type="button" aria-label="Language / Язык">EN</button>
-        <nav class="nav" aria-label="Основная навигация">
-          <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
-          <a href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener">GitHub</a>
-          <a href="/selfhosted">Self-hosted</a>
-          <a href="https://developers.barkfluff.com" target="_blank" rel="noopener" data-ru="Разработчикам" data-en="Developers">Разработчикам</a>
-          <a href="https://t.me/barkfluff?direct" target="_blank" rel="noopener">Telegram</a>
-        </nav>
-      </div>
+      <a href="/"><img src="/assets/title.png" width="298" height="84" alt="BarkFluff"></a>
+      <button class="link" id="langToggle" type="button">English</button>
     </header>
 
-    <div class="notice" id="domainNotice" role="note">
-      <p id="domainNoticeText">BarkFluff — некоммерческий проект мессенджера с открытым исходным кодом. Мы не связаны с прежним магазином товаров для животных, который использовал barkfluff.com.</p>
-      <a id="domainNoticeLink" href="/about#domain-history">Подробнее о проекте и истории домена →</a>
-      <button id="domainNoticeClose" type="button" aria-label="Закрыть уведомление об истории домена" hidden>&times;</button>
-    </div>
-
     <section class="hero">
-      <p class="eyebrow">Self-hosted</p>
       <h1><span lang="ru">Своя нода Barkfluff</span><span lang="en">Run your own Barkfluff node</span></h1>
       <div class="lead">
         <p lang="ru">Barkfluff — федеративная сеть независимых серверов. Каждый может поднять свою ноду: аккаунты, сообщения и файлы остаются на вашем железе, а с пользователями других нод ваши пользователи общаются через межсерверный протокол.</p>
@@ -96,9 +36,9 @@ figure.code.tall pre{max-height:520px}
       <a href="#obsluzhivanie"><span lang="ru">Обслуживание</span><span lang="en">Maintenance</span></a>
     </nav>
 
-    <section class="callout" id="otvetstvennost">
+    <section id="otvetstvennost">
       <h2><span lang="ru">Что вы на себя берёте</span><span lang="en">What you are taking on</span></h2>
-      <div><div class="callout warn">
+      <div><div class="callout">
         <div lang="ru">
           <span class="tag">Прочитайте до установки</span>
           <p>Развернув ноду, вы становитесь её <strong>администратором и оператором персональных данных</strong> ваших пользователей. У вас будет технический доступ к базе данных, файловому хранилищу, резервным копиям и логам — то есть к содержимому обычных переписок. Вы отвечаете за хранение, выдачу и удаление этих данных, за модерацию и за соблюдение применимого к вам законодательства.</p>
@@ -114,7 +54,7 @@ figure.code.tall pre{max-height:520px}
       <p lang="en">Publish your own <a href="/legal/privacy-policy">privacy policy</a>, <a href="/legal/terms-of-service">terms of service</a> and <a href="/legal/account-deletion">account deletion procedure</a> on your node — the barkfluff.com documents can be used as a starting point, but the contacts and jurisdiction in them must be yours. What exactly is sent to other nodes during federated conversations is described on the <a href="/legal/encryption">encryption</a> page.</p></div>
     </section>
 
-    <ol class="steps" style="padding:0">
+    <ol class="steps">
       <li class="step" id="trebovaniya">
         <span class="idx">01</span>
         <h3><span lang="ru">Требования</span><span lang="en">Requirements</span></h3>
@@ -194,7 +134,7 @@ figure.code.tall pre{max-height:520px}
       <p lang="ru">Скачайте комплект на сервер:</p>
       <p lang="en">Download the kit to the server:</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>mkdir -p ~/barkfluff/livekit ~/barkfluff/secrets &amp;&amp; cd ~/barkfluff
 base=https://barkfluff.com/selfhosted/kit
 curl -fsSL -o docker-compose.setup.yml "$base/docker-compose.setup.yml"
@@ -208,14 +148,14 @@ curl -fsSL -o livekit/livekit.yaml "$base/livekit.yaml"</code></pre>
       <p lang="ru">Команда заменяет каждое <code>change-me</code> отдельным случайным паролем. Затем откройте <code>.env</code> и впишите свой домен в <code>NODE_PUBLIC_DOMAIN</code>: из него Settings при первом старте соберёт адреса сервисов. Для панели администратора укажите <code>TELEGRAM_BOT_TOKEN</code> и <code>TELEGRAM_ADMINS</code>.</p>
       <p lang="en">The command replaces each <code>change-me</code> with its own random password. Then open <code>.env</code> and put your domain into <code>NODE_PUBLIC_DOMAIN</code>: Settings builds the service addresses from it on the first start. For the admin panel, set <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_ADMINS</code>.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>while grep -q change-me .env; do
   sed -i "0,/change-me/s//$(openssl rand -hex 16)/" .env
 done
 chmod 600 .env
 nano .env</code></pre>
       </figure>
-      <div class="callout warn">
+      <div class="callout">
         <div lang="ru">
           <span class="tag">Пароль PostgreSQL</span>
           <p>Меняйте пароли только до первого запуска. Пароль PostgreSQL попадает в строки подключения всех сервисов внутри базы Settings, и после старта его уже нельзя просто поменять в <code>.env</code>.</p>
@@ -231,7 +171,7 @@ nano .env</code></pre>
       <p lang="ru">Setup UI и Settings читают общий токен из Docker secret <code>secrets/setup_token</code>. Без этого файла стек первичной настройки не запустится, а сам токен нужен для входа в Setup UI. Файл должен быть доступен на чтение: контейнеры работают не от root. Закрывает его от других пользователей сервера папка <code>secrets</code> с правами <code>700</code>.</p>
       <p lang="en">Setup UI and Settings read a shared token from the Docker secret <code>secrets/setup_token</code>. Without this file the setup stack will not start, and the token itself is what you sign in to Setup UI with. The file must be readable: the containers do not run as root. The <code>secrets</code> folder with <code>700</code> permissions hides it from other users of the server.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>openssl rand -hex 32 &gt; secrets/setup_token
 chmod 644 secrets/setup_token
 chmod 700 secrets</code></pre>
@@ -242,7 +182,7 @@ chmod 700 secrets</code></pre>
       <p lang="ru">Setup требует пару ключей LiveKit, даже если звонки вы включите позже. Сгенерируйте её сразу: команда запишет пару в <code>livekit/livekit.yaml</code> и выведет её для Setup.</p>
       <p lang="en">Setup asks for a LiveKit key pair even if you enable calls later. Generate it right away: the command writes the pair to <code>livekit/livekit.yaml</code> and prints it for Setup.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>key="bf$(openssl rand -hex 6)"
 secret="$(openssl rand -hex 32)"
 sed -i "s/LIVEKIT_API_KEY/$key/g; s/LIVEKIT_API_SECRET/$secret/" livekit/livekit.yaml
@@ -256,7 +196,7 @@ echo "LiveKit ApiSecret: $secret"</code></pre>
         <p lang="ru">Сначала поднимается только стек настройки: PostgreSQL, Settings в режиме настройки и Setup UI. Остальные сервисы запускаются после завершения формы.</p>
       <p lang="en">First only the setup stack starts: PostgreSQL, Settings in setup mode and Setup UI. The remaining services start after the form is completed.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker login docker.barkfluff.com
 docker compose -f docker-compose.setup.yml pull
 docker compose -f docker-compose.setup.yml up -d
@@ -270,7 +210,7 @@ docker compose -f docker-compose.setup.yml ps -a</code></pre>
       <p lang="ru">Setup UI слушает только <code>127.0.0.1</code> на сервере и наружу не открыт. Пробросьте порт через SSH-туннель: команду выполняйте в терминале своего компьютера (macOS, Linux или Windows с OpenSSH), а не на сервере.</p>
       <p lang="en">Setup UI listens only on <code>127.0.0.1</code> on the server and is not exposed. Forward the port through an SSH tunnel: run the command in a terminal on your own computer (macOS, Linux or Windows with OpenSSH), not on the server.</p>
       <figure class="code">
-        <figcaption><b><span lang="ru">bash, на своём компьютере</span><span lang="en">bash, on your computer</span></b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b><span lang="ru">bash, на своём компьютере</span><span lang="en">bash, on your computer</span></b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>ssh -N -L 7032:127.0.0.1:7032 user@your-server</code></pre>
       </figure>
       <p lang="ru">Пока туннель открыт, откройте в браузере <code>http://127.0.0.1:7032</code> и войдите с токеном. Посмотреть его можно на сервере командой <code>cat ~/barkfluff/secrets/setup_token</code>.</p>
@@ -332,7 +272,7 @@ docker compose -f docker-compose.setup.yml ps -a</code></pre>
         <p lang="ru">Когда Setup UI сообщит о завершении, остановите стек настройки и запустите основной. Тома при этом не удаляются: основной стек подключит ту же базу с сохранёнными настройками.</p>
       <p lang="en">Once Setup UI reports completion, stop the setup stack and start the main one. The volumes are not removed: the main stack attaches the same database with the saved settings.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker compose -f docker-compose.setup.yml down
 docker compose pull
 docker compose up -d
@@ -375,7 +315,7 @@ docker compose ps -a</code></pre>
         <p lang="ru">Медиасервер LiveKit запускается только с профилем <code>calls</code>. Он использует ключи из <code>livekit/livekit.yaml</code>, которые вы уже ввели в Setup.</p>
       <p lang="en">The LiveKit media server starts only with the <code>calls</code> profile. It uses the keys from <code>livekit/livekit.yaml</code> that you already entered in Setup.</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker compose --profile calls up -d</code></pre>
       </figure>
       <p lang="ru">Используйте профиль и в последующих командах <code>up</code>. Сигнализацию <code>livekit.</code> проксирует nginx по WSS. Медиа идёт напрямую: откройте на фаерволе <code>7881/tcp</code> и <code>50000-50200/udp</code>. Если сеть хостинга блокирует эти порты, звонки не установятся, а остальная нода продолжит работать.</p>
@@ -400,7 +340,7 @@ docker compose ps -a</code></pre>
       <p lang="ru">Отпечаток снимается с вашего сертификата:</p>
       <p lang="en">The fingerprint is taken from your certificate:</p>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>openssl x509 -in fullchain.pem -pubkey -noout \
   | openssl pkey -pubin -outform der \
   | openssl dgst -sha256 -binary \
@@ -408,7 +348,7 @@ docker compose ps -a</code></pre>
       </figure>
       <p lang="ru">Проверить, что нода видна снаружи: <code>curl https://example.com/.well-known/barkfluff</code> должен вернуть подписанный документ с именем ноды, её адресом и ключами. Если вместо него <code>503</code> — не заполнены <code>ServerName</code> или <code>ExternalEndpoint</code>.</p>
       <p lang="en">To check that the node is visible from outside: <code>curl https://example.com/.well-known/barkfluff</code> should return a signed document with the node's name, address and keys. If you get <code>503</code> instead, <code>ServerName</code> or <code>ExternalEndpoint</code> is not filled in.</p>
-      <div class="callout warn">
+      <div class="callout">
         <div lang="ru">
           <span class="tag">Что федерация означает для ваших пользователей</span>
           <p>Федеративная переписка <strong>не</strong> сквозная: содержимое сообщений и файлы видит и ваша нода, и нода собеседника. Удаление аккаунта у вас не удаляет копии на чужих нодах. Федеративными пока бывают только личные чаты — групповых нет. Предупредите об этом своих пользователей в собственной политике конфиденциальности; отказаться от входящих федеративных чатов пользователь может в настройках приватности.</p>
@@ -425,7 +365,7 @@ docker compose ps -a</code></pre>
         <h4 class="sub-h" lang="ru">Логи</h4>
       <h4 class="sub-h" lang="en">Logs</h4>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker compose logs -f messages          <span lang="ru"># один сервис</span><span lang="en"># one service</span>
 docker compose logs -f --tail=200        <span lang="ru"># всё сразу</span><span lang="en"># everything at once</span></code></pre>
       </figure>
@@ -435,7 +375,7 @@ docker compose logs -f --tail=200        <span lang="ru"># всё сразу</sp
       <h4 class="sub-h" lang="ru">Резервные копии</h4>
       <h4 class="sub-h" lang="en">Backups</h4>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code><span lang="ru"># Все базы разом
 </span><span lang="en"># All databases at once
 </span>docker compose exec postgres pg_dumpall -U barkfluff &gt; backup-$(date +%F).sql
@@ -451,7 +391,7 @@ docker compose logs -f --tail=200        <span lang="ru"># всё сразу</sp
       <h4 class="sub-h" lang="ru">Обновление</h4>
       <h4 class="sub-h" lang="en">Updating</h4>
       <figure class="code">
-        <figcaption><b>bash</b><button class="copy-btn" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
+        <figcaption><b>bash</b><button class="copy-btn link" type="button" data-ru="Копировать" data-en="Copy">Копировать</button></figcaption>
         <pre><code>docker compose pull
 docker compose up -d          <span lang="ru"># со звонками: docker compose --profile calls up -d</span><span lang="en"># with calls: docker compose --profile calls up -d</span></code></pre>
       </figure>
@@ -490,19 +430,21 @@ docker compose up -d          <span lang="ru"># со звонками: docker co
       </ul>
       </li>
     </ol>
-  </div>
 
   <footer class="foot">
-    <div class="wrap foot-in">
-      <p class="copy">2026 Barkfluff</p>
-      <nav class="foot-nav" aria-label="Нижнее меню">
-        <a href="/" data-ru="Главная" data-en="Home">Главная</a>
-        <a href="/legal/privacy-policy" data-ru="Конфиденциальность" data-en="Privacy">Конфиденциальность</a>
-        <a href="/legal/terms-of-service" data-ru="Условия" data-en="Terms">Условия</a>
-        <a href="/legal/encryption" data-ru="Шифрование" data-en="Encryption">Шифрование</a>
-      </nav>
-    </div>
+    <nav aria-label="Нижнее меню">
+      <a href="/" data-ru="Главная" data-en="Home">Главная</a>
+      <a href="/selfhosted" data-ru="Своя нода" data-en="Your own node">Своя нода</a>
+      <a href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://developers.barkfluff.com" target="_blank" rel="noopener" data-ru="Документация API" data-en="API docs">Документация API</a>
+      <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
+      <a href="/legal/privacy-policy" data-ru="Конфиденциальность" data-en="Privacy">Конфиденциальность</a>
+      <a href="https://t.me/barkfluff?direct" target="_blank" rel="noopener">Telegram</a>
+      <a href="mailto:support@barkfluff.com">support@barkfluff.com</a>
+    </nav>
+    <p><span data-ru="Мы не связаны с прежним магазином товаров для животных на barkfluff.com." data-en="We are not affiliated with the former pet-products store at barkfluff.com.">Мы не связаны с прежним магазином товаров для животных на barkfluff.com.</span> <a href="/about#domain-history" data-ru="История домена" data-en="Domain history">История домена</a></p>
   </footer>
+</div>
   <script>
     (function () {
       document.querySelectorAll('.copy-btn').forEach(function (btn) {
@@ -517,8 +459,7 @@ docker compose up -d          <span lang="ru"># со звонками: docker co
       });
     })();
   </script>
-  <script src="/assets/site-landing.js"></script>
-  <script src="/assets/domain-notice.js" defer></script>
-  <script src="/assets/cookie-notice.js" defer></script>
+  <script src="/assets/site-landing.js?v=4e7974763b72"></script>
+  <script src="/assets/cookie-notice.js?v=4c885de0aed3" defer></script>
 </body>
 </html>

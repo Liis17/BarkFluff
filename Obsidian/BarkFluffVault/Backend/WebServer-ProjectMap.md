@@ -9,6 +9,6 @@
 - VersionPollingService.cs опрашивает ClientStorage по 12 версиям Android, WinUI и macOS каждые 10 минут; REST выдаёт эти 3 платформы.
 - html/ и files/ — статические страницы, юридические HTML и assets; LegalPageService отдаёт четыре фиксированные legal HTML-страницы, неизвестный slug даёт 404. Markdown privacy/terms используются Web- и Android-клиентами как локализованные документы согласия; версия согласия берётся из заголовка TERMS_OF_SERVICE.ru.md, а версия cookie notice задаётся отдельно.
 - html/barkfluff.html — главная без галереи скриншотов клиентов; удалённые изображения клиентов не публикуются csproj.
-- files/site-theme.css — общая палитра и оформление /selfhosted и legal; files/site-header.css — общая шапка .home-nav для /about, /selfhosted и /legal/*.
+- files/site-landing.css — общее оформление всех страниц; files/site-landing.js — переключение языка; files/title.png — нарисованное название.
 
 Runtime-порт задаётся WEBSERVER_PORT, по умолчанию 64641; локальный launch profile использует 5186/7208. Deployment подставляет WEBSERVER_PORT через окружение.
