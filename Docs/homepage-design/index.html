@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Главная BarkFluff: от дня к ночи</title>
+<meta name="claude:search" content="Макет главной страницы мессенджера BarkFluff. Страница спускается от дневного неба к ночному: стабильные, dev и nightly сборки лежат на разной глубине, рядом скриншоты клиентов Android, Windows, macOS и веба.">
+<style>/* cyrillic-ext */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-1.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-2.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* greek */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-3.woff2) format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-4.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(font-6.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-1.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-2.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* greek */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-3.woff2) format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-4.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Geologica';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(font-6.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+/* Идея: страница идёт сверху вниз от дня к ночи. Глубина = канал сборки: master, dev, nightly.
+   Днём две параллельные вертикали: слева компьютеры, справа лента телефонов. */
+:root{
+  --bg:#edf1ff;--surface:#fff;--ink:#101329;--sub:#394365;--accent:#3956cf;--on-accent:#fff;
+  --s:17px;--m:26px;--l:clamp(38px,4.6vw,64px);--xl:clamp(52px,8.2vw,118px);
+  --font:"Geologica","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+.dev{--bg:#041635;--surface:#10294a;--ink:#eff;--sub:#bed9ed;--accent:#58e6ff;--on-accent:#041635;color-scheme:dark}
+.night{--bg:#070725;--surface:#201c44;--ink:#faf8ff;--sub:#dad4ee;--accent:#c4abff;--on-accent:#070725;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:auto}
+body{margin:0;background:#070725;color:var(--ink);font:400 var(--s)/1.5 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul{margin:0;padding:0}
+h1,h2,h3{font-weight:700;text-wrap:balance}
+h1{font-size:var(--xl);line-height:.98;letter-spacing:-.055em}
+h2{font-size:var(--l);line-height:1.04;letter-spacing:-.04em}
+h3{font-size:var(--m);line-height:1.2;letter-spacing:-.02em}
+a{color:inherit}
+img{display:block;width:100%;height:auto}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px;border-radius:6px}
+.wrap{width:min(1360px,100% - clamp(32px,8vw,112px));margin:0 auto}
+.sub{color:var(--sub)}
+.lead{font-size:var(--m);line-height:1.35;color:var(--sub);max-width:23em;text-wrap:pretty}
+.btn{display:inline-block;padding:15px 24px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;text-decoration:none}
+.link{color:var(--accent);font-weight:700;text-underline-offset:5px;text-decoration-thickness:2px}
+
+/* слои */
+.layer{position:relative;background:var(--bg);color:var(--ink)}
+.day{background:linear-gradient(#edf1ff00 0,#edf1ff 1100px),url(channel-release.webp) top center/100% 1100px no-repeat,#edf1ff;padding-bottom:260px}
+.dev,.night{margin-top:-130px;isolation:isolate}
+.dev::before,.night::before{content:"";position:absolute;z-index:-1;left:50%;top:0;width:170vw;height:100%;transform:translateX(-50%);
+  border-radius:50% 50% 0 0/clamp(90px,15vw,240px) clamp(90px,15vw,240px) 0 0;background-color:var(--bg);background-image:var(--sky);background-position:top center;background-size:100% 100%,max(100vw,900px) auto;background-repeat:no-repeat;
+  box-shadow:0 -3px 0 var(--accent),0 -26px 90px color-mix(in srgb,var(--accent) 60%,transparent)}
+.dev,.night{background:none}
+.dev{--sky:linear-gradient(#04163500,#041635 min(58vw,900px)),url(channel-dev.webp);padding:clamp(150px,17vw,270px) 0 300px}
+.night{--sky:linear-gradient(#07072500,#070725 min(58vw,900px)),url(channel-nightly.webp);padding:clamp(150px,17vw,270px) 0 48px}
+
+/* шапка */
+.top{display:flex;align-items:center;gap:14px 30px;flex-wrap:wrap;padding:26px 0}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:var(--m);letter-spacing:-.03em;text-decoration:none;margin-right:auto}
+.brand i{width:44px;height:44px;border-radius:12px;background:#fff url(orbit-master.png) center/150%}
+.top a:not(.brand,.btn){text-decoration:none}
+.top a:not(.brand,.btn):hover{text-decoration:underline;text-underline-offset:5px}
+.lang{border:0;background:none;color:inherit;font:inherit;font-weight:700;padding:8px;cursor:pointer}
+.top .btn{padding:11px 18px}
+
+/* дневные вертикали */
+.tracks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,29%);gap:0 clamp(32px,5vw,84px);align-items:start;padding-top:44px}
+.desk{display:grid;gap:120px}
+.intro{min-height:740px;display:grid;align-content:center;gap:30px}
+.phones{display:grid;gap:36px}
+.phones figure:nth-child(1){margin-top:0}
+figure{margin:0}
+.shot{border-radius:14px;overflow:hidden;background:var(--surface);box-shadow:0 34px 80px -24px #1a2a6a66}
+.phone{border-radius:clamp(26px,3vw,44px);overflow:hidden;background:#0b0d1c;padding:clamp(6px,.6vw,9px);box-shadow:0 34px 80px -24px #1a2a6a88}
+.phone img{border-radius:clamp(20px,2.5vw,36px)}
+.client{display:grid;gap:30px}
+.client header{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 40px;align-items:end}
+.client header p{max-width:29em;color:var(--sub)}
+.phones header{display:grid;gap:10px}
+
+/* версии */
+.vers{display:grid;gap:14px;max-width:760px}
+.vers ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.vers li a{display:grid;gap:2px;padding:18px 20px;border-radius:14px;background:var(--surface);text-decoration:none}
+.vers li a:hover{background:var(--accent);color:var(--on-accent)}
+.vers li a:hover span{color:inherit}
+.vers strong{font-size:var(--m);letter-spacing:-.02em;line-height:1.25}
+.vers span{color:var(--sub);font-variant-numeric:tabular-nums}
+
+/* веб */
+.web{margin-top:150px;display:grid;gap:44px}
+.web-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 40px;align-items:end}
+.web-head h2{margin-bottom:14px}
+.duo{position:relative;padding-right:17%}
+.duo .phone{position:absolute;right:0;bottom:-70px;width:21%}
+
+.facts{display:grid;gap:34px;max-width:34em}
+.facts h3,.build h3{margin-bottom:10px}
+.domain{margin-top:150px;max-width:48em;color:var(--sub)}
+
+/* dev */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px clamp(40px,7vw,120px);align-items:start}
+.split>div{display:grid;gap:26px}
+.build{display:grid;gap:52px}
+.build p{color:var(--sub);margin-bottom:12px;max-width:34em}
+
+/* ночь */
+.night-head{display:grid;gap:26px;max-width:860px;margin:0 auto;text-align:center;justify-items:center}
+.night .vers{width:100%;text-align:left}
+.night .shot,.night .phone{box-shadow:0 0 120px -10px #6d54c766}
+.stack{position:relative;margin:90px 0 150px;padding-left:21%}
+.stack .phone{position:absolute;left:0;bottom:-60px;width:23%}
+.help{display:flex;justify-content:space-between;align-items:end;gap:28px;flex-wrap:wrap;margin-bottom:110px}
+.help h2{margin-bottom:14px}
+.foot{display:flex;gap:12px 30px;flex-wrap:wrap;color:var(--sub)}
+.foot a{text-decoration:none}.foot a:hover{text-decoration:underline}
+.foot p{margin-right:auto}
+
+@media (max-width:900px){
+  .tracks,.split,.facts,.web-head,.client header{grid-template-columns:minmax(0,1fr)}
+  .top nav{order:3;width:100%}
+  .intro{min-height:0;padding:24px 0 0}
+  .desk{display:contents}
+  .tracks{gap:88px}
+  .phones{order:1;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;align-items:start}
+  .phones header{grid-column:1/-1}
+  .phones figure:nth-of-type(2){margin-top:64px}
+  .phones figure:nth-of-type(3){display:none}
+  .client{order:2;gap:20px}
+  .web{margin-top:96px}
+  .facts{order:3}
+  .btn{justify-self:start}
+  .phones header{order:-1}
+  .duo{padding:0 0 0}.duo .phone{width:32%;right:-4px;bottom:-60px}
+  .stack{padding:0;margin:60px 0 130px}.stack .phone{width:36%;left:-4px}
+  .shot{border-radius:8px}
+}
+.top nav{display:flex;gap:8px 26px;flex-wrap:wrap}
+@media (max-width:560px){
+  .vers ul{grid-template-columns:minmax(0,1fr);gap:8px}
+  .vers li a{grid-template-columns:1fr auto;align-items:baseline;padding:14px 18px}
+  .top nav{gap:6px 18px}
+}
+</style>
+</head>
+<body>
+
+<main>
+<section class="layer day" id="master">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="#master"><i></i>BarkFluff</a>
+      <nav aria-label="Основная навигация">
+        <a href="#about">О проекте</a><a href="#dev">Разработчикам</a><a href="#dev">Self-hosted</a><a href="https://github.com/Liis17/BarkFluff">GitHub</a><a href="https://t.me/barkfluff">Telegram</a>
+      </nav>
+      <button class="lang" type="button">EN</button>
+      <a class="btn" href="https://web.barkfluff.com">Открыть веб</a>
+    </header>
+
+    <div class="tracks">
+      <div class="desk">
+        <div class="intro">
+          <h1>Ближе, чем кажется.</h1>
+          <p class="lead">Мессенджер для своих. Общайтесь в чатах, созванивайтесь и делитесь файлами.</p>
+          <div class="vers" data-channel="release"></div>
+        </div>
+
+        <article class="client">
+          <header><h2>Windows</h2><p>Нативное приложение на WinUI 3. Windows 10 и новее, x64.</p></header>
+          <figure class="shot"><img src="screenshots/windows-chat-light.png" alt="BarkFluff для Windows: список чатов и групповая переписка"></figure>
+        </article>
+
+        <article class="client">
+          <header><h2>macOS</h2><p>Приложение на SwiftUI. macOS 26 и новее, Intel и Apple Silicon.</p></header>
+          <figure class="shot"><img src="screenshots/macos-chat-light.png" alt="BarkFluff для macOS: список чатов и групповая переписка"></figure>
+        </article>
+
+        <section class="facts" id="about">
+          <div><h3>Без рекламы и трекинга</h3><p class="sub">Никакой телеметрии, никаких баннеров. Просто переписка.</p></div>
+          <div><h3>Один сервис на всех</h3><p class="sub">Клиенты для Windows, Android, macOS и веба работают с одним бекендом.</p></div>
+          <div><h3>gRPC и TLS</h3><p class="sub">Современный транспорт, шифрование на уровне соединения.</p></div>
+        </section>
+      </div>
+
+      <div class="phones">
+        <figure class="phone"><img src="screenshots/android-chat-light.png" alt="BarkFluff для Android: групповая переписка"></figure>
+        <header><h2>Android</h2><p class="sub">Чаты, папки, звонки и секретная переписка в кармане. Android 12 и новее.</p></header>
+        <figure class="phone"><img src="screenshots/android-list-light.png" alt="BarkFluff для Android: список чатов"></figure>
+        <figure class="phone"><img src="screenshots/android-call-light.png" alt="BarkFluff для Android: звонок"></figure>
+      </div>
+    </div>
+
+    <section class="web">
+      <div class="web-head">
+        <div><h2>Веб без установки</h2><p class="lead">Те же чаты в любом современном браузере, на компьютере и телефоне.</p></div>
+        <a class="btn" href="https://web.barkfluff.com">Открыть веб</a>
+      </div>
+      <div class="duo">
+        <figure class="shot"><img src="screenshots/web-chat-light.png" alt="Веб-клиент BarkFluff на компьютере"></figure>
+        <figure class="phone"><img src="screenshots/web-mobile-light.png" alt="Веб-клиент BarkFluff на телефоне"></figure>
+      </div>
+    </section>
+
+    <p class="domain">BarkFluff: некоммерческий проект с открытым исходным кодом. Мы не связаны с прежним магазином товаров для животных, который использовал barkfluff.com. <a class="link" href="#about">История домена</a></p>
+  </div>
+</section>
+
+<section class="layer dev" id="dev">
+  <div class="wrap split">
+    <div>
+      <h2>Чертежи открыты</h2>
+      <p class="lead">Создайте свой клиент, изучите исходники или разверните собственную ноду.</p>
+      <div class="vers" data-channel="dev"></div>
+    </div>
+    <div class="build">
+      <div><h3>Протокол для вашего клиента</h3><p>Открытые .proto-файлы описывают gRPC API. Сгенерируйте клиент для своего языка.</p><a class="link" href="https://github.com/Liis17/BarkFluff/tree/master/Shared/BarkFluff.Proto">Открыть .proto-файлы</a></div>
+      <div><h3>Весь проект на GitHub</h3><p>Серверная платформа на .NET 10, приложения и история разработки в одном репозитории. Лицензия MIT.</p><a class="link" href="https://github.com/Liis17/BarkFluff">Открыть репозиторий</a></div>
+      <div><h3>BarkFluff на вашем сервере</h3><p>Инструкция по Docker и настройке инфраструктуры в руководстве self-hosted.</p><a class="link" href="https://barkfluff.com/selfhosted">Развернуть ноду</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="layer night" id="nightly">
+  <div class="wrap">
+    <div class="night-head">
+      <h2>Самое новое выходит ночью</h2>
+      <div class="vers" data-channel="nightly"></div>
+    </div>
+    <div class="stack">
+      <figure class="shot"><img src="screenshots/windows-chat-dark.png" alt="BarkFluff для Windows в тёмной теме"></figure>
+      <figure class="phone"><img src="screenshots/android-chat-dark.png" alt="BarkFluff для Android в тёмной теме"></figure>
+    </div>
+    <div class="help">
+      <div><h2>Нужна помощь?</h2><p class="lead">Напишите нам, и мы ответим в ближайшее время.</p></div>
+      <a class="btn" href="#nightly">Написать в поддержку</a>
+    </div>
+    <footer class="foot"><p>2026 BarkFluff</p><a href="#about">О проекте</a><a href="https://github.com/Liis17/BarkFluff">GitHub</a><a href="https://barkfluff.com/legal/privacy-policy">Конфиденциальность</a><a href="mailto:support@barkfluff.com">support@barkfluff.com</a></footer>
+  </div>
+</section>
+</main>
+
+<script>
+// Снимок ответа /api/versions от 22.12.2026. На сайте данные загружаются с сервера.
+const versions={android:{release:"0.0.240",dev:"0.0.240",nightly:"0.0.243"},windows:{release:"1.0.42",dev:"1.0.42",nightly:"1.0.43"},macos:{release:"1.0.25",dev:"1.0.25",nightly:"1.0.25"}};
+const clients=[["windows","Windows","winui"],["android","Android","kotlin"],["macos","macOS","macos"]];
+const text={release:'Стабильные версии из master. Есть и ранние: <a class="link" href="#dev">dev</a>, <a class="link" href="#nightly">nightly</a>.',dev:"Сборки dev: раньше релиза, без гарантий.",nightly:"Сборки nightly прямо из ветки разработки, возможны ошибки."};
+document.querySelectorAll(".vers").forEach(b=>{const ch=b.dataset.channel;
+  b.innerHTML="<ul>"+clients.map(([k,n,s])=>`<li><a href="https://storage.barkfluff.com/get/barkfluff${s}/${ch}?v=${versions[k][ch]}"><strong>${n}</strong><span>Скачать ${versions[k][ch]}</span></a></li>`).join("")+`</ul><p class="sub">${text[ch]}</p>`});
+</script>
+</body>
+</html>
