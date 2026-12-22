@@ -5,61 +5,36 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BarkFluff</title>
 <style>
-/* k: размер одного «пикселя» рисунка. Все рисунки масштабируются от него. */
-:root{--k:2px;--gap:150px}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#000;font:20px/1.5 Arial,Helvetica,sans-serif}
-img{display:block}
 a{color:inherit}
 a:hover{background:#ffc42e}
-h1,h2,p,ul,fieldset{margin:0;padding:0;border:0;font-size:inherit;list-style:none}
-h2{font-weight:700}
-.art{image-rendering:pixelated}
-.page{position:relative;max-width:1300px;margin:auto;padding:calc(var(--k)*15) 24px 0 calc(var(--k)*190 + 10px)}
-.dog{position:absolute;left:0;top:calc(var(--k)*8);bottom:0;width:calc(var(--k)*190);display:flex;flex-direction:column;pointer-events:none}
-.dog .art{width:100%;height:auto;flex:none}
-.dog i{flex:1;background:url(paint/body.png) 0 0/100% auto;image-rendering:pixelated}
-.title img{width:calc(var(--k)*293);max-width:100%}
-.intro{margin-top:12px}
-section{margin-top:var(--gap)}
-.get{position:relative;margin-top:60px}
-.paw{position:absolute;left:calc(var(--k)*-88 - 10px);top:-6px;width:calc(var(--k)*74)}
+h1,h2,p,fieldset{margin:0;padding:0;border:0;font-size:inherit}
+.page{max-width:760px;padding:40px 24px 40px 60px}
+.title{margin-left:-12px}
+.title img{display:block;width:596px;max-width:100%;image-rendering:pixelated}
+section,footer{margin-top:48px}
 .pick label{margin-right:18px;cursor:pointer}
 .pick input{accent-color:#000;margin:0 6px 0 0;width:16px;height:16px}
-table{border-spacing:0;margin:18px 0}
+table{border-spacing:0;margin:12px 0}
 td{padding:3px 36px 3px 0}
-.shot{width:100%;height:auto;margin-top:18px;border:2px solid #000}
-.phones{display:flex;gap:40px;align-items:flex-start}
-.phones img{width:calc(50% - 20px);max-width:300px;height:auto;margin-top:18px;border:2px solid #000}
-.phones img+img{margin-top:120px}
-textarea{display:block;width:100%;max-width:560px;height:130px;margin:12px 0;padding:10px;border:2px solid #000;border-radius:0;font:inherit;resize:vertical}
+textarea{display:block;width:100%;height:110px;margin:12px 0;padding:10px;border:2px solid #000;border-radius:0;font:inherit;resize:vertical}
 button{font:inherit;color:#000;background:#ffc42e;border:2px solid #000;border-radius:0;padding:6px 18px;cursor:pointer}
-footer{padding-bottom:40px}
-footer p+p{margin-top:18px}
 footer a{display:inline-block;margin-right:18px}
-@media(max-width:760px){
- :root{--k:1px;--gap:90px}
+@media(max-width:600px){
  body{font-size:18px}
- .page{padding:20px 16px 0 88px}
- .dog{left:-32px;top:12px}
- .title{margin-left:62px}.title img{width:100%}
- .intro{padding-top:58px}
- .get{margin-top:76px}
- .paw{top:-56px;left:-19px}
+ .page{padding:20px 16px}
+ .title{margin-left:-6px}
  td{padding-right:14px}
- .phones{gap:12px}.phones img{width:calc(50% - 6px)}.phones img+img{margin-top:60px}
 }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="dog" aria-hidden="true"><img class="art" src="paint/head.png" alt=""><i></i><img class="art" src="paint/legs.png" alt=""></div>
+  <h1 class="title"><img src="paint/title.png" alt="BarkFluff"></h1>
+  <p>Мессенджер. Бесплатный, без рекламы, с открытым кодом.<br><a href="https://web.barkfluff.com">Открыть в браузере</a></p>
 
-  <h1 class="title"><img class="art" src="paint/title.png" alt="BarkFluff"></h1>
-  <p class="intro">Мессенджер. Бесплатный, без рекламы, с открытым кодом.<br><a href="https://web.barkfluff.com">Открыть в браузере</a></p>
-
-  <section class="get" id="download">
-    <img class="art paw" src="paint/paw.png" alt="">
+  <section id="download">
     <h2>Скачать</h2>
     <fieldset class="pick" aria-label="Канал сборки">
       <label><input type="radio" name="ch" value="release" checked>master</label><label><input type="radio" name="ch" value="dev">dev</label><label><input type="radio" name="ch" value="nightly">nightly</label>
@@ -67,11 +42,6 @@ footer a{display:inline-block;margin-right:18px}
     <table><tbody id="files"></tbody></table>
     <p id="note" aria-live="polite"></p>
   </section>
-
-  <section><h2>Windows</h2><p>10 и новее</p><img class="shot" src="screenshots/windows-chat-light.png" alt="BarkFluff для Windows"></section>
-  <section><h2>Android</h2><p>12 и новее</p><div class="phones"><img src="screenshots/android-list-light.png" alt="Список чатов на Android"><img src="screenshots/android-chat-light.png" alt="Переписка на Android"></div></section>
-  <section><h2>macOS</h2><p>26 и новее</p><img class="shot" src="screenshots/macos-chat-light.png" alt="BarkFluff для macOS"></section>
-  <section><h2>Браузер</h2><p>Ставить ничего не нужно. <a href="https://web.barkfluff.com">Открыть</a></p><img class="shot" src="screenshots/web-chat-light.png" alt="BarkFluff в браузере"></section>
 
   <section><h2>Разработчикам</h2>
     <p><a href="https://github.com/Liis17/BarkFluff">Код на GitHub</a></p>
@@ -83,15 +53,15 @@ footer a{display:inline-block;margin-right:18px}
     <form><textarea aria-label="Сообщение в поддержку"></textarea><button>Отправить</button></form>
   </section>
 
-  <section><footer>
+  <footer>
     <p><a href="/about">О проекте</a><a href="/legal/privacy-policy">Конфиденциальность</a><a href="https://t.me/barkfluff?direct">Telegram</a><a href="#">English</a></p>
     <p>Мы не связаны с прежним магазином товаров для животных на barkfluff.com. <a href="/about#domain-history">История домена</a></p>
-  </footer></section>
+  </footer>
 </div>
 <script>
 // Макет: снимок /api/versions от 22.12.2026. На сайте версии придут с сервера.
 const versions={windows:{release:"1.0.42",dev:"1.0.42",nightly:"1.0.43"},android:{release:"0.0.240",dev:"0.0.240",nightly:"0.0.243"},macos:{release:"1.0.25",dev:"1.0.25",nightly:"1.0.25"}};
-const clients=[["windows","Windows","winui"],["android","Android","kotlin"],["macos","macOS","macos"]];
+const clients=[["windows","Windows 10+","winui"],["android","Android 12+","kotlin"],["macos","macOS 26+","macos"]];
 const notes={release:"Стабильная версия.",dev:"Выходит раньше стабильной.",nightly:"Самая свежая, возможны ошибки."};
 function render(){const ch=document.querySelector("[name=ch]:checked").value;
   document.getElementById("files").innerHTML=clients.map(([k,n,s])=>`<tr><td>${n}</td><td>${versions[k][ch]}</td><td><a href="https://storage.barkfluff.com/get/barkfluff${s}/${ch}?v=${versions[k][ch]}" aria-label="Скачать для ${n}">скачать</a></td></tr>`).join("");
