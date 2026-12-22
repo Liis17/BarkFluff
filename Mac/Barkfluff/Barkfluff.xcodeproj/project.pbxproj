@@ -314,7 +314,7 @@
 		7DF1B9112F3E61C2007C1466 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconNightly;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Barkfluff/Entitlements/Barkfluff.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -355,7 +355,7 @@
 		7DF1B9122F3E61C2007C1466 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconStable;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Barkfluff/Entitlements/Barkfluff.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
