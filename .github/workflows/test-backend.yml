@@ -38,6 +38,8 @@ jobs:
               projects = sorted(targets | {common})
           if not projects:
               raise SystemExit('No backend test projects found')
+          # Start the longest suite in the first wave when runners are busy.
+          projects.sort(key=lambda path: 'BarkFluff.Federation.Tests/' not in path)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'projects={json.dumps(projects)}\n')
           PY
@@ -57,7 +59,10 @@ jobs:
       BARKFLUFF_PREKEY_POSTGRES: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres
     services:
       postgres:
-        image: postgres:16
+        image: >-
+          ${{ (contains(matrix.project, '/BarkFluff.Developers.Tests/')
+              || contains(matrix.project, '/BarkFluff.Messages.Tests/')
+              || contains(matrix.project, '/BarkFluff.Users.Tests/')) && 'postgres:16' || '' }}
         env:
           POSTGRES_DB: developers_test
           POSTGRES_USER: postgres
