@@ -200,6 +200,9 @@ jobs:
             done
           done
 
+      - name: Verify AdminPanel database permissions during updates
+        run: bash Tests/BarkFluff.Builder.Tests/admin-db-permissions.sh "${{ runner.temp }}/builder-samples/compose/update-all.sh"
+
       - name: Verify generated service environment values with special characters
         env:
           BUILDER_SAMPLE_OUTPUT: ${{ runner.temp }}/builder-samples

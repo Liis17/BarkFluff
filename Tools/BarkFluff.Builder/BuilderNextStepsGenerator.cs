@@ -42,7 +42,7 @@ public static class BuilderNextStepsGenerator
         if (model.IncludeLognara)
             b.AppendLine("   The script pulls published images and rebuilds infrastructure with fresh base images and the latest verified Lognara agent.");
         b.AppendLine();
-        b.AppendLine("Before the first main-stack start, ensure `admindata/` is writable by UID 1654, the non-root AdminPanel container user.");
+        b.AppendLine("Before the first main-stack start, ensure `admindata/` is writable by UID 1654, the non-root AdminPanel container user. For existing root-owned data, back it up and run `bash ./update-all.sh --repair-admin-db` to stop only AdminPanel, fix its LiteDB permissions and start it again.");
         b.AppendLine("Setup, PostgreSQL, Seq and MinIO host ports bind only to `127.0.0.1`. To reach them remotely, forward the selected `.env` ports through SSH, for example `ssh -L 7032:127.0.0.1:7032 user@host`; replace the port with `SETUP_HOST_PORT`, `POSTGRES_HOST_PORT`, `SEQ_HOST_PORT`, `MINIO_API_HOST_PORT` or `MINIO_CONSOLE_HOST_PORT`.");
         b.AppendLine();
 
