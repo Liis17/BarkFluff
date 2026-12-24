@@ -6,6 +6,7 @@ current branch and the service sources did not change after that commit; otherwi
 image does not match this branch and the service fails instead of shipping the wrong binary.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -174,22 +175,23 @@ def main():
         time.sleep(15)
     failed = False
     summary = []
-    for service in SERVICES:
-        name = service['name']
-        print(f'::group::{name}')
-        try:
-            status, version = promote(service, registry, user, password)
-            line = f'{"⏭" if status == "unchanged" else "✅"} {name} {version}'
-            if status == 'promoted':
-                (results / f'promote-{name}.txt').write_text(f'success|🐳 {name}|{version}\n', encoding='utf-8')
-        except (PromotionError, OSError, KeyError, ValueError) as error:
-            failed = True
-            line = f'❌ {name}: {error}'
-            print(f'::error title={name}::{error}')
-            (results / f'promote-{name}.txt').write_text(f'failure|🐳 {name}|{error}\n', encoding='utf-8')
-        print(line)
-        summary.append(line)
-        print('::endgroup::')
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        # Submit all copies first, then report in catalog order.
+        jobs = [(service, pool.submit(promote, service, registry, user, password)) for service in SERVICES]
+        for service, future in jobs:
+            name = service['name']
+            try:
+                status, version = future.result()
+                line = f'{"⏭" if status == "unchanged" else "✅"} {name} {version}'
+                if status == 'promoted':
+                    (results / f'promote-{name}.txt').write_text(f'success|🐳 {name}|{version}\n', encoding='utf-8')
+            except (PromotionError, OSError, KeyError, ValueError) as error:
+                failed = True
+                line = f'❌ {name}: {error}'
+                print(f'::error title={name}::{error}')
+                (results / f'promote-{name}.txt').write_text(f'failure|🐳 {name}|{error}\n', encoding='utf-8')
+            print(line)
+            summary.append(line)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
             output.write('\n'.join(['### Перенос образов', '', *[f'- {line}' for line in summary]]) + '\n')

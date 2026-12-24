@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from threading import Barrier
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / '.github/scripts'))
@@ -155,6 +157,32 @@ class PromotionGuardTests(unittest.TestCase):
             promote_backend.check_revision('', self.sources)
         with self.assertRaisesRegex(promote_backend.PromotionError, 'не найден'):
             promote_backend.check_revision('0' * 40, self.sources)
+
+
+class PromotionBatchTests(unittest.TestCase):
+    def test_parallel_copies_report_failures_and_keep_catalog_order(self):
+        ready = Barrier(3, timeout=5)
+
+        def copy(service, *_):
+            ready.wait()
+            if service['name'] == 'A':
+                raise promote_backend.PromotionError('stale')
+            return ('promoted' if service['name'] == 'B' else 'unchanged'), '1.0'
+
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / 'summary'
+            env = dict(REGISTRY_USERNAME='test', REGISTRY_PASSWORD='test', RESULTS_DIR=directory,
+                       GITHUB_STEP_SUMMARY=str(summary))
+            with patch.dict(promote_backend.os.environ, env), \
+                    patch.object(promote_backend, 'SERVICES', [{'name': n} for n in 'ABC']), \
+                    patch.object(promote_backend, 'promote', copy), \
+                    patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)), \
+                    patch('builtins.print'):
+                self.assertEqual(promote_backend.main(), 1)
+            self.assertEqual(summary.read_text(encoding='utf-8').splitlines()[-3:],
+                             ['- ❌ A: stale', '- ✅ B 1.0', '- ⏭ C 1.0'])
+            self.assertEqual(sorted(p.name for p in Path(directory).glob('*.txt')),
+                             ['promote-A.txt', 'promote-B.txt'])
 
 
 class NotifyTests(unittest.TestCase):
