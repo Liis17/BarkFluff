@@ -53,7 +53,7 @@ Vault: `Obsidian/BarkFluffVault/` — актуальное описание ус
 | `dev` | Промежуточный канал перед релизом. Изменения — только PR из `nightly` |
 | `nightly` | Ветка разработки: сюда направляются все новые изменения через PR |
 
-Схема продвижения: `nightly → dev → master`. Все три ветки защищены rulesets (`.github/rulesets/`): изменения только через PR, обязательная проверка `Tests passed`, без force push и удаления.
+Схема продвижения: `nightly → dev → master`. Все три ветки защищены rulesets (`.github/rulesets/`): изменения только через PR, без force push и удаления. GitHub требует `Tests passed` для `dev` и `master`. Для `nightly` проверка выполняется без блокировки слияния.
 
 - Не коммить напрямую в `nightly`, `dev` и `master`. Работай в отдельной рабочей ветке или worktree, созданной от актуальной `nightly`.
 - Имя рабочей ветки: `<type>/<short-description>`, где `type` — тип из формата коммитов.

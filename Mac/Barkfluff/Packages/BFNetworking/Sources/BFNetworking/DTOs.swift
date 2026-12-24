@@ -156,6 +156,10 @@ public struct PrivacySettingsInfo: Sendable, Hashable {
     public var emailVisibility: ProfileFieldVisibility
     public var searchVisible: Bool
     public var onlineVisibility: ProfileFieldVisibility
+    public var denyFederatedDm: Bool
+    public var groupInvitePermission: ProfileFieldVisibility?
+    public var privateChatPermission: ProfileFieldVisibility?
+    public var secretChatPermission: ProfileFieldVisibility?
 
     public init(
         profileVisibleOnSite: Bool,
@@ -163,7 +167,11 @@ public struct PrivacySettingsInfo: Sendable, Hashable {
         bioVisibility: ProfileFieldVisibility,
         emailVisibility: ProfileFieldVisibility,
         searchVisible: Bool,
-        onlineVisibility: ProfileFieldVisibility
+        onlineVisibility: ProfileFieldVisibility,
+        denyFederatedDm: Bool = false,
+        groupInvitePermission: ProfileFieldVisibility? = nil,
+        privateChatPermission: ProfileFieldVisibility? = nil,
+        secretChatPermission: ProfileFieldVisibility? = nil
     ) {
         self.profileVisibleOnSite = profileVisibleOnSite
         self.avatarVisibility = avatarVisibility
@@ -171,6 +179,10 @@ public struct PrivacySettingsInfo: Sendable, Hashable {
         self.emailVisibility = emailVisibility
         self.searchVisible = searchVisible
         self.onlineVisibility = onlineVisibility
+        self.denyFederatedDm = denyFederatedDm
+        self.groupInvitePermission = groupInvitePermission
+        self.privateChatPermission = privateChatPermission
+        self.secretChatPermission = secretChatPermission
     }
 }
 
@@ -202,6 +214,8 @@ public struct ChatInfo: Sendable, Identifiable {
     public let isGroupChat: Bool
     public let lastMessage: MessageInfo?
     public let unreadCount: Int64
+    public let pinnedAt: Date?
+    public let markedUnread: Bool
     public let members: [ChatMemberInfo]
 
     public init(
@@ -211,6 +225,8 @@ public struct ChatInfo: Sendable, Identifiable {
         isGroupChat: Bool,
         lastMessage: MessageInfo?,
         unreadCount: Int64,
+        pinnedAt: Date? = nil,
+        markedUnread: Bool = false,
         members: [ChatMemberInfo] = []
     ) {
         self.id = id
@@ -219,6 +235,8 @@ public struct ChatInfo: Sendable, Identifiable {
         self.isGroupChat = isGroupChat
         self.lastMessage = lastMessage
         self.unreadCount = unreadCount
+        self.pinnedAt = pinnedAt
+        self.markedUnread = markedUnread
         self.members = members
     }
 }

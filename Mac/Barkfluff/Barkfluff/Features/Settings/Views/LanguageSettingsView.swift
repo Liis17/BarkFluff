@@ -32,7 +32,6 @@ struct LanguageSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
     }
 }
 

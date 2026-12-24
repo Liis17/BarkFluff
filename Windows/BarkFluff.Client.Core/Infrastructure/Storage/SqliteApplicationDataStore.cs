@@ -29,6 +29,8 @@ public sealed partial class SqliteApplicationDataStore : IApplicationDataStore, 
         }.ToString();
     }
 
+    public Guid DeviceId { get; private set; }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(_paths.DataDirectory);
@@ -40,6 +42,8 @@ public sealed partial class SqliteApplicationDataStore : IApplicationDataStore, 
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            INSERT INTO app_settings (key, value) VALUES ('application.device-id', $deviceId)
+            ON CONFLICT(key) DO NOTHING;
             CREATE TABLE IF NOT EXISTS selected_node (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 beacon_address TEXT NOT NULL,
@@ -80,7 +84,10 @@ public sealed partial class SqliteApplicationDataStore : IApplicationDataStore, 
                 protected_data BLOB NOT NULL
             );
             """;
+        command.Parameters.AddWithValue("$deviceId", Guid.NewGuid().ToString());
         await command.ExecuteNonQueryAsync(cancellationToken);
+        command.CommandText = "SELECT value FROM app_settings WHERE key = 'application.device-id';";
+        DeviceId = Guid.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!);
         await InitializeSecretChatsAsync(connection, cancellationToken);
         await Task.Run(InitializeChatCache, cancellationToken);
         await Task.Run(InitializeMessageHistory, cancellationToken);

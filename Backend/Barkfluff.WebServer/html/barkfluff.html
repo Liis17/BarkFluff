@@ -7,10 +7,7 @@
   <meta name="description" content="Независимый некоммерческий мессенджер с открытым исходным кодом. Разрабатывается с апреля 2025 года.">
   <link rel="canonical" href="https://barkfluff.com/">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/site-landing.css">
+  <link rel="stylesheet" href="/assets/site-landing.css?v=75c15499c56e">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://barkfluff.com/">
   <meta property="og:title" content="BarkFluff — Мессенджер с открытым исходным кодом">
@@ -23,494 +20,214 @@
   <meta name="twitter:title" content="BarkFluff — Мессенджер с открытым исходным кодом">
   <meta name="twitter:description" content="Независимый некоммерческий мессенджер с открытым исходным кодом. Разрабатывается с апреля 2025 года.">
   <meta name="twitter:image" content="https://barkfluff.com/assets/linkpreview.png">
-  <style>
-.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px;align-items:center;padding:56px 0 120px}
-.badge{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--accent);border:1px solid var(--accent);padding:6px 14px;border-radius:999px}
-.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--success)}
-.hero h1{font-size:clamp(56px,8.4vw,128px);line-height:.94;letter-spacing:-0.04em;margin:24px 0 28px;font-weight:800}
-.hero h1 span{display:block}
-.hero h1 .acc{color:var(--accent)}
-.lead{font-size:20px;line-height:1.55;color:var(--ink-sub);max-width:36em;margin-bottom:40px;text-wrap:pretty}
-.hero-art{position:relative;width:100%;max-width:480px;aspect-ratio:1/1;justify-self:end}
-.blob{position:absolute;display:block}
-.b1{left:0;top:8%;width:68%;height:62%;background:var(--accent);border-radius:58% 42% 51% 49%/45% 55% 45% 55%}
-.b2{right:0;top:0;width:46%;height:46%;background:var(--peach);border-radius:50%}
-.b3{right:12%;bottom:0;width:36%;height:30%;background:var(--ink);border-radius:999px}
-.features{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;margin-bottom:120px}
-.features article{border-top:1px solid var(--line);padding-top:28px}
-.features h3{font-size:22px;margin-bottom:12px}
-.features p{color:var(--ink-sub);line-height:1.55}
-.web{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:center;background:var(--surface);border-radius:32px;padding:56px;margin-bottom:120px}
-.web p{font-size:18px;color:var(--ink-sub)}
-.chips{list-style:none;padding:0;margin:24px 0 0;display:flex;gap:10px;flex-wrap:wrap}
-.chips li{background:var(--chip);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:500}
-.downloads{margin-bottom:120px}
-.sec-head{max-width:720px;margin-bottom:40px}
-.sec-head p{color:var(--ink-sub);margin-top:12px;font-size:17px}
-.channel{position:relative;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:40px}
-.channel-label{font-weight:600;font-size:15px;margin-right:6px}
-.channel input{position:absolute;opacity:0;pointer-events:none}
-.channel label{display:inline-flex;align-items:baseline;gap:8px;padding:10px 18px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;font-size:15px}
-.channel label small{font-weight:400;color:var(--ink-sub);font-size:13px}
-.channel input:checked + label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.channel input:checked + label small{color:var(--bg);opacity:.75}
-.channel input:focus-visible + label{outline:3px solid var(--accent);outline-offset:3px}
-.channel-note{width:100%;font-size:14px;color:var(--ink-sub)}
-.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-.group{background:var(--surface);border-radius:24px;padding:36px}
-.group-idx{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-sub);font-weight:600;margin-bottom:14px}
-.group h3{font-size:30px;margin-bottom:8px}
-.group > p{color:var(--ink-sub);margin-bottom:12px}
-.platform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:22px 0;border-top:1px solid var(--line)}
-.platform h4{font-size:18px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.platform .spec{font-size:14px;color:var(--ink-sub);margin-top:4px}
-.status{font:500 12px/1 var(--body);padding:5px 10px;border-radius:999px;background:var(--chip);color:var(--ink-sub)}
-.dev{margin-bottom:120px}
-.dev-intro{max-width:720px;margin-bottom:48px}
-.dev-intro p{color:var(--ink-sub);font-size:18px;margin-top:14px}
-.dev-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
-.dev-grid article{border-top:1px solid var(--line);padding-top:28px;display:grid;grid-template-rows:auto auto 1fr auto;align-items:start;gap:18px}
-.dev-grid h3{font-size:24px;min-height:2.2em}
-.dev-grid > article > p{color:var(--ink-sub);line-height:1.6}
-.files,.tags{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}
-.files li{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;border:1px solid var(--line);padding:6px 10px;border-radius:8px}
-.tags li{font-size:13px;background:var(--chip);padding:6px 12px;border-radius:999px;font-weight:500}
-.link{font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
-.dev-foot{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
-.files{flex-direction:column;align-items:flex-start}
-.support-wrap{margin-bottom:64px}
-.support{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px 28px;max-width:440px;margin-left:auto}
-.support h2{font-size:22px;margin-bottom:6px}
-.support p{color:var(--ink-sub);font-size:15px}
-.close{background:transparent;border:0;font-size:26px;line-height:1;color:var(--ink);cursor:pointer;padding:0 4px}
-@media (max-width:980px){
-.hero{grid-template-columns:1fr;padding-top:24px;gap:40px}
-.hero-art{max-width:300px;justify-self:start}
-.features{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 28px}
-.web{grid-template-columns:1fr;padding:40px}
-.groups{grid-template-columns:1fr}
-.dev-grid{grid-template-columns:1fr}
-}
-@media (max-width:600px){
-.lead{font-size:18px}
-.features{grid-template-columns:1fr}
-.web{padding:28px 22px;border-radius:24px}
-.group{padding:24px}
-.platform{grid-template-columns:1fr}
-.platform .btn{justify-self:start}
-.support{flex-direction:column;margin-left:0}
-.web .btn{justify-self:start}
-}
-
-.chat-support-btn{position:fixed;bottom:24px;right:24px;z-index:1000;display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--ink);border-radius:50%;background:var(--surface);color:var(--ink);cursor:pointer}
-.chat-support-btn svg{width:21px;height:21px;fill:currentColor}
-.chat-dialog{position:fixed;bottom:84px;right:24px;z-index:1000;display:none;flex-direction:column;width:370px;max-height:500px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.18);overflow:hidden}
-.chat-dialog.chat-visible{display:flex}
-.chat-header{display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--line)}
-.chat-header-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
-.chat-header-dot{width:6px;height:6px;border-radius:50%;background:var(--success)}
-.chat-close-btn{border:0;background:none;color:var(--ink-sub);font-size:22px;cursor:pointer}
-.chat-messages{display:flex;flex-direction:column;gap:8px;min-height:180px;max-height:340px;overflow-y:auto;padding:16px}
-.chat-msg{max-width:80%;padding:10px 14px;border-radius:10px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
-.chat-msg-user{align-self:flex-end;background:var(--ink);color:var(--bg)}
-.chat-msg-admin{align-self:flex-start;background:var(--chip)}
-.chat-msg-system{align-self:center;max-width:100%;text-align:center;color:var(--ink-sub)}
-.chat-input-area{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
-.chat-input-area input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
-.chat-send-btn{flex:0 0 40px;display:grid;place-items:center;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
-.chat-send-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
-.support-wrap .btn{height:44px;padding:0 20px;font-size:15px}
-.dev-foot{display:grid}
-.arr{margin-left:8px}
-@media (max-width:600px){
-  .chat-dialog{width:calc(100vw - 32px);right:16px;bottom:76px}
-  .chat-support-btn{right:16px;bottom:16px}
-}
-  </style>
 </head>
 <body>
 <div class="wrap">
-    <header class="top">
-      <a class="brand" href="/">BarkFluff</a>
-      <div class="top-right">
-        <button class="lang" id="langToggle" type="button" aria-label="Language / Язык">EN</button>
-        <nav class="nav" aria-label="Основная навигация">
-          <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
-          <a href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener">GitHub</a>
-          <a href="/selfhosted">Self-hosted</a>
-          <a href="https://developers.barkfluff.com" target="_blank" rel="noopener" data-ru="Разработчикам" data-en="Developers">Разработчикам</a>
-          <a href="https://t.me/barkfluff?direct" target="_blank" rel="noopener">Telegram</a>
-        </nav>
-      </div>
-    </header>
+  <h1 class="title"><img src="/assets/title.png" width="298" height="84" alt="BarkFluff"></h1>
+  <p data-ru="Мессенджер. Бесплатный, без рекламы, с открытым кодом." data-en="A messenger. Free, no ads, open source.">Мессенджер. Бесплатный, без рекламы, с открытым кодом.</p>
+  <a href="https://web.barkfluff.com" data-ru="Открыть в браузере" data-en="Open in browser">Открыть в браузере</a>
 
-    <div class="notice" id="domainNotice" role="note">
-      <p id="domainNoticeText">BarkFluff — некоммерческий проект мессенджера с открытым исходным кодом. Мы не связаны с прежним магазином товаров для животных, который использовал barkfluff.com.</p>
-      <a id="domainNoticeLink" href="/about#domain-history">Подробнее о проекте и истории домена →</a>
-      <button id="domainNoticeClose" type="button" aria-label="Закрыть уведомление об истории домена" hidden>&times;</button>
-    </div>
+  <section class="downloads" id="downloads">
+    <h2 id="downloadsTitle" data-ru="Скачать" data-en="Download">Скачать</h2>
+    <fieldset class="pick" aria-labelledby="downloadsTitle">
+      <label><input type="radio" name="channel" value="release" checked>master</label><label><input type="radio" name="channel" value="dev">dev</label><label><input type="radio" name="channel" value="nightly">nightly</label>
+    </fieldset>
+    <table aria-live="polite">
+      <tr><td>Windows 10+</td><td id="winStatus"></td><td><a id="winDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffwinui/release" aria-describedby="winStatus" data-ru="скачать" data-en="download">скачать</a></td></tr>
+      <tr><td>Android 12+</td><td id="andStatus"></td><td><a id="andDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffkotlin/release" aria-describedby="andStatus" data-ru="скачать" data-en="download">скачать</a></td></tr>
+      <tr><td>macOS 26+</td><td id="macosStatus"></td><td><a id="macosDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffmacos/release" aria-describedby="macosStatus" data-ru="скачать" data-en="download">скачать</a></td></tr>
+    </table>
+    <p id="channelDesc"></p>
+    <p id="versionsError" role="status" hidden><span data-ru="Не удалось загрузить версии." data-en="Could not load versions.">Не удалось загрузить версии.</span> <button class="link" id="versionsRetry" type="button" data-ru="Повторить" data-en="Retry">Повторить</button></p>
+  </section>
 
+  <section id="developers">
+    <h2 data-ru="Разработчикам" data-en="For developers">Разработчикам</h2>
+    <a href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener" data-ru="Код на GitHub" data-en="Code on GitHub">Код на GitHub</a><br>
+    <a href="https://developers.barkfluff.com" target="_blank" rel="noopener" data-ru="Документация API" data-en="API docs">Документация API</a><br>
+    <a href="/selfhosted" data-ru="Поднять свою ноду" data-en="Run your own node">Поднять свою ноду</a>
+  </section>
 
-    <section class="hero">
-      <div>
-        <h1><span data-ru="Лёгкий." data-en="Lightweight.">Лёгкий.</span><span data-ru="Быстрый." data-en="Fast.">Быстрый.</span><span class="acc" data-ru="Пушистый." data-en="Fluffy.">Пушистый.</span></h1>
-        <p class="lead"><span lang="ru">Мессенджер, который работает, и слава богу. Без рекламы, без трекинга, без лишнего шума. Просто отправляй сообщения — друзьям, себе, кому угодно.</span><span lang="en">A messenger that works, thank God. No ads, no tracking, no extra noise. Just send messages — to friends, to yourself, to anyone.</span></p>
-        <a class="btn btn-primary" href="#downloads" ><span lang="ru">Скачать<span class="arr"><span class="arr">↓</span></span></span><span lang="en">Download<span class="arr"><span class="arr">↓</span></span></span></a>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <span class="blob b1"></span>
-        <span class="blob b2"></span>
-        <span class="blob b3"></span>
-      </div>
-    </section>
-
-    <section class="features" aria-label="Особенности">
-      <article>
-        <h3>gRPC + TLS</h3>
-        <p><span lang="ru">Современный транспорт, шифрование на уровне соединения.</span><span lang="en">Modern transport, connection-level encryption.</span></p>
-      </article>
-      <article>
-        <h3><span lang="ru">Светлая и тёмная</span><span lang="en">Light &amp; dark</span></h3>
-        <p><span lang="ru">Следит за системой или переключается по щелчку.</span><span lang="en">Follows the system or switches with a click.</span></p>
-      </article>
-      <article>
-        <h3><span lang="ru">Один сервис — все платформы</span><span lang="en">One backend — all platforms</span></h3>
-        <p><span lang="ru">Нативные клиенты для Windows, Android и веба работают с одним бекендом.</span><span lang="en">Native Windows, Android and web clients work with one backend.</span></p>
-      </article>
-      <article>
-        <h3><span lang="ru">Без рекламы и трекинга</span><span lang="en">No ads or tracking</span></h3>
-        <p><span lang="ru">Никакой телеметрии, никаких баннеров. Просто переписка.</span><span lang="en">No telemetry, no banners. Just messaging.</span></p>
-      </article>
-    </section>
-
-    <section class="web" aria-labelledby="web-title">
-      <div>
-        <h2 class="sec-title" id="web-title"><span lang="ru">Веб-клиент</span><span lang="en">Web client</span></h2>
-        <p><span lang="ru">Переписка в любом современном браузере.</span><span lang="en">Messaging in any modern browser.</span></p>
-        <ul class="chips">
-          <li><span lang="ru">Без установки</span><span lang="en">No installation</span></li>
-          <li><span lang="ru">Не зависит от канала сборки</span><span lang="en">Independent of build channel</span></li>
-        </ul>
-      </div>
-      <a class="btn btn-primary" href="https://web.barkfluff.com" target="_blank" rel="noopener"><span lang="ru">Открыть<span class="arr">↗</span></span><span lang="en">Open<span class="arr">↗</span></span></a>
-    </section>
-
-    <section class="downloads" id="downloads" aria-labelledby="dl-title">
-      <div class="sec-head">
-        <h2 class="sec-title" id="dl-title"><span lang="ru">BarkFluff на ваших устройствах</span><span lang="en">BarkFluff on your devices</span></h2>
-        <p id="channelDesc">Рекомендуемые стабильные версии из ветки master.</p>
-        <p><span id="channelStatusText">Версии обновляются автоматически</span> <button class="link" id="channelStatusRetry" type="button" hidden><span lang="ru">Повторить</span><span lang="en">Retry</span></button></p>
-      </div>
-
-      <div class="channel" role="radiogroup" aria-labelledby="chan-label">
-        <span class="channel-label" id="chan-label"><span lang="ru">Канал сборки</span><span lang="en">Build channel</span></span>
-        <input type="radio" id="ch-nightly" name="channel" value="nightly">
-        <label for="ch-nightly">Nightly <small>nightly</small></label>
-        <input type="radio" id="ch-dev" name="channel" value="dev">
-        <label for="ch-dev">Dev <small>dev</small></label>
-        <input type="radio" id="ch-release" name="channel" value="release" checked>
-        <label for="ch-release">Release <small>master</small></label>
-      </div>
-
-      <div class="groups">
-        <div class="group">
-          <p class="group-idx">01 / Desktop</p>
-          <h3><span lang="ru">На компьютере</span><span lang="en">On your computer</span></h3>
-          <p><span lang="ru">Нативные сборки для компьютера.</span><span lang="en">Native builds for your computer.</span></p>
-
-          <div class="platform">
-            <div>
-              <h4>Windows WinUI <span class="status" id="winStatus">Проверяем</span></h4>
-              <p class="spec">WinUI 3 · x64 · Windows 10+</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="winDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffwinui/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>macOS <span class="status" id="macosStatus">Проверяем</span></h4>
-              <p class="spec">macOS 12+ · Intel &amp; Apple Silicon</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="macosDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffmacos/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>Linux <span class="status"><span lang="ru">В разработке</span><span lang="en">In development</span></span></h4>
-            </div>
-            <button class="btn btn-ghost btn-sm" type="button" disabled><span lang="ru">Недоступно</span><span lang="en">Unavailable</span></button>
-          </div>
-        </div>
-
-        <div class="group">
-          <p class="group-idx">02 / Mobile</p>
-          <h3><span lang="ru">На телефоне</span><span lang="en">On your phone</span></h3>
-          <p><span lang="ru">Нативные приложения для мобильных устройств.</span><span lang="en">Native apps for mobile devices.</span></p>
-
-          <div class="platform">
-            <div>
-              <h4>Android <span class="status" id="andStatus">Проверяем</span></h4>
-              <p class="spec">Android 12+ · arm64-v8a</p>
-            </div>
-            <a class="btn btn-ghost btn-sm" id="andDownloadBtn" href="https://storage.barkfluff.com/get/barkfluffkotlin/release"><span lang="ru">Скачать</span><span lang="en">Download</span></a>
-          </div>
-
-          <div class="platform">
-            <div>
-              <h4>iOS <span class="status"><span lang="ru">В разработке</span><span lang="en">In development</span></span></h4>
-            </div>
-            <button class="btn btn-ghost btn-sm" type="button" disabled><span lang="ru">Недоступно</span><span lang="en">Unavailable</span></button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="dev" id="developers" aria-labelledby="dev-title">
-      <div class="dev-intro">
-        <p class="eyebrow"><span lang="ru">Для разработчиков</span><span lang="en">For developers</span></p>
-        <h2 class="sec-title" id="dev-title"><span lang="ru">Создайте свой клиент или ноду</span><span lang="en">Build your own client or node</span></h2>
-        <p><span lang="ru">Создайте свой клиент, изучите исходники или разверните собственную ноду BarkFluff.</span><span lang="en">Build your own client, explore the source code or run your own BarkFluff node.</span> <a class="link" href="https://developers.barkfluff.com" target="_blank" rel="noopener"><span lang="ru">Документация<span class="arr">↗</span></span><span lang="en">Documentation<span class="arr">↗</span></span></a></p>
-      </div>
-
-      <div class="dev-grid">
-        <article>
-          <h3><span lang="ru">Протокол для вашего клиента</span><span lang="en">The protocol for your client</span></h3>
-          <p><span lang="ru">Открытые .proto-файлы описывают gRPC API BarkFluff. Сгенерируйте клиент для своего языка и создайте собственное приложение.</span><span lang="en">Open .proto files describe the BarkFluff gRPC API. Generate a client for your language and build your own app.</span></p>
-          <ul class="files">
-            <li>users_api.proto</li>
-            <li>messages_api.proto</li>
-            <li>shared.proto</li>
-          </ul>
-          <div class="dev-foot">
-            <a class="btn btn-ghost" href="https://github.com/Liis17/BarkFluff/tree/master/Shared/BarkFluff.Proto" target="_blank" rel="noopener"><span lang="ru">Открыть .proto-файлы<span class="arr">↗</span></span><span lang="en">Explore .proto files<span class="arr">↗</span></span></a>
-          </div>
-        </article>
-
-        <article>
-          <h3><span lang="ru">BarkFluff на GitHub</span><span lang="en">BarkFluff on GitHub</span></h3>
-          <p><span lang="ru">Серверная платформа, приложения и история разработки в одном репозитории. Изучайте код и участвуйте в развитии проекта.</span><span lang="en">The server platform, apps and development history in one repository. Explore the code and help shape the project.</span></p>
-          <ul class="tags">
-            <li>MIT</li>
-            <li>.NET 10</li>
-            <li>gRPC</li>
-            <li><span lang="ru">Открытый код</span><span lang="en">Open source</span></li>
-          </ul>
-          <a class="btn btn-ghost" href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener"><span lang="ru">Открыть репозиторий<span class="arr">↗</span></span><span lang="en">Open the repository<span class="arr">↗</span></span></a>
-        </article>
-
-        <article>
-          <h3><span lang="ru">BarkFluff на вашем сервере</span><span lang="en">BarkFluff on your server</span></h3>
-          <p><span lang="ru">Разверните BarkFluff на своём сервере. Инструкция по Docker и настройке инфраструктуры — в руководстве self-hosted.</span><span lang="en">Run BarkFluff on your own server. Docker and infrastructure setup instructions are in the self-hosted guide.</span></p>
-          <div></div>
-          <a class="btn btn-ghost" href="/selfhosted"><span lang="ru">Развернуть ноду<span class="arr">→</span></span><span lang="en">Deploy a node<span class="arr">→</span></span></a>
-        </article>
-      </div>
-    </section>
-
-    <section class="support-wrap" id="support" aria-labelledby="sup-title">
-      <aside class="support">
-        <div>
-          <h2 id="sup-title"><span lang="ru">Поддержка Barkfluff</span><span lang="en">Barkfluff Support</span></h2>
-          <p><span lang="ru">Напишите нам, и мы ответим в ближайшее время</span><span lang="en">Write to us and we will reply as soon as possible</span></p>
-        </div>
-        <button class="btn btn-ghost" type="button" onclick="toggleChat()"><span lang="ru">Написать</span><span lang="en">Write</span></button>
-      </aside>
-    </section>
-  </div>
+  <section id="support">
+    <h2 id="supportTitle" data-ru="Написать нам" data-en="Write to us">Написать нам</h2>
+    <div id="chatMessages" role="log"></div>
+    <form id="chatForm">
+      <textarea id="chatInput" maxlength="4000" required aria-labelledby="supportTitle"></textarea>
+      <button class="btn" data-ru="Отправить" data-en="Send">Отправить</button>
+    </form>
+    <p id="chatError" role="alert" hidden data-ru="Не отправилось. Попробуйте ещё раз." data-en="Not sent. Please try again.">Не отправилось. Попробуйте ещё раз.</p>
+  </section>
 
   <footer class="foot">
-    <div class="wrap foot-in">
-      <p class="copy">2026 Barkfluff</p>
-      <nav class="foot-nav" aria-label="Нижнее меню">
-        <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
-        <a href="https://github.com/Liis17/BarkFluff" target="_blank" rel="noopener">GitHub</a>
-        <a href="#support" data-ru="Поддержка" data-en="Support">Поддержка</a>
-        <a href="/legal/privacy-policy" data-ru="Конфиденциальность" data-en="Privacy">Конфиденциальность</a>
-        <a href="mailto:support@barkfluff.com">support@barkfluff.com</a>
-      </nav>
-    </div>
+    <nav aria-label="Нижнее меню">
+      <a href="/about" data-ru="О проекте" data-en="About">О проекте</a>
+      <a href="/legal/privacy-policy" data-ru="Конфиденциальность" data-en="Privacy">Конфиденциальность</a>
+      <a href="https://t.me/barkfluff?direct" target="_blank" rel="noopener">Telegram</a>
+      <a href="mailto:support@barkfluff.com">support@barkfluff.com</a>
+      <button class="link" id="langToggle" type="button">English</button>
+    </nav>
+    <p><span data-ru="Мы не связаны с прежним магазином товаров для животных на barkfluff.com." data-en="We are not affiliated with the former pet-products store at barkfluff.com.">Мы не связаны с прежним магазином товаров для животных на barkfluff.com.</span> <a href="/about#domain-history" data-ru="История домена" data-en="Domain history">История домена</a></p>
   </footer>
+</div>
 
-  <button class="chat-support-btn" id="chatSupportBtn" onclick="toggleChat()" title="Поддержка">
-    <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/><path d="M7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg>
-  </button>
+<script src="/assets/site-landing.js?v=4e7974763b72"></script>
+<script>
+/* Чат поддержки */
+(function () {
+  const log = document.getElementById('chatMessages');
+  const input = document.getElementById('chatInput');
+  const form = document.getElementById('chatForm');
+  const error = document.getElementById('chatError');
+  const saved = document.cookie.match(/(^| )barkfluff_chat_id=([^;]+)/);
+  let chatId = saved ? saved[2] : null;
+  let shown = 0, busy = false, timer = null;
 
-  <div class="chat-dialog" id="chatDialog">
-    <div class="chat-header">
-      <div class="chat-header-title">
-        <div class="chat-header-dot"></div>
-        <span id="chatTitle" data-ru="Поддержка Barkfluff" data-en="Barkfluff Support">Поддержка Barkfluff</span>
-      </div>
-      <button class="chat-close-btn" onclick="toggleChat()">&times;</button>
-    </div>
-    <div class="chat-messages" id="chatMessages">
-      <div class="chat-msg chat-msg-system"><span lang="ru">Напишите нам, и мы ответим в ближайшее время</span><span lang="en">Write to us and we will reply as soon as possible</span></div>
-    </div>
-    <div class="chat-input-area">
-      <input type="text" id="chatInput" placeholder="Напишите сообщение..." autocomplete="off" />
-      <button class="chat-send-btn" onclick="sendChatMessage()">
-        <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-      </button>
-    </div>
-  </div>
+  function createChat() {
+    chatId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+    const expires = new Date(Date.now() + 365 * 864e5).toUTCString();
+    document.cookie = 'barkfluff_chat_id=' + chatId + '; expires=' + expires + '; path=/; SameSite=Lax';
+  }
 
-  <script src="/assets/site-landing.js"></script>
-  <script>
-/* Support Chat */
-    (function () {
-      let chatId = getChatCookie();
-      let messageCount = 0, chatOpen = false, pollInterval = null, initialLoad = true;
+  function append(message) {
+    const p = document.createElement('p');
+    const who = document.createElement('b');
+    who.dataset.ru = message.isAdmin ? 'BarkFluff:' : 'Вы:';
+    who.dataset.en = message.isAdmin ? 'BarkFluff:' : 'You:';
+    who.textContent = who.dataset[window.bfLang()];
+    p.append(who, ' ' + message.text);
+    log.append(p);
+  }
 
-      function getChatCookie() {
-        const m = document.cookie.match(/(^| )barkfluff_chat_id=([^;]+)/);
-        return m ? m[2] : null;
+  // Переписка показывается только с сервера, поэтому своё сообщение не задваивается.
+  async function poll() {
+    if (busy || !chatId) return;
+    busy = true;
+    try {
+      const res = await fetch('/api/support/messages/' + chatId + '?after=' + shown);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.total < shown) shown = 0; // сервер перезапущен, его история началась заново
+      else {
+        data.messages.forEach(append);
+        shown += data.messages.length;
       }
-      function setChatCookie(v) {
-        const exp = new Date(Date.now() + 365 * 864e5).toUTCString();
-        document.cookie = 'barkfluff_chat_id=' + v + '; expires=' + exp + '; path=/; SameSite=Lax';
-      }
-      function generateGuid() {
-        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-          const r = Math.random() * 16 | 0;
-          return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-        });
-      }
+    } catch (e) {
+      console.error('Poll failed:', e);
+    } finally {
+      busy = false;
+    }
+  }
 
-      window.toggleChat = function () {
-        const dialog = document.getElementById('chatDialog');
-        const btn = document.getElementById('chatSupportBtn');
-        if (!chatId) { chatId = generateGuid(); setChatCookie(chatId); }
-        chatOpen = !chatOpen;
-        if (chatOpen) {
-          dialog.classList.add('chat-visible');
-          btn.classList.add('chat-btn-active');
-          const sysMsg = window.bfLang() === 'en' ? 'Write to us and we will reply as soon as possible' : 'Напишите нам, и мы ответим в ближайшее время';
-          document.getElementById('chatMessages').innerHTML = '<div class="chat-msg chat-msg-system">' + sysMsg + '</div>';
-          messageCount = 0; initialLoad = true;
-          startPolling();
-          document.getElementById('chatInput').focus();
-        } else {
-          dialog.classList.remove('chat-visible');
-          btn.classList.remove('chat-btn-active');
-          stopPolling();
-        }
-      };
+  function startPolling() {
+    poll();
+    if (!timer) timer = setInterval(poll, 3000);
+  }
 
-      window.sendChatMessage = function () {
-        const input = document.getElementById('chatInput');
-        const text = input.value.trim();
-        if (!text) return;
-        input.value = '';
-        appendMsg(text, false);
-        fetch('/api/support/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chatId, message: text })
-        }).catch(e => console.error('Send failed:', e));
-      };
-
-      function appendMsg(text, isAdmin) {
-        const c = document.getElementById('chatMessages');
-        const m = document.createElement('div');
-        m.className = 'chat-msg ' + (isAdmin ? 'chat-msg-admin' : 'chat-msg-user');
-        m.textContent = text;
-        c.appendChild(m);
-        c.scrollTop = c.scrollHeight;
-      }
-
-      function pollMessages() {
-        if (!chatId || !chatOpen) return;
-        fetch('/api/support/messages/' + chatId + '?after=' + messageCount)
-          .then(r => r.json())
-          .then(data => {
-            if (data.messages && data.messages.length > 0) {
-              data.messages.forEach(m => { if (initialLoad || m.isAdmin) appendMsg(m.text, m.isAdmin); });
-              messageCount = data.total;
-              initialLoad = false;
-            } else if (initialLoad) { initialLoad = false; }
-          })
-          .catch(e => console.error('Poll failed:', e));
-      }
-
-      function startPolling() { pollMessages(); pollInterval = setInterval(pollMessages, 3000); }
-      function stopPolling() { if (pollInterval) { clearInterval(pollInterval); pollInterval = null; } }
-
-      document.getElementById('chatInput').addEventListener('keydown', e => {
-        if (e.key === 'Enter') window.sendChatMessage();
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const text = input.value.trim();
+    const button = form.querySelector('button');
+    if (!text || button.disabled) return;
+    if (!chatId) createChat();
+    button.disabled = true;
+    error.hidden = true;
+    try {
+      const res = await fetch('/api/support/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId, message: text })
       });
-    })();
-  </script>
-  <script>
-    (function () {
-      var clients = {
-        windows: { apiKey: 'windows', slug: 'winui', link: 'winDownloadBtn', status: 'winStatus' },
-        macos: { apiKey: 'macos', slug: 'macos', link: 'macosDownloadBtn', status: 'macosStatus' },
-        android: { apiKey: 'android', slug: 'kotlin', link: 'andDownloadBtn', status: 'andStatus' }
-      };
-      var channelText = {
-        nightly: { ru: 'Самое новое из ветки nightly, возможны ошибки.', en: 'The newest from the nightly branch, bugs are possible.' },
-        dev: { ru: 'Актуальный dev-код: раньше релиза, без гарантий.', en: 'Current dev code: ahead of release, no guarantees.' },
-        release: { ru: 'Рекомендуемые стабильные версии из ветки master.', en: 'Recommended stable versions from the master branch.' }
-      };
-      var channel = 'release';
-      var versions = null;
-      var state = 'loading';
+      if (!res.ok) throw new Error('Support endpoint returned ' + res.status);
+      input.value = '';
+      startPolling();
+    } catch (e) {
+      console.error('Send failed:', e);
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  input.addEventListener('focus', startPolling);
+  poll();
+})();
+</script>
+<script>
+/* Версии и ссылки загрузок */
+(function () {
+  const clients = {
+    windows: { slug: 'winui', link: 'winDownloadBtn', status: 'winStatus' },
+    android: { slug: 'kotlin', link: 'andDownloadBtn', status: 'andStatus' },
+    macos: { slug: 'macos', link: 'macosDownloadBtn', status: 'macosStatus' }
+  };
+  const channelText = {
+    release: { ru: 'Стабильная версия.', en: 'Stable version.' },
+    dev: { ru: 'Выходит раньше стабильной.', en: 'Comes out before the stable one.' },
+    nightly: { ru: 'Самая свежая, возможны ошибки.', en: 'The newest, bugs are possible.' }
+  };
+  const requested = new URLSearchParams(location.search).get('branch');
+  let channel = requested === 'dev' || requested === 'nightly' ? requested : 'release';
+  let versions = null;
+  let state = 'loading';
+  document.querySelector('input[name="channel"][value="' + channel + '"]').checked = true;
 
-      function t(ru, en) { return window.bfLang() === 'en' ? en : ru; }
+  function t(ru, en) { return window.bfLang() === 'en' ? en : ru; }
 
-      function render() {
-        document.getElementById('channelDesc').textContent = channelText[channel][window.bfLang()];
-        var status = document.getElementById('channelStatusText');
-        var retry = document.getElementById('channelStatusRetry');
-        status.textContent = state === 'error' ? t('Не удалось загрузить версии', 'Could not load versions') : t('Версии обновляются автоматически', 'Versions update automatically');
-        retry.hidden = state !== 'error';
-        Object.keys(clients).forEach(function (name) {
-          var c = clients[name];
-          var link = document.getElementById(c.link);
-          var badge = document.getElementById(c.status);
-          var version = versions && versions[c.apiKey] ? versions[c.apiKey][channel] : '';
-          // Версия в query делает URL уникальным: иначе браузер (Chrome Android) предлагает «открыть существующий» старый файл.
-          link.href = 'https://storage.barkfluff.com/get/barkfluff' + c.slug + '/' + channel + (version ? '?v=' + encodeURIComponent(version) : '');
-          if (state === 'loading') badge.textContent = t('Проверяем', 'Checking');
-          else if (state === 'error') badge.textContent = t('Нет данных', 'No data');
-          else badge.textContent = version ? 'v' + version : t('Ожидает сборку', 'Build pending');
-        });
-      }
+  function render() {
+    document.getElementById('channelDesc').textContent = channelText[channel][window.bfLang()];
+    document.getElementById('versionsError').hidden = state !== 'error';
+    Object.keys(clients).forEach(function (name) {
+      const c = clients[name];
+      const version = versions && versions[name] ? versions[name][channel] : '';
+      // Версия в query делает URL уникальным: иначе браузер (Chrome Android) предлагает «открыть существующий» старый файл.
+      document.getElementById(c.link).href = 'https://storage.barkfluff.com/get/barkfluff' + c.slug + '/' + channel + (version ? '?v=' + encodeURIComponent(version) : '');
+      document.getElementById(c.status).textContent =
+        state === 'loading' ? t('проверяем', 'checking') :
+        state === 'error' ? t('нет данных', 'no data') :
+        version || t('ждёт сборку', 'build pending');
+    });
+  }
 
-      async function load() {
-        state = 'loading';
-        render();
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, 6000);
-        try {
-          var res = await fetch('/api/versions', { signal: controller.signal });
-          if (!res.ok) throw new Error('Version endpoint returned ' + res.status);
-          versions = await res.json();
-          state = 'ready';
-        } catch (_) {
-          state = 'error';
-        } finally {
-          clearTimeout(timer);
-          render();
-        }
-      }
+  async function load() {
+    state = 'loading';
+    render();
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 6000);
+    try {
+      const res = await fetch('/api/versions', { signal: controller.signal });
+      if (!res.ok) throw new Error('Version endpoint returned ' + res.status);
+      versions = await res.json();
+      state = 'ready';
+    } catch (_) {
+      state = 'error';
+    } finally {
+      clearTimeout(timer);
+      render();
+    }
+  }
 
-      document.querySelectorAll('input[name="channel"]').forEach(function (input) {
-        input.addEventListener('change', function () {
-          channel = input.value;
-          render();
-        });
-      });
-      document.getElementById('channelStatusRetry').addEventListener('click', load);
-      document.addEventListener('bf:langchange', function () {
-        render();
-        document.getElementById('chatInput').placeholder = window.bfLang() === 'en' ? 'Write a message...' : 'Напишите сообщение...';
-      });
-      document.getElementById('chatInput').placeholder = window.bfLang() === 'en' ? 'Write a message...' : 'Напишите сообщение...';
-      load();
-    })();
-  </script>
-  <script src="/assets/domain-notice.js" defer></script>
-  <script src="/assets/cookie-notice.js" defer></script>
+  document.querySelectorAll('input[name="channel"]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      channel = input.value;
+      const url = new URL(location.href);
+      url.searchParams.set('branch', channel === 'release' ? 'master' : channel);
+      history.replaceState(null, '', url);
+      render();
+    });
+  });
+  document.getElementById('versionsRetry').addEventListener('click', load);
+  document.addEventListener('bf:langchange', render);
+  load();
+})();
+</script>
+<script src="/assets/cookie-notice.js?v=4c885de0aed3" defer></script>
 </body>
 </html>

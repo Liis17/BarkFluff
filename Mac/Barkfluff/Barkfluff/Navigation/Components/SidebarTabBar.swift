@@ -2,7 +2,7 @@
 //  SidebarTabBar.swift
 //  Barkfluff
 //
-//  Панель вкладок внизу сайдбара (стиль Telegram для macOS)
+//  Панель вкладок внизу сайдбара
 //
 
 import SwiftUI
@@ -13,16 +13,17 @@ struct SidebarTabBar: View {
     @Environment(DependencyContainer.self) private var container
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
             // Вкладка Чаты
             SidebarTabButton(isActive: coordinator.activeTab == .chats) {
                 coordinator.activeTab = .chats
             } label: {
-                VStack(spacing: 2) {
+                HStack(spacing: 8) {
                     Image(systemName: "message.fill")
-                        .font(.system(size: 20))
+                        .font(.title3)
+                        .frame(height: 22)
                     Text("navigation.tab.chats")
-                        .font(.caption)
+                        .lineLimit(1)
                 }
             }
 
@@ -30,20 +31,20 @@ struct SidebarTabBar: View {
             SidebarTabButton(isActive: coordinator.activeTab == .profile) {
                 coordinator.activeTab = .profile
             } label: {
-                VStack(spacing: 2) {
+                HStack(spacing: 8) {
                     ProfileTabIcon(
                         avatarURL: container.currentUserAvatarURL,
                         initials: container.currentUserInitials,
                         isActive: coordinator.activeTab == .profile
                     )
                     Text("navigation.tab.profile")
-                        .font(.caption)
+                        .lineLimit(1)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(height: 52)
+        .padding(5)
+        .glassEffect(.regular, in: .rect(cornerRadius: 15))
+        .padding(10)
     }
 }
 

@@ -22,7 +22,6 @@ struct NotificationsSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
         .onChange(of: settings.showNotifications) { _, newValue in
             // При выключении — стираем уже показанные баннеры, чтобы они не
             // висели в Notification Center после того, как фича отключена.

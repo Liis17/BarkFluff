@@ -14,7 +14,7 @@
 
 ## Deployment
 
-Docker/nightly/barkfluff/docker-compose.setup.yml публикует SETUP_PORT (default 7032) только на 127.0.0.1, включает Settings setup mode и передаёт общий Docker secret в Setup и Settings. После настройки обычный Docker/nightly/barkfluff/docker-compose.yml выключает SETTINGS_SETUP_MODE.
+Builder создаёт bootstrap Compose в закрытом каталоге deployment: Setup доступен через настроенный host port, Settings включается в setup mode, а общий secret передаётся Setup и Settings. После настройки основной Compose выключает SETTINGS_SETUP_MODE.
 
 Релизный аналог для операторов — комплект /selfhosted/kit ([[Backend/WebServer]]): Setup на 127.0.0.1, доступ к нему по SSH-туннелю.
 

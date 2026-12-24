@@ -47,6 +47,10 @@ public sealed class SqliteApplicationDataStoreTests
         {
             var store = new SqliteApplicationDataStore(new AppDataPaths(directory));
             await store.InitializeAsync();
+            Assert.NotEqual(Guid.Empty, store.DeviceId);
+            var restarted = new SqliteApplicationDataStore(new AppDataPaths(directory));
+            await restarted.InitializeAsync();
+            Assert.Equal(store.DeviceId, restarted.DeviceId);
             await store.MarkWelcomeSeenAsync();
             await store.SaveLanguageAsync("ru");
             await store.SaveThemeAsync(ApplicationThemeMode.BarkFluffDark);

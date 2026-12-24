@@ -378,8 +378,7 @@ public static class NginxGenerator
         return TlsSite(model, site, "", location);
     }
 
-    // Сайты сервисов из ZeroDowntimeServices (ComposeGenerator); files-media — поддомен files2
-    private static readonly HashSet<string> ZeroDowntimeSites = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> FastConnectTimeoutSites = new(StringComparer.Ordinal)
     {
         "beacon", "bots", "calls", "developers", "fast-auth", "federation", "files", "files-media",
         "identity", "messages", "onliner", "updates", "users", "web"
@@ -398,8 +397,7 @@ public static class NginxGenerator
         var resolver = dockerDns
             ? "    resolver 127.0.0.11 valid=5s ipv6=off;\n"
             : "";
-        // Короткий connect timeout: при плавном обновлении запрос к закрытому порту кандидата уходит на старый адрес
-        if (dockerDns && ZeroDowntimeSites.Contains(site))
+        if (dockerDns && FastConnectTimeoutSites.Contains(site))
             serverDirectives = string.Join('\n', new[] { serverDirectives, "grpc_connect_timeout 2s;", "proxy_connect_timeout 2s;" }
                 .Where(line => !string.IsNullOrWhiteSpace(line)));
         var directives = string.IsNullOrWhiteSpace(serverDirectives) ? "" : "    " + serverDirectives.Replace("\n", "\n    ", StringComparison.Ordinal) + "\n";

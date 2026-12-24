@@ -49,21 +49,12 @@
 
     var style = document.createElement('style');
     style.textContent = [
-        '#bfCookieNotice{position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;',
-        'display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;',
-        'width:min(920px,calc(100% - 32px));margin:0 auto;padding:14px 18px;',
-        'border:1px solid var(--line,rgba(255,240,220,.14));border-radius:14px;',
-        'background:var(--panel,var(--bg-2,#241310));box-shadow:0 18px 40px -18px rgba(0,0,0,.75);',
-        'color:var(--text,var(--ink,#fef6ea));font-family:inherit;font-size:14px;line-height:1.5;',
-        'opacity:0;transform:translateY(8px);transition:opacity .3s ease,transform .3s ease}',
-        '#bfCookieNotice.bf-shown{opacity:1;transform:none}',
-        '#bfCookieNotice p{margin:0;flex:1 1 320px;color:var(--muted,var(--ink-dim,#c9a893))}',
-        '#bfCookieNotice a{color:var(--brand,#ff9a4c);text-decoration:none;white-space:nowrap}',
-        '#bfCookieNotice a:hover{text-decoration:underline}',
-        '#bfCookieNoticeOk{flex:0 0 auto;padding:9px 20px;border:0;border-radius:10px;cursor:pointer;',
-        'background:var(--brand,#ff9a4c);color:#1c0d0a;font:inherit;font-weight:600}',
-        '#bfCookieNoticeOk:hover{filter:brightness(1.08)}',
-        '@media (prefers-reduced-motion:reduce){#bfCookieNotice{transition:none}}'
+        '#bfCookieNotice{position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;box-sizing:border-box;',
+        'display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;max-width:920px;padding:14px 18px;',
+        'border:2px solid #000;background:#fff;color:#000;font:18px/1.4 Arial,Helvetica,sans-serif}',
+        '#bfCookieNotice p{margin:0;flex:1 1 320px}',
+        '#bfCookieNotice a{color:#000}',
+        '#bfCookieNoticeOk{padding:6px 18px;border:2px solid #000;border-radius:0;background:#ffc42e;color:#000;font:inherit;cursor:pointer}'
     ].join('');
 
     var box = document.createElement('section');
@@ -84,7 +75,6 @@
     document.head.appendChild(style);
     document.body.appendChild(box);
     render();
-    requestAnimationFrame(function () { box.classList.add('bf-shown'); });
 
     box.querySelector('#bfCookieNoticeOk').addEventListener('click', function () {
         remember();

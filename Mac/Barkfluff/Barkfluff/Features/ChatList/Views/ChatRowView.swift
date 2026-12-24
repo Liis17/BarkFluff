@@ -31,37 +31,51 @@ struct ChatRowView: View {
                 showOnlineIndicator: !chat.isGroupChat
             )
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    if chat.isGroupChat {
+                        Image(systemName: "person.2.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("group_chat.members.title"))
+                    }
                     Text(chat.title)
                         .font(.headline)
                         .lineLimit(1)
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     if let date = chat.lastMessageDate {
                         Text(DateFormatterHelper.formatForChatList(date, locale: locale))
                             .font(.caption)
+                            .fixedSize()
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                HStack {
+                HStack(alignment: .top, spacing: 6) {
                     if let preview = chat.lastMessagePreview {
                         Text(preview)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2, reservesSpace: true)
                     } else {
                         Text("chat_list.row.no_messages")
                             .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2, reservesSpace: true)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
+                    if chat.pinnedAt != nil {
+                        Image(systemName: "pin.fill").foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("chat_list.unpin"))
+                    }
                     if chat.hasUnread {
                         UnreadBadgeView(count: chat.unreadCount)
+                    } else if chat.markedUnread {
+                        Circle().fill(.tint).frame(width: 10, height: 10)
+                            .accessibilityLabel(Text("chat_list.unread_only"))
                     }
                 }
             }

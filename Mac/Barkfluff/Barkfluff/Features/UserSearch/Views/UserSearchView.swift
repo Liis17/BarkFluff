@@ -1,115 +1,109 @@
-//
-//  UserSearchView.swift
-//  Barkfluff
-//
-//  Поиск пользователей
-//
-
 import SwiftUI
 import BFCore
 
 struct UserSearchView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var searchQuery: String = ""
-    @State private var users: [User] = []
-    @State private var isLoading: Bool = false
-
-    var onSelectUser: ((User) -> Void)?
+    @Environment(AppCoordinator.self) private var coordinator
+    @State private var errorMessage: String?
+    @State private var opening = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if searchQuery.isEmpty {
-                    ContentUnavailableView(
-                        "user_search.idle.title",
-                        systemImage: "person.magnifyingglass",
-                        description: Text("user_search.idle.description")
-                    )
-                } else if isLoading {
-                    HStack {
-                        Spacer()
-                        ProgressView()
-                        Spacer()
-                    }
-                } else if users.isEmpty {
-                    ContentUnavailableView(
-                        "user_search.empty.title",
-                        systemImage: "person.slash",
-                        description: Text("user_search.empty.description")
-                    )
-                } else {
-                    ForEach(users) { user in
-                        Button {
-                            onSelectUser?(user)
-                            dismiss()
-                        } label: {
-                            UserSearchRow(user: user)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .searchable(text: $searchQuery, prompt: Text("user_search.prompt"))
-            .onChange(of: searchQuery) { _, newValue in
+        VStack(alignment: .leading, spacing: 16) {
+            Text("chat_list.compose").font(.title.bold())
+            PeoplePicker { user in
+                guard !opening, let list = coordinator.chatListViewModel else { return }
+                opening = true
                 Task {
-                    await searchUsers(query: newValue)
-                }
-            }
-            .navigationTitle("user_search.title")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("common.cancel") {
+                    do {
+                        try await list.openConversation(with: user, coordinator: coordinator)
                         dismiss()
+                    } catch {
+                        errorMessage = error.localizedDescription
+                        opening = false
                     }
                 }
             }
+            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            HStack {
+                if opening { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("common.cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
-    }
-
-    private func searchUsers(query: String) async {
-        // TODO: Реализовать через UserService
-        isLoading = true
-        defer { isLoading = false }
-
-        // Имитация задержки
-        try? await Task.sleep(for: .milliseconds(500))
-
-        // Заглушка
-        if !query.isEmpty {
-            users = []
-        }
+        .padding(24)
+        .frame(width: 440, height: 480)
+        .disabled(opening)
+        .interactiveDismissDisabled(opening)
     }
 }
 
-struct UserSearchRow: View {
-    let user: User
+struct PeoplePicker: View {
+    @Environment(DependencyContainer.self) private var container
+    @State private var search = UserSearchViewModel()
+    @State private var retry = false
+    @FocusState private var focused: Bool
+    var selectedIDs: Set<Int64>? = nil
+    var select: (User) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Аватар
-            Circle()
-                .fill(Color.accentColor.opacity(0.2))
-                .frame(width: 44, height: 44)
-                .overlay {
-                    Text(user.initials)
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("user_search.prompt", text: $search.query)
+                .textFieldStyle(.plain)
+                .focused($focused)
+            if !search.query.isEmpty {
+                Button { search.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
                 }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName)
-                    .font(.headline)
-                Text("@\(user.username)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("common.clear"))
             }
-
-            Spacer()
         }
-        .padding(.vertical, 4)
-    }
-}
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+        .onAppear { focused = true }
+        .task(id: [search.query, String(retry), String(container.currentUserID)]) {
+            guard container.currentUserID != 0 else { return }
+            await search.search(using: container.userService, excluding: container.currentUserID)
+        }
 
-#Preview {
-    UserSearchView()
+        Group {
+            if container.currentUserID == 0 {
+                ContentUnavailableView {
+                    Label("chat_list.offline_banner", systemImage: "person.crop.circle.badge.exclamationmark")
+                } actions: {
+                    Button("common.retry") { Task { await container.revalidateCurrentUser() } }
+                }
+            } else if search.isLoading {
+                ProgressView()
+            } else if let error = search.errorMessage {
+                ContentUnavailableView {
+                    Label("user_search.title", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("common.retry") { retry.toggle() }
+                }
+            } else if search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView("user_search.idle.title", systemImage: "person.2",
+                                       description: Text("user_search.idle.description"))
+            } else if search.results.isEmpty {
+                ContentUnavailableView("user_search.empty.title", systemImage: "person.slash",
+                                       description: Text("user_search.empty.description"))
+            } else {
+                List(search.results) { user in
+                    Button { select(user) } label: {
+                        UserSearchRowView(user: user, selected: selectedIDs?.contains(user.id))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowSeparator(.hidden)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }

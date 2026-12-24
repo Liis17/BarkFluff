@@ -23,8 +23,6 @@ struct SidebarContainerView: View {
                     .navigationTitle("navigation.title.settings")
             }
 
-            Divider()
-
             // Панель вкладок внизу
             SidebarTabBar()
         }

@@ -158,9 +158,8 @@ public class MetricsCollectorServiceTests
                 builder.WebHost.UseTestServer();
                 builder.Services.AddSingleton(cache);
                 builder.Services.AddSingleton(seqService);
-                builder.Services.AddSingleton<DockerService>(_ => null!);
+                builder.Services.AddSingleton<RemoteDockerService>(_ => null!);
                 builder.Services.AddSingleton<DockerRegistryService>(_ => null!);
-
                 app = builder.Build();
                 app.MapSeqEndpoints();
                 await app.StartAsync();

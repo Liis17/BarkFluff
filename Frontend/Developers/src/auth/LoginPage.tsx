@@ -35,13 +35,11 @@ export function LoginPage() {
 
       <div className="login-card">
         <div className="login-logo">
-          <span className="glyph">
-            <img src="/favicon.ico" width="36" height="36" alt="" />
-          </span>
-          <span className="brand-text">barkfluff</span>
-          <span className="header-badge">Dev Portal</span>
+          <span className="glyph" aria-hidden="true" />
+          <span className="brand-text">BarkFluff</span>
         </div>
 
+        <h1>Портал разработчиков</h1>
         <form onSubmit={handleSubmit}>
           {!needOtp ? (
             <>

@@ -657,40 +657,36 @@
         if (!enabled(type)) return;
         var run = epoch;
         var selectedCache = cache;
+        var gen = selectedCache.generation(id, type);
         var record = await selectedCache.load(id, type);
-        var referencePositions = await Promise.all(
-            (messages || [])
-                .filter(function (m) {
-                    return !!m.replyToMessageId;
-                })
-                .map(function (m) {
-                    return selectedCache.findPosition(id, type, m.replyToMessageId);
-                })
-        );
-        if (run !== epoch) return;
-        var originals = allMessages(record);
+        if (run !== epoch || gen !== selectedCache.generation(id, type)) return;
         var chunks = new Set();
-        (messages || []).forEach(function (m) {
-            [
-                m,
-                m.replyToMessageId &&
-                    originals.find(function (original) {
-                        return original.id === m.replyToMessageId;
-                    })
-            ]
-                .filter(Boolean)
-                .forEach(function (item) {
-                    if (item.serverSequence > 0) {
-                        var chunkId = Math.floor((item.serverSequence - 1) / 50) + 1;
-                        if (chunkId <= record.lastFormed) chunks.add(chunkId);
-                    }
-                });
-        });
-        referencePositions.filter(Boolean).forEach(function (position) {
-            var chunkId = Math.floor((position.serverSequence - 1) / 50) + 1;
+        var replies = new Set();
+        function include(item) {
+            if (!item || !item.serverSequence || item.serverSequence < 0) return;
+            var chunkId = Math.floor((item.serverSequence - 1) / 50) + 1;
             if (chunkId <= record.lastFormed) chunks.add(chunkId);
+        }
+        (messages || []).forEach(function (m) {
+            include(m);
+            if (m.replyToMessageId) replies.add(m.replyToMessageId);
         });
-        for (var chunkId of chunks) await validate(id, type, chunkId);
+        for (var key of Object.keys(record.chunks)) {
+            if (!replies.size) break;
+            record.chunks[key].messages.forEach(function (original) {
+                if (replies.delete(original.id)) include(original);
+            });
+        }
+        if (selectedCache.isDurable()) {
+            for (var replyId of replies) {
+                include(await selectedCache.findPosition(id, type, replyId, record));
+                if (run !== epoch || gen !== selectedCache.generation(id, type)) return;
+            }
+        }
+        for (var chunkId of chunks) {
+            if (run !== epoch || gen !== selectedCache.generation(id, type)) return;
+            await validate(id, type, chunkId);
+        }
     }
     function receipt(id, type, messageId, readBy, federated) {
         var key = keyOf(id, type);

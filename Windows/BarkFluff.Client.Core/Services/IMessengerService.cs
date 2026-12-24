@@ -19,6 +19,7 @@ public interface IMessengerService
 
     Task<(ErrorReturner error, List<Chat>? chats)> GetFirstChatPageAsync(CancellationToken cancellationToken);
 
+    Task<ErrorReturner> SetChatPinnedAsync(string chatId, bool pinned, CancellationToken token);
     Task<ErrorReturner> SetChatMutedAsync(string chatId, bool muted, CancellationToken cancellationToken);
     Task<(ErrorReturner error, List<BarkFluff.Proto.Users.MutedChat>? chats)> GetMutedChatsAsync(CancellationToken cancellationToken);
 

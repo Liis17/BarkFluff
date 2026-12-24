@@ -36,7 +36,7 @@ public sealed partial class SettingsChatFoldersPage : Page
         choices.Children.Add(empty);
         var checkboxes = selection.Chats.ToDictionary(chat => chat, chat =>
         {
-            var checkbox = new CheckBox { Content = chat.Title, IsChecked = selection.Includes(chat) };
+            var checkbox = new CheckBox { Content = new TextBlock { Text = chat.Title, TextWrapping = TextWrapping.Wrap }, IsChecked = selection.Includes(chat) };
             checkbox.Checked += (_, _) => selection.SetIncluded(chat, true);
             checkbox.Unchecked += (_, _) => selection.SetIncluded(chat, false);
             choices.Children.Add(checkbox);
@@ -57,7 +57,7 @@ public sealed partial class SettingsChatFoldersPage : Page
         Filter();
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Settings_ChatFolders_ManageChats"),
             Content = new StackPanel
             {
@@ -106,7 +106,7 @@ public sealed partial class SettingsChatFoldersPage : Page
 
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Settings_ChatFolders_Delete"),
             Content = ResourceString("Settings_ChatFolders_DeleteConfirm"),
             PrimaryButtonText = ResourceString("Common_Delete"),
@@ -143,7 +143,7 @@ public sealed partial class SettingsChatFoldersPage : Page
         var iconBox = new TextBox { Header = ResourceString("Settings_ChatFolders_Icon"), Text = item?.Icon ?? string.Empty };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = ResourceString("Settings_ChatFolders_EditTitle"),
             Content = new StackPanel { Spacing = 12, Children = { nameBox, iconBox } },
             PrimaryButtonText = ResourceString("Common_Save"),

@@ -15,19 +15,21 @@ public class SshNetRemoteSshClient : IRemoteSshClient
 
     public async Task TestConnectionAsync(RemoteServer server, CancellationToken cancellationToken = default)
     {
-        using var client = new SshClient(CreateConnectionInfo(server));
-        await Task.Run(client.Connect, cancellationToken);
+        using var client = CreateClient(server);
+        await client.ConnectAsync(cancellationToken);
         client.Disconnect();
     }
 
     public async Task<RemoteSshCommandResult> RunAsync(RemoteServer server, string command, CancellationToken cancellationToken = default)
     {
-        using var client = new SshClient(CreateConnectionInfo(server));
-        await Task.Run(client.Connect, cancellationToken);
+        using var client = CreateClient(server);
+        await client.ConnectAsync(cancellationToken);
         try
         {
-            using var sshCommand = client.RunCommand(command);
-            return new RemoteSshCommandResult(sshCommand.Result, sshCommand.Error, sshCommand.ExitStatus ?? 0);
+            using var sshCommand = client.CreateCommand(command);
+            sshCommand.CommandTimeout = TimeSpan.FromMinutes(30);
+            await sshCommand.ExecuteAsync(cancellationToken);
+            return new RemoteSshCommandResult(sshCommand.Result, sshCommand.Error, sshCommand.ExitStatus ?? -1);
         }
         finally
         {
@@ -37,10 +39,10 @@ public class SshNetRemoteSshClient : IRemoteSshClient
 
     public async Task<IRemoteSshShell> OpenShellAsync(RemoteServer server, CancellationToken cancellationToken = default)
     {
-        var client = new SshClient(CreateConnectionInfo(server));
+        var client = CreateClient(server);
         try
         {
-            await Task.Run(client.Connect, cancellationToken);
+            await client.ConnectAsync(cancellationToken);
             var stream = client.CreateShellStream("xterm-256color", 120, 32, 0, 0, 16 * 1024);
             return new SshNetRemoteSshShell(client, stream);
         }
@@ -49,6 +51,14 @@ public class SshNetRemoteSshClient : IRemoteSshClient
             client.Dispose();
             throw;
         }
+    }
+
+    private static SshClient CreateClient(RemoteServer server)
+    {
+        var client = new SshClient(CreateConnectionInfo(server));
+        client.HostKeyReceived += (_, key) =>
+            key.CanTrust = server.HostKeyFingerprint == $"SHA256:{key.FingerPrintSHA256}";
+        return client;
     }
 
     private static Renci.SshNet.ConnectionInfo CreateConnectionInfo(RemoteServer server)

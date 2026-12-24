@@ -84,7 +84,6 @@ struct AboutServerSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
         .task {
             viewModel.dependencyContainer = container
             serverViewModel.dependencyContainer = container

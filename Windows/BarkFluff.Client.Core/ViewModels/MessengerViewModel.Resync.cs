@@ -150,6 +150,12 @@ public sealed partial class MessengerViewModel
             ObserveMuteHint(session, item, request, definition.Muted);
             if (session.CachedChatIds.Remove(item.Id))
                 _ = RefreshCachedDisplayAsync(session, item, definition, token);
+            // Не откатываем закрепление снимком, запрошенным до подтверждения записи.
+            if (request <= item.PinSnapshotBarrier)
+            {
+                definition.Pinned = item.IsPinned;
+                definition.PinnedAt = item.Definition.PinnedAt;
+            }
             item.ApplySnapshot(definition,
                 applyPreview: session.Journal.ChatRevision(item.Id, item.IsPrivate) <= revision,
                 applyUnread: session.Journal.UnreadRevision(item.Id, item.IsPrivate) <= revision);

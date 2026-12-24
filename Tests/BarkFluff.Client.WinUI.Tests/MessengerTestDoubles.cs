@@ -333,6 +333,11 @@ internal sealed class FakeMessengerService : IMessengerService, IOutgoingMessage
     public Func<Task<(ErrorReturner, List<BarkFluff.Proto.Users.MutedChat>?)>>? MuteSnapshot { get; set; }
     public List<BarkFluff.Proto.Users.MutedChat>? MutedChats { get; set; }
 
+    public Func<string, bool, Task<ErrorReturner>>? ChangePin { get; set; }
+
+    public Task<ErrorReturner> SetChatPinnedAsync(string chatId, bool pinned, CancellationToken token) =>
+        ChangePin!.Invoke(chatId, pinned);
+
     public Task<ErrorReturner> SetChatMutedAsync(string chatId, bool muted, CancellationToken cancellationToken) =>
         ChangeMute?.Invoke(chatId, muted) ?? Task.FromResult(new ErrorReturner(true));
 

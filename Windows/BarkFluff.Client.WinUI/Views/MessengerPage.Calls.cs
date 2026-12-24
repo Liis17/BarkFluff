@@ -17,7 +17,7 @@ public sealed partial class MessengerPage
             return;
 
         var localization = App.Services.GetRequiredService<ILocalizationService>();
-        var filter = new ComboBox { Header = localization.GetString("Calls_History") };
+        var filter = new ComboBox { Header = localization.GetString("Calls_HistoryFilter"), HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(filter, localization.GetString("Calls_HistoryFilter"));
         filter.Items.Add(localization.GetString("Calls_HistoryAll"));
         filter.Items.Add(localization.GetString("Calls_HistoryMissedFilter"));
@@ -38,7 +38,7 @@ public sealed partial class MessengerPage
         content.Children.Add(list);
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
             Title = localization.GetString("Calls_History"),
             Content = content,
             PrimaryButtonText = localization.GetString("Calls_HistoryMore"),

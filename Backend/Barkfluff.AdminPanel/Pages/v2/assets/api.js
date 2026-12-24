@@ -23,8 +23,6 @@
     'reserved-names.manage': ['ContentAdmin'],
     's3.browse': ['ContentAdmin'],
     'notifications.manage': ['ContentAdmin'],
-    'docker.control': ['OperationsAdmin'],
-    'docker.deploy': ['OperationsAdmin'],
     'remote.servers': ['OperationsAdmin'],
     'remote.console': ['OperationsAdmin'],
     'config.read': ['OperationsAdmin', 'SecurityAdmin'],

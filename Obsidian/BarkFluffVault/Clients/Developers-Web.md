@@ -4,6 +4,8 @@ Parent: [[Index]]
 
 Портал разработчиков — отдельный React/TypeScript frontend в `Frontend/Developers/`, не браузерный мессенджер [[Clients/Web]]. Источники ниже указаны относительно этого каталога.
 
+Для входа и документации используется оформление «Орбита» в цветах dev из `src/styles/global.css`. Логотип в шапке и форме входа — `public/orbit-dev.png`, копия launcher_dev из Android app-v1.
+
 ## Сборка и wire snapshots
 
 `package.json` задаёт React 19, TypeScript ~5.7, Vite ^6, Connect/Connect-web ^1.6 и protobuf ^1.10; это диапазоны manifest, точные installed версии определяет lockfile.

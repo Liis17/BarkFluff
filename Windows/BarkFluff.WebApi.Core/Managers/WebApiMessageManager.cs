@@ -678,6 +678,17 @@ namespace BarkFluff.WebApi.Core.Managers
             }
         }
 
+        public Task<ErrorReturner> SetChatPinned(GlobalParam parameters, string chatId, bool pinned, CancellationToken token) =>
+            _webApi.TokenManager.SafeCallAsync(async () =>
+            {
+                await MessagesAC!.SetChatPinnedAsync(new Proto.Messages.SetChatPinnedRequest
+                {
+                    ChatId = chatId,
+                    Pinned = pinned
+                }, cancellationToken: token);
+                return new ErrorReturner(true);
+            }, parameters);
+
         /// <summary>
         /// Открепить сообщение.
         /// </summary>

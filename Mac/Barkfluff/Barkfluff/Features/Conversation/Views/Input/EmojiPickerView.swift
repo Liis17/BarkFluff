@@ -16,7 +16,7 @@ struct EmojiPickerView: View {
         UserDefaults.standard.stringArray(forKey: "recentEmojis") ?? []
     }()
 
-    private let columns = Array(repeating: GridItem(.fixed(36), spacing: 4), count: 8)
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 36), spacing: 4), count: 8)
     private let maxRecent = 32
 
     var body: some View {
@@ -24,17 +24,13 @@ struct EmojiPickerView: View {
             // Поиск
             searchField
 
-            Divider()
-
             // Полоса категорий
             categoryBar
-
-            Divider()
 
             // Сетка эмодзи
             emojiGrid
         }
-        .frame(width: 320, height: 400)
+        .frame(width: 360, height: 420)
     }
 
     // MARK: - Search
@@ -104,7 +100,8 @@ struct EmojiPickerView: View {
                         }
                     }
                 }
-                .padding(8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
             .onChange(of: selectedCategory) {
                 proxy.scrollTo(selectedCategory.emojis.first, anchor: .top)

@@ -26,7 +26,7 @@ final class AppCoordinator {
     var activeTab: SidebarTab = .chats
 
     /// Выбранная категория настроек в профиле
-    var selectedSettingsCategory: SettingsCategory?
+    var selectedSettingsCategory: SettingsCategory? = .general
 
     // MARK: - App State
 
@@ -241,7 +241,7 @@ final class AppCoordinator {
         isConnectionReady = false
         selectedChat = nil
         activeTab = .chats
-        selectedSettingsCategory = nil
+        selectedSettingsCategory = .general
         presentedSheet = nil
         showProfilePanel = false
         profilePanelChat = nil

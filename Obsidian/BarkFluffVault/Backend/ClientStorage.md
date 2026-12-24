@@ -14,6 +14,6 @@ POST /set/barkfluff{platform}[/{channel}] принимает multipart file и �
 
 Program.cs явно очищает KnownNetworks/KnownProxies для forwarded headers. Это означает, что сервис доверяет переданным proxy headers; размещайте его за контролируемым reverse proxy. Kestrel/формы ограничивают request body до 512 MiB и отключают minimum data rates для медленных файловых передач.
 
-Runtime port задаётся ASPNETCORE_URLS; Docker/nightly/clientstorage/docker-compose.yml требует CLIENTSTORAGE_PORT. Local launch profiles используют 5099/7115. Nginx uploads используют отдельные 512m лимиты: [[Backend/Nginx]].
+Runtime port задаётся ASPNETCORE_URLS; deployment передаёт listener через окружение. Local launch profiles используют 5099/7115. Nginx uploads используют отдельные 512m лимиты: [[Backend/Nginx]].
 
 Сборка: dotnet build Backend/BarkFluff.ClientStorage/BarkFluff.ClientStorage.csproj.

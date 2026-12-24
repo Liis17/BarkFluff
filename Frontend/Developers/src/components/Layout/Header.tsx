@@ -15,9 +15,7 @@ export function Header({ onMenuToggle, onLogout }: HeaderProps) {
           </svg>
         </button>
         <a href="/" className="brand-mark">
-          <span className="glyph">
-            <img src="/favicon.ico" width="28" height="28" alt="" />
-          </span>
+          <span className="glyph" aria-hidden="true" />
           <span>barkfluff</span>
         </a>
         <span className="header-badge">Dev Portal</span>

@@ -7,427 +7,108 @@
     <link rel="icon" type="image/svg+xml" href="/assets/icons/adminpanel.svg">
     <link rel="stylesheet" href="assets/md3.css?v=5">
     <style>
-        .tab-bar {
-            display: flex;
-            gap: 4px;
-            border-bottom: 1px solid var(--md-outline-variant);
-            margin-bottom: 16px;
+        .page-heading, .project-heading, .section-heading, .session-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+        .server-tabs, .session-tabs, .button-row, .server-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+        .server-tabs, .session-tabs { padding:8px 0 16px; }
+        .server-tab, .session-tab { border:0; border-radius:var(--md-shape-sm); padding:10px 14px; color:var(--md-on-surface); background:var(--md-surface-container); cursor:pointer; font:inherit; }
+        .server-tab[aria-selected="true"], .session-tab[aria-selected="true"] { background:var(--md-primary-container); color:var(--md-on-primary-container); }
+        .server-tab:disabled { opacity:.55; }
+        .project-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:12px 0 20px; }
+        .summary-item { padding:14px; background:var(--md-surface-container-low); border-radius:var(--md-shape-md); min-width:0; }
+        .summary-label { display:block; color:var(--md-on-surface-variant); font-size:12px; margin-bottom:5px; }
+        .summary-value { display:block; overflow-wrap:anywhere; }
+        .service-list { display:grid; gap:4px; }
+        .service-row { display:grid; grid-template-columns:minmax(160px,1fr) minmax(150px,1fr) auto; align-items:center; gap:12px; padding:12px; border-radius:var(--md-shape-md); }
+        .service-row:nth-child(odd) { background:var(--md-surface-container-low); }
+        .service-name { font-weight:700; overflow-wrap:anywhere; }
+        .service-state { color:var(--md-on-surface-variant); }
+        .service-state[data-state="running"] { color:var(--md-success); }
+        .service-actions { display:flex; gap:4px; justify-content:flex-end; }
+        .block-message, .empty-state { padding:18px; background:var(--md-surface-container-low); border-radius:var(--md-shape-md); color:var(--md-on-surface-variant); }
+        .block-message { color:var(--md-error); }
+        .preset-grid, .quick-action-list { display:flex; flex-wrap:wrap; gap:8px; }
+        .quick-action { display:flex; align-items:center; gap:2px; }
+        .section { margin-top:26px; }
+        .section h2 { font-size:16px; margin:0; }
+        .console-area { margin-bottom:20px; }
+        .console-pane { display:none; background:var(--md-surface-container-low); border-radius:var(--md-shape-lg); padding:16px; }
+        .console-pane.active { display:block; }
+        .console-output { min-height:220px; max-height:45vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; background:#1d1b20; color:#f5eff7; border-radius:var(--md-shape-md); font:14px/1.45 system-ui,sans-serif; }
+        .console-input-row { display:flex; gap:8px; margin-top:10px; }
+        .console-input { flex:1; min-width:160px; }
+        .session-status { color:var(--md-on-surface-variant); }
+        .form-grid { display:grid; gap:12px; }
+        .form-grid-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        .form-help { font-size:14px; color:var(--md-on-surface-variant); }
+        .dialog-error { display:none; color:var(--md-error); }
+        .md-page > .md-card, #consoleArea { padding:20px; }
+        @media (max-width:700px) {
+            .service-row { grid-template-columns:1fr; }
+            .service-actions { justify-content:flex-start; }
+            .form-grid-two { grid-template-columns:1fr; }
+            .console-input-row { flex-wrap:wrap; }
         }
-        .tab {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 14px 20px;
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            color: var(--md-on-surface-variant);
-            font-size: 14px;
-            font-weight: 500;
-            border-radius: var(--md-shape-sm) var(--md-shape-sm) 0 0;
-            transition: color var(--md-dur-2) var(--md-easing-standard);
-        }
-        .tab::after {
-            content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px;
-            height: 3px; background: transparent;
-            border-radius: 3px 3px 0 0;
-            transition: background var(--md-dur-2) var(--md-easing-standard);
-        }
-        .tab:hover { color: var(--md-on-surface); }
-        .tab.active { color: var(--md-primary); }
-        .tab.active::after { background: var(--md-primary); }
-        .tab .bf-icon { width: 18px; height: 18px; }
-
-        .server-info-strip {
-            display: flex; flex-wrap: wrap; gap: 24px;
-            padding: 12px 16px;
-            background: var(--md-surface-container);
-            border-radius: var(--md-shape-md);
-            font-size: 13px;
-            margin-bottom: 16px;
-        }
-        .server-info-strip .item { display: flex; align-items: center; gap: 8px; }
-        .server-info-strip .label { font-size: 11px; color: var(--md-on-surface-variant); text-transform: uppercase; letter-spacing: .4px; }
-        .server-info-strip .value { font-family: 'Roboto Mono', monospace; color: var(--md-on-surface); }
-
-        .actions-row {
-            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-            margin-bottom: 12px;
-        }
-        .actions-row .spacer { flex: 1; }
-        .remote-quick-action { display: inline-flex; align-items: center; gap: 2px; }
-        .remote-quick-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-        .panel {
-            background: var(--md-surface-container-lowest);
-            border: 1px solid var(--md-outline-variant);
-            border-radius: var(--md-shape-lg);
-            padding: 24px;
-        }
-
-        /* Notification snack */
-        .notif {
-            position: fixed; top: 20px; right: 20px;
-            min-width: 280px; max-width: 420px;
-            padding: 12px 16px;
-            background: var(--md-inverse-surface);
-            color: var(--md-inverse-on-surface);
-            border-radius: var(--md-shape-sm);
-            box-shadow: var(--md-elev-3);
-            display: flex; align-items: center; gap: 12px;
-            z-index: 999;
-            animation: notif-slide var(--md-dur-3) var(--md-easing-emphasized-decel);
-        }
-        .notif.success { background: var(--md-success-container); color: var(--md-on-success-container); }
-        .notif.error   { background: var(--md-error-container);   color: var(--md-on-error-container);   }
-        @keyframes notif-slide { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-
-        .empty-cell { padding: 24px; text-align: center; color: var(--md-on-surface-variant); }
-
-        /* Progress modal services list */
-        .svc-row {
-            display: flex; align-items: center; gap: 8px;
-            padding: 8px 12px;
-            border-radius: var(--md-shape-sm);
-            font-size: 13px;
-            margin-bottom: 4px;
-        }
-        .svc-row.current   { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-        .svc-row.completed { opacity: .6; }
-        .svc-row.pending   { opacity: .35; }
-        .svc-row.error     { background: var(--md-error-container);   color: var(--md-on-error-container); }
-        .service-target { outline: 2px solid var(--md-primary); outline-offset: -2px; background: var(--md-primary-container); }
-
-        html.progress-modal-open,
-        body.progress-modal-open { overflow: hidden; }
-        #progressScrim { z-index: 100; overscroll-behavior: contain; }
-        .progress-services-list {
-            max-height: 240px;
-            overflow-y: auto;
-            margin-top: 16px;
-            overscroll-behavior: contain;
-            scroll-behavior: smooth;
-        }
-        .progress-success {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 8px;
-            padding: 4px 0 16px;
-            color: var(--md-on-surface);
-            text-align: center;
-        }
-        .progress-success[hidden] { display: none; }
-        .progress-success-icon-shell {
-            width: 68px;
-            height: 68px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 50%;
-            background: var(--md-success-container);
-            color: var(--md-success);
-            opacity: 0;
-            transform: scale(.72);
-        }
-        .progress-success-icon {
-            width: 48px;
-            height: 48px;
-            clip-path: inset(0 100% 0 0);
-        }
-        .progress-success.is-visible .progress-success-icon-shell { animation: progress-success-pop 500ms var(--md-easing-emphasized-decel) both; }
-        .progress-success.is-visible .progress-success-icon { animation: progress-success-check 420ms 280ms var(--md-easing-emphasized-decel) both; }
-        .progress-success-title { font-weight: 600; color: var(--md-on-success-container); }
-        .progress-success-subtitle { font-size: 13px; color: var(--md-on-surface-variant); }
-        @keyframes progress-success-pop {
-            from { transform: scale(.72); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
-        }
-        @keyframes progress-success-check { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-        @media (prefers-reduced-motion: reduce) {
-            .progress-services-list { scroll-behavior: auto; }
-            .progress-success.is-visible,
-            .progress-success.is-visible .progress-success-icon-shell,
-            .progress-success.is-visible .progress-success-icon { animation: none; }
-            .progress-success.is-visible .progress-success-icon-shell { opacity: 1; transform: scale(1); }
-            .progress-success.is-visible .progress-success-icon { clip-path: inset(0); }
-        }
-
-        .remote-console-dialog { max-width: 1080px; }
-        .remote-console-output {
-            margin: 0;
-            min-height: 360px;
-            max-height: calc(100vh - 280px);
-            overflow: auto;
-            padding: 16px;
-            border-radius: var(--md-shape-md);
-            background: #1d1b20;
-            color: #f5eff7;
-            font: 13px/1.45 'Roboto Mono', monospace;
-            white-space: pre;
-            overflow-wrap: normal;
-            tab-size: 8;
-            user-select: text;
-        }
-        .remote-console-input {
-            flex: 1;
-            min-width: 180px;
-            background: #1d1b20;
-            color: #f5eff7;
-            border: 1px solid var(--md-outline);
-            border-radius: var(--md-shape-sm);
-            padding: 10px 12px;
-            font: 13px 'Roboto Mono', monospace;
-        }
-        .remote-console-input:focus { outline: 2px solid var(--md-primary); outline-offset: -1px; }
-
-        @media (max-width: 600px) {
-            .tab-bar { flex-wrap: wrap; }
-            .remote-console-output { min-height: 280px; }
-        }
-        .recent-ops { margin-top: 24px; }
-        .recent-ops-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 500; }
-        .recent-ops-table-wrap { overflow: auto; border-radius: var(--md-shape-md); border: 1px solid var(--md-outline-variant); }
-        .recent-op-row { cursor: pointer; }
-        .recent-op-row:hover, .recent-op-row:focus-visible { background: var(--md-surface-container-high); outline: none; }
-        .recent-op-step-detail { display: block; margin-top: 2px; font-size: 12px; white-space: normal; opacity: .9; }
     </style>
 </head>
 <body>
-
-<div class="md-page-loading" id="loading-overlay">
-    <div class="md-loader-expressive"></div>
-    <div class="label">Загрузка...</div>
-</div>
-
+<div class="md-page-loading" id="loading-overlay"><div class="md-loader-expressive"></div><div class="label">Загрузка...</div></div>
 <div class="md-app-shell">
     <div id="md-nav-root" data-active="services"></div>
-
     <main class="md-main">
         <header class="md-app-bar">
-            <h1>Сервисы</h1>
-            <div style="display:flex;gap:8px;align-items:center;">
-                <span class="md-status md-status-info">
-                    <span class="bf-icon size-18" data-bf-icon="autorenew"></span>
-                    Авто-обновление: 30с
-                </span>
-                <span id="adminPanelUpdateBadge" class="md-status md-status-warn" title="Доступно обновление админ-панели" style="display:none;">
-                    <span class="bf-icon size-16" data-bf-icon="update-available"></span>
-                    Обновление
-                </span>
-                <span id="adminPanelBranch" title="Ветка обновлений админ-панели"></span>
-                <button onclick="restartAdminPanel()" class="md-btn md-btn-tonal md-btn-square-press" data-perm="docker.deploy">
-                    <span class="bf-icon size-18" data-bf-icon="restart"></span>
-                    Перезапустить
-                </button>
-                <button onclick="updateAdminPanel()" class="md-btn md-btn-tonal md-btn-square-press" data-perm="docker.deploy">
-                    <span class="bf-icon size-18" data-bf-icon="download"></span>
-                    Обновить
-                </button>
-                <button id="logoutBtn" class="md-icon-btn" title="Выйти">
-                    <span class="bf-icon" data-bf-icon="logout"></span>
-                </button>
-            </div>
+            <h1>Сервисы и SSH-консоли</h1>
+            <div class="button-row"><button id="logoutBtn" class="md-icon-btn" title="Выйти"><span class="bf-icon" data-bf-icon="logout"></span></button></div>
         </header>
-
         <div class="md-page">
-            <div class="panel">
-                <div class="tab-bar" id="serverTabs">
-                    <button id="tab-barkfluff" class="tab active" onclick="switchTab('barkfluff')">
-                        <span class="bf-icon" data-bf-icon="server"></span>
-                        BarkFluff Server
-                    </button>
-                    <button class="tab" onclick="openServerDialog()" title="Добавить сервер">
-                        <span class="bf-icon" data-bf-icon="add"></span>
-                        Добавить сервер
-                    </button>
+            <section id="consoleArea" class="console-area md-card" hidden>
+                <div class="section-heading"><div><h2>SSH-сессии</h2><p class="form-help">У каждой вкладки отдельное SSH-подключение и история вывода.</p></div><button id="closeAllSessionsBtn" class="md-btn md-btn-text">Закрыть все</button></div>
+                <div id="sessionTabs" class="session-tabs" role="tablist" aria-label="Открытые SSH-сессии"></div>
+                <div id="sessionPanes"></div>
+            </section>
+            <div class="md-card">
+                <div class="page-heading">
+                    <div><h2>Compose-проекты</h2><p class="form-help">Доступны только проекты, настроенные для SSH-пользователя сервера.</p></div>
+                    <button id="addServerBtn" class="md-btn md-btn-filled" data-perm="remote.servers"><span class="bf-icon size-18" data-bf-icon="add"></span>Добавить SSH-сервер</button>
                 </div>
-
-                <!-- BarkFluff panel -->
-                <div id="panel-barkfluff" class="server-panel">
-                    <div class="actions-row">
-                        <button onclick="restartAllServices()" class="md-btn md-btn-tonal md-btn-xs md-btn-square-press" data-perm="docker.deploy">
-                            <span class="bf-icon size-18" data-bf-icon="restart"></span>
-                            Перезапустить все
-                        </button>
-                        <button onclick="updateAllServices()" class="md-btn md-btn-tonal md-btn-xs md-btn-square-press" data-perm="docker.deploy">
-                            <span class="bf-icon size-18" data-bf-icon="download"></span>
-                            Обновить все
-                        </button>
-                        <button onclick="updateAvailableServices()" class="md-btn md-btn-tonal md-btn-xs md-btn-square-press" data-perm="docker.control">
-                            <span class="bf-icon size-18" data-bf-icon="upgrade"></span>
-                            Обновить доступные
-                        </button>
-                        <div class="spacer"></div>
-                        <button id="refreshBtn" class="md-btn md-btn-text" onclick="loadServices()">
-                            <span class="bf-icon size-18" data-bf-icon="refresh"></span>
-                            Обновить
-                        </button>
-                    </div>
-
-                    <div style="overflow:auto;border-radius:var(--md-shape-md);border:1px solid var(--md-outline-variant);">
-                        <table class="md-table">
-                            <thead>
-                                <tr>
-                                    <th>Сервис</th>
-                                    <th>Статус</th>
-                                    <th>Ветка</th>
-                                    <th>Текущая версия</th>
-                                    <th>Последняя версия</th>
-                                    <th>Последний лог</th>
-                                    <th>Ошибки</th>
-                                    <th>Событий</th>
-                                    <th style="text-align:center;">Действия</th>
-                                </tr>
-                            </thead>
-                            <tbody id="servicesTableBody">
-                                <tr><td colspan="9" class="empty-cell">
-                                    <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
-                                        <div class="md-loader-expressive" style="width:24px;height:24px;"></div>
-                                        Загрузка сервисов...
-                                    </div>
-                                </td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <section class="recent-ops" aria-labelledby="recentOpsTitle">
-                        <h2 class="recent-ops-title" id="recentOpsTitle">
-                            <span class="bf-icon size-18" data-bf-icon="history"></span>
-                            Недавние операции
-                        </h2>
-                        <div class="recent-ops-table-wrap">
-                            <table class="md-table">
-                                <thead>
-                                    <tr>
-                                        <th>Операция</th>
-                                        <th>Сервисы</th>
-                                        <th>Создана</th>
-                                        <th>Завершена</th>
-                                        <th>Итог</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="recentOpsBody">
-                                    <tr><td colspan="6" class="empty-cell">Загрузка...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
-                </div>
-
-                <div id="remotePanels"></div>
+                <div id="serverTabs" class="server-tabs" role="tablist" aria-label="SSH-серверы"></div>
+                <div id="projectContent"><div class="empty-state">Загрузка настроенных проектов…</div></div>
             </div>
+
+
         </div>
     </main>
 </div>
 
-<div id="serverDialogScrim" class="md-scrim">
-    <form class="md-dialog" id="serverForm">
-        <div class="md-dialog-header"><h3 id="serverDialogTitle">Добавить сервер</h3></div>
-        <div class="md-dialog-body" style="display:grid;gap:12px;">
-            <input class="md-input-outlined" id="serverName" placeholder="Название сервера" required maxlength="80">
-            <input class="md-input-outlined" id="serverHost" placeholder="Host или IP-адрес" required>
-            <div style="display:grid;grid-template-columns:110px 1fr;gap:12px;">
-                <input class="md-input-outlined" id="serverPort" type="number" min="1" max="65535" value="22" required>
-                <input class="md-input-outlined" id="serverUsername" placeholder="SSH-пользователь" value="root" required>
-            </div>
-            <input class="md-input-outlined" id="serverPassword" type="password" placeholder="SSH-пароль" required>
-            <div id="serverPasswordHint" style="display:none;font-size:12px;">Оставьте пустым, чтобы не менять пароль.</div>
-            <div id="serverDialogError" style="display:none;color:var(--md-error);font-size:13px;"></div>
+<div id="serverDialogScrim" class="md-scrim" hidden>
+    <form class="md-dialog md-dialog-lg" id="serverForm">
+        <div class="md-dialog-header"><h3 id="serverDialogTitle">Добавить SSH-сервер</h3></div>
+        <div class="md-dialog-body form-grid">
+            <div class="form-grid-two"><input class="md-input-outlined" id="serverName" placeholder="Название" required maxlength="80"><input class="md-input-outlined" id="serverHost" placeholder="Host или IP" required></div>
+            <div class="form-grid-two"><input class="md-input-outlined" id="serverPort" type="number" min="1" max="65535" value="22" required><input class="md-input-outlined" id="serverUsername" placeholder="Ограниченный SSH-пользователь, не root" required autocomplete="username"></div>
+            <input class="md-input-outlined" id="serverFingerprint" placeholder="Отпечаток ключа SSH-сервера SHA256:…" required autocomplete="off">
+            <input class="md-input-outlined" id="serverPassword" type="password" placeholder="SSH-пароль" autocomplete="new-password">
+            <div id="serverPasswordHint" class="form-help" hidden>При смене адреса, порта, пользователя или ключа введите пароль заново.</div>
+            <div class="form-grid-two"><input class="md-input-outlined" id="projectName" placeholder="Имя Compose-проекта" required><input class="md-input-outlined" id="projectDirectory" placeholder="Абсолютный путь проекта на сервере" required></div>
+            <label class="form-help" for="composeFiles">Compose-файлы относительно каталога проекта, по одному на строку</label>
+            <textarea class="md-input-outlined" id="composeFiles" rows="4" placeholder="docker-compose.yml&#10;docker-compose.lognara.yml" required></textarea>
+            <div class="form-help">Панель использует только эти файлы с явными параметрами проекта. SSH-пользователь должен иметь нужные права на сервере.</div>
+            <div id="serverDialogError" class="dialog-error"></div>
         </div>
-        <div class="md-dialog-actions">
-            <button type="button" class="md-btn md-btn-text" onclick="closeDialog('serverDialogScrim')">Отмена</button>
-            <button class="md-btn md-btn-filled" id="saveServerBtn" type="submit">Проверить и сохранить</button>
-        </div>
+        <div class="md-dialog-actions"><button type="button" class="md-btn md-btn-text" data-close-dialog="serverDialogScrim">Отмена</button><button class="md-btn md-btn-filled" id="saveServerBtn" type="submit">Проверить и сохранить</button></div>
     </form>
 </div>
 
-<div id="containerDialogScrim" class="md-scrim">
-    <div class="md-dialog md-dialog-lg">
-        <div class="md-dialog-header"><h3>Добавить контейнер</h3></div>
-        <div class="md-dialog-body">
-            <div id="discoveredContainers" class="md-table-wrap">Загрузка контейнеров…</div>
-            <div id="containerDialogError" style="display:none;color:var(--md-error);font-size:13px;"></div>
-        </div>
-        <div class="md-dialog-actions"><button class="md-btn md-btn-text" onclick="closeDialog('containerDialogScrim')">Закрыть</button></div>
-    </div>
-</div>
-
-<div id="quickActionDialogScrim" class="md-scrim" onclick="if(event.target===this)closeDialog('quickActionDialogScrim')">
+<div id="quickActionDialogScrim" class="md-scrim" hidden>
     <form class="md-dialog md-dialog-lg" id="quickActionForm">
-        <div class="md-dialog-header"><h3 id="quickActionDialogTitle">Добавить SSH-действие</h3></div>
-        <div class="md-dialog-body" style="display:grid;gap:12px;">
-            <input class="md-input-outlined" id="quickActionName" placeholder="Название действия" maxlength="80" required>
-            <label for="quickActionCommands" style="font-size:13px;color:var(--md-on-surface-variant);">Команды выполняются по порядку, по одной на строку</label>
-            <textarea class="md-input-outlined" id="quickActionCommands" rows="10" maxlength="10000" placeholder="docker ps -a&#10;uptime" required style="resize:vertical;padding:12px;font-family:'Roboto Mono',monospace;"></textarea>
-            <div style="font-size:12px;color:var(--md-on-surface-variant);">При запуске откроется SSH-консоль выбранного сервера, и команды отправятся сразу после подключения.</div>
-            <div id="quickActionDialogError" style="display:none;color:var(--md-error);font-size:13px;"></div>
+        <div class="md-dialog-header"><h3 id="quickActionDialogTitle">Сохранённая команда</h3></div>
+        <div class="md-dialog-body form-grid">
+            <input class="md-input-outlined" id="quickActionName" placeholder="Название команды" maxlength="80" required>
+            <label class="form-help" for="quickActionCommands">Команды выполняются на SSH-сервере, по одной на строку.</label>
+            <textarea class="md-input-outlined" id="quickActionCommands" rows="8" maxlength="10000" required></textarea>
+            <div id="quickActionDialogError" class="dialog-error"></div>
         </div>
-        <div class="md-dialog-actions">
-            <button type="button" class="md-btn md-btn-text" onclick="closeDialog('quickActionDialogScrim')">Отмена</button>
-            <button class="md-btn md-btn-filled" id="saveQuickActionBtn" type="submit">Сохранить</button>
-        </div>
+        <div class="md-dialog-actions"><button type="button" class="md-btn md-btn-text" data-close-dialog="quickActionDialogScrim">Отмена</button><button class="md-btn md-btn-filled" id="saveQuickActionBtn" type="submit">Сохранить</button></div>
     </form>
-</div>
-
-<div id="consoleDialogScrim" class="md-scrim" onclick="if(event.target===this)closeConsoleDialog()">
-    <div class="md-dialog md-dialog-xl remote-console-dialog">
-        <div class="md-dialog-header">
-            <div>
-                <h3 id="consoleDialogTitle">SSH-консоль</h3>
-                <div style="font-size:13px;color:var(--md-on-surface-variant);">Команды выполняются на удалённом сервере</div>
-            </div>
-            <span id="consoleConnectionStatus" class="md-status md-status-info">Подключение…</span>
-        </div>
-        <div class="md-dialog-body" style="padding-bottom:8px;">
-            <pre id="consoleOutput" class="remote-console-output">Подключение к серверу…</pre>
-        </div>
-        <div class="md-dialog-actions" style="justify-content:stretch;flex-wrap:wrap;">
-            <form id="consoleInputForm" style="display:flex;align-items:center;gap:8px;flex:1;min-width:260px;">
-                <input id="consoleInput" class="remote-console-input" type="text" autocomplete="off" spellcheck="false" placeholder="Введите команду и нажмите Enter" disabled>
-                <button class="md-btn md-btn-filled md-btn-square-press" type="submit" id="consoleSendBtn" disabled>Отправить</button>
-            </form>
-            <button class="md-btn md-btn-tonal" type="button" onclick="sendConsoleInterrupt()">Ctrl+C</button>
-            <button class="md-btn md-btn-text" type="button" onclick="closeConsoleDialog()">Закрыть</button>
-        </div>
-    </div>
-</div>
-
-<!-- Progress modal -->
-<div id="progressScrim" class="md-scrim">
-    <div class="md-dialog">
-        <div class="md-dialog-header">
-            <div style="display:flex;align-items:center;gap:12px;">
-                <span class="md-icon-btn tonal-style" style="background:var(--md-warning-container);color:var(--md-on-warning-container);">
-                    <span class="bf-icon" data-bf-icon="restart"></span>
-                </span>
-                <div>
-                    <h3 id="modalTitle">Перезапуск сервисов</h3>
-                    <div style="font-size:13px;color:var(--md-on-surface-variant);" id="modalSubtitle">Выполняется последовательно...</div>
-                </div>
-            </div>
-        </div>
-        <div class="md-dialog-body">
-            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;">
-                <span id="progressText" style="font-weight:500;">Подготовка...</span>
-                <span id="progressCount" style="color:var(--md-on-surface-variant);">0 / 0</span>
-            </div>
-            <div class="md-progress-linear"><div class="bar" id="progressBar" style="width:0%;"></div></div>
-            <div id="progressSuccess" class="progress-success" hidden aria-live="polite">
-                <div class="progress-success-icon-shell" aria-hidden="true">
-                    <span class="bf-icon progress-success-icon" data-bf-icon="check-circle"></span>
-                </div>
-                <div class="progress-success-title">Все сервисы обновлены успешно</div>
-                <div class="progress-success-subtitle">Окно закроется автоматически через 3 секунды</div>
-            </div>
-            <div id="servicesList" class="progress-services-list"></div>
-        </div>
-        <div class="md-dialog-actions" id="modalFooter" style="display:none;">
-            <button class="md-btn md-btn-text" onclick="closeProgressModal()">Закрыть</button>
-        </div>
-    </div>
 </div>
 
 <script src="assets/icons.js?v=3"></script>
@@ -435,1167 +116,390 @@
 <script src="assets/sidebar.js?v=4"></script>
 <script src="assets/command-palette.js?v=5"></script>
 <script src="assets/terminal.js?v=2"></script>
+<script src="assets/ssh-sessions.js?v=1"></script>
 <script>
-    let servicesData = [];
-    let branchesByContainer = {};
-    let refreshInterval = null;
-
-    function checkAuth() { return BF.requireAuth(); }
-
-    function formatDate(iso) {
-        if (!iso) return '—';
-        return new Date(iso).toLocaleDateString('ru-RU', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
-    }
-    function formatRelativeTime(iso) {
-        if (!iso) return 'Нет данных';
-        const d = new Date(iso);
-        const diff = Math.floor((Date.now() - d.getTime()) / 1000);
-        if (diff < 60) return 'только что';
-        if (diff < 3600) return `${Math.floor(diff/60)} мин назад`;
-        if (diff < 86400) return `${Math.floor(diff/3600)} ч назад`;
-        return formatDate(iso);
-    }
-    function escapeHtml(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
-
-    function statusBadgeHtml(state) {
-        const map = {
-            running:      { cls:'md-status-success', label:'Запущен' },
-            restarting:   { cls:'md-status-info',    label:'Перезапуск' },
-            paused:       { cls:'md-status-warn',    label:'Приостановлен' },
-            exited:       { cls:'md-status-error',   label:'Остановлен' },
-            dead:         { cls:'md-status-error',   label:'Остановлен' },
-            not_found:    { cls:'md-status-neutral', label:'Не найден' },
-            unconfigured: { cls:'md-status-neutral', label:'Не настроен' },
-            error:        { cls:'md-status-warn',    label:'Ошибка' }
-        };
-        const info = map[state] || { cls:'md-status-neutral', label: state || 'Нет данных' };
-        return `<span class="md-status ${info.cls}"><span class="dot"></span>${info.label}</span>`;
-    }
-
-    const SERVICE_ICON_PATHS = {
-        'BarkFluff.Beacon':         'beacon',
-        'BarkFluff.Settings':       'tune',
-        'BarkFluff.Files':          'files',
-        'BarkFluff.Identity':       'identity',
-        'BarkFluff.Messages':       'messages',
-        'BarkFluff.Notification':   'notification',
-        'BarkFluff.Users':          'users',
-        'BarkFluff.FastAuth':       'fastauth',
-        'BarkFluff.Updates':        'updates',
-        'BarkFluff.Onliner':        'onliner',
-        'BarkFluff.Federation':     'federation',
-        'BarkFluff.CloudMessaging': 'cloudmessaging',
-        'BarkFluff.Web':            'web',
-        'BarkFluff.WebServer':      'webserver',
-        'BarkFluff.ClientStorage':  'clientstorage',
-        'BarkFluff.Developers':     'developers',
-        'BarkFluff.Calls':          'calls',
-        'BarkFluff.Bots':           'bots',
-        'BarkFluff.Navigator':      'navigator',
-        'BarkFluff.AdminPanel':     'adminpanel',
-        'Barkfluff.AdminPanel':     'adminpanel',
-        'Seq':                      'seq',
-        'RabbitMQ':                 'rabbitmq',
-        'Redis':                    'redis',
-        'PostgreSQL':               'postgresql'
-    };
-    const SERVICE_SUFFIX_ICON_PATHS = {
-        'cloudmessaging': 'cloudmessaging',
-        'cloud-messaging': 'cloudmessaging',
-        'fastauth': 'fastauth',
-        'fast-auth': 'fastauth',
-        'clientstorage': 'clientstorage',
-        'client-storage': 'clientstorage',
-        'webserver': 'webserver',
-        'web-server': 'webserver',
-        'settings': 'tune',
-        'notification': 'notification',
-        'federation': 'federation',
-        'developers': 'developers',
-        'navigator': 'navigator',
-        'adminpanel': 'adminpanel',
-        'admin-panel': 'adminpanel',
-        'messages': 'messages',
-        'identity': 'identity',
-        'beacon': 'beacon',
-        'users': 'users',
-        'updates': 'updates',
-        'onliner': 'onliner',
-        'files': 'files',
-        'calls': 'calls',
-        'bots': 'bots',
-        'web': 'web'
-    };
-
-    function getServiceIconPath(serviceName) {
-        const name = String(serviceName || '');
-        if (SERVICE_ICON_PATHS[name]) return SERVICE_ICON_PATHS[name];
-        const normalized = name.toLowerCase().replace(/[_\s]+/g, '-');
-        const suffix = Object.keys(SERVICE_SUFFIX_ICON_PATHS).find(key => normalized.includes(key));
-        return suffix ? SERVICE_SUFFIX_ICON_PATHS[suffix] : 'server';
-    }
-
-    async function loadServices() {
-        const tbody = document.getElementById('servicesTableBody');
-        try {
-            servicesData = await BF.request('/api/seq/services/status', { errorToast: false });
-            await loadBranches();
-            renderServicesTable();
-        } catch (e) {
-            tbody.innerHTML = `<tr><td colspan="9" class="empty-cell" style="color:var(--md-error);">Ошибка загрузки сервисов</td></tr>`;
-        }
-    }
-
-    async function loadAdminPanelUpdateStatus() {
-        const badge = document.getElementById('adminPanelUpdateBadge');
-        try {
-            const status = await BF.request('/api/docker/containers/admin-panel/update-status', { errorToast: false });
-            badge.style.display = status.updateAvailable ? '' : 'none';
-        } catch {
-            badge.style.display = 'none';
-        }
-    }
-
-    function renderServicesTable() {
-        const tbody = document.getElementById('servicesTableBody');
-        if (!servicesData.length) {
-            tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Сервисы не найдены</td></tr>`;
-            return;
-        }
-        const canControl = window.BF && BF.can('docker.control');
-        tbody.innerHTML = servicesData.map(svc => {
-            const isRunning = svc.dockerState === 'running';
-            const containerName = svc.container || svc.name;
-            const errBadge = (svc.errorCount || 0) > 0
-                ? `<span class="md-status md-status-error">${svc.errorCount}</span>`
-                : `<span class="md-status md-status-success">0</span>`;
-            const currentVersion = svc.currentVersion
-                ? `<span style="font-family:'Roboto Mono',monospace;">${escapeHtml(svc.currentVersion)}</span>`
-                : '<span style="color:var(--md-outline);">—</span>';
-            const latestVersion = svc.latestVersion
-                ? `<span style="font-family:'Roboto Mono',monospace;">${escapeHtml(svc.latestVersion)}</span>`
-                : '<span style="color:var(--md-outline);">—</span>';
-            const actionButtons = canControl ? `
-                    <div style="display:flex;justify-content:center;gap:4px;">
-                        <button class="md-icon-btn" title="${isRunning?'Остановить':'Запустить'}"
-                            onclick="handleContainerAction(event, '${containerName}', '${isRunning?'stop':'start'}')">
-                            ${bfIcon(isRunning ? 'stop' : 'play', 'size-20')}
-                        </button>
-                        <button class="md-icon-btn" title="Перезапустить"
-                            onclick="handleContainerAction(event, '${containerName}', 'restart')">
-                            ${bfIcon('restart', 'size-20')}
-                        </button>
-                        <button class="md-icon-btn" title="Обновить образ"
-                            onclick="handleContainerAction(event, '${containerName}', 'pull')">
-                            ${bfIcon('download', 'size-20')}
-                        </button>
-                    </div>` : '<span style="color:var(--md-outline);">—</span>';
-            return `
-            <tr data-service="${escapeHtml(svc.name)}">
-                <td>
-                    <div style="display:flex;align-items:center;gap:10px;font-weight:500;">
-                        ${bfIcon(getServiceIconPath(svc.name), 'size-18 service-icon')}
-                        ${escapeHtml(svc.name)}
-                        ${svc.updateAvailable ? `<span class="md-status md-status-warn" title="Доступно обновление">${bfIcon('update-available', 'size-16')}Обновление</span>` : ''}
-                        ${queuedActionBadgeHtml(containerName)}
-                    </div>
-                </td>
-                <td>${statusBadgeHtml(svc.dockerState)}</td>
-                <td>${branchSelectHtml(containerName, `handleBranchChange(event, '${containerName}')`)}</td>
-                <td>${currentVersion}</td>
-                <td>${latestVersion}</td>
-                <td style="color:var(--md-on-surface-variant);font-size:12px;font-family:'Roboto Mono',monospace;">${svc.lastSeen ? formatRelativeTime(svc.lastSeen) : '<span style="color:var(--md-outline);">Нет данных</span>'}</td>
-                <td>${errBadge}</td>
-                <td><span class="md-status md-status-info">${svc.eventCount || 0}</span></td>
-                <td>${actionButtons}</td>
-            </tr>`;
-        }).join('');
-        requestAnimationFrame(focusLinkedService);
-    }
-
-    function focusLinkedService() {
-        const target = new URLSearchParams(window.location.search).get('service');
-        if (!target) return;
-        const row = [...document.querySelectorAll('#servicesTableBody tr[data-service]')]
-            .find(item => item.dataset.service.toLowerCase() === target.toLowerCase());
-        if (!row) return;
-        row.classList.add('service-target');
-        row.scrollIntoView({ behavior:'smooth', block:'center' });
-    }
-
-    // ---- Ветки обновлений (image: в docker-compose.yml) ----
-    async function loadBranches() {
-        try {
-            const branches = await BF.request('/api/docker/branches', { errorToast: false });
-            branchesByContainer = {};
-            branches.forEach(b => { branchesByContainer[b.container] = b; });
-        } catch {
-            branchesByContainer = {};
-        }
-        renderAdminPanelBranch();
-    }
-
-    function branchSelectHtml(container, onChange) {
-        const info = branchesByContainer[container];
-        if (!info) return '<span style="color:var(--md-outline);">—</span>';
-        const pending = info.runningBranch && info.runningBranch !== info.branch
-            ? `<span class="md-status md-status-warn" title="Запущен образ ветки ${escapeHtml(info.runningBranch)}">не применена</span>`
-            : '';
-        if (window.BF && !BF.can('docker.deploy')) {
-            return `<div style="display:flex;align-items:center;gap:6px;">
-                        <span style="font-size:13px;">${escapeHtml(info.branch)}</span>
-                        ${pending}
-                    </div>`;
-        }
-        const options = info.branches
-            .map(b => `<option value="${b}" ${b === info.branch ? 'selected' : ''}>${b}</option>`)
-            .join('');
-        return `<div style="display:flex;align-items:center;gap:6px;">
-                    <select class="md-input-outlined" data-branch-select="${container}" style="height:32px;padding:4px 8px;font-size:13px;width:auto;"
-                        onchange="${onChange}">${options}</select>
-                    ${pending}
-                </div>`;
-    }
-
-    async function handleBranchChange(event, container) {
-        const select = event.currentTarget;
-        const branch = select.value;
-        const previous = (branchesByContainer[container] || {}).branch;
-        if (branch === previous) return;
-
-        if (!confirm(`Переключить "${container}" на ветку ${branch}? Строка image: в docker-compose.yml будет изменена, образ загружен, контейнер пересоздан.\n\nВнимание: смешивание веток может нарушить совместимость контрактов между сервисами.`)) {
-            select.value = previous;
-            return;
-        }
-
-        select.disabled = true;
-        try {
-            const result = await BF.request(`/api/docker/containers/${container}/branch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ branch }),
-                errorToast: false
-            });
-            if (!result.success) {
-                showNotification('error', result.message || 'Ошибка');
-                select.value = previous;
-                return;
-            }
-            if (container === 'admin-panel') { window.location.href = '/updating'; return; }
-
-            showNotification('success', result.message || 'Задача в очереди');
-            selfTrackedJobs.add(result.jobId);
-            const job = await waitDeployJob(result.jobId);
-            if (job.state === 'Completed') {
-                showNotification('success', `${container} переключён на ветку ${branch}`);
-            } else {
-                const failed = (job.steps || []).find(s => s.state === 'Failed');
-                showNotification('error', `Переключение не удалось: ${failed?.message || job.error || 'ошибка'}`);
-                select.value = previous;
-            }
-            loadServices();
-        } catch (e) {
-            showNotification('error', 'Ошибка: ' + e.message);
-            select.value = previous;
-        } finally {
-            select.disabled = false;
-        }
-    }
-
-    function renderAdminPanelBranch() {
-        const holder = document.getElementById('adminPanelBranch');
-        if (!holder) return;
-        holder.innerHTML = branchSelectHtml('admin-panel', "handleBranchChange(event, 'admin-panel')");
-    }
-
-    async function handleContainerAction(event, container, action) {
-        event.stopPropagation();
-        // Перезапуск и обновление уходят в серверную очередь: без подтверждения и без ожидания,
-        // чтобы можно было быстро поставить несколько действий подряд (задачу в очереди можно отменить)
-        if (action === 'restart' || action === 'pull') {
-            await enqueueContainerAction(container, action);
-            return;
-        }
-        const names = { start:'запуска', stop:'остановки' };
-        if (!confirm(`Выполнить действие "${names[action]}" для контейнера "${container}"?`)) return;
-
-        const btn = event.currentTarget;
-        const orig = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<span class="md-loader-expressive" style="width:18px;height:18px;"></span>';
-        try {
-            const result = await BF.request(`/api/docker/containers/${container}/${action}`, {
-                method:'POST', headers:{'Content-Type':'application/json'}, errorToast:false
-            });
-            if (!result.success) {
-                showNotification('error', result.message || 'Ошибка');
-                return;
-            }
-
-            showNotification('success', result.message);
-            setTimeout(loadServices, 1000);
-        } catch (e) {
-            showNotification('error', 'Ошибка: ' + e.message);
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = orig;
-        }
-    }
-
-    async function enqueueContainerAction(container, action) {
-        try {
-            const result = await BF.request(`/api/docker/containers/${container}/${action}`, {
-                method:'POST', headers:{'Content-Type':'application/json'}, errorToast:false
-            });
-            if (!result.success) {
-                showNotification('error', result.message || 'Ошибка');
-                return;
-            }
-            showNotification('success', result.message || 'Поставлено в очередь');
-        } catch (e) {
-            showNotification('error', 'Ошибка: ' + e.message);
-        }
-        loadRecentJobs();
-    }
-
-    function showNotification(type, message) {
-        const el = document.createElement('div');
-        el.className = `notif ${type}`;
-        el.innerHTML = `${bfIcon(type === 'success' ? 'check-circle' : 'error')}<span>${escapeHtml(message)}</span>`;
-        document.body.appendChild(el);
-        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 4000);
-    }
-
-    // ---- Bulk actions (серверная очередь деплоя) ----
-    // Bulk-действия только для микросервисов BarkFluff; инфраструктура (Seq/Minio/RabbitMQ/Redis/PostgreSQL)
-    // перезапускается вручную через per-row кнопки и в "все" не попадает.
-    function updatableContainers() {
-        return servicesData
-            .filter(s => s.name.startsWith('BarkFluff.') && s.updateAvailable)
-            .map(s => s.container || s.name);
-    }
-
-    const DEPLOY_KIND_LABELS = { Update: 'Обновление', Restart: 'Перезапуск', SwitchBranch: 'Переключение ветки' };
-
-    async function startDeployJob(url, body, title, autoCloseOnSuccess = false) {
-        try {
-            const result = await BF.request(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: body ? JSON.stringify(body) : undefined,
-                errorToast: false
-            });
-            if (result?.success === false)
-                throw new Error(result.message || 'Операция не выполнена');
-            openJobModal(title, result.jobId, autoCloseOnSuccess);
-        } catch (e) {
-            showNotification('error', e.message || 'Операция не выполнена');
-        }
-    }
-
-    async function restartAllServices() {
-        if (!confirm('Перезапустить все сервисы BarkFluff?')) return;
-        await startDeployJob('/api/docker/containers/restart-all', null, 'Перезапуск всех сервисов');
-    }
-    async function updateAllServices() {
-        if (!confirm('Обновить образы всех сервисов и пересоздать контейнеры?')) return;
-        await startDeployJob('/api/docker/containers/update-all', null, 'Обновление всех сервисов', true);
-    }
-    async function updateAvailableServices() {
-        const containers = updatableContainers();
-        if (containers.length === 0) { BF.toast('Нет сервисов с доступными обновлениями', 'info'); return; }
-        if (!confirm(`Обновить только сервисы с доступными обновлениями (${containers.length})?`)) return;
-        await startDeployJob('/api/docker/containers/update-many', { containers }, `Обновление доступных сервисов (${containers.length})`, true);
-    }
-
-    // ---- Отслеживание задач деплоя ----
-    let deployJobToken = 0;
-    let progressCloseTimer = null;
-
-    function clearProgressCloseTimer() {
-        if (progressCloseTimer === null) return;
-        clearTimeout(progressCloseTimer);
-        progressCloseTimer = null;
-    }
-
-    function setProgressModalLock(locked) {
-        document.documentElement.classList.toggle('progress-modal-open', locked);
-        document.body.classList.toggle('progress-modal-open', locked);
-    }
-
-    async function waitDeployJob(jobId, renderModal = false) {
-        let notFoundCount = 0;
-        while (true) {
-            let job = null;
-            let notFound = false;
-            try {
-                job = await BF.request(`/api/docker/deploy/jobs/${jobId}`, { errorToast: false });
-            } catch (error) {
-                if (error.status === 404) notFound = true;
-                // Панель могла перезапуститься — продолжаем опрос.
-            }
-            if (job) {
-                notFoundCount = 0;
-                if (renderModal) renderJobModal(job);
-                if (job.state === 'Completed' || job.state === 'Failed') return job;
-            } else if (notFound && ++notFoundCount >= 5) {
-                // Задача исчезла (перезапуск панели очищает очередь) — не висим вечно
-                return { state: 'Failed', steps: [], error: 'Задача не найдена — панель перезапускалась' };
-            }
-            await new Promise(r => setTimeout(r, 2000));
-        }
-    }
-
-    function resetProgressSuccess() {
-        const success = document.getElementById('progressSuccess');
-        success.classList.remove('is-visible');
-        success.hidden = true;
-    }
-
-    function showProgressSuccess() {
-        const success = document.getElementById('progressSuccess');
-        success.hidden = false;
-        success.classList.remove('is-visible');
-        void success.offsetWidth;
-        success.classList.add('is-visible');
-    }
-
-    function openJobModal(title, jobId, autoCloseOnSuccess = false) {
-        loadRecentJobs();
-        clearProgressCloseTimer();
-        resetProgressSuccess();
-        document.getElementById('modalTitle').textContent = title;
-        document.getElementById('modalSubtitle').textContent = 'Выполняется на сервере, последовательно...';
-        document.getElementById('progressText').textContent = 'В очереди...';
-        document.getElementById('progressCount').textContent = '0 / 0';
-        document.getElementById('progressBar').style.width = '0%';
-        document.getElementById('servicesList').innerHTML = '';
-        // Окно можно скрыть в любой момент: задача продолжает выполняться на сервере
-        document.getElementById('modalFooter').style.display = '';
-        document.getElementById('progressScrim').classList.add('open');
-        setProgressModalLock(true);
-        selfTrackedJobs.add(jobId);
-
-        const token = ++deployJobToken;
-        waitDeployJob(jobId, true).then(job => {
-            // Список обновляем даже если модалку уже закрыли: задача завершилась
-            loadRecentJobs();
-            if (token !== deployJobToken) return;
-            const failed = (job.steps || []).filter(s => s.state === 'Failed');
-            const completedSuccessfully = job.state === 'Completed' && failed.length === 0;
-            document.getElementById('modalSubtitle').textContent = completedSuccessfully ? 'Завершено' : 'Завершено с ошибками';
-            if (failed.length)
-                showNotification('error', failed.map(f => `${f.service}: ${f.message || 'ошибка'}`).join('; ').slice(0, 300));
-            else if (completedSuccessfully)
-                showNotification('success', 'Операция завершена');
-            else
-                showNotification('error', job.error || 'Операция не завершена');
-            if (completedSuccessfully && autoCloseOnSuccess) {
-                document.getElementById('modalSubtitle').textContent = 'Все шаги выполнены успешно';
-                document.getElementById('progressText').textContent = 'Готово';
-                showProgressSuccess();
-                progressCloseTimer = setTimeout(() => {
-                    progressCloseTimer = null;
-                    if (token === deployJobToken) closeProgressModal();
-                }, 3000);
-            }
-            loadServices();
-        });
-    }
-
-    function scrollCurrentServiceIntoView() {
-        const list = document.getElementById('servicesList');
-        const current = list.querySelector('.svc-row.current');
-        if (!current || list.clientHeight === 0) return;
-
-        const listRect = list.getBoundingClientRect();
-        const currentRect = current.getBoundingClientRect();
-        const currentTop = list.scrollTop + currentRect.top - listRect.top;
-        const currentBottom = currentTop + current.offsetHeight;
-        const visibleTop = list.scrollTop + 8;
-        const visibleBottom = list.scrollTop + list.clientHeight - 8;
-
-        if (currentTop >= visibleTop && currentBottom <= visibleBottom) return;
-
-        const targetTop = Math.max(0, currentTop - (list.clientHeight - current.offsetHeight) / 2);
-        if (typeof list.scrollTo === 'function')
-            list.scrollTo({ top: targetTop, behavior: 'smooth' });
-        else
-            list.scrollTop = targetTop;
-    }
-
-    function renderJobModal(job, showDetails = false) {
-        const icons = { Pending: 'pending', InProgress: 'sync', Completed: 'check-circle', Failed: 'error' };
-        const classes = { Pending: 'pending', InProgress: 'current', Completed: 'completed', Failed: 'error' };
-        document.getElementById('servicesList').innerHTML = (job.steps || []).map(s => `
-            <div class="svc-row ${classes[s.state] || 'pending'}" title="${escapeHtml(s.message || '')}">
-                ${bfIcon(icons[s.state] || 'pending', 'size-18')}
-                <span>${escapeHtml(s.service)}${!showDetails && s.rolledBack ? ' — откачено' : ''}${showDetails ? stepDetailHtml(s) : ''}</span>
-            </div>
-        `).join('');
-        const total = (job.steps || []).length;
-        const done = (job.steps || []).filter(s => s.state === 'Completed' || s.state === 'Failed').length;
-        document.getElementById('progressCount').textContent = `${done} / ${total}`;
-        document.getElementById('progressBar').style.width = total ? `${Math.round(done / total * 100)}%` : '0%';
-        const current = (job.steps || []).find(s => s.state === 'InProgress');
-        document.getElementById('progressText').textContent = job.state === 'Queued'
-            ? 'В очереди...'
-            : current ? `Обрабатываем ${current.service}...` : (job.state === 'Running' ? 'Выполняется...' : 'Завершено');
-        scrollCurrentServiceIntoView();
-    }
-
-    function closeProgressModal() {
-        clearProgressCloseTimer();
-        deployJobToken++;
-        document.getElementById('progressScrim').classList.remove('open');
-        setProgressModalLock(false);
-    }
-
-    // ---- Недавние операции ----
-    // Список берётся из истории панели (переживает перезапуск); обновляется при старте, по опросу,
-    // при начале и завершении задач со страницы
-    let recentJobs = [];
-    let recentJobsLoaded = false;
-    // Задачи, за которыми страница следит сама (модалка, смена ветки): итог они показывают сами
-    const selfTrackedJobs = new Set();
-    let activeJobIds = new Set();
-    let jobsPollTimer = null;
-    const ACTIVE_JOBS_POLL_MS = 3000;
-
-    function isActiveJob(job) {
-        return job.state === 'Queued' || job.state === 'Running';
-    }
-
-    // Бейдж у строки сервиса, если для него есть шаг в очереди или выполняется
-    function queuedActionBadgeHtml(service) {
-        const key = String(service || '').toLowerCase();
-        for (const job of recentJobs) {
-            if (!isActiveJob(job)) continue;
-            const step = (job.steps || []).find(s =>
-                String(s.service).toLowerCase() === key && (s.state === 'Pending' || s.state === 'InProgress'));
-            if (!step) continue;
-            const kind = DEPLOY_KIND_LABELS[job.kind] || 'Задача';
-            return step.state === 'InProgress'
-                ? `<span class="md-status md-status-info" title="${escapeHtml(kind)} выполняется">${bfIcon('sync', 'size-16')}${escapeHtml(kind)}</span>`
-                : `<span class="md-status md-status-neutral" title="${escapeHtml(kind)} ждёт в очереди">${bfIcon('pending', 'size-16')}${escapeHtml(kind)} · в очереди</span>`;
-        }
-        return '';
-    }
-
-    // Сервисы задачи: имена для коротких задач, число — для массовых
-    function jobServicesLabel(job) {
-        const steps = job.steps || [];
-        if (steps.length > 0 && steps.length <= 3) return steps.map(s => s.service).join(', ');
-        return String(steps.length);
-    }
-
-    // Итоги задач, которые завершились, пока страница была открыта
-    function notifyFinishedJobs(jobs) {
-        const nowActive = new Set(jobs.filter(isActiveJob).map(j => j.id));
-        let finished = false;
-        for (const id of activeJobIds) {
-            if (nowActive.has(id)) continue;
-            finished = true;
-            const job = jobs.find(j => j.id === id);
-            if (!job || selfTrackedJobs.has(id) || job.state === 'Cancelled') continue;
-            const kind = DEPLOY_KIND_LABELS[job.kind] || 'Задача';
-            const failed = (job.steps || []).filter(s => s.state === 'Failed');
-            if (job.state === 'Completed' && failed.length === 0)
-                showNotification('success', `${kind}: ${jobServicesLabel(job)} — готово`);
-            else
-                showNotification('error', `${kind}: ${failed.map(f => `${f.service}: ${f.message || 'ошибка'}`).join('; ') || job.error || 'ошибка'}`.slice(0, 300));
-        }
-        activeJobIds = nowActive;
-        return finished;
-    }
-
-    function scheduleJobsPoll() {
-        clearTimeout(jobsPollTimer);
-        jobsPollTimer = activeJobIds.size > 0 ? setTimeout(loadRecentJobs, ACTIVE_JOBS_POLL_MS) : null;
-    }
-
-    async function cancelDeployJob(jobId) {
-        try {
-            const result = await BF.request(`/api/docker/deploy/jobs/${jobId}/cancel`, { method: 'POST', errorToast: false });
-            showNotification('success', result.message || 'Задача снята из очереди');
-        } catch (e) {
-            showNotification('error', e.message || 'Не удалось отменить задачу');
-        }
-        loadRecentJobs();
-    }
-
-    // Итог задачи в списке: активные — по состоянию, завершённые — успешно или с ошибками
-    function recentJobResult(job) {
-        if (job.state === 'Queued') return { text: 'В очереди', cls: 'md-status-neutral' };
-        if (job.state === 'Running') return { text: 'Выполняется', cls: 'md-status-info' };
-        if (job.state === 'Completed') return { text: 'Успешно', cls: 'md-status-success' };
-        if (job.state === 'Cancelled') return { text: 'Отменена', cls: 'md-status-neutral' };
-        return { text: 'С ошибками', cls: 'md-status-error' };
-    }
-
-    // Состояние отката упавшего шага
-    function rollbackLabel(step) {
-        return step.rolledBack ? 'откат выполнен' : 'без отката';
-    }
-
-    // Причина и откат упавшего шага — только в просмотре результата, не в живом прогрессе
-    function stepDetailHtml(step) {
-        if (step.state !== 'Failed') return '';
-        return `<span class="recent-op-step-detail">${escapeHtml(step.message || 'Причина не записана')} · ${rollbackLabel(step)}</span>`;
-    }
-
-    async function loadRecentJobs() {
-        let finished = false;
-        try {
-            recentJobs = await BF.request('/api/docker/deploy/jobs', { errorToast: false });
-            recentJobsLoaded = true;
-            finished = notifyFinishedJobs(recentJobs);
-        } catch { /* оставляем прежний список */ }
-        renderRecentJobs();
-        if (servicesData.length) renderServicesTable();
-        if (finished) loadServices();
-        scheduleJobsPoll();
-    }
-
-    function renderRecentJobs() {
-        const body = document.getElementById('recentOpsBody');
-        if (!recentJobsLoaded) {
-            body.innerHTML = '<tr><td colspan="6" class="empty-cell">Не удалось загрузить историю операций</td></tr>';
-            return;
-        }
-        if (recentJobs.length === 0) {
-            body.innerHTML = '<tr><td colspan="6" class="empty-cell">Операций пока нет. Обновления, перезапуски и переключения веток появятся здесь.</td></tr>';
-            return;
-        }
-        const canControl = window.BF && BF.can('docker.control');
-        body.innerHTML = recentJobs.map(job => {
-            const steps = job.steps || [];
-            const failed = steps.filter(s => s.state === 'Failed').length;
-            const result = recentJobResult(job);
-            return `
-                <tr class="recent-op-row" tabindex="0" data-job-id="${escapeHtml(job.id)}" title="Открыть результат">
-                    <td>${escapeHtml(DEPLOY_KIND_LABELS[job.kind] || 'Задача деплоя')}</td>
-                    <td>${escapeHtml(jobServicesLabel(job))}</td>
-                    <td>${formatDate(job.createdAtUtc)}</td>
-                    <td>${job.finishedAtUtc ? formatDate(job.finishedAtUtc) : '—'}</td>
-                    <td><span class="md-status ${result.cls}">${result.text}</span>${failed ? ` · ошибок: ${failed}` : ''}</td>
-                    <td>${job.state === 'Queued' && canControl
-                        ? `<button class="md-btn md-btn-text md-btn-xs" data-cancel-job="${escapeHtml(job.id)}" title="Снять задачу из очереди">Отменить</button>`
-                        : ''}</td>
-                </tr>`;
-        }).join('');
-    }
-
-    async function openRecentJob(jobId) {
-        let job;
-        try {
-            job = await BF.request(`/api/docker/deploy/jobs/${jobId}`, { errorToast: false });
-        } catch (error) {
-            if (error.status === 404) {
-                showNotification('error', 'Операция уже удалена из истории');
-                loadRecentJobs();
-            } else {
-                showNotification('error', 'Не удалось открыть операцию');
-            }
-            return;
-        }
-        // Активную задачу не перезапускаем: открываем её прогресс
-        if (job.state === 'Queued' || job.state === 'Running') {
-            openJobModal(`${DEPLOY_KIND_LABELS[job.kind] || 'Задача деплоя'} — продолжение`, job.id, job.kind === 'Update');
-            return;
-        }
-        openJobResultModal(job);
-    }
-
-    // Результат завершённой задачи: только просмотр, без опроса и без повторного запуска действий
-    function openJobResultModal(job) {
-        clearProgressCloseTimer();
-        resetProgressSuccess();
-        deployJobToken++;
-        document.getElementById('modalTitle').textContent = `${DEPLOY_KIND_LABELS[job.kind] || 'Задача деплоя'} — результат`;
-        document.getElementById('modalSubtitle').textContent = `${recentJobResult(job).text} · создана ${formatDate(job.createdAtUtc)}`;
-        renderJobModal(job, true);
-        document.getElementById('modalFooter').style.display = '';
-        document.getElementById('progressScrim').classList.add('open');
-        setProgressModalLock(true);
-    }
-
-    document.getElementById('recentOpsBody').addEventListener('click', e => {
-        const cancel = e.target.closest('[data-cancel-job]');
-        if (cancel) {
-            e.stopPropagation();
-            cancelDeployJob(cancel.dataset.cancelJob);
-            return;
-        }
-        const row = e.target.closest('.recent-op-row');
-        if (row) openRecentJob(row.dataset.jobId);
-    });
-    document.getElementById('recentOpsBody').addEventListener('keydown', e => {
-        if (e.key !== 'Enter' || e.target.closest('[data-cancel-job]')) return;
-        const row = e.target.closest('.recent-op-row');
-        if (row) openRecentJob(row.dataset.jobId);
-    });
-
-    // ---- Admin panel actions ----
-    async function restartAdminPanel() {
-        if (!confirm('Перезапустить админ-панель? Вы будете перенаправлены на страницу ожидания.')) return;
-        try { await BF.request('/api/docker/containers/admin-panel/restart-own', { method:'POST', errorToast:false }); window.location.href = '/restarting'; }
-        catch { showNotification('error', 'Не удалось запустить перезапуск'); }
-    }
-    async function updateAdminPanel() {
-        if (!confirm('Обновить админ-панель? Будет загружен новый образ.')) return;
-        try { await BF.request('/api/docker/containers/admin-panel/update-own', { method:'POST', errorToast:false }); window.location.href = '/updating'; }
-        catch { showNotification('error', 'Не удалось запустить обновление'); }
-    }
-
-    // ---- Remote servers ----
-    let remoteServers = [];
-    let remoteQuickActions = {};
-    let activeTab = 'barkfluff';
+    const sessions = new SshSessionRegistry();
+    let servers = [];
+    let activeServerId = null;
     let editingServerId = null;
-    let containerServerId = null;
-    let quickActionServerId = null;
     let editingQuickActionId = null;
-    let consoleSocket = null;
-    let consoleRenderer = null;
-    const consoleReadyMessage = '\u0000barkfluff:console-ready\u0000';
-    const consoleErrorPrefix = '\u0000barkfluff:console-error:';
 
-    function ensureConsoleRenderer() {
-        if (!consoleRenderer)
-            consoleRenderer = new BarkFluffTerminal(document.getElementById('consoleOutput'), { columns: 120 });
-        return consoleRenderer;
+    let refreshTimer = null;
+
+
+    const builtInPresets = [
+        { name: 'Состояние проекта', operation: 'ps --all' },
+        { name: 'Последние логи', operation: 'logs --tail 100 --no-color' },
+        { name: 'Проверить Compose', operation: 'config --quiet' }
+    ];
+
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[character]));
+    const icon = (name, size = 'size-18') => window.bfIcon(name, size);
+    const getServer = id => servers.find(server => server.id === id) || null;
+
+    async function initialize() {
+        if (!await BF.requireAuth()) return;
+        document.getElementById('logoutBtn').addEventListener('click', () => BF.logout());
+        document.getElementById('addServerBtn').addEventListener('click', () => openServerDialog());
+        document.getElementById('closeAllSessionsBtn').addEventListener('click', closeAllSessions);
+        document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => closeDialog(button.dataset.closeDialog)));
+        document.getElementById('serverForm').addEventListener('submit', saveServer);
+        document.getElementById('quickActionForm').addEventListener('submit', saveQuickAction);
+        document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDialogs(); });
+        await loadServers();
+        refreshTimer = setInterval(() => { if (activeServerId) loadServices(activeServerId, false); }, 30000);
+        document.getElementById('loading-overlay').style.display = 'none';
     }
 
-    function switchTab(id) {
-        activeTab = id;
-        document.querySelectorAll('[data-server-tab]').forEach(tab => tab.classList.toggle('active', tab.dataset.serverTab === id));
-        document.getElementById('panel-barkfluff').style.display = id === 'barkfluff' ? '' : 'none';
-        document.querySelectorAll('.remote-server-panel').forEach(panel => panel.style.display = panel.dataset.serverId === id ? '' : 'none');
-        if (id !== 'barkfluff') {
-            loadRemoteContainers(id);
-            loadRemoteQuickActions(id);
+    async function loadServers() {
+        try {
+            servers = await BF.request('/api/remote/servers', { errorToast:false });
+            if (!servers.some(server => server.id === activeServerId)) activeServerId = servers[0]?.id || null;
+            renderServerTabs();
+            if (activeServerId) await renderProject(activeServerId);
+            else document.getElementById('projectContent').innerHTML = '<div class="empty-state">Добавьте SSH-сервер, укажите ограниченного пользователя и его Compose-проект.</div>';
+        } catch (error) {
+            document.getElementById('projectContent').innerHTML = `<div class="block-message">${escapeHtml(error.message || 'Не удалось загрузить SSH-серверы')}</div>`;
         }
     }
 
-    async function loadRemoteServers(selectServerId = null) {
-        if (!BF.can('remote.servers')) {
-            remoteServers = [];
-            renderRemoteServers();
-            switchTab('barkfluff');
+    function renderServerTabs() {
+        const tabs = document.getElementById('serverTabs');
+        tabs.innerHTML = servers.map(server => `<button class="server-tab" role="tab" aria-selected="${server.id === activeServerId}" data-server-id="${escapeHtml(server.id)}">${escapeHtml(server.name)}${server.canConnect ? '' : ' · требует настройки'}</button>`).join('');
+        tabs.querySelectorAll('[data-server-id]').forEach(button => button.addEventListener('click', async () => {
+            activeServerId = button.dataset.serverId;
+            renderServerTabs();
+            await renderProject(activeServerId);
+        }));
+    }
+
+    async function renderProject(serverId) {
+        const server = getServer(serverId);
+        if (!server) return;
+        const content = document.getElementById('projectContent');
+        if (!server.canConnect) {
+            content.innerHTML = `<div class="block-message">${escapeHtml(server.blockedReason || 'SSH-проект нужно настроить заново.')}</div><div class="button-row" style="margin-top:12px"><button class="md-btn md-btn-tonal" data-edit-server="${escapeHtml(server.id)}">Настроить SSH-проект</button><button class="md-btn md-btn-text" data-delete-server="${escapeHtml(server.id)}">Удалить сервер</button></div>`;
+            bindServerManagement(content);
             return;
         }
+
+        content.innerHTML = `<div class="project-heading"><div><h2>${escapeHtml(server.projectName)}</h2><div class="form-help">${escapeHtml(server.username)}@${escapeHtml(server.host)}:${escapeHtml(server.port)}</div></div><div class="server-actions"><button class="md-btn md-btn-tonal" data-open-console="${escapeHtml(server.id)}">${icon('terminal')}Новая SSH-сессия</button><button class="md-btn md-btn-text" data-edit-server="${escapeHtml(server.id)}">Настроить</button><button class="md-btn md-btn-text" data-delete-server="${escapeHtml(server.id)}">Удалить</button></div></div>
+            <div class="project-summary"><div class="summary-item"><span class="summary-label">Каталог проекта</span><span class="summary-value">${escapeHtml(server.projectDirectory)}</span></div><div class="summary-item"><span class="summary-label">Compose-файлы</span><span class="summary-value">${server.composeFiles.map(escapeHtml).join('<br>')}</span></div></div>
+            <div class="button-row"><button class="md-btn md-btn-tonal" data-project-action="restart">Перезапустить проект</button><button class="md-btn md-btn-filled" data-project-action="update">Обновить проект</button><button class="md-btn md-btn-text" data-refresh-services>Обновить список</button></div>
+            <section class="section"><div class="section-heading"><h2>Командные пресеты</h2></div><div class="preset-grid" id="builtInPresets"></div></section>
+            <section class="section"><div class="section-heading"><h2>Мои команды</h2><button id="addQuickActionBtn" class="md-btn md-btn-text">Добавить команду</button></div><div class="quick-action-list" id="quickActionsList"></div></section>
+            <section class="section"><div class="section-heading"><h2>Сервисы Compose</h2><span id="serviceRefreshStatus" class="form-help"></span></div><div id="serviceList" class="service-list"><div class="empty-state">Загрузка сервисов…</div></div></section>`;
+        bindServerManagement(content);
+        content.querySelector('[data-open-console]').addEventListener('click', () => openConsole(server, null, 'SSH-консоль'));
+        content.querySelectorAll('[data-project-action]').forEach(button => button.addEventListener('click', () => runProjectAction(server, button.dataset.projectAction)));
+        content.querySelector('[data-refresh-services]').addEventListener('click', () => loadServices(server.id, true));
+        content.querySelector('#addQuickActionBtn').addEventListener('click', () => openQuickActionDialog());
+        renderBuiltInPresets(server);
+        await Promise.all([loadServices(server.id, false), loadQuickActions(server.id)]);
+    }
+
+    function bindServerManagement(root) {
+        root.querySelector('[data-edit-server]')?.addEventListener('click', () => openServerDialog(getServer(activeServerId)));
+        root.querySelector('[data-delete-server]')?.addEventListener('click', () => deleteServer(activeServerId));
+    }
+
+    function renderBuiltInPresets(server) {
+        const target = document.getElementById('builtInPresets');
+        target.innerHTML = builtInPresets.map((preset, index) => `<button class="md-btn md-btn-tonal" data-preset="${index}">${escapeHtml(preset.name)}</button>`).join('');
+        target.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
+            const preset = builtInPresets[Number(button.dataset.preset)];
+            openConsole(server, [buildSshComposeCommand(server, preset.operation)], preset.name);
+        }));
+    }
+
+    async function loadServices(serverId, showStatus) {
+        const target = document.getElementById('serviceList');
+        if (!target || serverId !== activeServerId) return;
+        if (showStatus) document.getElementById('serviceRefreshStatus').textContent = 'Обновляю…';
         try {
-            remoteServers = await BF.request('/api/remote/servers', { errorToast: false });
-            remoteQuickActions = {};
-            renderRemoteServers();
-            const selected = selectServerId || (activeTab !== 'barkfluff' && remoteServers.some(s => s.id === activeTab) ? activeTab : 'barkfluff');
-            switchTab(selected);
-        } catch (e) {
-            showNotification('error', 'Не удалось загрузить серверы: ' + e.message);
+            const services = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/services`, { errorToast:false });
+            if (serverId !== activeServerId || !document.getElementById('serviceList')) return;
+            target.innerHTML = services.length ? services.map(service => `<div class="service-row"><div class="service-name">${escapeHtml(service.name)}</div><div class="service-state" data-state="${escapeHtml(service.state)}">${escapeHtml(service.status || service.state)}${service.image ? `<div class="form-help">${escapeHtml(service.image)}</div>` : ''}</div><div class="service-actions"><button class="md-icon-btn" title="Запустить" data-service-action="start" data-service="${escapeHtml(service.name)}">${icon('play')}</button><button class="md-icon-btn" title="Остановить" data-service-action="stop" data-service="${escapeHtml(service.name)}">${icon('stop')}</button><button class="md-icon-btn" title="Перезапустить" data-service-action="restart" data-service="${escapeHtml(service.name)}">${icon('restart')}</button></div></div>`).join('') : '<div class="empty-state">В Compose-проекте нет сервисов.</div>';
+            target.querySelectorAll('[data-service-action]').forEach(button => button.addEventListener('click', () => runServiceAction(serverId, button.dataset.service, button.dataset.serviceAction)));
+            const status = document.getElementById('serviceRefreshStatus');
+            if (status) status.textContent = `Обновлено ${new Date().toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' })}`;
+        } catch (error) {
+            if (serverId === activeServerId) target.innerHTML = `<div class="block-message">${escapeHtml(error.message || 'Не удалось получить сервисы через SSH')}</div>`;
         }
     }
 
-    function renderRemoteServers() {
-        const canManage = window.BF && BF.can('remote.servers');
-        const tabs = document.getElementById('serverTabs');
-        tabs.innerHTML = `<button id="tab-barkfluff" data-server-tab="barkfluff" class="tab" onclick="switchTab('barkfluff')">${bfIcon('server')}BarkFluff Server</button>`
-            + remoteServers.map(server => `<button data-server-tab="${server.id}" class="tab" onclick="switchTab('${server.id}')">${bfIcon('server')}${escapeHtml(server.name)}</button>`).join('')
-            + (canManage ? `<button class="tab" onclick="openServerDialog()" title="Добавить сервер">${bfIcon('add')}Добавить сервер</button>` : '');
-
-        document.getElementById('remotePanels').innerHTML = remoteServers.map(server => `
-            <div class="server-panel remote-server-panel" data-server-id="${server.id}" style="display:none;">
-                <div class="server-info-strip">
-                    <div class="item"><span class="label">Host</span><span class="value">${escapeHtml(server.host)}</span></div>
-                    <div class="item"><span class="label">Port</span><span class="value">${server.port}</span></div>
-                    <div class="item"><span class="label">User</span><span class="value">${escapeHtml(server.username)}</span></div>
-                    <div class="item"><span class="label">Password</span><span class="value">${server.isPasswordConfigured ? 'настроен' : '—'}</span></div>
-                </div>
-                <div class="actions-row">
-                    ${canManage ? `<button class="md-btn md-btn-tonal md-btn-xs" onclick="openContainerDialog('${server.id}')">${bfIcon('add', 'size-18')}Добавить контейнер</button>
-                    <button class="md-btn md-btn-tonal md-btn-xs" onclick="openConsoleDialog('${server.id}')">${bfIcon('terminal', 'size-18')}Открыть консоль</button>
-                    <button class="md-btn md-btn-tonal md-btn-xs" onclick="openQuickActionDialog('${server.id}')">${bfIcon('add', 'size-18')}Добавить SSH-действие</button>` : ''}
-                    <div class="remote-quick-actions" id="remoteQuickActions-${server.id}"></div>
-                    <div class="spacer"></div>
-                    ${canManage ? `<button class="md-icon-btn" title="Изменить сервер" onclick="openServerDialog('${server.id}')">${bfIcon('edit')}</button>
-                    <button class="md-icon-btn" title="Удалить сервер" onclick="deleteServer('${server.id}')">${bfIcon('delete')}</button>` : ''}
-                    <button class="md-icon-btn" title="Обновить контейнеры" onclick="loadRemoteContainers('${server.id}')">${bfIcon('refresh')}</button>
-                </div>
-                <div style="overflow:auto;border-radius:var(--md-shape-md);border:1px solid var(--md-outline-variant);">
-                    <table class="md-table"><thead><tr><th>Контейнер</th><th>Статус</th><th style="text-align:center;">Действия</th></tr></thead>
-                    <tbody id="remote-${server.id}-body"><tr><td colspan="3" class="empty-cell">Загрузка...</td></tr></tbody></table>
-                </div>
-            </div>`).join('');
+    async function runServiceAction(serverId, serviceName, action) {
+        if (!confirm(`${action === 'start' ? 'Запустить' : action === 'stop' ? 'Остановить' : 'Перезапустить'} сервис «${serviceName}»?`)) return;
+        try {
+            const result = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/services/${encodeURIComponent(serviceName)}/${action}`, { method:'POST' });
+            if (result.success) BF.toast?.(result.message || 'Действие выполнено');
+            await loadServices(serverId, true);
+        } catch (error) { BF.toast?.(error.message || 'Не удалось выполнить действие', 'error'); }
     }
 
-    async function loadRemoteQuickActions(serverId) {
-        const container = document.getElementById(`remoteQuickActions-${serverId}`);
-        if (!container) return;
+    async function runProjectAction(server, action) {
+        const message = action === 'update' ? 'Обновить образы и пересоздать настроенный Compose-проект?' : 'Перезапустить все сервисы настроенного Compose-проекта?';
+        if (!confirm(message)) return;
         try {
-            remoteQuickActions[serverId] = await BF.request(`/api/remote/servers/${serverId}/quick-actions`, { errorToast: false });
-            renderRemoteQuickActions(serverId);
-        } catch (e) {
-            container.textContent = '';
-            showNotification('error', 'Не удалось загрузить SSH-действия: ' + e.message);
+            const result = await BF.request(`/api/remote/servers/${encodeURIComponent(server.id)}/actions/${action}`, { method:'POST' });
+            if (result.success) BF.toast?.(result.message || 'Действие выполнено');
+            await loadServices(server.id, true);
+        } catch (error) { BF.toast?.(error.message || 'Не удалось выполнить действие', 'error'); }
+    }
+
+    async function loadQuickActions(serverId) {
+        try {
+            const currentQuickActions = await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/quick-actions`, { errorToast:false });
+            const target = document.getElementById('quickActionsList');
+            if (!target || serverId !== activeServerId) return;
+            target.innerHTML = currentQuickActions.length ? currentQuickActions.map(action => `<div class="quick-action"><button class="md-btn md-btn-tonal" data-run-action="${escapeHtml(action.id)}">${escapeHtml(action.name)}</button><button class="md-icon-btn" title="Изменить" data-edit-action="${escapeHtml(action.id)}">${icon('edit')}</button><button class="md-icon-btn" title="Удалить" data-delete-action="${escapeHtml(action.id)}">${icon('delete')}</button></div>`).join('') : '<span class="form-help">Сохранённых команд пока нет.</span>';
+            target.querySelectorAll('[data-run-action]').forEach(button => button.addEventListener('click', () => {
+                const action = currentQuickActions.find(item => item.id === button.dataset.runAction);
+                if (action) openConsole(getServer(serverId), action.commands.split(/\r?\n/).filter(Boolean), action.name);
+            }));
+            target.querySelectorAll('[data-edit-action]').forEach(button => button.addEventListener('click', () => openQuickActionDialog(currentQuickActions.find(item => item.id === button.dataset.editAction))));
+            target.querySelectorAll('[data-delete-action]').forEach(button => button.addEventListener('click', () => deleteQuickAction(serverId, button.dataset.deleteAction, currentQuickActions)));
+        } catch {
+            const target = document.getElementById('quickActionsList');
+            if (target && serverId === activeServerId) target.textContent = 'Не удалось загрузить команды';
         }
     }
 
-    function renderRemoteQuickActions(serverId) {
-        const container = document.getElementById(`remoteQuickActions-${serverId}`);
-        if (!container) return;
-        const actions = remoteQuickActions[serverId] || [];
-        const canRun = BF.can('remote.console');
-        const canManage = BF.can('remote.servers');
-        container.innerHTML = actions.map(action => `
-            <span class="remote-quick-action">
-                ${canRun ? `<button class="md-btn md-btn-tonal md-btn-xs" title="Выполнить SSH-действие" onclick="runQuickAction('${serverId}','${action.id}')">${bfIcon('terminal', 'size-18')}${escapeHtml(action.name)}</button>` : ''}
-                ${canManage ? `<button class="md-icon-btn" title="Изменить SSH-действие" onclick="openQuickActionDialog('${serverId}','${action.id}')">${bfIcon('edit')}</button>
-                <button class="md-icon-btn" title="Удалить SSH-действие" onclick="deleteQuickAction('${serverId}','${action.id}')">${bfIcon('delete')}</button>` : ''}
-            </span>`).join('');
-    }
-
-    async function loadRemoteContainers(serverId) {
-        const tbody = document.getElementById(`remote-${serverId}-body`);
-        if (!tbody) return;
-        try {
-            const containers = await BF.request(`/api/remote/servers/${serverId}/containers`, { errorToast: false });
-            if (!containers.length) {
-                tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">Контейнеры ещё не добавлены</td></tr>`;
-                return;
-            }
-            const canManageRemote = window.BF && BF.can('remote.servers');
-            tbody.innerHTML = containers.map(container => {
-                const running = container.state === 'running';
-                const update = container.canUpdate
-                    ? `<button class="md-icon-btn" title="Обновить образ" onclick="handleRemoteAction(event,'${serverId}','${container.id}','pull')">${bfIcon('download', 'size-20')}</button>`
-                    : `<button class="md-icon-btn" disabled title="Контейнер запущен не через Docker Compose">${bfIcon('cloud-off', 'size-20')}</button>`;
-                const remoteActions = canManageRemote ? `<div style="display:flex;justify-content:center;gap:4px;"><button class="md-icon-btn" title="${running ? 'Остановить' : 'Запустить'}" onclick="handleRemoteAction(event,'${serverId}','${container.id}','${running ? 'stop' : 'start'}')">${bfIcon(running ? 'stop' : 'play', 'size-20')}</button>
-                    <button class="md-icon-btn" title="Перезапустить" onclick="handleRemoteAction(event,'${serverId}','${container.id}','restart')">${bfIcon('restart', 'size-20')}</button>${update}<button class="md-icon-btn" title="Убрать из списка" onclick="deleteContainer('${serverId}','${container.id}')">${bfIcon('delete', 'size-20')}</button></div>` : '<span style="color:var(--md-outline);">—</span>';
-                return `<tr><td><div style="display:flex;align-items:center;gap:10px;font-weight:500;">${bfIcon(getServiceIconPath(container.composeServiceName || container.containerName), 'size-18 service-icon')}${escapeHtml(container.containerName)}${container.composeServiceName ? `<span style="margin-left:8px;font-size:12px;color:var(--md-on-surface-variant);">${escapeHtml(container.composeServiceName)}</span>` : ''}</div></td>
-                    <td>${statusBadgeHtml(container.state)}<span style="margin-left:8px;font-size:12px;color:var(--md-on-surface-variant);">${escapeHtml(container.status || '')}</span></td>
-                    <td>${remoteActions}</td></tr>`;
-            }).join('');
-        } catch (e) {
-            tbody.innerHTML = `<tr><td colspan="3" class="empty-cell" style="color:var(--md-error);">Ошибка загрузки: ${escapeHtml(e.message)}</td></tr>`;
-        }
-    }
-
-    async function handleRemoteAction(event, serverId, containerId, action) {
-        event.stopPropagation();
-        const names = { start:'запуска', stop:'остановки', restart:'перезапуска', pull:'обновления' };
-        if (!confirm(`Выполнить действие "${names[action]}" для контейнера?`)) return;
-        const button = event.currentTarget;
-        const original = button.innerHTML;
-        button.disabled = true;
-        button.innerHTML = '<span class="md-loader-expressive" style="width:18px;height:18px;"></span>';
-        try {
-            const result = await BF.request(`/api/remote/servers/${serverId}/containers/${containerId}/${action}`, {
-                method:'POST', errorToast:false
-            });
-            if (!result.success) throw new Error(result.message || 'Ошибка действия');
-            showNotification('success', result.message);
-            setTimeout(() => loadRemoteContainers(serverId), 1500);
-        } catch (e) { showNotification('error', e.message); }
-        finally { button.disabled = false; button.innerHTML = original; }
-    }
-
-    function openServerDialog(serverId = null) {
-        editingServerId = serverId;
-        const server = remoteServers.find(item => item.id === serverId);
-        document.getElementById('serverDialogTitle').textContent = server ? 'Изменить сервер' : 'Добавить сервер';
+    function openServerDialog(server = null) {
+        editingServerId = server?.id || null;
+        document.getElementById('serverDialogTitle').textContent = server ? 'Настроить SSH-проект' : 'Добавить SSH-сервер';
         document.getElementById('serverName').value = server?.name || '';
         document.getElementById('serverHost').value = server?.host || '';
         document.getElementById('serverPort').value = server?.port || 22;
-        document.getElementById('serverUsername').value = server?.username || 'root';
-        const password = document.getElementById('serverPassword');
-        password.value = '';
-        password.required = !server;
-        password.placeholder = server ? 'Новый SSH-пароль (необязательно)' : 'SSH-пароль';
-        document.getElementById('serverPasswordHint').style.display = server ? '' : 'none';
-        hideDialogError('serverDialogError');
-        document.getElementById('serverDialogScrim').classList.add('open');
+        document.getElementById('serverUsername').value = server?.username && server.username.toLowerCase() !== 'root' ? server.username : '';
+        document.getElementById('serverFingerprint').value = server?.hostKeyFingerprint || '';
+        document.getElementById('serverPassword').value = '';
+        document.getElementById('serverPassword').required = !server;
+        document.getElementById('serverPasswordHint').hidden = !server;
+        document.getElementById('projectName').value = server?.projectName || '';
+        document.getElementById('projectDirectory').value = server?.projectDirectory || '';
+        document.getElementById('composeFiles').value = server?.composeFiles?.join('\n') || '';
+        showDialogError('serverDialogError', '');
+        openDialog('serverDialogScrim');
     }
 
     async function saveServer(event) {
         event.preventDefault();
         const request = {
-            name: document.getElementById('serverName').value,
-            host: document.getElementById('serverHost').value,
+            name: document.getElementById('serverName').value.trim(),
+            host: document.getElementById('serverHost').value.trim(),
             port: Number(document.getElementById('serverPort').value),
-            username: document.getElementById('serverUsername').value,
-            password: document.getElementById('serverPassword').value || null
+            username: document.getElementById('serverUsername').value.trim(),
+            hostKeyFingerprint: document.getElementById('serverFingerprint').value.trim(),
+            password: document.getElementById('serverPassword').value,
+            projectName: document.getElementById('projectName').value.trim(),
+            projectDirectory: document.getElementById('projectDirectory').value.trim(),
+            composeFiles: document.getElementById('composeFiles').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
         };
+        if (request.username.toLowerCase() === 'root') return showDialogError('serverDialogError', 'Укажите ограниченного SSH-пользователя, не root.');
         const button = document.getElementById('saveServerBtn');
+        button.disabled = true;
         try {
-            const server = await BF.request(editingServerId ? `/api/remote/servers/${editingServerId}` : '/api/remote/servers', {
-                method: editingServerId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(request),
-                loading: button, errorToast:false
-            });
+            const url = editingServerId ? `/api/remote/servers/${encodeURIComponent(editingServerId)}` : '/api/remote/servers';
+            await BF.request(url, { method:editingServerId ? 'PUT' : 'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) });
+            if (editingServerId) closeSessionsForServer(editingServerId);
             closeDialog('serverDialogScrim');
-            showNotification('success', 'Сервер сохранён');
-            await loadRemoteServers(server.id);
-        } catch (e) { showDialogError('serverDialogError', e.message); }
+            await loadServers();
+        } catch (error) { showDialogError('serverDialogError', error.message || 'Не удалось сохранить SSH-проект'); }
+        finally { button.disabled = false; }
     }
 
     async function deleteServer(serverId) {
-        const server = remoteServers.find(item => item.id === serverId);
-        if (!confirm(`Удалить сервер "${server?.name || ''}" и все его контейнеры из панели?`)) return;
+        const server = getServer(serverId);
+        if (!server || !confirm(`Удалить SSH-сервер «${server.name}» и его сохранённые команды?`)) return;
         try {
-            await BF.request(`/api/remote/servers/${serverId}`, { method:'DELETE', errorToast:false });
-            showNotification('success', 'Сервер удалён');
-            await loadRemoteServers();
-        } catch (e) { showNotification('error', e.message); }
+            await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}`, { method:'DELETE' });
+            closeSessionsForServer(serverId);
+            await loadServers();
+        } catch (error) { BF.toast?.(error.message || 'Не удалось удалить SSH-сервер', 'error'); }
     }
 
-    async function openContainerDialog(serverId) {
-        containerServerId = serverId;
-        document.getElementById('discoveredContainers').textContent = 'Загрузка контейнеров…';
-        hideDialogError('containerDialogError');
-        document.getElementById('containerDialogScrim').classList.add('open');
-        try {
-            const containers = await BF.request(`/api/remote/servers/${serverId}/discover`, { errorToast:false });
-            document.getElementById('discoveredContainers').innerHTML = containers.length ? `<table class="md-table"><thead><tr><th>Контейнер</th><th>Образ</th><th>Тип</th><th></th></tr></thead><tbody>${containers.map(container => `<tr><td><div style="display:flex;align-items:center;gap:10px;">${bfIcon(getServiceIconPath(container.containerName), 'size-18 service-icon')}<span>${escapeHtml(container.containerName)}</span></div></td><td>${escapeHtml(container.image)}</td><td>${container.isComposeManaged ? 'Docker Compose' : 'Docker'}</td><td><button class="md-btn md-btn-text" onclick="addDiscoveredContainer('${container.containerName}')">${bfIcon('add', 'size-18')}Добавить</button></td></tr>`).join('')}</tbody></table>` : 'Новых контейнеров не найдено.';
-        } catch (e) { showDialogError('containerDialogError', e.message); }
-    }
-
-    async function addDiscoveredContainer(containerName) {
-        try {
-            await BF.request(`/api/remote/servers/${containerServerId}/containers`, {
-                method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({containerName}), errorToast:false
-            });
-            closeDialog('containerDialogScrim');
-            showNotification('success', 'Контейнер добавлен');
-            await loadRemoteContainers(containerServerId);
-        } catch (e) { showDialogError('containerDialogError', e.message); }
-    }
-
-    function openQuickActionDialog(serverId, actionId = null) {
-        quickActionServerId = serverId;
-        editingQuickActionId = actionId;
-        const action = actionId ? (remoteQuickActions[serverId] || []).find(item => item.id === actionId) : null;
-        if (actionId && !action) return;
-
-        document.getElementById('quickActionDialogTitle').textContent = action ? 'Изменить SSH-действие' : 'Добавить SSH-действие';
+    function openQuickActionDialog(action = null) {
+        editingQuickActionId = action?.id || null;
+        document.getElementById('quickActionDialogTitle').textContent = action ? 'Изменить команду' : 'Добавить команду';
         document.getElementById('quickActionName').value = action?.name || '';
         document.getElementById('quickActionCommands').value = action?.commands || '';
-        hideDialogError('quickActionDialogError');
-        document.getElementById('quickActionDialogScrim').classList.add('open');
+        showDialogError('quickActionDialogError', '');
+        openDialog('quickActionDialogScrim');
     }
 
     async function saveQuickAction(event) {
         event.preventDefault();
-        const request = {
-            name: document.getElementById('quickActionName').value,
-            commands: document.getElementById('quickActionCommands').value
-        };
-        const isEditing = editingQuickActionId !== null;
-        const url = isEditing
-            ? `/api/remote/servers/${quickActionServerId}/quick-actions/${editingQuickActionId}`
-            : `/api/remote/servers/${quickActionServerId}/quick-actions`;
+        if (!activeServerId) return;
+        const request = { name:document.getElementById('quickActionName').value.trim(), commands:document.getElementById('quickActionCommands').value };
         const button = document.getElementById('saveQuickActionBtn');
+        button.disabled = true;
         try {
-            await BF.request(url, {
-                method: isEditing ? 'PUT' : 'POST',
-                headers: {'Content-Type':'application/json'},
-                body: JSON.stringify(request),
-                loading: button,
-                errorToast: false
-            });
+            const base = `/api/remote/servers/${encodeURIComponent(activeServerId)}/quick-actions`;
+            await BF.request(editingQuickActionId ? `${base}/${encodeURIComponent(editingQuickActionId)}` : base, { method:editingQuickActionId ? 'PUT' : 'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) });
             closeDialog('quickActionDialogScrim');
-            showNotification('success', 'SSH-действие сохранено');
-            await loadRemoteQuickActions(quickActionServerId);
-        } catch (e) {
-            showDialogError('quickActionDialogError', e.message);
-        }
+            await loadQuickActions(activeServerId);
+        } catch (error) { showDialogError('quickActionDialogError', error.message || 'Не удалось сохранить команду'); }
+        finally { button.disabled = false; }
     }
 
-    async function deleteQuickAction(serverId, actionId) {
-        const action = (remoteQuickActions[serverId] || []).find(item => item.id === actionId);
-        if (!action || !confirm(`Удалить SSH-действие «${action.name}»?`)) return;
+    async function deleteQuickAction(serverId, actionId, currentQuickActions) {
+        const action = currentQuickActions.find(item => item.id === actionId);
+        if (!action || !confirm(`Удалить команду «${action.name}»?`)) return;
         try {
-            await BF.request(`/api/remote/servers/${serverId}/quick-actions/${actionId}`, { method:'DELETE', errorToast:false });
-            showNotification('success', 'SSH-действие удалено');
-            await loadRemoteQuickActions(serverId);
-        } catch (e) { showNotification('error', 'Не удалось удалить SSH-действие: ' + e.message); }
+            await BF.request(`/api/remote/servers/${encodeURIComponent(serverId)}/quick-actions/${encodeURIComponent(actionId)}`, { method:'DELETE' });
+            await loadQuickActions(serverId);
+        } catch (error) { BF.toast?.(error.message || 'Не удалось удалить команду', 'error'); }
     }
 
-    function runQuickAction(serverId, actionId) {
-        const action = (remoteQuickActions[serverId] || []).find(item => item.id === actionId);
-        if (action) openConsoleDialog(serverId, action.commands);
+    function openConsole(server, initialCommands, title) {
+        if (!server?.canConnect) return;
+        const session = sessions.create(server.id, server.name, initialCommands, title);
+        const tab = document.createElement('button');
+        tab.className = 'session-tab';
+        tab.type = 'button';
+        tab.dataset.sessionId = session.id;
+        tab.setAttribute('role', 'tab');
+        tab.innerHTML = `${escapeHtml(session.serverName)} · ${escapeHtml(session.title)} <span aria-hidden="true">×</span>`;
+        tab.addEventListener('click', event => {
+            if (event.target.closest('span')) closeSession(session.id);
+            else activateSession(session.id);
+        });
+        document.getElementById('sessionTabs').appendChild(tab);
+
+        const pane = document.createElement('section');
+        pane.className = 'console-pane';
+        pane.dataset.sessionId = session.id;
+        pane.innerHTML = `<div class="session-heading"><div><strong>${escapeHtml(session.serverName)} · ${escapeHtml(session.title)}</strong><div class="session-status">${escapeHtml(session.status)}</div></div><div class="button-row"><button class="md-btn md-btn-tonal" data-interrupt>Ctrl+C</button><button class="md-btn md-btn-text" data-close-session>Закрыть вкладку</button></div></div><pre class="console-output"></pre><form class="console-input-row"><input class="md-input-outlined console-input" type="text" autocomplete="off" spellcheck="false" placeholder="Введите команду" disabled><button class="md-btn md-btn-filled" type="submit" disabled>Отправить</button></form>`;
+        document.getElementById('sessionPanes').appendChild(pane);
+        session.pane = pane;
+        session.tab = tab;
+        const history = [];
+        let position = 0;
+        session.output = new BarkFluffTerminal(pane.querySelector('.console-output'));
+        session.input = pane.querySelector('.console-input');
+        session.sendButton = pane.querySelector('button[type="submit"]');
+        session.input.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            position = Math.max(0, Math.min(history.length, position + (event.key === 'ArrowUp' ? -1 : 1)));
+            session.input.value = history[position] ?? '';
+        });
+        pane.querySelector('[data-interrupt]').addEventListener('click', () => sendSessionInput(session, '\x03'));
+        pane.querySelector('[data-close-session]').addEventListener('click', () => closeSession(session.id));
+        pane.querySelector('form').addEventListener('submit', event => {
+            event.preventDefault();
+            const value = session.input.value;
+            if (!value.trim()) return;
+            sendSessionInput(session, `${value}\n`);
+            if (value.trim() && !value.startsWith(' ') && history.at(-1) !== value) history.push(value);
+            if (history.length > 100) history.shift();
+            position = history.length;
+            session.input.value = '';
+        });
+        document.getElementById('consoleArea').hidden = false;
+        activateSession(session.id);
+        document.getElementById('consoleArea').scrollIntoView({ block: 'nearest' });
+        connectSession(session);
     }
 
-    async function openConsoleDialog(serverId, initialCommands = null) {
-        const server = remoteServers.find(item => item.id === serverId);
-        if (!server) return;
-
-        if (consoleSocket) closeConsoleDialog();
-        document.getElementById('consoleDialogTitle').textContent = `SSH-консоль — ${server.name}`;
-        ensureConsoleRenderer().reset();
-        appendConsoleOutput('Подключение к серверу…\n');
-        setConsoleStatus('Подключение…', 'md-status-info');
-        setConsoleInputEnabled(false);
-        document.getElementById('consoleDialogScrim').classList.add('open');
-
-        let stepUpQuery;
+    async function connectSession(session) {
+        let confirmationQuery;
         try {
-            stepUpQuery = await BF.stepUpQuery('remote.console', `serverId=${serverId}`);
-        } catch (e) {
-            appendConsoleOutput(`Подтверждение не получено: ${e.message}\n`);
-            setConsoleStatus('Нет подтверждения', 'md-status-error');
+            confirmationQuery = await BF.stepUpQuery('remote.console', `serverId=${session.serverId}`);
+        } catch (error) {
+            setSessionStatus(session, 'Подтверждение не получено');
+            session.output.write(`Не удалось подтвердить открытие SSH-консоли: ${error.message}\n`);
             return;
         }
-
-        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const socket = new WebSocket(`${protocol}//${location.host}/api/remote/servers/${serverId}/console?${stepUpQuery}`);
-        const consoleDecoder = new TextDecoder();
+        if (!sessions.get(session.id)) return;
+        const decoder = new TextDecoder();
+        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${scheme}//${location.host}/api/remote/servers/${encodeURIComponent(session.serverId)}/console?${confirmationQuery}`);
         socket.binaryType = 'arraybuffer';
-        consoleSocket = socket;
-
-        socket.onopen = () => {
-            if (consoleSocket !== socket) {
-                socket.close(1000, 'Консоль закрыта');
-                return;
-            }
-            setConsoleStatus('SSH-сессия запускается…', 'md-status-info');
-        };
-        socket.onmessage = async event => {
-            if (consoleSocket !== socket) return;
-            if (event.data === consoleReadyMessage) {
-                setConsoleStatus('Подключено', 'md-status-success');
-                setConsoleInputEnabled(true);
-                if (initialCommands !== null) {
-                    const commands = initialCommands.replace(/\r\n?/g, '\n').replace(/\n/g, '\r');
-                    socket.send(commands.endsWith('\r') ? commands : commands + '\r');
+        session.socket = socket;
+        socket.addEventListener('open', () => setSessionStatus(session, 'Ожидание SSH-подключения…'));
+        socket.addEventListener('message', event => {
+            if (!sessions.get(session.id)) return;
+            if (typeof event.data === 'string') {
+                if (event.data.includes('barkfluff:console-ready')) {
+                    setSessionStatus(session, 'Подключено');
+                    session.input.disabled = false;
+                    session.sendButton.disabled = false;
+                    if (sessions.active === session) session.input.focus();
+                    for (const command of session.initialCommands || []) sendSessionInput(session, `${command}\n`);
+                    session.initialCommands = null;
+                } else if (event.data.includes('barkfluff:console-error:')) {
+                    setSessionStatus(session, 'Ошибка подключения');
+                    session.output.write(`\r\n${event.data.replaceAll('\0', '')}\r\n`);
                 }
-                document.getElementById('consoleInput').focus();
                 return;
             }
-            if (typeof event.data === 'string' && event.data.startsWith(consoleErrorPrefix)) {
-                setConsoleStatus('Ошибка SSH', 'md-status-error');
-                setConsoleInputEnabled(false);
-                appendConsoleOutput(`\n[${event.data.slice(consoleErrorPrefix.length, -1)}]\n`);
-                return;
-            }
-            if (event.data instanceof ArrayBuffer) {
-                appendConsoleOutput(consoleDecoder.decode(new Uint8Array(event.data), { stream: true }));
-                return;
-            }
-            if (event.data instanceof Blob) {
-                const bytes = new Uint8Array(await event.data.arrayBuffer());
-                if (consoleSocket !== socket) return;
-                appendConsoleOutput(consoleDecoder.decode(bytes, { stream: true }));
-                return;
-            }
-            appendConsoleOutput(event.data);
-        };
-        socket.onerror = () => {
-            if (consoleSocket !== socket) return;
-            setConsoleStatus('Ошибка подключения', 'md-status-error');
-            setConsoleInputEnabled(false);
-            appendConsoleOutput('\n[Не удалось подключиться к SSH-серверу]\n');
-        };
-        socket.onclose = event => {
-            if (consoleSocket !== socket) return;
-            consoleSocket = null;
-            setConsoleStatus('Соединение закрыто', 'md-status-neutral');
-            setConsoleInputEnabled(false);
-            const decoderTail = consoleDecoder.decode();
-            if (decoderTail) appendConsoleOutput(decoderTail);
-            const reason = event.reason ? `: ${event.reason}` : '';
-            appendConsoleOutput(`\n[SSH-соединение закрыто, код ${event.code}${reason}]\n`);
-        };
-    }
-
-    function closeConsoleDialog() {
-        const socket = consoleSocket;
-        consoleSocket = null;
-        if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING))
-            socket.close(1000, 'Консоль закрыта');
-        setConsoleInputEnabled(false);
-        document.getElementById('consoleDialogScrim').classList.remove('open');
-    }
-
-    function sendConsoleCommand(event) {
-        event.preventDefault();
-        const input = document.getElementById('consoleInput');
-        if (!consoleSocket || consoleSocket.readyState !== WebSocket.OPEN) return;
-        consoleSocket.send(input.value + '\r');
-        input.value = '';
-    }
-
-    function sendConsoleInterrupt() {
-        if (consoleSocket?.readyState === WebSocket.OPEN) {
-            consoleSocket.send('\u0003');
-            document.getElementById('consoleInput').focus();
-        }
-    }
-
-    function setConsoleStatus(text, className) {
-        const status = document.getElementById('consoleConnectionStatus');
-        status.textContent = text;
-        status.className = `md-status ${className}`;
-    }
-
-    function setConsoleInputEnabled(enabled) {
-        document.getElementById('consoleInput').disabled = !enabled;
-        document.getElementById('consoleSendBtn').disabled = !enabled;
-    }
-
-    function appendConsoleOutput(data) {
-        if (typeof data !== 'string' || data.length === 0) return;
-        ensureConsoleRenderer().write(data);
-    }
-
-    async function deleteContainer(serverId, containerId) {
-        if (!confirm('Убрать контейнер из списка панели? Сам Docker-контейнер не будет удалён.')) return;
-        try {
-            await BF.request(`/api/remote/servers/${serverId}/containers/${containerId}`, { method:'DELETE', errorToast:false });
-            await loadRemoteContainers(serverId);
-        } catch (e) { showNotification('error', e.message); }
-    }
-
-    function closeDialog(id) { document.getElementById(id).classList.remove('open'); }
-    function showDialogError(id, message) { const el = document.getElementById(id); el.textContent = message; el.style.display = ''; }
-    function hideDialogError(id) { document.getElementById(id).style.display = 'none'; }
-
-    document.getElementById('serverForm').addEventListener('submit', saveServer);
-    document.getElementById('quickActionForm').addEventListener('submit', saveQuickAction);
-    document.getElementById('consoleInputForm').addEventListener('submit', sendConsoleCommand);
-
-    document.getElementById('logoutBtn').addEventListener('click', async () => {
-        if (!confirm('Выйти из панели?')) return;
-        await BF.logout();
-    });
-
-    // ---- Init ----
-    function applyPermissions() {
-        if (!window.BF) return;
-        document.querySelectorAll('[data-perm]').forEach(el => {
-            el.style.display = BF.can(el.dataset.perm) ? '' : 'none';
+            session.output.write(decoder.decode(event.data, { stream:true }));
         });
+        socket.addEventListener('close', () => {
+            session.input.disabled = true;
+            session.sendButton.disabled = true;
+            if (session.status === 'Подключено') setSessionStatus(session, 'Соединение закрыто');
+        });
+        socket.addEventListener('error', () => setSessionStatus(session, 'Ошибка SSH-соединения'));
     }
-    document.addEventListener('bf:roles', () => {
-        applyPermissions();
-        if (servicesData.length) renderServicesTable();
-        if (remoteServers.length) {
-            renderRemoteServers();
-            if (activeTab !== 'barkfluff') loadRemoteQuickActions(activeTab);
-        }
-    });
 
-    (async function () {
-        const auth = await checkAuth();
-        if (!auth) return;
-        applyPermissions();
-        await Promise.all([loadServices(), loadAdminPanelUpdateStatus(), loadRemoteServers(), loadRecentJobs()]);
-        BF.pageReady();
-        refreshInterval = setInterval(() => {
-            loadServices();
-            loadAdminPanelUpdateStatus();
-            loadRecentJobs();
-            if (activeTab !== 'barkfluff') loadRemoteContainers(activeTab);
-        }, 30000);
-    })();
+    function sendSessionInput(session, text) {
+        if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(text);
+    }
+
+    function setSessionStatus(session, status) {
+        session.status = status;
+        const element = session.pane?.querySelector('.session-status');
+        if (element) element.textContent = status;
+    }
+
+    function activateSession(sessionId) {
+        sessions.activate(sessionId);
+        document.querySelectorAll('.session-tab').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.sessionId === sessionId)));
+        document.querySelectorAll('.console-pane').forEach(pane => pane.classList.toggle('active', pane.dataset.sessionId === sessionId));
+    }
+
+    function closeSession(sessionId) {
+        const session = sessions.get(sessionId);
+        if (!session) return;
+        session.socket?.close(1000, 'Сессия закрыта пользователем');
+        session.pane.remove();
+        session.tab.remove();
+        sessions.remove(sessionId);
+        const active = sessions.active;
+        if (active) activateSession(active.id);
+        else document.getElementById('consoleArea').hidden = true;
+    }
+
+    function closeSessionsForServer(serverId) {
+        sessions.list().filter(session => session.serverId === serverId).forEach(session => closeSession(session.id));
+    }
+
+    function closeAllSessions() { sessions.list().forEach(session => closeSession(session.id)); }
+    function openDialog(id) {
+        const dialog = document.getElementById(id);
+        dialog.hidden = false;
+        requestAnimationFrame(() => dialog.classList.add('open'));
+    }
+    function closeDialog(id) {
+        const dialog = document.getElementById(id);
+        dialog.classList.remove('open');
+        dialog.hidden = true;
+    }
+    function closeDialogs() { document.querySelectorAll('.md-scrim.open').forEach(dialog => closeDialog(dialog.id)); }
+    function showDialogError(id, message) {
+        const element = document.getElementById(id);
+        element.textContent = message;
+        element.style.display = message ? 'block' : 'none';
+    }
+
+    window.addEventListener('beforeunload', () => {
+        if (refreshTimer) clearInterval(refreshTimer);
+        sessions.clear().forEach(session => session.socket?.close(1000, 'Страница закрыта'));
+    });
+    initialize();
 </script>
 </body>
 </html>

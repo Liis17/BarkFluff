@@ -1,6 +1,5 @@
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.ListChats;
-using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Files;
 using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Queue.Messages;
@@ -17,12 +16,9 @@ public class ListChatsChatListStateTests
     private readonly TestHelper _h = new();
     private readonly Mock<UsersServerApi.UsersServerApiClient> _usersClient = new();
     private readonly Mock<FilesServerApi.FilesServerApiClient> _filesClient = new();
-    private readonly ChatCache _chatCache;
 
     public ListChatsChatListStateTests()
     {
-        var cacheMock = new Mock<Microsoft.Extensions.Caching.Distributed.IDistributedCache>();
-        _chatCache = new ChatCache(cacheMock.Object, TestHelper.CreateLogger<ChatCache>());
         SetupMutedChats(Array.Empty<Guid>());
         _usersClient
             .Setup(client => client.ListByIdsAsync(It.IsAny<ListByIdsRequest>(), null, null, It.IsAny<CancellationToken>()))
@@ -48,8 +44,6 @@ public class ListChatsChatListStateTests
     private ListChatsCommandHandler CreateHandler(long userId) => new(
         _h.CreateUserContext(userId),
         _h.ChatsStorage,
-        Mock.Of<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(),
-        _chatCache,
         _h.ChatDraftsStorage,
         _usersClient.Object,
         _filesClient.Object,

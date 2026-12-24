@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-release='agent-20261018-041923-6db0c80dd298'
+release='agent-20261115-172145-92a3b0e0b39e'
 target_arch="${1:?TARGETARCH is required}"
 
 case "$target_arch" in

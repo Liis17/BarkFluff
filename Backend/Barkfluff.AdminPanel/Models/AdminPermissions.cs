@@ -18,8 +18,6 @@ public static class AdminPermissions
     public const string ReservedNamesManage = "reserved-names.manage";
     public const string S3Browse = "s3.browse";
     public const string NotificationsManage = "notifications.manage";
-    public const string DockerControl = "docker.control";
-    public const string DockerDeploy = "docker.deploy";
     public const string RemoteServers = "remote.servers";
     public const string RemoteConsole = "remote.console";
     public const string ConfigRead = "config.read";
@@ -44,8 +42,6 @@ public static class AdminPermissions
         [ReservedNamesManage] = new[] { AdminRole.ContentAdmin },
         [S3Browse] = new[] { AdminRole.ContentAdmin },
         [NotificationsManage] = new[] { AdminRole.ContentAdmin },
-        [DockerControl] = new[] { AdminRole.OperationsAdmin },
-        [DockerDeploy] = new[] { AdminRole.OperationsAdmin },
         [RemoteServers] = new[] { AdminRole.OperationsAdmin },
         [RemoteConsole] = new[] { AdminRole.OperationsAdmin },
         [ConfigRead] = new[] { AdminRole.OperationsAdmin, AdminRole.SecurityAdmin },

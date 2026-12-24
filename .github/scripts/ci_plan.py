@@ -9,11 +9,12 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+LEGAL_DOCS = ('Backend/Barkfluff.WebServer/html/legal/TERMS_OF_SERVICE.*.md',
+              'Backend/Barkfluff.WebServer/html/legal/PRIVACY_POLICY.*.md')
 # Image inputs outside the .csproj graph: SDK pin, Docker context and the Lognara agent layer.
 BACKEND_COMMON = ('global.json', '.dockerignore', 'Docker/Lognara/**')
 # Files that change how images are built or published, not what they contain.
-BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh',
-                   'Backend/rebuild.trigger')
+BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh')
 # MSBuild items whose Include is not a file path.
 NON_FILE_ITEMS = ('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'PackageVersion')
 
@@ -35,7 +36,7 @@ def project_inputs(root, csproj, inputs, seen):
             continue
         if tag == 'ProjectReference':
             project_inputs(root, target, inputs, seen)
-        elif '*' in target:
+        elif '*' in target and target not in LEGAL_DOCS:
             inputs.add(target.split('*', 1)[0])
         else:
             inputs.add(target)
@@ -49,7 +50,7 @@ def project_patterns(csproj, root=ROOT):
     for path in inputs:
         if path.endswith('/'):
             patterns.add(path + '**')
-        elif (root / path).is_file():
+        elif path in LEGAL_DOCS or (root / path).is_file():
             patterns.add(path)
         else:  # wildcard prefix such as Protos/api_ from Protos/api_*.proto
             patterns.add(posixpath.dirname(path) + '/**')
@@ -82,7 +83,7 @@ SERVICES = [
     service('client-storage', 'Backend/BarkFluff.ClientStorage'),
     service('cloud-messaging', 'Backend/Barkfluff.CloudMessaging'),
     service('developers', 'Backend/Barkfluff.Developers', extra=('Frontend/Developers/**', 'Shared/BarkFluff.Proto/**'),
-            node=('Frontend/Developers', '20')),
+            node=('Frontend/Developers', '24')),
     service('fast-auth', 'Backend/BarkFluff.FastAuth', extra=('Backend/BarkFluff.Identity/**',)),
     service('federation', 'Backend/BarkFluff.Federation'),
     service('files', 'Backend/BarkFluff.Files'),
@@ -112,7 +113,7 @@ CLIENTS = {
                 'Android/build.gradle.kts', 'Android/gradle.properties', 'Android/gradle/**',
                 'Android/gradlew', 'Android/gradlew.bat', 'Android/tools/**', 'Android/android-rebuild.trigger',
                 # Legal markdown is packaged into the APK by copyLegalDocs.
-                'Backend/Barkfluff.WebServer/html/legal/**',
+                *LEGAL_DOCS,
                 # Shared SVG icons are converted into drawables by generateSharedIcons.
                 'Icons/**', *ANDROID_PROTOS, CLIENT_VERSION),
     'macos': ('Mac/Barkfluff/**', 'Mac/macos-rebuild.trigger', CLIENT_VERSION),
@@ -128,6 +129,8 @@ CLIENTS = {
 
 
 def matches(path, pattern):
+    if pattern in LEGAL_DOCS:
+        return posixpath.dirname(path) == posixpath.dirname(pattern) and fnmatchcase(path, pattern)
     if pattern.startswith('**/'):
         return fnmatchcase(path.rsplit('/', 1)[-1], pattern[3:])
     if pattern.endswith('/**'):

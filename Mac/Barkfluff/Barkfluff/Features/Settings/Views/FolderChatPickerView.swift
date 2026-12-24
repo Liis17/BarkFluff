@@ -21,28 +21,18 @@ struct FolderChatPickerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Group {
-                    if selectedChatIDs.isEmpty {
-                        Text("settings.chat_folders.picker.title")
-                    } else {
-                        Text("settings.chat_folders.picker.selected \(selectedChatIDs.count)")
-                    }
-                }
-                .font(.headline)
-                Spacer()
-                Button("common.done") { dismiss() }
-                    .keyboardShortcut(.return, modifiers: [.command])
-            }
-            .padding()
-
-            if let err = errorMessage {
-                Text(err).foregroundStyle(.red).font(.caption).padding(.horizontal)
-            }
-
             if isLoading && chats.isEmpty {
                 HStack { Spacer(); ProgressView(); Spacer() }
                     .frame(maxHeight: .infinity)
+            } else if let errorMessage {
+                ContentUnavailableView {
+                    Label("settings.chat_folders.picker.title", systemImage: "bubble.left.and.bubble.right")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("common.retry") { Task { await load() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
                     ForEach(filteredChats, id: \.id) { chat in
@@ -74,6 +64,15 @@ struct FolderChatPickerView: View {
                 .searchable(text: $searchText, prompt: Text("settings.chat_folders.picker.search"))
             }
         }
+        .navigationTitle(selectedChatIDs.isEmpty
+            ? Text("settings.chat_folders.picker.title")
+            : Text("settings.chat_folders.picker.selected \(selectedChatIDs.count)"))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("common.done") { dismiss() }
+                    .keyboardShortcut(.return, modifiers: [.command])
+            }
+        }
         .task { await load() }
     }
 
@@ -91,6 +90,7 @@ struct FolderChatPickerView: View {
     }
 
     private func load() async {
+        errorMessage = nil
         let cached = (try? await container.localChatRepository.loadCachedChats()) ?? []
         if !cached.isEmpty {
             chats = cached

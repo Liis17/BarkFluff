@@ -64,7 +64,7 @@ public sealed partial class MessengerPage
         var form = new StackPanel { Spacing = 12, Children = { picker, text } };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = SecretText("Secret_Create"),
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = SecretText("Secret_Create"),
             CloseButtonText = SecretText("Common_Cancel"),
             Content = devices.Count == 0
                 ? new TextBlock { Text = SecretText("Secret_NoDevices"), TextWrapping = TextWrapping.Wrap }
@@ -120,7 +120,7 @@ public sealed partial class MessengerPage
         var session = vm.SessionVersion;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = SecretText("Secret_Forget"), Content = SecretText("Secret_ForgetConfirm"),
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = SecretText("Secret_Forget"), Content = SecretText("Secret_ForgetConfirm"),
             PrimaryButtonText = SecretText("Common_Delete"), CloseButtonText = SecretText("Common_Cancel")
         };
         _secretDialog = dialog;

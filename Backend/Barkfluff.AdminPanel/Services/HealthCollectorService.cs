@@ -14,10 +14,10 @@ namespace Barkfluff.AdminPanel.Services;
 /// Фоновый сбор состояния сервисов платформы: liveness-пробы GET /health/live (fallback /ping
 /// для образов без health-endpoint'ов; h2c для HTTP/2-only портов, HTTP/1.1 для mixed
 /// listener'ов без TLS), readiness
-/// GET /health/ready (кэш проверок зависимостей на стороне сервиса), статусы Docker-контейнеров,
+/// GET /health/ready (кэш проверок зависимостей на стороне сервиса), состояния SSH Compose-проектов,
 /// свежесть логов в Seq для сервисов без HTTP-listener. Инфраструктура: RabbitMQ через
 /// собственный MassTransit-бин панели, S3 через S3BrowserService, Postgres/Redis — агрегат
-/// readiness-чеков сервисов с fallback на docker-state. Снимок хранится в памяти.
+/// readiness-чеков сервисов с fallback на настроенный SSH Compose-проект. Снимок хранится в памяти.
 /// </summary>
 public class HealthCollectorService : BackgroundService
 {
@@ -27,7 +27,7 @@ public class HealthCollectorService : BackgroundService
     private static readonly string[] CriticalServices = ["BarkFluff.Beacon", "BarkFluff.Identity", "BarkFluff.Updates"];
 
     private readonly IServiceProvider _serviceProvider;
-    private readonly DockerService _dockerService;
+    private readonly RemoteDockerService _remoteDockerService;
     private readonly S3BrowserService _s3Browser;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<HealthCollectorService> _logger;
@@ -37,14 +37,14 @@ public class HealthCollectorService : BackgroundService
 
     public HealthCollectorService(
         IServiceProvider serviceProvider,
-        DockerService dockerService,
+        RemoteDockerService remoteDockerService,
         S3BrowserService s3Browser,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
         ILogger<HealthCollectorService> logger)
     {
         _serviceProvider = serviceProvider;
-        _dockerService = dockerService;
+        _remoteDockerService = remoteDockerService;
         _s3Browser = s3Browser;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
@@ -71,22 +71,7 @@ public class HealthCollectorService : BackgroundService
     {
         try
         {
-            Dictionary<string, string>? dockerStates = null;
-            try
-            {
-                var containers = await _dockerService.GetContainersAsync(ct);
-                dockerStates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var container in containers.Where(c => !string.IsNullOrEmpty(c.Name) && !string.IsNullOrEmpty(c.State)))
-                {
-                    var serviceName = await _dockerService.TryResolveComposeServiceNameAsync(container.Name, ct);
-                    if (serviceName is not null)
-                        dockerStates[serviceName] = container.State;
-                }
-            }
-            catch
-            {
-                // Docker недоступен — статус определяется пробами и свежестью логов в Seq
-            }
+            var composeStates = await GetComposeStatesAsync(ct);
 
             using var scope = _serviceProvider.CreateScope();
             var seq = scope.ServiceProvider.GetRequiredService<SeqService>();
@@ -102,8 +87,8 @@ public class HealthCollectorService : BackgroundService
 
             foreach (var svc in PlatformServiceRegistry.BarkFluff)
             {
-                string? dockerState = null;
-                dockerStates?.TryGetValue(svc.Container, out dockerState);
+                string? composeState = null;
+                composeStates.TryGetValue(svc.Container, out composeState);
 
                 var hasProbe = _probes.ContainsKey(svc.Name);
                 var (probeUp, latencyMs, readiness) = hasProbe && probes.TryGetValue(svc.Name, out var probe)
@@ -114,16 +99,16 @@ public class HealthCollectorService : BackgroundService
                 services.Add(new ServiceHealthStatus(
                     svc.Name,
                     svc.Container,
-                    ResolveStatus(hasProbe, probeUp, readiness, dockerState, lastSeen, now),
+                    ResolveStatus(hasProbe, probeUp, readiness, composeState, lastSeen, now),
                     hasProbe,
                     probeUp,
                     latencyMs,
-                    dockerState,
+                    composeState,
                     lastSeen?.ToString("o"),
                     readiness));
             }
 
-            var infrastructure = await BuildInfrastructureAsync(scope.ServiceProvider, dockerStates, services, ct);
+            var infrastructure = await BuildInfrastructureAsync(scope.ServiceProvider, composeStates, services, ct);
 
             var healthy = services.Count(s => s.Status == "healthy");
             var degraded = services.Count(s => s.Status == "degraded");
@@ -146,6 +131,36 @@ public class HealthCollectorService : BackgroundService
     }
 
     private sealed record ProbeResult(bool LiveUp, int? LatencyMs, ReadinessHealth? Readiness);
+
+    private async Task<Dictionary<string, string>> GetComposeStatesAsync(CancellationToken ct)
+    {
+        var servers = _remoteDockerService.GetServers().Where(x => x.CanConnect).ToArray();
+        var tasks = servers.Select(async server =>
+        {
+            try
+            {
+                return await _remoteDockerService.GetServicesAsync(server.Id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "SSH Compose health collection failed for {Server}", server.Name);
+                return (IReadOnlyList<RemoteComposeServiceDto>)Array.Empty<RemoteComposeServiceDto>();
+            }
+        });
+
+        var states = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var services in await Task.WhenAll(tasks))
+        {
+            foreach (var service in services)
+            {
+                if (!states.TryGetValue(service.Name, out var current) ||
+                    (!string.Equals(current, "running", StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(service.State, "running", StringComparison.OrdinalIgnoreCase)))
+                    states[service.Name] = service.State;
+            }
+        }
+        return states;
+    }
 
     private async Task<Dictionary<string, ProbeResult>> ProbeAllAsync(CancellationToken ct)
     {
@@ -279,15 +294,15 @@ public class HealthCollectorService : BackgroundService
 
     private async Task<List<InfrastructureHealth>> BuildInfrastructureAsync(
         IServiceProvider scopeProvider,
-        Dictionary<string, string>? dockerStates,
+        Dictionary<string, string> composeStates,
         IReadOnlyList<ServiceHealthStatus> services,
         CancellationToken ct)
     {
         var result = new List<InfrastructureHealth>();
 
-        // RabbitMQ: собственный MassTransit-бин панели; fallback — docker-state контейнера
-        var rabbitStatus = DockerFallback(dockerStates, "rabbitmq", "unknown");
-        var rabbitSource = "docker";
+        // RabbitMQ: собственный MassTransit-бин панели; fallback — SSH Compose state.
+        var rabbitStatus = ComposeFallback(composeStates, "rabbitmq", "unknown");
+        var rabbitSource = "ssh-compose";
         string? rabbitDetail = null;
         try
         {
@@ -306,9 +321,9 @@ public class HealthCollectorService : BackgroundService
         }
         result.Add(new InfrastructureHealth("RabbitMQ", rabbitStatus, rabbitSource, rabbitDetail));
 
-        // S3: прямой вызов через существующие клиенты панели; без настроенных бакетов — docker/unknown
-        var s3Status = DockerFallback(dockerStates, "minio", "unknown");
-        var s3Source = "docker";
+        // S3: прямой вызов через существующие клиенты панели; без настроенных бакетов — SSH Compose state.
+        var s3Status = ComposeFallback(composeStates, "minio", "unknown");
+        var s3Source = "ssh-compose";
         string? s3Detail = null;
         try
         {
@@ -333,7 +348,7 @@ public class HealthCollectorService : BackgroundService
         }
         result.Add(new InfrastructureHealth("S3", s3Status, s3Source, s3Detail));
 
-        // PostgreSQL: агрегат EF-чеков из readiness сервисов; fallback — docker-state
+        // PostgreSQL: агрегат EF-чеков из readiness сервисов; fallback — SSH Compose state.
         var efChecks = services
             .SelectMany(s => s.Readiness?.Checks ?? [])
             .Where(c => c.Name.EndsWith("Context", StringComparison.Ordinal))
@@ -349,10 +364,10 @@ public class HealthCollectorService : BackgroundService
         }
         else
         {
-            result.Add(new InfrastructureHealth("PostgreSQL", DockerFallback(dockerStates, "postgres", "unknown"), "docker", null));
+            result.Add(new InfrastructureHealth("PostgreSQL", ComposeFallback(composeStates, "postgres", "unknown"), "ssh-compose", null));
         }
 
-        // Redis: агрегат Redis-чеков из readiness; fallback — docker-state
+        // Redis: агрегат Redis-чеков из readiness; fallback — SSH Compose state.
         var redisChecks = services
             .SelectMany(s => s.Readiness?.Checks ?? [])
             .Where(c => c.Name == "Redis")
@@ -368,15 +383,15 @@ public class HealthCollectorService : BackgroundService
         }
         else
         {
-            result.Add(new InfrastructureHealth("Redis", DockerFallback(dockerStates, "redis", "unknown"), "docker", null));
+            result.Add(new InfrastructureHealth("Redis", ComposeFallback(composeStates, "redis", "unknown"), "ssh-compose", null));
         }
 
         return result;
     }
 
-    private static string DockerFallback(Dictionary<string, string>? dockerStates, string container, string fallback)
+    private static string ComposeFallback(Dictionary<string, string> composeStates, string service, string fallback)
     {
-        if (dockerStates is not null && dockerStates.TryGetValue(container, out var state))
+        if (composeStates.TryGetValue(service, out var state))
         {
             return state switch
             {
@@ -390,7 +405,7 @@ public class HealthCollectorService : BackgroundService
     }
 
     private static string ResolveStatus(
-        bool hasProbe, bool? probeUp, ReadinessHealth? readiness, string? dockerState, DateTime? lastSeen, DateTime now)
+        bool hasProbe, bool? probeUp, ReadinessHealth? readiness, string? composeState, DateTime? lastSeen, DateTime now)
     {
         if (hasProbe)
         {
@@ -405,10 +420,10 @@ public class HealthCollectorService : BackgroundService
             };
         }
 
-        // CloudMessaging (worker без HTTP-listener): docker-state + свежесть Seq
-        if (dockerState is not null)
+        // CloudMessaging (worker без HTTP-listener): SSH Compose state + свежесть Seq.
+        if (composeState is not null)
         {
-            return dockerState switch
+            return composeState switch
             {
                 "running" => "healthy",
                 "restarting" or "paused" => "degraded",

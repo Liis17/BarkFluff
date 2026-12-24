@@ -30,7 +30,7 @@ struct UsernameStepView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(Color.accentColor)
 
-            // Поле ввода в glass-контейнере
+            // Поле ввода в контейнере
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 HStack(spacing: Theme.Spacing.sm) {
                     TextField("auth.register.step.username.label", text: $data.username)
@@ -73,8 +73,9 @@ struct UsernameStepView: View {
             }
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
-        .padding(Theme.Spacing.md) // Отступ для тени glass
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(Theme.Spacing.md)
         .onAppear {
             if !data.username.isEmpty {
                 Task { await checkUsername(data.username) }

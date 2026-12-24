@@ -46,16 +46,25 @@
     function getChatMetadata(chatId) {
         var id = String(chatId);
         var loaded = chats.find(function (chat) { return String(chat.id) === id; });
+        return mergeChatMetadata(id, loaded);
+    }
+
+    function mergeChatMetadata(id, loaded) {
         var resolved = resolvedChatMetadata.get(id);
         if (loaded && resolved) return Object.assign({}, resolved, loaded);
         return loaded || resolved || null;
     }
 
-    function setServerChats(value) {
+    function setServerChats(value, appended) {
         chats = value;
-        if (BF.history) chats.forEach(BF.history.register);
-        if (BF.history) BF.history.refreshCatalog();
-        chats.forEach(function (chat) {
+        var updated = appended || chats;
+        if (BF.history) {
+            updated.forEach(BF.history.register);
+            if (!appended || appended.some(function (chat) { return !resolvedChatMetadata.has(String(chat.id)); })) {
+                BF.history.refreshCatalog();
+            }
+        }
+        updated.forEach(function (chat) {
             var resolved = resolvedChatMetadata.get(String(chat.id));
             if (resolved) Object.assign(resolved, chat);
         });
@@ -63,8 +72,9 @@
 
     function getKnownChats() {
         var known = chats.slice();
+        var loadedIds = new Set(chats.map(function (chat) { return String(chat.id); }));
         resolvedChatMetadata.forEach(function (chat, id) {
-            if (!known.some(function (item) { return String(item.id) === id; })) known.push(chat);
+            if (!loadedIds.has(id)) known.push(chat);
         });
         return known;
     }
@@ -929,15 +939,20 @@
         onCatalog: function (items, cached) {
             BF.i18n.ready.then(function () {
                 var changed = false;
+                var loadedById = new Map();
+                chats.forEach(function (chat) {
+                    var id = String(chat.id);
+                    if (!loadedById.has(id)) loadedById.set(id, chat);
+                });
                 items.forEach(function (chat) {
-                    var previous = getChatMetadata(chat.id);
+                    var loaded = loadedById.get(String(chat.id));
+                    var previous = mergeChatMetadata(String(chat.id), loaded);
                     if (cached && previous) return;
                     if (previous && previous.lastMessage && chat.lastMessage && previous.lastMessage.serverSequence > chat.lastMessage.serverSequence) {
                         chat = Object.assign({}, chat, { lastMessage: previous.lastMessage, countUnread: previous.countUnread });
                     }
                     if (String(currentChatId) === String(chat.id)) chat = Object.assign({}, chat, { countUnread: 0 });
                     resolvedChatMetadata.set(String(chat.id), chat);
-                    var loaded = chats.find(function (item) { return String(item.id) === String(chat.id); });
                     if (!cached && loaded && JSON.stringify(loaded) !== JSON.stringify(chat)) {
                         Object.assign(loaded, chat);
                         changed = true;

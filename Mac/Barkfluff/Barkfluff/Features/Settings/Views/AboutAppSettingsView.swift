@@ -30,7 +30,6 @@ struct AboutAppSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
     }
 }
 

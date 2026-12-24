@@ -26,7 +26,7 @@ public sealed partial class SettingsAccountPage : Page
     /// <summary>Выбор файла — дело представления, поэтому диалог открывается отсюда, а не командой.</summary>
     private async void OnChangePhotoClick(object sender, RoutedEventArgs eventArgs)
     {
-        var dialog = new ImagePickDialog { XamlRoot = XamlRoot };
+        var dialog = new ImagePickDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.SelectedPath is { Length: > 0 } path)
         {
             await ViewModel.UploadAvatarAsync(path);
