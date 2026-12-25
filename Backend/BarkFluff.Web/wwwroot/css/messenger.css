@@ -2495,6 +2495,7 @@
             display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px;
         }
         .attach-list { display: flex; flex-direction: column; gap: 8px; }
+        .attach-limit-notice { padding: 8px 20px 0; color: var(--text-sub); font-size: 13px; }
 
         .attach-preview-item {
             position: relative; border-radius: 12px; overflow: hidden;
@@ -2503,6 +2504,7 @@
         .attach-grid .attach-preview-item { aspect-ratio: 1; }
         .attach-preview-item:hover { transform: translateY(-1px); }
         .attach-preview-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .attach-preview-item video { width: 100%; height: 100%; object-fit: cover; display: block; }
 
         .attach-doc-row {
             display: flex; align-items: center; gap: 12px;

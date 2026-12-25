@@ -18,6 +18,7 @@
     "test:legal-network": "node test-legal-network.js",
     "test:drafts": "node test-drafts.js",
     "test:files-upload": "node test-files-upload.js",
+    "test:attach": "node test-attach.js",
     "test:pending-sends": "node test-pending-sends.js",
     "test:pending-files": "node test-pending-files.js",
     "test:sticker-picker": "node test-sticker-picker.js",

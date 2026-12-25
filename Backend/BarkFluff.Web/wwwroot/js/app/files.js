@@ -301,16 +301,13 @@
      * Если MIME пустой или нераспознан (напр. application/octet-stream при drag-drop на Windows),
      * используем расширение файла как fallback.
      * @param {string} mimeType
-     * @param {boolean} [asDocument] — force DOCUMENT type (кроме видео)
+     * @param {boolean} [asDocument] — force DOCUMENT type
      * @param {string} [fileName] — для fallback по расширению
      */
     function getUploadFileType(mimeType, asDocument, fileName) {
         var mime = mimeType || '';
         var ext = (fileName || '').split('.').pop().toLowerCase();
-        // MP4 открывается модальным окном в режиме «Файлы», но должен остаться
-        // видео-вложением для встроенного превью и воспроизведения.
-        var isVideo = mime.startsWith('video/') || ['mp4','mov','avi','mkv','webm','m4v'].indexOf(ext) !== -1;
-        if (asDocument && !isVideo) return 5;
+        if (asDocument) return 5;
         if (mime.startsWith('image/gif')) return 4;
         if (mime.startsWith('image/')) return 2;
         if (mime.startsWith('video/')) return 3;
