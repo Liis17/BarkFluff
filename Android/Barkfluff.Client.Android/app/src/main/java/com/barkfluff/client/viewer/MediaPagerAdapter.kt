@@ -162,8 +162,8 @@ class MediaPagerAdapter(
             showContent()
             when {
                 item.previewFileId.isNotBlank() -> load(binding.previewImage, item.previewFileId, onSuccess = {}, onError = {})
-                FileCache.hasFile(item.fileId) ->
-                    load(binding.previewImage, item.fileId, isVideo = true, onSuccess = {}, onError = {})
+                FileCache.hasFile(item.cacheKey) ->
+                    load(binding.previewImage, item.cacheKey, isVideo = true, onSuccess = {}, onError = {})
             }
         }
 

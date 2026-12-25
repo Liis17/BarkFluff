@@ -23,6 +23,10 @@ object FileCache {
         cache?.scheduleStartupCleanup()
     }
 
+    /** Cache key of an attachment. File IDs are unique only within the node that owns the bytes. */
+    fun cacheKey(fileId: String, originServer: String): String =
+        if (originServer.isBlank()) fileId else "$originServer/$fileId"
+
     fun currentScopeId(): String? = runCatching(scopeProvider).getOrNull()?.takeIf(String::isNotBlank)
 
     fun hasFile(fileId: String, scopeId: String? = currentScopeId()): Boolean =
@@ -106,6 +110,18 @@ object FileCache {
         if (!MediaSessionGate.isCurrent(token.sessionToken)) throw CancellationException("Media session is closed")
         return requireNotNull(cache) { "FileCache is not initialized" }
             .saveAuto(fileId, stream, scope, maxBytes, contentLength, onProgress, token)
+    }
+
+    /** Staging file of a streamed download; publish or discard it with the same cache. */
+    fun createStaging(writeToken: MediaCacheWriteToken): File =
+        requireNotNull(cache) { "FileCache is not initialized" }.createStaging(writeToken)
+
+    /** Moves a complete staging file into the cache; the file is consumed even on failure. */
+    fun publishStaging(file: File, writeToken: MediaCacheWriteToken): File =
+        requireNotNull(cache) { "FileCache is not initialized" }.publishStaging(file, writeToken)
+
+    fun discardStaging(file: File) {
+        cache?.discardStaging(file)
     }
 
     /** Cache-only cleanup; pinned no-backup media is never touched. */

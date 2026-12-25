@@ -1281,7 +1281,6 @@
     <string name="media_load_failed">No se pudo cargar</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Eliminar de la caché</string>
-    <string name="file_not_in_cache">No se encontró el archivo en la caché</string>
     <string name="offline_media_title">Guardado sin conexión</string>
     <string name="offline_media_usage">Usado: %1$s de %2$s</string>
     <string name="offline_media_saves_paused">El límite es inferior al espacio usado. Se han pausado los nuevos guardados: %1$s de %2$s</string>
@@ -1640,6 +1639,9 @@
     <string name="chat_action_unarchive">Desarchivar</string>
     <string name="chat_action_delete">Eliminar chat</string>
     <string name="chat_action_leave">Salir del grupo</string>
+    <string name="chat_preview_action">Vista previa</string>
+    <string name="chat_preview_open">Abrir chat</string>
+    <string name="chat_preview_empty">No hay mensajes guardados</string>
     <string name="chat_delete_title">¿Eliminar chat?</string>
     <string name="chat_delete_message">El chat se quitará de tu lista.</string>
     <string name="chat_delete_for_both">Eliminar también para %1$s</string>

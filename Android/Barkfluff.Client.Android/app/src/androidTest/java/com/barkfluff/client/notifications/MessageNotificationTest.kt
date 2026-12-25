@@ -1088,7 +1088,7 @@ class MessageNotificationTest {
                 }
             },
             object : FileMediaGateway by unavailableGateway() {
-                override suspend fun downloadUrl(fileId: String): Result<String> {
+                override suspend fun downloadUrl(fileId: String, originServer: String): Result<String> {
                     AndroidNotificationPostBudget.awaitNextSlot()
                     return Result.failure(IOException("avatar unavailable"))
                 }
@@ -1229,7 +1229,7 @@ class MessageNotificationTest {
             }
         }
         val media = object : FileMediaGateway by unavailableGateway() {
-            override suspend fun downloadUrl(fileId: String): Result<String> {
+            override suspend fun downloadUrl(fileId: String, originServer: String): Result<String> {
                 val count = avatarRequests.computeIfAbsent(fileId) { AtomicInteger() }.incrementAndGet()
                 when (fileId) {
                     avatarIds.getValue(501L), avatarIds.getValue(502L) -> awaitCancellation()

@@ -1,11 +1,11 @@
 namespace BarkFluff.Files.Helpers;
 
 /// <summary>
-/// Разбор заголовка <c>Range</c> для fed-скачивания (этап 3.3).
+/// Разбор заголовка <c>Range</c> для скачивания файлов.
 /// </summary>
 /// <remarks>
 /// Нужен перемотке видео. Стандартный <c>File(..., enableRangeProcessing: true)</c> не подходит:
-/// он требует seekable-поток, а у нас поток приходит чанками с чужой ноды.
+/// он требует seekable-поток, а у нас поток приходит из S3 или чанками с чужой ноды.
 ///
 /// Поддерживается один диапазон. Множественные (<c>multipart/byteranges</c>) намеренно не
 /// поддерживаются: клиентам они не нужны, а реализация заметно сложнее.
@@ -104,7 +104,7 @@ public static class ByteRangeHeader
         }
 
         // Верхняя граница за пределами файла обрезается по нему (RFC 9110).
-        var endExclusive = Math.Min(endInclusive + 1, totalSize);
+        var endExclusive = Math.Min(endInclusive, totalSize - 1) + 1;
 
         range = new Result(start, endExclusive);
         return Status.Satisfiable;

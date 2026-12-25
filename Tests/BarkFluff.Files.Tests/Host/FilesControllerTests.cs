@@ -1,9 +1,13 @@
 using BarkFluff.Files.Features.DownloadFile;
 using BarkFluff.Files.Host;
 using BarkFluff.GrpcServer.Metrics;
+using BarkFluff.Proto.Users;
+
+using Grpc.Core;
 
 using MediatR;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BarkFluff.Files.Tests.Host;
@@ -26,11 +30,37 @@ public class FilesControllerTests
                 handler.Handle((DownloadFileCommand)command, token));
         var metrics = new MetricsCollector();
         var controller = new FilesController(mediator.Object, helper.TempFilesStorage,
-            null!, null!, Mock.Of<IConfiguration>(), metrics, TestHelper.CreateLogger<FilesController>());
+            null!, null!, Mock.Of<IConfiguration>(), metrics, TestHelper.CreateLogger<FilesController>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
 
         var result = await controller.DownloadFile(tempFile.Id);
 
         result.Should().BeOfType<NotFoundObjectResult>();
         metrics.SnapshotAndReset().Should().NotContainKey("files_download_errors");
+    }
+
+    [Fact]
+    public async Task DownloadFederatedAvatar_ClientLeft_IsNotAnError()
+    {
+        var users = new Mock<UsersServerApi.UsersServerApiClient>();
+        users.Setup(u => u.CheckRemoteAvatarRefAsync(
+                It.IsAny<CheckRemoteAvatarRefRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Throws<OperationCanceledException>();
+        var metrics = new MetricsCollector();
+        var controller = new FilesController(Mock.Of<IMediator>(), null!, null!, users.Object,
+            Mock.Of<IConfiguration>(), metrics, TestHelper.CreateLogger<FilesController>())
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { RequestAborted = new CancellationToken(canceled: true) },
+            },
+        };
+
+        var result = await controller.DownloadFederatedAvatar("remote.example", Guid.NewGuid());
+
+        result.Should().BeOfType<EmptyResult>();
+        metrics.SnapshotAndReset().Should().NotContainKey("fed_avatar_errors");
     }
 }

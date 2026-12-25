@@ -113,6 +113,19 @@ class MediaGalleryTest {
         assertEquals(4L, item.sourceMessageId)
     }
 
+    @Test
+    fun `only a video keeps its origin node`() {
+        fun federated(fileId: String, type: MessageAttachmentType) =
+            media(fileId, type).toBuilder().setOriginServer("node").build()
+
+        val gallery = open(
+            listOf(row(1, federated("v", MessageAttachmentType.VIDEO), federated("p", MessageAttachmentType.IMAGE))),
+            MediaCellAnchor(1, 0, 0), "v",
+        )
+
+        assertEquals(listOf("node/v", "p"), gallery.items.map { it.cacheKey })
+    }
+
     private fun open(rows: List<MessageRowUi>, anchor: MediaCellAnchor, fileId: String) =
         MediaGallery.fromRows(rows, anchor, item(fileId))
 

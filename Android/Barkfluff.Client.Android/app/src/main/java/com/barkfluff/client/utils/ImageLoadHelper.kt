@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.widget.ImageView
 import barkfluff.shared.Shared
+import com.barkfluff.client.adapter.isFederatedVideo
 import coil.ImageLoader
 import coil.annotation.ExperimentalCoilApi
 import coil.decode.ImageDecoderDecoder
@@ -124,7 +125,8 @@ object ImageLoadHelper {
     suspend fun loadCached(imageView: ImageView, attachment: Shared.MessageAttachment): Boolean {
         val scope = FileCache.currentScopeId() ?: return false
         val token = MediaSessionGate.capture(scope) ?: return false
-        val fileIds = listOf(attachment.fileId, attachment.previewFileId).filter(String::isNotBlank).distinct()
+        val originalId = if (attachment.isFederatedVideo()) "" else attachment.fileId
+        val fileIds = listOf(originalId, attachment.previewFileId).filter(String::isNotBlank).distinct()
         val key = MediaSessionGate.attachmentCacheKey(scope, attachment.fileId)
         imageView.tag = key
 
@@ -132,7 +134,7 @@ object ImageLoadHelper {
             val file = withContext(Dispatchers.IO) { FileCache.getFile(fileId, scope) } ?: continue
             if (!isBound(imageView, scope, token, key)) return false
             loadLocal(imageView, attachment, file, scope, fileId, token)
-            return fileId == attachment.fileId
+            return fileId == originalId
         }
 
         val keys = fileIds.map { MediaSessionGate.attachmentCacheKey(scope, it) }

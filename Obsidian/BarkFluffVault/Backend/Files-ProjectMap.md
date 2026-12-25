@@ -8,7 +8,7 @@
 - `Program.cs` настраивает gRPC, XAuth, EF Core, MassTransit, S3 и HTTP-контроллеры.
 - `Host/FilesApiService.cs` — пользовательские RPC (`TokenType.User`). `Host/FilesServerApiService.cs` — межсервисные и административные RPC (`TokenType.Service`).
 - `Host/UploadController.cs` принимает `POST /upload/{uploadId}` и upload-status запросы, преобразует результаты в HTTP-ответы. Lease orchestration выполняет `Features/UploadFile/UploadFileOperation.cs`.
-- `Host/FilesController.cs` обслуживает `GET /download/{fileId}`; federated temp-capability downloads завершаются здесь через `Features/DownloadFile/FederatedDownloadService.cs`.
+- `Host/FilesController.cs` обслуживает `GET /download/{fileId}`; federated temp-capability downloads завершаются здесь через `Features/DownloadFile/FederatedDownloadService.cs`. Диапазон локального файла выбирает `Features/DownloadFile/DownloadFileCommandHandler.cs`, заголовок `Range` в обеих ветках разбирает `Helpers/ByteRangeHeader.cs`.
 
 ## Основные сценарии
 

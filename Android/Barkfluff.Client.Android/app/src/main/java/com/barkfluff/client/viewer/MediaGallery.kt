@@ -5,13 +5,15 @@ import barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo
 import barkfluff.shared.Shared
 import com.barkfluff.client.chat.MessageRowUi
 import com.barkfluff.client.chat.MessageType
+import com.barkfluff.client.utils.FileCache
 
 enum class MediaKind { IMAGE, GIF, VIDEO }
 
 /**
  * Страница просмотрщика. [messageId] — сообщение, в котором медиа показано, к нему ведёт переход.
  * [sourceMessageId] — сообщение, которое пересылается: у вложенного медиа это оригинал, возможно
- * из другого чата. 0 означает, что действие недоступно.
+ * из другого чата. 0 означает, что действие недоступно. [originServer] заполнен только у видео
+ * с другой ноды.
  */
 data class MediaGalleryItem(
     val fileId: String,
@@ -20,7 +22,11 @@ data class MediaGalleryItem(
     val kind: MediaKind,
     val messageId: Long,
     val sourceMessageId: Long,
-)
+    val originServer: String = "",
+) {
+    /** Ключ файла в кеше: одинаковые fileId разных нод не смешиваются. */
+    val cacheKey: String get() = FileCache.cacheKey(fileId, originServer)
+}
 
 /** Место нажатой ячейки в строке чата: блок 0 — свои вложения, дальше пересланные по порядку. */
 data class MediaCellAnchor(val messageId: Long, val block: Int, val position: Int)
@@ -41,6 +47,7 @@ data class MediaGallery(val items: List<MediaGalleryItem>, val startIndex: Int) 
         intent.putExtra(EXTRA_KINDS, items.map { it.kind.ordinal }.toIntArray())
         intent.putExtra(EXTRA_MESSAGE_IDS, items.map { it.messageId }.toLongArray())
         intent.putExtra(EXTRA_SOURCE_MESSAGE_IDS, items.map { it.sourceMessageId }.toLongArray())
+        intent.putStringArrayListExtra(EXTRA_ORIGIN_SERVERS, ArrayList(items.map { it.originServer }))
         intent.putExtra(EXTRA_START_INDEX, startIndex)
     }
 
@@ -52,6 +59,7 @@ data class MediaGallery(val items: List<MediaGalleryItem>, val startIndex: Int) 
         private const val EXTRA_KINDS = "gallery_kinds"
         private const val EXTRA_MESSAGE_IDS = "gallery_message_ids"
         private const val EXTRA_SOURCE_MESSAGE_IDS = "gallery_source_message_ids"
+        private const val EXTRA_ORIGIN_SERVERS = "gallery_origin_servers"
         private const val EXTRA_START_INDEX = "gallery_start_index"
 
         fun readFrom(intent: Intent): MediaGallery {
@@ -61,10 +69,11 @@ data class MediaGallery(val items: List<MediaGalleryItem>, val startIndex: Int) 
             val kinds = intent.getIntArrayExtra(EXTRA_KINDS) ?: IntArray(0)
             val messageIds = intent.getLongArrayExtra(EXTRA_MESSAGE_IDS) ?: LongArray(0)
             val sourceIds = intent.getLongArrayExtra(EXTRA_SOURCE_MESSAGE_IDS) ?: LongArray(0)
+            val originServers = intent.getStringArrayListExtra(EXTRA_ORIGIN_SERVERS).orEmpty()
             val items = fileIds.mapIndexed { index, fileId ->
                 MediaGalleryItem(
                     fileId, previewIds[index], fileNames[index], MediaKind.entries[kinds[index]],
-                    messageIds[index], sourceIds[index],
+                    messageIds[index], sourceIds[index], originServers[index],
                 )
             }
             return MediaGallery(
@@ -128,7 +137,10 @@ fun Shared.MessageAttachment.toGalleryItem(messageId: Long, sourceMessageId: Lon
         Shared.MessageAttachmentType.VIDEO -> MediaKind.VIDEO
         else -> return null
     }
-    return MediaGalleryItem(fileId, previewFileId, fileName, kind, messageId, sourceMessageId)
+    return MediaGalleryItem(
+        fileId, previewFileId, fileName, kind, messageId, sourceMessageId,
+        originServer = if (kind == MediaKind.VIDEO) originServer else "",
+    )
 }
 
 /** Новые сообщения первыми, вложения одного сообщения в исходном порядке. */

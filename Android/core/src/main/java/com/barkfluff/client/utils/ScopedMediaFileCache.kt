@@ -165,6 +165,18 @@ internal class ScopedMediaFileCache(
         }
     }
 
+    /** Private staging file for a streamed download; finish it with [publishStaging] or [discardStaging]. */
+    fun createStaging(writeToken: MediaCacheWriteToken): File =
+        tempFile(writeToken.scopeId) ?: throw IOException("Could not create media cache directory")
+
+    fun publishStaging(file: File, writeToken: MediaCacheWriteToken): File = try {
+        publishPrepared(writeToken.scopeId, writeToken.fileId, file, writeToken)
+    } finally {
+        releaseTemporary(file)
+    }
+
+    fun discardStaging(file: File) = releaseTemporary(file)
+
     fun deleteFile(fileId: String, scopeId: String?): Boolean {
         val scope = scopeId?.takeIf(String::isNotBlank) ?: return false
         if (fileId.isBlank()) return false
@@ -397,7 +409,7 @@ internal class ScopedMediaFileCache(
         temporary?.also { activePartPaths.add(it.canonicalPath) }
     }
 
-    private fun releaseTemporary(file: File) = synchronized(lock) {
+    private fun releaseTemporary(file: File): Unit = synchronized(lock) {
         activePartPaths.remove(file.canonicalPath)
         file.delete()
     }

@@ -51,11 +51,12 @@ class ArchiveActivity : AppCompatActivity() {
 
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        chatListActions = ChatListActions(this, supportFragmentManager, this, viewModel)
+        chatListActions = ChatListActions(this, supportFragmentManager, this, viewModel, ::openChat)
         adapter = ChatAdapter(
             { chat -> openChat(chat) },
             { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
             onChatLongClick = { chat -> chatListActions.showMenu(chat) },
+            onChatPreview = { chat -> chatListActions.showPreview(chat) },
         )
         adapter.currentUserId = globalParam.userId
         binding.archiveList.layoutManager = LinearLayoutManager(this)

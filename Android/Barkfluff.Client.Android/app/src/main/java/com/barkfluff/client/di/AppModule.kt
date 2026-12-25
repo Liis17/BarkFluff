@@ -226,8 +226,8 @@ object AppModule {
 
     /** Без scope: у каждого просмотрщика своя зафиксированная сессия. */
     @Provides
-    fun provideGalleryFileSource(gateway: FileMediaGateway): com.barkfluff.client.viewer.GalleryFileSource =
-        com.barkfluff.client.viewer.DownloadGalleryFileSource(gateway)
+    fun provideGalleryFileSource(source: com.barkfluff.client.viewer.SessionGalleryFileSource): com.barkfluff.client.viewer.GalleryFileSource =
+        source
 
     @Provides
     @Singleton

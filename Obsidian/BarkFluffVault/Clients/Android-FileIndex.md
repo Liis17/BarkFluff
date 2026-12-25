@@ -28,6 +28,7 @@ Parent: [[Clients/Android]]
 | repository | ChatRepository, PrivateChatRepository, SecretChatRepository, SecretChatMetadataCodec (версии метаданных и миграция), SecretChatInviteRules (срок 24 ч) |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
+| utils | FileCache/ScopedMediaFileCache (LRU, staging, ключи вложений), OfflineMediaStore, MediaSessionGate, VideoStreamDownloader (загрузка видео по диапазонам) |
 
 ## :app-v1
 
@@ -43,7 +44,7 @@ Parent: [[Clients/Android]]
 | history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote`, окно `HistoryWindow` и `ChatHistoryTimeline<T>`, вид слотов `HistorySlotKinds.kt` (обычный и приватный), прочтения `HistoryReadStates` (только обычный чат), превью ответов `HistoryReplyPreviews`, маршрутизация realtime `HistoryRealtimeRoute` |
 | history (app) | `MessageHistoryHub`: координатор на активный аккаунт, realtime-инвалидация, старт из `BarkFluffApplication`, остановка при выходе; `chat/ChunkChatHistory`: окно обычного чата для `ChatViewModel`; `chat/PrivateChunkChatHistory`: окно приватного чата для `PrivateChatController` |
 | badges | BadgeViewerSheet, BadgeIconAdapter, BadgeGridAdapter, PrimaryBadgeView (основной бейдж рядом с именем) и Coil image loading для бейджей |
-| chatlist | ChatListLogic (зоны и действия свайпа, пункты меню, страницы папок, каталог иконок папок), ChatRowGestures (жесты строки), ArchivePullGesture (вытягивание строки «Архив»), FolderUnderlineDecoration (полоса вкладок папок), ChatListActions и ChatActionsBottomSheet (меню и диалоги), FolderIconBinder, FolderTabStylePreview |
+| chatlist | ChatListLogic (зоны и действия свайпа, пункты меню, страницы папок, каталог иконок папок), ChatRowGestures (жесты строки), ArchivePullGesture (вытягивание строки «Архив»), FolderUnderlineDecoration (полоса вкладок папок), ChatListActions и ChatActionsBottomSheet (меню и диалоги), ChatPreviewDialogFragment, ChatPreviewRecyclerView и ChatPreviewHistory (предпросмотр чата из кеша), FolderIconBinder, FolderTabStylePreview |
 | drafts | ChatDraftRepository и ComposerAttachmentStore для обычных чатов; ProtectedChatDraftRepository и ProtectedChatComposerDraft для локальных private/secret текстов |
 | send | OutgoingMessageQueue, OutgoingMessagesAdapter, OutgoingMessageWorker и retry policy; GrpcOutgoingFailure помечает UserUnavailable постоянной ошибкой |
 | auth | Activity-retained challenge state и диалог; AccountRestrictionUi обрабатывает статус входа и завершение сессии |
@@ -51,6 +52,7 @@ Parent: [[Clients/Android]]
 | search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
 | notifications | FCM service, NotificationHelper, direct Activity notification actions, encrypted PendingNotificationActionStore/LockedNotificationSnapshotStore, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
+| media | VideoStreamSource: потоковое видео для ExoPlayer поверх VideoStreamDownloader |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
 | share | ACTION_SEND receiver and confirmation |
 | widget | Pinned chats App Widget |
