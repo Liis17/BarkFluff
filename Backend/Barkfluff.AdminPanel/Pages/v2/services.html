@@ -37,6 +37,10 @@
         .console-input-row { display:flex; gap:8px; margin-top:10px; }
         .console-input { flex:1; min-width:160px; }
         .session-status { color:var(--md-on-surface-variant); }
+        #serverForm label { display:grid; gap:6px; min-width:0; }
+        #serverForm [hidden] { display:none; }
+        #serverForm .md-input-outlined { margin:0; min-width:0; width:100%; }
+        #serverTrust { overflow-wrap:anywhere; }
         .form-grid { display:grid; gap:12px; }
         .form-grid-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
         .form-help { font-size:14px; color:var(--md-on-surface-variant); }
@@ -80,21 +84,25 @@
 </div>
 
 <div id="serverDialogScrim" class="md-scrim" hidden>
-    <form class="md-dialog md-dialog-lg" id="serverForm">
+    <form class="md-dialog" id="serverForm">
         <div class="md-dialog-header"><h3 id="serverDialogTitle">Добавить SSH-сервер</h3></div>
         <div class="md-dialog-body form-grid">
-            <div class="form-grid-two"><input class="md-input-outlined" id="serverName" placeholder="Название" required maxlength="80"><input class="md-input-outlined" id="serverHost" placeholder="Host или IP" required></div>
-            <div class="form-grid-two"><input class="md-input-outlined" id="serverPort" type="number" min="1" max="65535" value="22" required><input class="md-input-outlined" id="serverUsername" placeholder="Ограниченный SSH-пользователь, не root" required autocomplete="username"></div>
-            <input class="md-input-outlined" id="serverFingerprint" placeholder="Отпечаток ключа SSH-сервера SHA256:…" required autocomplete="off">
-            <input class="md-input-outlined" id="serverPassword" type="password" placeholder="SSH-пароль" autocomplete="new-password">
-            <div id="serverPasswordHint" class="form-help" hidden>При смене адреса, порта, пользователя или ключа введите пароль заново.</div>
-            <div class="form-grid-two"><input class="md-input-outlined" id="projectName" placeholder="Имя Compose-проекта" required><input class="md-input-outlined" id="projectDirectory" placeholder="Абсолютный путь проекта на сервере" required></div>
-            <label class="form-help" for="composeFiles">Compose-файлы относительно каталога проекта, по одному на строку</label>
-            <textarea class="md-input-outlined" id="composeFiles" rows="4" placeholder="docker-compose.yml&#10;docker-compose.lognara.yml" required></textarea>
-            <div class="form-help">Панель использует только эти файлы с явными параметрами проекта. SSH-пользователь должен иметь нужные права на сервере.</div>
+            <label>Название<input class="md-input-outlined" id="serverName" placeholder="Мой сервер" required maxlength="80"></label>
+            <div class="form-grid-two">
+                <label>Адрес сервера<input class="md-input-outlined" id="serverHost" placeholder="IP или домен" required></label>
+                <label>Порт SSH<input class="md-input-outlined" id="serverPort" type="number" min="1" max="65535" value="22" required></label>
+            </div>
+            <div class="form-grid-two">
+                <label>Пользователь<input class="md-input-outlined" id="serverUsername" required autocomplete="username"></label>
+                <label>Пароль<input class="md-input-outlined" id="serverPassword" type="password" autocomplete="new-password"></label>
+            </div>
+            <button type="button" class="md-btn md-btn-text" id="renewServerKey" hidden>Получить ключ заново</button>
+            <div id="serverTrust" hidden></div>
+            <label id="projectChoice" hidden>Проект Docker Compose<select class="md-input-outlined" id="serverProject"></select></label>
+            <button type="button" class="md-btn md-btn-text" id="refreshProjects" hidden>Найти другие проекты</button>
             <div id="serverDialogError" class="dialog-error"></div>
         </div>
-        <div class="md-dialog-actions"><button type="button" class="md-btn md-btn-text" data-close-dialog="serverDialogScrim">Отмена</button><button class="md-btn md-btn-filled" id="saveServerBtn" type="submit">Проверить и сохранить</button></div>
+        <div class="md-dialog-actions"><button type="button" class="md-btn md-btn-text" data-close-dialog="serverDialogScrim">Отмена</button><button class="md-btn md-btn-filled" id="saveServerBtn" type="submit">Подключиться</button></div>
     </form>
 </div>
 
@@ -121,7 +129,41 @@
     const sessions = new SshSessionRegistry();
     let servers = [];
     let activeServerId = null;
-    let editingServerId = null;
+    const field = id => document.getElementById(id);
+    let serverSetup;
+
+    function resetServerSetup(server) {
+        const sameHost = server && server.host === field('serverHost').value.trim() &&
+            server.port === Number(field('serverPort').value);
+        const keep = sameHost && server.canConnect && server.username === field('serverUsername').value.trim();
+        serverSetup = { server, fingerprint: sameHost && server.hostKeyFingerprint || '', projects: [] };
+        field('renewServerKey').hidden = !serverSetup.fingerprint;
+        field('serverTrust').hidden = true;
+        field('serverPassword').required = !keep || !server.isPasswordConfigured;
+        field('serverPassword').placeholder = field('serverPassword').required ? '' : 'Без изменений';
+        field('saveServerBtn').disabled = false;
+        field('renewServerKey').disabled = false;
+        field('refreshProjects').disabled = false;
+        showDialogError('serverDialogError', '');
+        setProjects(keep ? [server] : []);
+    }
+
+    function setProjects(projects) {
+        serverSetup.projects = projects;
+        const select = field('serverProject');
+        select.replaceChildren();
+        if (projects.length > 1) select.add(new Option('Выберите проект', ''));
+        projects.forEach((project, i) => {
+            const ambiguous = projects.some(other => other !== project &&
+                other.projectName === project.projectName && other.projectDirectory === project.projectDirectory);
+            const files = ambiguous ? ' · ' + project.composeFiles.join(', ') : '';
+            select.add(new Option(project.projectName + ' · ' + project.projectDirectory + files, i));
+        });
+        select.required = projects.length > 0;
+        field('projectChoice').hidden = !projects.length;
+        field('refreshProjects').hidden = !projects.length;
+        field('saveServerBtn').textContent = projects.length ? 'Сохранить' : 'Подключиться';
+    }
     let editingQuickActionId = null;
 
     let refreshTimer = null;
@@ -266,47 +308,91 @@
     }
 
     function openServerDialog(server = null) {
-        editingServerId = server?.id || null;
+        for (const id of ['serverHost', 'serverPort', 'serverUsername'])
+            field(id).oninput = () => resetServerSetup(server);
+        field('renewServerKey').onclick = () => {
+            resetServerSetup(server);
+            serverSetup.previousKey = serverSetup.fingerprint;
+            serverSetup.fingerprint = '';
+            field('renewServerKey').hidden = true;
+            field('serverPassword').value = '';
+            refreshProjects();
+        };
+        field('refreshProjects').onclick = refreshProjects;
+        function refreshProjects() {
+            setProjects([]);
+            field('serverPassword').required = true;
+            field('serverPassword').placeholder = '';
+            field('serverPassword').focus();
+        }
         document.getElementById('serverDialogTitle').textContent = server ? 'Настроить SSH-проект' : 'Добавить SSH-сервер';
         document.getElementById('serverName').value = server?.name || '';
         document.getElementById('serverHost').value = server?.host || '';
         document.getElementById('serverPort').value = server?.port || 22;
         document.getElementById('serverUsername').value = server?.username && server.username.toLowerCase() !== 'root' ? server.username : '';
-        document.getElementById('serverFingerprint').value = server?.hostKeyFingerprint || '';
-        document.getElementById('serverPassword').value = '';
-        document.getElementById('serverPassword').required = !server;
-        document.getElementById('serverPasswordHint').hidden = !server;
-        document.getElementById('projectName').value = server?.projectName || '';
-        document.getElementById('projectDirectory').value = server?.projectDirectory || '';
-        document.getElementById('composeFiles').value = server?.composeFiles?.join('\n') || '';
-        showDialogError('serverDialogError', '');
+        field('serverPassword').value = '';
+        resetServerSetup(server);
         openDialog('serverDialogScrim');
     }
 
     async function saveServer(event) {
         event.preventDefault();
+        const setup = serverSetup;
+        const editingServerId = setup.server?.id;
         const request = {
-            name: document.getElementById('serverName').value.trim(),
-            host: document.getElementById('serverHost').value.trim(),
-            port: Number(document.getElementById('serverPort').value),
-            username: document.getElementById('serverUsername').value.trim(),
-            hostKeyFingerprint: document.getElementById('serverFingerprint').value.trim(),
-            password: document.getElementById('serverPassword').value,
-            projectName: document.getElementById('projectName').value.trim(),
-            projectDirectory: document.getElementById('projectDirectory').value.trim(),
-            composeFiles: document.getElementById('composeFiles').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+            name: field('serverName').value.trim(),
+            host: field('serverHost').value.trim(),
+            port: Number(field('serverPort').value),
+            username: field('serverUsername').value.trim()
         };
-        if (request.username.toLowerCase() === 'root') return showDialogError('serverDialogError', 'Укажите ограниченного SSH-пользователя, не root.');
-        const button = document.getElementById('saveServerBtn');
+        showDialogError('serverDialogError', '');
+        if (request.username.toLowerCase() === 'root') return showDialogError('serverDialogError', 'Используйте отдельного пользователя без прав root.');
+        const button = field('saveServerBtn');
+        const send = (suffix, method = 'POST') => BF.request('/api/remote/servers' + suffix, {
+            method, headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request), errorToast:false
+        });
         button.disabled = true;
+        field('renewServerKey').disabled = true;
+        field('refreshProjects').disabled = true;
         try {
-            const url = editingServerId ? `/api/remote/servers/${encodeURIComponent(editingServerId)}` : '/api/remote/servers';
-            await BF.request(url, { method:editingServerId ? 'PUT' : 'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) });
+            if (!setup.fingerprint) {
+                button.textContent = 'Подключение…';
+                const { fingerprint } = await send('/key');
+                if (setup !== serverSetup) return;
+                setup.fingerprint = fingerprint;
+                field('serverTrust').textContent = setup.previousKey
+                    ? 'Сверьте ключ сервера ' + request.host + ' перед заменой. Сохранённый ключ ' + setup.previousKey + '. Полученный ключ ' + fingerprint
+                    : 'Первое подключение к ' + request.host + '. Сверьте ключ с администратором сервера перед отправкой пароля. ' + fingerprint;
+                field('serverTrust').hidden = false;
+                return;
+            }
+            request.hostKeyFingerprint = setup.fingerprint;
+            request.password = field('serverPassword').value;
+            if (!setup.projects.length) {
+                button.textContent = 'Поиск проектов…';
+                const projects = await send('/projects');
+                if (setup !== serverSetup) return;
+                field('serverTrust').hidden = true;
+                if (!projects.length) return showDialogError('serverDialogError', 'Проекты не найдены. Запустите проект через Docker Compose и повторите поиск.');
+                setProjects(projects);
+                return;
+            }
+            const { projectName, projectDirectory, composeFiles } = setup.projects[field('serverProject').value];
+            Object.assign(request, { projectName, projectDirectory, composeFiles });
+            await send(editingServerId ? '/' + encodeURIComponent(editingServerId) : '', editingServerId ? 'PUT' : 'POST');
             if (editingServerId) closeSessionsForServer(editingServerId);
-            closeDialog('serverDialogScrim');
+            if (setup === serverSetup) closeDialog('serverDialogScrim');
             await loadServers();
-        } catch (error) { showDialogError('serverDialogError', error.message || 'Не удалось сохранить SSH-проект'); }
-        finally { button.disabled = false; }
+        } catch (error) {
+            if (setup === serverSetup) showDialogError('serverDialogError', error.message || 'Не удалось подключиться');
+        } finally {
+            if (setup === serverSetup) {
+                button.disabled = false;
+                field('renewServerKey').disabled = false;
+                field('refreshProjects').disabled = false;
+                button.textContent = setup.projects.length ? 'Сохранить' : field('serverTrust').hidden ? 'Подключиться' : 'Доверять и продолжить';
+            }
+        }
     }
 
     async function deleteServer(serverId) {
@@ -484,6 +570,10 @@
         requestAnimationFrame(() => dialog.classList.add('open'));
     }
     function closeDialog(id) {
+        if (id === 'serverDialogScrim') {
+            serverSetup = null;
+            field('serverPassword').value = '';
+        }
         const dialog = document.getElementById(id);
         dialog.classList.remove('open');
         dialog.hidden = true;

@@ -10,6 +10,9 @@ namespace Barkfluff.AdminPanel.Endpoints;
 
 public static class RemoteDockerEndpoints
 {
+    private static string DiscoveryParameters(string operation, SaveRemoteServerRequest request) =>
+        $"discovery={operation};host={request.Host};port={request.Port};payloadHash={StepUpService.ComputeParamsHash(operation, System.Text.Json.JsonSerializer.Serialize(request))}";
+
     public static void MapRemoteDockerEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/remote")
@@ -20,6 +23,23 @@ public static class RemoteDockerEndpoints
         {
             return Results.Ok(service.GetServers());
         });
+
+        group.MapPost("/servers/key", async (SaveRemoteServerRequest request, CancellationToken cancellationToken) =>
+        {
+            try { return Results.Ok(new { fingerprint = await RemoteDockerService.ReadHostKeyAsync(request, cancellationToken) }); }
+            catch (ArgumentException) { return Results.BadRequest(new { message = "Проверьте адрес, порт и имя пользователя SSH" }); }
+            catch (Exception) { return Results.BadRequest(new { message = "Сервер не ответил. Проверьте адрес и порт SSH." }); }
+        }).RequireStepUpFromArguments(StepUpActions.RemoteServerSave, context =>
+            DiscoveryParameters("key", context.Arguments.OfType<SaveRemoteServerRequest>().Single()));
+
+        group.MapPost("/servers/projects", async (RemoteDockerService service, SaveRemoteServerRequest request,
+            CancellationToken cancellationToken) =>
+        {
+            try { return Results.Ok(await service.DiscoverProjectsAsync(request, cancellationToken)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (Exception) { return Results.BadRequest(new { message = "Не удалось подключиться. Проверьте ключ сервера, логин и пароль." }); }
+        }).RequireStepUpFromArguments(StepUpActions.RemoteServerSave, context =>
+            DiscoveryParameters("projects", context.Arguments.OfType<SaveRemoteServerRequest>().Single()));
 
         group.MapPost("/servers", async (RemoteDockerService service, SaveRemoteServerRequest request,
             CancellationToken cancellationToken) =>

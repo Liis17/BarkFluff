@@ -13,6 +13,8 @@ public class SaveRemoteServerRequest
     public List<string> ComposeFiles { get; set; } = [];
 }
 
+public record DiscoveredProject(string ProjectName, string ProjectDirectory, List<string> ComposeFiles);
+
 public record RemoteServerDto(Guid Id, string Name, string Host, int Port, string Username, string HostKeyFingerprint,
     string ProjectName, string ProjectDirectory, IReadOnlyList<string> ComposeFiles,
     bool CanConnect, string? BlockedReason, bool IsPasswordConfigured, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
