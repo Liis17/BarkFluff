@@ -28,6 +28,7 @@ Parent: [[Clients/Android]]
 | repository | ChatRepository, PrivateChatRepository, SecretChatRepository, SecretChatMetadataCodec (версии метаданных и миграция), SecretChatInviteRules (срок 24 ч) |
 | crypto | PrivateChatCrypto, BarkFluffSignalStore, PrekeyManager |
 | calls | CallsApi repository/event service |
+| utils | FileCache/ScopedMediaFileCache (LRU, staging, ключи вложений), OfflineMediaStore, MediaSessionGate, VideoStreamDownloader (загрузка видео по диапазонам) |
 
 ## :app-v1
 
@@ -50,6 +51,7 @@ Parent: [[Clients/Android]]
 | search | Compose user/chat/message search, SearchUserNavigation и view models; первая chat-вкладка показывает до пяти глобальных пользователей перед чатами; ограниченные профили локально маскируются |
 | notifications | FCM service, NotificationHelper, direct Activity notification actions, encrypted PendingNotificationActionStore/LockedNotificationSnapshotStore, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
+| media | VideoStreamSource: потоковое видео для ExoPlayer поверх VideoStreamDownloader |
 | voice, audio | Voice capture, playback, waveform and MediaSession |
 | share | ACTION_SEND receiver and confirmation |
 | widget | Pinned chats App Widget |

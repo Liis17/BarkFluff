@@ -135,7 +135,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
                 fileNames = action.fileNames, sourceMessageIds = action.sourceMessageIds,
             ))
             is MessageAttachmentAction.OpenVideo -> startActivity(MediaViewerActivity.createIntent(
-                this, action.fileId, action.fileName, action.openFile,
+                this, action.fileId, action.fileName, action.openFile, action.originServer,
             ))
             is MessageAttachmentAction.OpenDocument -> {
                 val scopeId = action.openFile.sessionToken.scopeId

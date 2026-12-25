@@ -1275,10 +1275,8 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Failed to load</string>
-    <string name="media_download_interrupted">Download was interrupted. Open the file again to start a new download.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Remove from cache</string>
-    <string name="file_not_in_cache">File not found in cache</string>
     <string name="offline_media_title">Saved offline</string>
     <string name="offline_media_usage">Used: %1$s of %2$s</string>
     <string name="offline_media_saves_paused">The limit is below current usage. New saves are paused: %1$s of %2$s</string>

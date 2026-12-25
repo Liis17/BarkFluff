@@ -7,6 +7,7 @@ import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.utils.MediaSessionToken
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,8 @@ object OfflineMediaActions {
         fileId: String,
         fileName: String,
         sessionToken: MediaSessionToken? = null,
+        originServer: String = "",
+        download: suspend () -> File? = { gateway.download(fileId, originServer) },
     ): OfflineMediaSaveOutcome {
         val scope = scopeId?.takeIf(String::isNotBlank) ?: return OfflineMediaSaveOutcome.SCOPE_CHANGED
         if (CacheScope.from(GlobalParam(context))?.id != scope) return OfflineMediaSaveOutcome.SCOPE_CHANGED
@@ -29,15 +32,16 @@ object OfflineMediaActions {
         if (actionSession.scopeId != scope || !MediaSessionGate.isCurrent(actionSession)) {
             return OfflineMediaSaveOutcome.SCOPE_CHANGED
         }
-        val writeToken = OfflineMediaStore.captureSaveToken(fileId, scope, actionSession)
+        val cacheKey = FileCache.cacheKey(fileId, originServer)
+        val writeToken = OfflineMediaStore.captureSaveToken(cacheKey, scope, actionSession)
             ?: return OfflineMediaSaveOutcome.SCOPE_CHANGED
         if (!OfflineMediaStore.isCurrent(writeToken) || !MediaSessionGate.isCurrent(actionSession)) {
             return OfflineMediaSaveOutcome.SCOPE_CHANGED
         }
 
         return try {
-            val source = FileCache.getFile(fileId, scope) ?: FileCache.getTransientFile(fileId, scope)
-                ?: gateway.download(fileId)
+            val source = FileCache.getFile(cacheKey, scope) ?: FileCache.getTransientFile(cacheKey, scope)
+                ?: download()
                 ?: return OfflineMediaSaveOutcome.NOT_AVAILABLE
             if (CacheScope.from(GlobalParam(context))?.id != scope ||
                 !OfflineMediaStore.isCurrent(writeToken) || !MediaSessionGate.isCurrent(actionSession)) {
@@ -45,7 +49,7 @@ object OfflineMediaActions {
             }
 
             when (OfflineMediaStore.save(
-                fileId = fileId,
+                fileId = cacheKey,
                 fileName = fileName.ifBlank { fileId },
                 mimeType = mimeType(fileName),
                 source = source,
