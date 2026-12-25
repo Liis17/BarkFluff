@@ -7,10 +7,15 @@ public class SaveRemoteServerRequest
     public int Port { get; set; } = 22;
     public string Username { get; set; } = string.Empty;
     public string? Password { get; set; }
+    public string HostKeyFingerprint { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public string ProjectDirectory { get; set; } = string.Empty;
+    public List<string> ComposeFiles { get; set; } = [];
 }
 
-public record RemoteServerDto(Guid Id, string Name, string Host, int Port, string Username,
-    bool IsPasswordConfigured, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
+public record RemoteServerDto(Guid Id, string Name, string Host, int Port, string Username, string HostKeyFingerprint,
+    string ProjectName, string ProjectDirectory, IReadOnlyList<string> ComposeFiles,
+    bool CanConnect, string? BlockedReason, bool IsPasswordConfigured, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 
 public class SaveRemoteSshQuickActionRequest
 {
@@ -20,24 +25,6 @@ public class SaveRemoteSshQuickActionRequest
 
 public record RemoteSshQuickActionDto(Guid Id, string Name, string Commands);
 
-public record AddRemoteContainerRequest(string ContainerName);
+public record RemoteComposeServiceDto(string Name, string State, string Status, string? Image);
 
-public class RemoteContainerStatusDto
-{
-    public Guid Id { get; set; }
-    public string ContainerName { get; set; } = string.Empty;
-    public string? ComposeServiceName { get; set; }
-    public bool CanUpdate { get; set; }
-    public string State { get; set; } = string.Empty;
-    public string Status { get; set; } = string.Empty;
-}
-
-public class DiscoveredRemoteContainerDto
-{
-    public string Id { get; set; } = string.Empty;
-    public string ContainerName { get; set; } = string.Empty;
-    public string Image { get; set; } = string.Empty;
-    public string State { get; set; } = string.Empty;
-    public string Status { get; set; } = string.Empty;
-    public bool IsComposeManaged { get; set; }
-}
+public record SshActionResponseDto(bool Success, string Message);

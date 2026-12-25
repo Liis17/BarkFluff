@@ -460,6 +460,9 @@ namespace BarkFluff.WebApi.Core
 
         #region Закреплённые сообщения (делегирование к MessageManager)
         public async Task<(ErrorReturner error, Proto.Shared.PinnedMessageInfo? pinned)> PinMessage(GlobalParam globalParam, string chatId, long messageId) => await MessageManager.PinMessage(globalParam, chatId, messageId);
+        public Task<ErrorReturner> SetChatPinned(GlobalParam parameters, string chatId, bool pinned, CancellationToken token) =>
+            MessageManager.SetChatPinned(parameters, chatId, pinned, token);
+
         public async Task<ErrorReturner> UnpinMessage(GlobalParam globalParam, string chatId, long messageId) => await MessageManager.UnpinMessage(globalParam, chatId, messageId);
         public async Task<(ErrorReturner error, List<Proto.Shared.PinnedMessageInfo>? pinned, int totalCount)> ListPinnedMessages(GlobalParam globalParam, string chatId, int offset = 0, int size = 50) => await MessageManager.ListPinnedMessages(globalParam, chatId, offset, size);
         public async Task<(ErrorReturner error, int unpinnedCount)> UnpinAll(GlobalParam globalParam, string chatId) => await MessageManager.UnpinAll(globalParam, chatId);

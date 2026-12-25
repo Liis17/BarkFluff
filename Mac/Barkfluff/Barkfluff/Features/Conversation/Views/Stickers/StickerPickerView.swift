@@ -29,7 +29,6 @@ struct StickerPickerView: View {
     var body: some View {
         VStack(spacing: 0) {
             searchField
-            Divider()
 
             ZStack {
                 if viewModel.isLoadingPacks && viewModel.packs.isEmpty {
@@ -56,7 +55,6 @@ struct StickerPickerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Divider()
             StickerPackTabsView(
                 packs: viewModel.packs,
                 selectedTab: viewModel.selectedTab,
@@ -67,7 +65,7 @@ struct StickerPickerView: View {
                 }
             )
         }
-        .frame(width: 360, height: 440)
+        .frame(width: 360, height: 420)
         .overlay {
             if let preview = previewSticker {
                 stickerPreviewOverlay(preview)

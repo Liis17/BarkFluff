@@ -15,7 +15,7 @@ struct QRPanelView: View {
         VStack(spacing: Theme.Spacing.md) {
             Text("fast_auth.qr.title")
                 .font(.title3)
-                .fontWeight(.semibold)
+                .bold()
 
             Text("fast_auth.qr.instruction")
                 .font(.callout)
@@ -26,13 +26,9 @@ struct QRPanelView: View {
             qrContent
                 .frame(width: 220, height: 220)
                 .background(
-                    Color.white,
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    viewModel.currentTokenImage == nil ? Color.secondary.opacity(0.08) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 14)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
-                }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text("fast_auth.qr.title"))
 

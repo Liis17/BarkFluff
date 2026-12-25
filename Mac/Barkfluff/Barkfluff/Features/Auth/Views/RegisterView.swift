@@ -16,7 +16,12 @@ struct RegisterView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let viewModel {
-                mainContent(viewModel)
+                ScrollView {
+                    mainContent(viewModel)
+                        .frame(maxWidth: .infinity)
+                }
+                .defaultScrollAnchor(.center, for: .alignment)
+                .id(viewModel.currentStep)
             } else {
                 ProgressView()
             }
@@ -40,11 +45,10 @@ struct RegisterView: View {
     @ViewBuilder
     private func mainContent(_ viewModel: RegisterViewModel) -> some View {
         VStack(spacing: Theme.Spacing.lg) {
-            // Заголовок
-            headerView(viewModel)
-
-            // Прогресс
-            StepProgressIndicator(currentStep: viewModel.currentStep)
+            if viewModel.currentStep != .completion {
+                headerView(viewModel)
+                StepProgressIndicator(currentStep: viewModel.currentStep)
+            }
 
             // Контент текущего шага
             stepContent(viewModel)
@@ -52,15 +56,14 @@ struct RegisterView: View {
             // Ошибка
             if let error = viewModel.errorMessage {
                 ErrorBannerView(message: error)
-                    .frame(width: 340)
+                    .frame(maxWidth: 368)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Кнопки навигации
-            navigationButtons(viewModel)
-
-            // Ссылка на логин
-            loginLink(viewModel)
+            if viewModel.currentStep != .completion {
+                navigationButtons(viewModel)
+                loginLink(viewModel)
+            }
         }
         .padding(Theme.Spacing.xl)
         .animation(.smooth, value: viewModel.currentStep)
@@ -74,10 +77,11 @@ struct RegisterView: View {
         VStack(spacing: Theme.Spacing.xs) {
             Text(viewModel.currentStep.title)
                 .font(.title2)
-                .fontWeight(.semibold)
+                .fontWeight(.bold)
 
             Text(viewModel.currentStep.subtitle)
                 .font(.subheadline)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
         }
     }
@@ -86,80 +90,75 @@ struct RegisterView: View {
 
     @ViewBuilder
     private func stepContent(_ viewModel: RegisterViewModel) -> some View {
-        ScrollView {
-            VStack {
-                switch viewModel.currentStep {
-                case .personalInfo:
-                    PersonalInfoStepView(data: viewModel.data)
-                        .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
-                        .onChange(of: viewModel.data.firstName) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
-                        .onChange(of: viewModel.data.lastName) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
+        VStack {
+            switch viewModel.currentStep {
+            case .personalInfo:
+                PersonalInfoStepView(data: viewModel.data)
+                    .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
+                    .onChange(of: viewModel.data.firstName) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
+                    .onChange(of: viewModel.data.lastName) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .personalInfo) }
 
-                case .username:
-                    UsernameStepView(
-                        data: viewModel.data,
-                        userService: container.userService
-                    )
-                    .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
-                    .onChange(of: viewModel.data.username) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
-                    .onChange(of: viewModel.data.isUsernameAvailable) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
+            case .username:
+                UsernameStepView(
+                    data: viewModel.data,
+                    userService: container.userService
+                )
+                .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
+                .onChange(of: viewModel.data.username) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
+                .onChange(of: viewModel.data.isUsernameAvailable) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .username) }
 
-                case .email:
-                    EmailStepView(
-                        data: viewModel.data,
-                        userService: container.userService
-                    )
-                    .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .email) }
-                    .onChange(of: viewModel.data.email) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .email) }
+            case .email:
+                EmailStepView(
+                    data: viewModel.data,
+                    userService: container.userService
+                )
+                .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .email) }
+                .onChange(of: viewModel.data.email) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .email) }
 
-                case .confirmEmail:
-                    ConfirmEmailStepView(
-                        data: viewModel.data,
-                        authService: container.authService,
-                        onVerified: { viewModel.emailCodeVerified = true }
-                    )
-                    .onAppear { viewModel.isCurrentStepValid = false }
+            case .confirmEmail:
+                ConfirmEmailStepView(
+                    data: viewModel.data,
+                    authService: container.authService,
+                    onVerified: { viewModel.emailCodeVerified = true }
+                )
+                .onAppear { viewModel.isCurrentStepValid = false }
 
-                case .password:
-                    PasswordStepView(
-                        data: viewModel.data,
-                        authService: container.authService
-                    )
-                    .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
-                    .onChange(of: viewModel.data.password) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
-                    .onChange(of: viewModel.data.confirmPassword) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
+            case .password:
+                PasswordStepView(
+                    data: viewModel.data,
+                    authService: container.authService
+                )
+                .onAppear { viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
+                .onChange(of: viewModel.data.password) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
+                .onChange(of: viewModel.data.confirmPassword) { _, _ in viewModel.isCurrentStepValid = viewModel.data.isValid(for: .password) }
 
-                case .avatar:
-                    AvatarStepView(
-                        data: viewModel.data,
-                        fileService: container.fileService,
-                        userService: container.userService
-                    )
+            case .avatar:
+                AvatarStepView(
+                    data: viewModel.data,
+                    fileService: container.fileService,
+                    userService: container.userService
+                )
 
-                case .bio:
-                    BioStepView(
-                        data: viewModel.data,
-                        userService: container.userService
-                    )
+            case .bio:
+                BioStepView(
+                    data: viewModel.data,
+                    userService: container.userService
+                )
 
-                case .twoFA:
-                    TwoFAStepView(
-                        data: viewModel.data,
-                        authService: container.authService
-                    )
+            case .twoFA:
+                TwoFAStepView(
+                    data: viewModel.data,
+                    authService: container.authService
+                )
 
-                case .completion:
-                    CompletionStepView(
-                        data: viewModel.data,
-                        onComplete: { viewModel.completeRegistration() }
-                    )
-                }
+            case .completion:
+                CompletionStepView(
+                    data: viewModel.data,
+                    onComplete: { viewModel.completeRegistration() }
+                )
             }
-            .frame(maxWidth: 450) // Ограничение ширины контента
-            .frame(minHeight: 350)
-            .padding(.horizontal, Theme.Spacing.xl) // Дополнительный отступ для теней
         }
-        .frame(maxHeight: 450)
+        .frame(maxWidth: 400)
     }
 
     // MARK: - Navigation Buttons
@@ -205,7 +204,7 @@ struct RegisterView: View {
                 .disabled(!canProceed(viewModel) || viewModel.isLoading)
             }
         }
-        .frame(width: 340)
+        .frame(maxWidth: 368)
     }
 
     private func nextButtonTitle(for step: RegistrationStep) -> LocalizedStringKey {

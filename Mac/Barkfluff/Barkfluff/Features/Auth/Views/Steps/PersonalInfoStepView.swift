@@ -26,7 +26,7 @@ struct PersonalInfoStepView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(Color.accentColor)
 
-            // Поля ввода в glass-контейнере
+            // Поля ввода в контейнере
             VStack(spacing: Theme.Spacing.md) {
                 // Имя
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -58,13 +58,14 @@ struct PersonalInfoStepView: View {
                     }
                 }
             }
-            .frame(maxWidth: 300)
+            .frame(maxWidth: 320)
         }
         .padding(Theme.Spacing.xl)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.Radius.xl))
-        .padding(Theme.Spacing.md) // Отступ для тени glass
+        .frame(maxWidth: 368)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(Theme.Spacing.md)
         .onAppear {
-            validateFirstName(data.firstName)
+            if !data.firstName.isEmpty { validateFirstName(data.firstName) }
             validateLastName(data.lastName)
         }
     }

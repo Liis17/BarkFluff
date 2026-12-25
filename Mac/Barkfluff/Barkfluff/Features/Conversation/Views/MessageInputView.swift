@@ -90,22 +90,16 @@ struct MessageInputView: View {
 
             // Основная строка ввода
             HStack(alignment: .center, spacing: Theme.Spacing.sm) {
-                // Кнопка прикрепления (скрепка, синяя)
                 // Левый клик - общий пикер, правый - меню с выбором типа
                 Button {
                     openFilePicker()
                 } label: {
                     Image(systemName: "paperclip")
                         .font(.title3)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            Circle()
-                                .fill(Color.accentColor)
-                        )
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
+                .help("conversation.attach.file")
                 .contextMenu {
                     Button {
                         openMediaPicker()
@@ -122,8 +116,8 @@ struct MessageInputView: View {
                     }
                 }
 
-                // Поле ввода текста - Capsule с Liquid Glass + кнопка эмодзи
-                HStack(alignment: .center, spacing: 4) {
+                // Поле ввода и выбор эмодзи и стикеров
+                HStack(alignment: .center, spacing: 12) {
                     TextField("conversation.input.placeholder", text: $text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...6)
@@ -164,10 +158,6 @@ struct MessageInputView: View {
                         }
                     }
                 }
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.sm)
-                .glassEffect(.regular, in: .capsule)
-
                 // Кнопка отправки
                 SendButton(
                     canSend: canSend,
@@ -176,25 +166,10 @@ struct MessageInputView: View {
                     action: onSend
                 )
             }
+            .padding(10)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
             .padding(.horizontal, Theme.Spacing.md)
             .padding(.vertical, Theme.Spacing.sm)
-        }
-        .padding(.top, 30)  // Пространство для градиента
-        .background {
-            // Градиентный fade
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0), location: 0),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.4), location: 0.3),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.7), location: 0.6),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.9), location: 1.0)
-                        ]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
         }
         .animation(.spring(duration: 0.3), value: selectedAttachments.count)
     }

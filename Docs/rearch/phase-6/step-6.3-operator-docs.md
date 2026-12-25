@@ -8,7 +8,7 @@
 
 Что уже есть в репозитории (использовать, а не переписывать):
 
-- `Backend/DOCKER_SETUP.md` — как поднимается стек сервисов; `Backend/PORTS_CONFIGURATION.md`, `docker/backend/sample-backend.env` — порты и переменные.
+- `Docs/settings-setup.md` и `Tools/BarkFluff.Builder/` — bootstrap, сгенерированный Compose и `.env`; `Obsidian/BarkFluffVault/Architecture.md` — порты сервисов.
 - `docker/backend/docker-compose-dev-backend.yml`, `Backend/docker-compose-master.yml` — фактические стеки.
 - `docker/nginx/*.conf` — референсные конфиги, включая `federation.conf` (субдомен `federation.{domain}`, таймауты 3600s) и `barkfluff.single-server.conf` (там же `location = /.well-known/barkfluff` → `federation:7031`), `00-rate-limits.conf` (зоны `federation_s2s`, `federation_wellknown`).
 - `Backend/dev-federation-testbed/README.md` — рабочий пример двух-нодовой конфигурации, генерация self-signed сертов (`certs/make-certs.sh`, печатает SPKI-отпечаток).
@@ -43,7 +43,7 @@
 
 ## Изменение 3 — точки входа
 
-- Ссылка на документ из `README.md` репозитория (раздел про запуск/эксплуатацию) и из `Backend/DOCKER_SETUP.md`.
+- Ссылка на документ из `README.md` репозитория (раздел про запуск/эксплуатацию) и из `Docs/settings-setup.md`.
 - В `Obsidian/BarkFluffVault/Backend/Federation.md` — раздел «Эксплуатация ноды» со ссылкой (vault остаётся картой кода, инструкция живёт в `docs/`).
 
 ## Чего НЕ делать
@@ -57,7 +57,7 @@
 
 1. `docs/operations/federation-node.md` содержит все 11 разделов; каждый упомянутый ключ конфигурации, порт, путь и команда сверены с кодом/конфигами (в отчёте — список того, что сверялось).
 2. Команды в документе (curl к well-known, вычисление SPKI, проверка подписи) синтаксически корректны и кросс-платформенны либо явно помечены платформой.
-3. Ссылки из README и `DOCKER_SETUP.md` проставлены; ни одна ссылка внутри документа не битая.
+3. Ссылки из README и `Docs/settings-setup.md` проставлены; ни одна ссылка внутри документа не битая.
 4. Правки `docker/nginx/*.conf` / `docker-compose-master.yml` (если понадобились) минимальны и не ломают существующий стек — проверить, что dev-стек по-прежнему валиден (`docker compose config` **не** запускать, если это требует Docker; достаточно синтаксической сверки с образцами).
 5. **[делает разработчик]** Сквозная проверка: поднять ноду с нуля на чистом окружении строго по документу, отметить каждый шаг, где пришлось догадываться; найденные пробелы — вернуть в документ.
 6. Obsidian: `Backend/Federation.md` — раздел «Эксплуатация ноды» со ссылкой.

@@ -13,20 +13,20 @@
   <style>
     /* ===== BASE (styles.css) ===== */
     :root {
-      --bg-0: #14070a;
-      --bg-1: #1c0d0a;
-      --bg-2: #241310;
-      --bg-3: #2d1914;
-      --line: rgba(255, 240, 220, 0.08);
-      --line-strong: rgba(255, 240, 220, 0.14);
-      --ink: #fef6ea;
-      --ink-dim: #c9a893;
-      --ink-mute: #8a6a5b;
-      --brand: #ff7a29;
-      --brand-2: #e25a12;
-      --brand-glow: rgba(255, 122, 41, 0.35);
+      --bg-0: #030e25;
+      --bg-1: #041635;
+      --bg-2: #10294a;
+      --bg-3: #193c60;
+      --line: rgba(212, 235, 255, 0.08);
+      --line-strong: rgba(212, 235, 255, 0.14);
+      --ink: #eeffff;
+      --ink-dim: #bed9ed;
+      --ink-mute: #a2bad6;
+      --brand: #58e6ff;
+      --brand-2: #77baff;
+      --brand-glow: rgba(88, 182, 255, 0.35);
       --shadow-card: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
-      --shadow-brand: 0 12px 30px -8px rgba(255, 122, 41, 0.45);
+      --shadow-brand: 0 12px 30px -8px rgba(88, 182, 255, 0.45);
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -35,7 +35,7 @@
     body {
       background: var(--bg-1);
       color: var(--ink);
-      font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       font-feature-settings: "ss01", "cv11";
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
@@ -43,11 +43,9 @@
 
     .bg-mesh {
       position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:
-        radial-gradient(900px 600px at 85% 10%, rgba(255, 122, 41, 0.18), transparent 60%),
-        radial-gradient(700px 500px at 15% 90%, rgba(138, 46, 6, 0.28), transparent 60%),
-        radial-gradient(500px 400px at 50% 50%, rgba(255, 180, 100, 0.05), transparent 70%),
-        linear-gradient(180deg, #1c0d0a 0%, #14070a 100%);
+      background:radial-gradient(ellipse 90% 66% at 50% 117%,#041635 82%,#193c60 98%,#86dfff 99%,transparent 100%),
+      radial-gradient(ellipse 95% 70% at 50% 117%,#2869ca 92%,transparent 100%),
+      linear-gradient(160deg,#041635,#10294a);
     }
     .bg-grain {
       position: fixed; inset: 0; z-index: 1; pointer-events: none;
@@ -57,8 +55,8 @@
     .grid-overlay {
       position: fixed; inset: 0; z-index: 1; pointer-events: none;
       background-image:
-        linear-gradient(to right, rgba(255,240,220,0.025) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255,240,220,0.025) 1px, transparent 1px);
+        linear-gradient(to right, rgba(212,235,255,0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(212,235,255,0.025) 1px, transparent 1px);
       background-size: 80px 80px;
       mask-image: radial-gradient(1000px 700px at 50% 40%, #000 30%, transparent 80%);
       -webkit-mask-image: radial-gradient(1000px 700px at 50% 40%, #000 30%, transparent 80%);
@@ -76,7 +74,7 @@
     }
     .paw svg {
       width: 100%; height: 100%;
-      fill: rgba(255, 122, 41, 0.20);
+      fill: rgba(88, 182, 255, 0.20);
     }
 
     .btn {
@@ -89,16 +87,16 @@
     .btn svg { width: 16px; height: 16px; }
     .btn:active { transform: translateY(1px); }
     .btn-primary {
-      background: linear-gradient(180deg, #ff8a3c 0%, #e65c12 100%);
+      background: linear-gradient(180deg, #3673e0 0%, #273ccb 100%);
       color: #fff;
       box-shadow: var(--shadow-brand), inset 0 1px 0 rgba(255,255,255,0.25);
     }
     .btn-primary:hover {
-      box-shadow: 0 16px 40px -8px rgba(255,122,41,0.6), inset 0 1px 0 rgba(255,255,255,0.3);
+      box-shadow: 0 16px 40px -8px rgba(88,182,255,0.6), inset 0 1px 0 rgba(255,255,255,0.3);
       transform: translateY(-1px);
     }
-    .btn-ghost { background: rgba(255,240,220,0.04); border-color: var(--line-strong); color: var(--ink); }
-    .btn-ghost:hover { background: rgba(255,240,220,0.08); border-color: rgba(255,240,220,0.22); }
+    .btn-ghost { background: rgba(212,235,255,0.04); border-color: var(--line-strong); color: var(--ink); }
+    .btn-ghost:hover { background: rgba(212,235,255,0.08); border-color: rgba(212,235,255,0.22); }
 
     .page {
       position: relative; z-index: 3; min-height: 100vh;
@@ -125,13 +123,13 @@
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
       border-radius: 8px; transition: background 0.15s, color 0.15s;
     }
-    .profile-nav-link:hover { color: var(--ink-dim); background: rgba(255,240,220,0.04); }
+    .profile-nav-link:hover { color: var(--ink-dim); background: rgba(212,235,255,0.04); }
     .profile-nav-link svg { width: 12px; height: 12px; fill: currentColor; }
 
     .profile-card {
       width: 100%; max-width: 440px;
       border-radius: 28px; border: 1px solid var(--line);
-      background: linear-gradient(180deg, rgba(50,28,22,0.72), rgba(22,11,9,0.78));
+      background: linear-gradient(180deg, rgba(16,41,74,0.72), rgba(4,22,53,0.78));
       backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
       box-shadow: var(--shadow-card); overflow: hidden; position: relative;
       animation: cardIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -151,7 +149,7 @@
     }
     .pc-spinner {
       width: 48px; height: 48px; border-radius: 50%;
-      border: 3px solid rgba(255,122,41,0.15); border-top-color: var(--brand);
+      border: 3px solid rgba(88,182,255,0.15); border-top-color: var(--brand);
       animation: spin 0.9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -161,7 +159,7 @@
     .pc-cover {
       height: 116px; position: relative; overflow: hidden; border-bottom: 1px solid var(--line);
       background:
-        radial-gradient(400px 200px at 50% 120%, rgba(255,122,41,0.45), transparent 70%),
+        radial-gradient(400px 200px at 50% 120%, rgba(88,182,255,0.45), transparent 70%),
         linear-gradient(135deg, #3a1a11 0%, #1a0a07 100%);
     }
     .pc-cover-poster {
@@ -187,19 +185,19 @@
     .pc-avatar-wrap { margin-top: -52px; width: 112px; height: 112px; position: relative; margin-bottom: 14px; }
     .pc-avatar-ring {
       position: absolute; inset: -5px; border-radius: 50%;
-      background: conic-gradient(from 90deg, #ff8a3c, #e25a12, #ffb47a, #ff8a3c);
+      background: conic-gradient(from 90deg, #3673e0, #77baff, #58e6ff, #3673e0);
       padding: 3px;
       -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0.9;
     }
     .pc-avatar {
       width: 112px; height: 112px; border-radius: 50%; object-fit: cover;
-      background: #2a1208; border: 4px solid var(--bg-2);
+      background: #041635; border: 4px solid var(--bg-2);
       box-shadow: 0 8px 20px -4px rgba(0,0,0,0.5); position: relative; z-index: 1;
     }
 
     .pc-fullname { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); text-align: center; line-height: 1.15; }
-    .pc-username { font-size: 14px; font-weight: 600; color: #ffb47a; font-family: 'JetBrains Mono', monospace; }
+    .pc-username { font-size: 14px; font-weight: 600; color: #58e6ff; font-family: 'JetBrains Mono', monospace; }
     .pc-bio { font-size: 14px; line-height: 1.55; color: var(--ink-dim); text-align: center; margin: 16px 0 4px; max-width: 340px; }
 
     /* Divider */
@@ -215,25 +213,25 @@
       width: 100%; padding: 15px 20px; font-size: 14px; border-radius: 14px;
       display: inline-flex; align-items: center; justify-content: center; gap: 10px;
       cursor: pointer; font-weight: 700; border: none; color: #fff;
-      background: linear-gradient(180deg, #ff8a3c 0%, #e65c12 100%);
+      background: linear-gradient(180deg, #3673e0 0%, #273ccb 100%);
       box-shadow: var(--shadow-brand), inset 0 1px 0 rgba(255,255,255,0.22);
       transition: transform 0.15s, box-shadow 0.2s; font-family: inherit;
     }
     .pc-open-btn:hover {
       transform: translateY(-1px);
-      box-shadow: 0 16px 40px -8px rgba(255,122,41,0.65), inset 0 1px 0 rgba(255,255,255,0.3);
+      box-shadow: 0 16px 40px -8px rgba(88,182,255,0.65), inset 0 1px 0 rgba(255,255,255,0.3);
     }
     .pc-open-btn svg { width: 17px; height: 17px; fill: currentColor; }
 
     /* Opening indicator */
     .pc-opening {
       display: flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 12px 16px; background: rgba(255,122,41,0.08); border: 1px solid rgba(255,122,41,0.2);
-      border-radius: 12px; font-size: 12px; color: #ffb47a; font-weight: 500;
+      padding: 12px 16px; background: rgba(88,182,255,0.08); border: 1px solid rgba(88,182,255,0.2);
+      border-radius: 12px; font-size: 12px; color: #58e6ff; font-weight: 500;
     }
     .pc-opening .dots { display: inline-flex; gap: 3px; }
     .pc-opening .dots span {
-      width: 5px; height: 5px; border-radius: 50%; background: #ffb47a;
+      width: 5px; height: 5px; border-radius: 50%; background: #58e6ff;
       animation: bounce 1.2s infinite ease-in-out;
     }
     .pc-opening .dots span:nth-child(2) { animation-delay: 0.15s; }
@@ -264,8 +262,8 @@
     }
     .pc-404-glyph {
       width: 88px; height: 88px; border-radius: 24px;
-      background: rgba(255,122,41,0.08); border: 1px solid rgba(255,122,41,0.2);
-      display: grid; place-items: center; margin-bottom: 10px; color: #ffb47a;
+      background: rgba(88,182,255,0.08); border: 1px solid rgba(88,182,255,0.2);
+      display: grid; place-items: center; margin-bottom: 10px; color: #58e6ff;
     }
     .pc-404-glyph svg { width: 40px; height: 40px; fill: currentColor; }
     .pc-404-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
@@ -278,11 +276,11 @@
     .pc-web-btn {
       width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
       padding: 15px 20px; font-size: 14px; font-weight: 600; border-radius: 14px;
-      border: 1px solid var(--line-strong); background: rgba(255,240,220,0.04);
+      border: 1px solid var(--line-strong); background: rgba(212,235,255,0.04);
       color: var(--ink); text-decoration: none; font-family: inherit; cursor: pointer;
       transition: background 0.2s, border-color 0.2s, transform 0.15s;
     }
-    .pc-web-btn:hover { background: rgba(255,240,220,0.08); border-color: rgba(255,240,220,0.22); }
+    .pc-web-btn:hover { background: rgba(212,235,255,0.08); border-color: rgba(212,235,255,0.22); }
     .pc-web-btn:active { transform: translateY(1px); }
     .pc-web-btn svg { width: 17px; height: 17px; fill: currentColor; }
 
@@ -650,7 +648,7 @@
   })();
   </script>
 
-  <script src="/assets/cookie-notice.js" defer></script>
+  <script src="/assets/cookie-notice.js?v=4c885de0aed3" defer></script>
 
 </body>
 </html>

@@ -97,7 +97,7 @@ public sealed class NginxAndTemplateGuardTests
     public void ComposeEnvironmentMountsAndDependenciesTrackNightlyWithDocumentedDifferences()
     {
         var root = BuilderTestSupport.FindRepositoryRoot();
-        var baseline = File.ReadAllText(Path.Combine(root, "Docker", "nightly", "barkfluff", "docker-compose.yml"));
+        var baseline = File.ReadAllText(Path.Combine(root, "Tests", "DeploymentFixtures", "nightly", "barkfluff", "docker-compose.yml"));
         var model = BuilderTestSupport.ValidModel();
         model.IncludeSeq = true;
         model.IncludeMinio = true;
@@ -121,19 +121,30 @@ public sealed class NginxAndTemplateGuardTests
                 // Stage 1 removed AdminPanel JWT overrides; Settings owns those JWTs. Seq can now be disabled.
                 expectedEnvironment.ExceptWith(new[] { "UsersService__Token", "FilesService__Token", "MessagesService__Token", "IdentityService__Token", "BotsService__Token" });
                 expectedEnvironment.Add("Seq__Enabled");
-                // Builder enables Deploy:ZeroDowntime (плавное обновление) only for Docker DNS nginx modes; this model uses None.
-                // The DnsSettleSeconds baseline of 10 s is nightly-specific, Builder keeps the default.
-                expectedEnvironment.ExceptWith(new[] { "Deploy__ZeroDowntime", "Deploy__DnsSettleSeconds" });
             }
             Assert.True(expectedEnvironment.SetEquals(actualEnvironment), $"Environment key drift: {service}. Expected [{string.Join(", ", expectedEnvironment)}], got [{string.Join(", ", actualEnvironment)}].");
 
             // New optional MinIO, nginx, Lognara and setup-only services have no nightly main-stack baseline.
-            Assert.True(BuilderTestSupport.SectionItems(baselineBlock, "volumes").SetEquals(BuilderTestSupport.SectionItems(generatedBlock, "volumes")), $"Mount drift: {service}");
+            var expectedVolumes = BuilderTestSupport.SectionItems(baselineBlock, "volumes");
+            Assert.True(expectedVolumes.SetEquals(BuilderTestSupport.SectionItems(generatedBlock, "volumes")), $"Mount drift: {service}");
             Assert.True(BuilderTestSupport.DependencyItems(baselineBlock).SetEquals(BuilderTestSupport.DependencyItems(generatedBlock)), $"depends_on drift: {service}");
         }
 
+        var baselineAdmin = BuilderTestSupport.Block(baseline, "admin-panel");
+        Assert.DoesNotContain("user: root", baselineAdmin);
+        Assert.DoesNotContain("/var/run/docker.sock", baselineAdmin);
+        Assert.DoesNotContain("docker-compose.yml:/docker-compose.yml", baselineAdmin);
+        Assert.DoesNotContain("./.env:/.env", baselineAdmin);
+        Assert.DoesNotContain("Deploy__ZeroDowntime", baselineAdmin);
+        Assert.DoesNotContain("Deploy__DnsSettleSeconds", baselineAdmin);
+
         Assert.Contains("Seq__Enabled: \"true\"", BuilderTestSupport.Block(generated, "admin-panel"));
         Assert.DoesNotContain("UsersService__Token", BuilderTestSupport.Block(generated, "admin-panel"));
+        Assert.Contains("./admindata:/app/db", BuilderTestSupport.Block(generated, "admin-panel"));
+        Assert.DoesNotContain("/var/run/docker.sock", BuilderTestSupport.Block(generated, "admin-panel"));
+        Assert.DoesNotContain("docker-compose.yml:/docker-compose.yml", BuilderTestSupport.Block(generated, "admin-panel"));
+        Assert.DoesNotContain("./.env:/.env", BuilderTestSupport.Block(generated, "admin-panel"));
+        Assert.DoesNotContain("user: root", BuilderTestSupport.Block(generated, "admin-panel"));
 
         // Unlike nightly's wildcard bindings, Builder exposes these optional host ports on loopback only.
         Assert.Contains("127.0.0.1:${POSTGRES_HOST_PORT}:5432", BuilderTestSupport.Block(generated, "postgres"));
@@ -169,7 +180,7 @@ public sealed class NginxAndTemplateGuardTests
     public void SetupComposeTracksNightlyWithExplicitBootstrapAndBuilderAdditions()
     {
         var root = BuilderTestSupport.FindRepositoryRoot();
-        var baseline = File.ReadAllText(Path.Combine(root, "Docker", "nightly", "barkfluff", "docker-compose.setup.yml"));
+        var baseline = File.ReadAllText(Path.Combine(root, "Tests", "DeploymentFixtures", "nightly", "barkfluff", "docker-compose.setup.yml"));
         var model = BuilderTestSupport.ValidModel();
         model.IncludeSeq = true;
         model.NginxMode = NginxMode.Compose;

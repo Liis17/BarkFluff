@@ -4245,6 +4245,7 @@
         }
 
         .session-item.current { background: rgba(140, 53, 28, 0.04); }
+        .session-icon { font-size: 24px; color: var(--text-sub); }
         .session-info { flex: 1; min-width: 0; }
 
         .session-name {

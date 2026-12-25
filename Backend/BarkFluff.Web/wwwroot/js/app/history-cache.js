@@ -259,8 +259,8 @@
                 });
             });
         }
-        async function findPosition(id, type, messageId) {
-            var record = await load(id, type);
+        async function findPosition(id, type, messageId, snapshot) {
+            var record = snapshot || (await load(id, type));
             var key = chatKey(id, type);
             var gen = generation(key);
             var result = await serialize(function () {

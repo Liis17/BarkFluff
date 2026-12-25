@@ -37,9 +37,12 @@ public static class BuilderNextStepsGenerator
         b.AppendLine();
         b.AppendLine("   ```sh");
         b.AppendLine("   docker compose -f docker-compose.setup.yml down");
-        b.AppendLine($"   docker compose up -d --remove-orphans{build}");
+        b.AppendLine("   bash ./update-all.sh");
         b.AppendLine("   ```");
+        if (model.IncludeLognara)
+            b.AppendLine("   The script pulls published images and rebuilds infrastructure with fresh base images and the latest verified Lognara agent.");
         b.AppendLine();
+        b.AppendLine("Before the first main-stack start, ensure `admindata/` is writable by UID 1654, the non-root AdminPanel container user.");
         b.AppendLine("Setup, PostgreSQL, Seq and MinIO host ports bind only to `127.0.0.1`. To reach them remotely, forward the selected `.env` ports through SSH, for example `ssh -L 7032:127.0.0.1:7032 user@host`; replace the port with `SETUP_HOST_PORT`, `POSTGRES_HOST_PORT`, `SEQ_HOST_PORT`, `MINIO_API_HOST_PORT` or `MINIO_CONSOLE_HOST_PORT`.");
         b.AppendLine();
 

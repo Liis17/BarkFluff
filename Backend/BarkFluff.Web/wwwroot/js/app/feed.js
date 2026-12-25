@@ -484,11 +484,10 @@
         )
             return false;
         if (previous.senderId !== current.senderId || !previous.sentAt || !current.sentAt) return false;
-        return (
-            current.sentAt >= previous.sentAt &&
-            current.sentAt - previous.sentAt <= 5 * 60 * 1000 &&
-            u.formatDate(previous.sentAt) === u.formatDate(current.sentAt)
-        );
+        if (current.sentAt < previous.sentAt || current.sentAt - previous.sentAt > 5 * 60 * 1000) return false;
+        var a = new Date(previous.sentAt);
+        var b = new Date(current.sentAt);
+        return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     }
 
     function buildMessageOptions(msg, index) {

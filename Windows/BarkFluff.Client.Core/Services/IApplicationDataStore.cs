@@ -4,6 +4,8 @@ namespace BarkFluff.Client.Core.Services;
 
 public interface IApplicationDataStore
 {
+    Guid DeviceId { get; }
+
     Task InitializeAsync(CancellationToken cancellationToken = default);
 
     Task<bool> HasSeenWelcomeAsync(CancellationToken cancellationToken = default);

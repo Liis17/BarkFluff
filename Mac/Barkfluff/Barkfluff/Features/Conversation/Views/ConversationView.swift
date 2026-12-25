@@ -12,15 +12,6 @@ import BFNetworking
 import BFCalls
 import UniformTypeIdentifiers
 
-// MARK: - PreferenceKeys для измерения высот оверлеев
-
-struct HeaderHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 struct InputHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -36,7 +27,6 @@ struct ConversationView: View {
     @State private var viewModel: ConversationViewModel?
     @State private var messageText = ""
     @State private var scrollPosition = ScrollPositionManager()
-    @State private var headerHeight: CGFloat = 0
     @State private var inputHeight: CGFloat = 0
 
     // MARK: - Attachment States
@@ -71,20 +61,7 @@ struct ConversationView: View {
                 MessagesListPlaceholderView()
             }
 
-            // Слой 2: Плавающий заголовок сверху
             VStack(spacing: 0) {
-                ConversationHeaderView(
-                    chat: chat,
-                    onlineStatus: viewModel?.otherUserOnlineStatus ?? .unknown
-                )
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: HeaderHeightKey.self,
-                            value: geo.size.height
-                        )
-                    }
-                )
                 if let viewModel, viewModel.isRefreshing && !viewModel.messages.isEmpty {
                     RefreshingIndicatorView()
                         .transition(.opacity)
@@ -192,20 +169,13 @@ struct ConversationView: View {
                 }
             }
         }
-        // Карточный стиль: square top (уходит под toolbar — закругление
-        // там не видно), rounded bottom + боковой/нижний padding.
-        .clipShape(UnevenRoundedRectangle(
-            topLeadingRadius: 0,
-            bottomLeadingRadius: Theme.Radius.lg,
-            bottomTrailingRadius: Theme.Radius.lg,
-            topTrailingRadius: 0,
-            style: .continuous
-        ))
-        .padding(.horizontal, Theme.Spacing.xs)
-        .padding(.bottom, Theme.Spacing.xs)
-        .ignoresSafeArea(edges: .top)
-        .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                ConversationHeaderView(
+                    chat: chat,
+                    onlineStatus: viewModel?.otherUserOnlineStatus ?? .unknown
+                )
+            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { startCall(.audio) } label: {
                     Image(systemName: "phone.fill")
@@ -219,7 +189,6 @@ struct ConversationView: View {
         }
         .animation(.spring(duration: 0.25), value: viewModel?.pendingReply?.id)
         .animation(.spring(duration: 0.25), value: viewModel?.editingMessage?.id)
-        .onPreferenceChange(HeaderHeightKey.self) { headerHeight = $0 }
         .onPreferenceChange(InputHeightKey.self) { inputHeight = $0 }
         // Обработка нажатия на медиа-вложение
         .onReceive(NotificationCenter.default.publisher(for: .attachmentTapped)) { notification in
@@ -456,7 +425,6 @@ struct ConversationView: View {
                 currentUserID: viewModel.currentUserID,
                 isGroupChat: chat.isGroupChat,
                 isLoadingMore: viewModel.isLoadingMore,
-                headerHeight: headerHeight,
                 inputHeight: inputHeight,
                 firstUnreadMessageID: viewModel.firstUnreadMessageID,
                 onLoadMore: {

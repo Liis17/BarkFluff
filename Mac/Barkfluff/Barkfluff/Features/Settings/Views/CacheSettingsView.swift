@@ -71,7 +71,6 @@ struct CacheSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
         .task {
             viewModel.dependencyContainer = container
             await viewModel.refreshStats()

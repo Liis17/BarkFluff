@@ -50,10 +50,11 @@ struct CallOverlayView: View {
             CallMinimizedBar(controller: controller) { minimized = false }
         } else {
             CallScreenView(controller: controller, onMinimize: { minimized = true })
-                .frame(width: 540, height: 640)
+                .frame(maxWidth: 540, maxHeight: 640)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.1)))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
                 .shadow(radius: 24)
+                .padding(16)
         }
     }
 

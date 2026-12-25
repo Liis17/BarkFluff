@@ -430,7 +430,7 @@
                     '"><span class="dot"></span>' + escapeHtml(c.name) + '</span>')
                 .join('');
             const foot = [
-                svc.dockerState ? 'Docker: ' + escapeHtml(svc.dockerState) : null,
+                svc.composeState ? 'Compose: ' + escapeHtml(svc.composeState) : null,
                 svc.probeLatencyMs != null ? 'отклик ' + svc.probeLatencyMs + ' мс' : null,
                 svc.lastSeenUtc ? 'лог: ' + formatTime(svc.lastSeenUtc) : null
             ].filter(Boolean).join(' · ');

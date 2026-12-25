@@ -3,10 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+let language = 'ru';
 function loadUtils() {
     const BF = {
         i18n: {
-            current: function () { return 'ru'; },
+            current: function () { return language; },
             t: function (key) { return key; },
             tp: function (key) { return key; }
         },
@@ -40,5 +41,13 @@ for (const days of [2, 6]) {
 }
 assert.match(utils.formatChatListTime(daysAgo(7, 12)), /^\d{2}\.\d{2}\.\d{2}$/);
 assert.match(utils.formatChatListTime(daysAgo(400, 12)), /^\d{2}\.\d{2}\.\d{2}$/);
+
+const old = new Date(2020, 0, 3, 17, 5);
+for (language of ['ru', 'en', 'es', 'de', 'zh-Hans', 'ru']) {
+    assert.equal(utils.formatTime(old.getTime()), old.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' }));
+    assert.equal(utils.formatDate(old.getTime()), old.toLocaleDateString(language, { day: 'numeric', month: 'long', year: 'numeric' }));
+}
+assert.equal(utils.formatTime('invalid'), 'Invalid Date');
+assert.equal(utils.formatDate('invalid'), 'Invalid Date');
 
 console.log('PASS: chat list time is short: time, yesterday, weekday, dd.mm.yy');

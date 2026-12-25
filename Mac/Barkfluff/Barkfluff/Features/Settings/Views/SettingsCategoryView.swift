@@ -13,6 +13,14 @@ struct SettingsCategoryView: View {
     let category: SettingsCategory
 
     var body: some View {
+        content
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .navigationTitle(category.title)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch category {
         case .editProfile:
             ProfileEditView(

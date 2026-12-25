@@ -187,6 +187,10 @@
     <x:String x:Key="Messenger_SearchReset">Reset filters</x:String>
     <x:String x:Key="Messenger_Reconnecting">Reconnecting…</x:String>
     <x:String x:Key="Messenger_Send">Send</x:String>
+    <x:String x:Key="Messenger_Compose">Write a message</x:String>
+    <x:String x:Key="Messenger_PinChat">Pin chat</x:String>
+    <x:String x:Key="Messenger_UnpinChat">Unpin chat</x:String>
+    <x:String x:Key="Messenger_PinChatFailed">Could not change the pin. You can pin up to 10 chats.</x:String>
     <x:String x:Key="Messenger_Empty">Select a chat to start messaging</x:String>
     <x:String x:Key="Messenger_StatusOffline">Offline</x:String>
     <x:String x:Key="Messenger_StatusOnline">Online</x:String>

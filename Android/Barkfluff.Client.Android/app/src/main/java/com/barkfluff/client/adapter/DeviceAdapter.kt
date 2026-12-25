@@ -105,6 +105,40 @@ class DeviceAdapter(
         }
 
         /**
+         * Иконки конкретных моделей из пака `Icons/device-*.svg`. Ищутся в имени устройства
+         * (originalName + customName): Android присылает "$MANUFACTURER $MODEL", поэтому
+         * для Samsung, OnePlus и Nothing указаны коды моделей. Порядок важен: первое совпадение.
+         * Те же правила продублированы в веб-клиенте (wwwroot/js/app/device.js, iconFor).
+         */
+        private val MODEL_ICONS: List<Pair<List<String>, Int>> = listOf(
+            listOf("pixel 9 pro xl") to R.drawable.icon_device_pixel_9_pro_xl,
+            listOf("pixel 10") to R.drawable.icon_device_pixel_10,
+            listOf("pixel 8") to R.drawable.icon_device_pixel_8,
+            listOf("pixel 2 xl") to R.drawable.icon_device_pixel_2_xl,
+            listOf("sm-s938", "galaxy s25 ultra") to R.drawable.icon_device_galaxy_s25_ultra,
+            listOf("sm-a566", "galaxy a56") to R.drawable.icon_device_galaxy_a56,
+            listOf("sm-f966", "fold7", "fold 7") to R.drawable.icon_device_galaxy_z_fold7,
+            listOf("sm-f766", "flip7", "flip 7") to R.drawable.icon_device_galaxy_z_flip7,
+            listOf("sm-x820", "sm-x826", "sm-x828", "tab s10+", "tab s10 plus") to R.drawable.icon_device_galaxy_tab_s10_plus,
+            listOf("redmi note 14 pro") to R.drawable.icon_device_redmi_note_14_pro_5g,
+            listOf("xiaomi 15 ultra") to R.drawable.icon_device_xiaomi_15_ultra,
+            listOf("oneplus 13", "cph2653", "cph2655", "pjz110") to R.drawable.icon_device_oneplus_13,
+            listOf("nothing a059", "phone (3a)", "phone 3a") to R.drawable.icon_device_nothing_phone_3a,
+            listOf("iphone 17 pro") to R.drawable.icon_device_iphone_17_pro,
+            listOf("iphone air") to R.drawable.icon_device_iphone_air,
+            listOf("iphone 16") to R.drawable.icon_device_iphone_16,
+            listOf("iphone 15 pro") to R.drawable.icon_device_iphone_15_pro,
+            listOf("iphone 13") to R.drawable.icon_device_iphone_13,
+            listOf("iphone se") to R.drawable.icon_device_iphone_se_3,
+            listOf("ipad") to R.drawable.icon_device_ipad_a16,
+            listOf("macbook pro") to R.drawable.icon_device_macbook_pro,
+            listOf("macbook air") to R.drawable.icon_device_macbook_air,
+            listOf("imac") to R.drawable.icon_device_imac,
+            listOf("mac mini", "macmini") to R.drawable.icon_device_mac_mini,
+            listOf("mac studio") to R.drawable.icon_device_mac_studio,
+        )
+
+        /**
          * Возвращает ID ресурса иконки в зависимости от типа устройства.
          * Доступен извне для использования в DevicesActivity (текущее устройство).
          */
@@ -115,37 +149,54 @@ class DeviceAdapter(
             val appName = session.appName.lowercase()
             val combinedName = "$originalName $customName"
 
+            // Веб-клиент присылает имя браузера вместо имени устройства.
+            if (appName.contains("web")) return getBrowserIcon(originalName)
+
+            MODEL_ICONS.firstOrNull { (keys, _) -> keys.any { combinedName.contains(it) } }
+                ?.let { return it.second }
+
             return when {
                 // Steam Deck
-                combinedName.contains("steam deck") || combinedName.contains("steamdeck") -> R.drawable.icon_default_steam_deck
-                os.contains("steamos") || os.contains("steam os") -> R.drawable.icon_default_steam_deck
+                combinedName.contains("steam deck") || combinedName.contains("steamdeck") -> R.drawable.icon_device_steam_deck
+                os.contains("steamos") || os.contains("steam os") -> R.drawable.icon_device_steam_deck
 
                 // VR-гарнитура
                 isVrDevice(os, combinedName) -> R.drawable.icon_default_vr_headset
 
-                // Google Pixel
+                // Прочие модели семейств без своей иконки в паке
                 originalName.contains("pixel") -> R.drawable.icon_default_pixel
-
-                // Samsung Galaxy Ultra
                 isSamsungUltra(originalName) -> R.drawable.icon_default_samsung_ultra
-
-                // iPhone
                 originalName.contains("iphone") -> R.drawable.icon_default_iphone
 
                 // Tablet / iPad
-                os.contains("ipad") || os.contains("tablet") -> R.drawable.icon_default_tablet
-                combinedName.contains("tablet") || combinedName.contains("ipad") || combinedName.contains("планшет") -> R.drawable.icon_default_tablet
+                os.contains("ipad") -> R.drawable.icon_device_ipad_a16
+                os.contains("tablet") -> R.drawable.icon_default_tablet
+                combinedName.contains("tablet") || combinedName.contains("планшет") -> R.drawable.icon_default_tablet
 
-                // Web-клиент
-                appName.contains("web") -> R.drawable.icon_web
+                // Mac без распознанной модели
+                os.contains("macos") || os.contains("mac os") || combinedName.contains("macbook") -> R.drawable.icon_default_macbook
 
-                // Desktop / PC (ноутбук)
-                isDesktop(os, combinedName) -> R.drawable.icon_default_laptop
+                // Desktop / PC: ноутбук по имени (Windows по умолчанию называет его LAPTOP-XXXX)
+                isDesktop(os, combinedName) && isLaptop(combinedName) -> R.drawable.icon_device_windows_laptop
+                isDesktop(os, combinedName) -> R.drawable.icon_device_desktop
 
                 // Smartphone (по умолчанию)
                 else -> R.drawable.icon_default_phone
             }
         }
+
+        private fun getBrowserIcon(name: String): Int = when {
+            name.contains("firefox") -> R.drawable.icon_device_browser_firefox
+            name.contains("edge") -> R.drawable.icon_device_browser_edge
+            name.contains("opera") -> R.drawable.icon_device_browser_opera
+            name.contains("brave") -> R.drawable.icon_device_browser_brave
+            name.contains("chrome") -> R.drawable.icon_device_browser_chrome
+            name.contains("safari") -> R.drawable.icon_device_browser_safari
+            else -> R.drawable.icon_device_browser_generic
+        }
+
+        private fun isLaptop(name: String): Boolean =
+            name.contains("laptop") || name.contains("notebook") || name.contains("ноутбук")
 
         private fun isVrDevice(os: String, name: String): Boolean {
             val vrKeywords = listOf("quest", "oculus", "pico", "vive", "valve index", "vision pro")

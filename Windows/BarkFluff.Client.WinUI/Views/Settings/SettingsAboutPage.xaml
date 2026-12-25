@@ -4,10 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:BarkFluff.Client.WinUI.Views.Controls"
     xmlns:models="using:BarkFluff.Client.Core.ViewModels.Settings">
-    <ScrollViewer>
-        <StackPanel Margin="32,24,32,40"
-                    MaxWidth="720"
-                    HorizontalAlignment="Left">
+    <ScrollViewer MaxWidth="768" HorizontalContentAlignment="Stretch">
+        <StackPanel Style="{StaticResource SettingsPageBody}">
             <TextBlock Margin="0,0,0,20"
                        Style="{StaticResource OnboardingTitle}"
                        Text="{StaticResource Settings_About_Title}" />

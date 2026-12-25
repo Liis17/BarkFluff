@@ -1,90 +1,44 @@
-//
-//  ConversationHeaderView.swift
-//  Barkfluff
-//
-//  Заголовок чата в стиле iMessage - аватарка по центру, имя под ней
-//  Плавает над сообщениями с градиентным blur-эффектом
-//
-
 import SwiftUI
 import BFCore
 
-/// Заголовок чата - центрированный, плавает над сообщениями с градиентным blur
 struct ConversationHeaderView: View {
     let chat: Chat
     var onlineStatus: OnlineStatus = .unknown
 
     @Environment(AppCoordinator.self) private var coordinator
-    @Environment(DependencyContainer.self) private var container
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.xxs) {
-            // Аватарка по центру — тоже кликабельная
-            Button {
-                coordinator.toggleProfilePanel(for: chat)
-            } label: {
+        Button {
+            coordinator.toggleProfilePanel(for: chat)
+        } label: {
+            HStack(spacing: 10) {
                 AvatarView(
                     imageURL: chat.pictureURL,
                     initials: chat.avatarInitials,
-                    size: 52,
+                    size: 32,
                     isOnline: onlineStatus.isOnline,
                     showOnlineIndicator: !chat.isGroupChat
                 )
-            }
-            .buttonStyle(.plain)
-
-            // Имя под аватаркой со стрелкой
-            Button {
-                coordinator.toggleProfilePanel(for: chat)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(chat.title)
-                        .font(.headline)
-                        .lineLimit(1)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .fontWeight(.semibold)
-                        .rotationEffect(coordinator.showProfilePanel ? .degrees(90) : .degrees(0))
-                        .animation(.easeInOut(duration: 0.2), value: coordinator.showProfilePanel)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(chat.title).font(.headline)
+                    if chat.isGroupChat {
+                        Text("conversation.header.group_members \(chat.members.count)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if case .unknown = onlineStatus {
+                        EmptyView()
+                    } else {
+                        OnlineStatusText(status: onlineStatus)
+                    }
                 }
-                .foregroundStyle(.primary)
-            }
-            .buttonStyle(.plain)
-
-            // Подзаголовок: статус или информация о группе
-            if chat.isGroupChat {
-                Text("conversation.header.group_members \(chat.members.count)")
-                    .font(.caption2)
+                .lineLimit(1)
+                Image(systemName: coordinator.showProfilePanel ? "chevron.down" : "chevron.right")
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } else {
-                // Для DM показываем статус вместо username
-                if case .unknown = onlineStatus {
-                    EmptyView()
-                } else {
-                    OnlineStatusText(status: onlineStatus)
-                }
             }
+            .frame(maxWidth: 280)
+            .contentShape(Rectangle())
         }
-        .padding(.top, 8)
-        .padding(.bottom, 40)
-        .frame(maxWidth: .infinity)
-        .background {
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.85), location: 0),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.7), location: 0.3),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0.4), location: 0.6),
-                            .init(color: Color(nsColor: .windowBackgroundColor).opacity(0), location: 1.0)
-                        ]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-        }
+        .buttonStyle(.plain)
     }
 }
 

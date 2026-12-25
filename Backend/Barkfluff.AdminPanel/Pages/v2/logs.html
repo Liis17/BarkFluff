@@ -265,7 +265,7 @@
             </div>
             <div id="exportDone" style="display:none;text-align:center;padding:16px;">
                 <span class="bf-icon size-48" style="--bf-icon-url:url(/assets/icons/check-circle.svg);color:var(--md-success);" aria-hidden="true"></span>
-                <p style="margin-top:8px;">Архив скачан. Рекомендуется перезапустить панель.</p>
+                <p style="margin-top:8px;">Архив скачан.</p>
             </div>
             <div id="exportError" style="display:none;text-align:center;padding:16px;">
                 <span class="bf-icon size-48" style="--bf-icon-url:url(/assets/icons/error.svg);color:var(--md-error);" aria-hidden="true"></span>
@@ -274,9 +274,6 @@
         </div>
         <div class="md-dialog-actions" id="exportActions">
             <button class="md-btn md-btn-text" onclick="closeExportModal()">Закрыть</button>
-            <button id="exportRestartBtn" class="md-btn md-btn-filled md-btn-square-press" data-perm="docker.deploy" style="display:none;" onclick="restartAfterExport()">
-                <span class="bf-icon size-18" style="--bf-icon-url:url(/assets/icons/restart.svg);" aria-hidden="true"></span> Перезапустить
-            </button>
         </div>
     </div>
 </div>
@@ -801,8 +798,6 @@
         const running = name === 'running';
         document.getElementById('exportCloseBtn').style.display = running ? 'none' : '';
         document.getElementById('exportActions').style.display = running ? 'none' : '';
-        const canDeploy = window.BF && BF.can('docker.deploy');
-        document.getElementById('exportRestartBtn').style.display = name === 'done' && canDeploy ? '' : 'none';
     }
     window.openExportModal = () => { showExportState('choice'); document.getElementById('exportScrim').classList.add('open'); };
     window.closeExportModal = () => {
@@ -842,15 +837,6 @@
         } catch (e) { if (exportTimer) { clearInterval(exportTimer); exportTimer = null; } showExportError(e.message); }
     }
     function showExportError(msg) { document.getElementById('exportErrorText').textContent = msg; showExportState('error'); }
-    window.restartAfterExport = async function () {
-        if (window.BF && !BF.can('docker.deploy')) return;
-        try {
-            await BF.request('/api/docker/containers/admin-panel/restart-own', { method:'POST', errorToast: false });
-            window.location.href = '/restarting';
-        }
-        catch (e) { showExportError(e.message); }
-    };
-
     // ---- Очистка (асинхронный job) ----
     let clearJobId = null, clearTimer = null;
     function showClearState(name) {

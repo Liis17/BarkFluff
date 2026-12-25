@@ -6,12 +6,17 @@ using Microsoft.Extensions.Caching.Memory;
 
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Barkfluff.AdminPanel.Services;
 
 public class RemoteDockerService
 {
-    private static readonly TimeSpan ContainersCacheTtl = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ServicesCacheTtl = TimeSpan.FromSeconds(10);
+    private static readonly Regex FingerprintPattern = new(@"\ASHA256:[A-Za-z0-9+/]{43}\z");
+    private static readonly Regex ProjectNamePattern = new("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.Compiled);
+    private static readonly Regex ServiceNamePattern = new("^[a-zA-Z0-9][a-zA-Z0-9_-]*$", RegexOptions.Compiled);
+    private const string ComposePsMarker = "__BARKFLUFF_COMPOSE_PS__";
 
     private readonly RemoteDockerDbContext _db;
     private readonly IRemoteSshClient _sshClient;
@@ -19,7 +24,8 @@ public class RemoteDockerService
     private readonly ILogger<RemoteDockerService> _logger;
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _serverLocks = new();
 
-    public RemoteDockerService(RemoteDockerDbContext db, IRemoteSshClient sshClient, IMemoryCache cache, ILogger<RemoteDockerService> logger)
+    public RemoteDockerService(RemoteDockerDbContext db, IRemoteSshClient sshClient, IMemoryCache cache,
+        ILogger<RemoteDockerService> logger)
     {
         _db = db;
         _sshClient = sshClient;
@@ -27,7 +33,7 @@ public class RemoteDockerService
         _logger = logger;
     }
 
-    private static string ContainersCacheKey(Guid serverId) => $"remote-docker:ps:{serverId}";
+    private static string ServicesCacheKey(Guid serverId) => $"remote-compose:services:{serverId}";
     private SemaphoreSlim GetServerLock(Guid serverId) =>
         _serverLocks.GetOrAdd(serverId, _ => new SemaphoreSlim(1, 1));
 
@@ -81,192 +87,73 @@ public class RemoteDockerService
         return action is not null && action.ServerId == serverId && _db.QuickActions.Delete(actionId);
     }
 
-    public async Task<RemoteServerDto> CreateServerAsync(SaveRemoteServerRequest request, CancellationToken cancellationToken = default)
+    public async Task<RemoteServerDto> CreateServerAsync(SaveRemoteServerRequest request,
+        CancellationToken cancellationToken = default)
     {
         ValidateServerRequest(request, passwordRequired: true);
         EnsureServerNameIsAvailable(request.Name, null);
 
-        var server = new RemoteServer
-        {
-            Name = request.Name.Trim(),
-            Host = request.Host.Trim(),
-            Port = request.Port,
-            Username = request.Username.Trim(),
-            Password = request.Password!
-        };
-
-        await _sshClient.TestConnectionAsync(server, cancellationToken);
+        var server = CreateServer(request);
+        await ValidateConnectionAndProjectAsync(server, cancellationToken);
         _db.Servers.Insert(server);
         return ToDto(server);
     }
 
-    public async Task<RemoteServerDto?> UpdateServerAsync(Guid serverId, SaveRemoteServerRequest request, CancellationToken cancellationToken = default)
+    public async Task<RemoteServerDto?> UpdateServerAsync(Guid serverId, SaveRemoteServerRequest request,
+        CancellationToken cancellationToken = default)
     {
         var server = _db.Servers.FindById(serverId);
         if (server is null)
             return null;
 
-        ValidateServerRequest(request, passwordRequired: false);
+        ValidateServerRequest(request, passwordRequired: server.Host != request.Host?.Trim() ||
+            server.Port != request.Port || server.Username != request.Username?.Trim() ||
+            server.HostKeyFingerprint != request.HostKeyFingerprint?.Trim());
         EnsureServerNameIsAvailable(request.Name, serverId);
 
         server.Name = request.Name.Trim();
         server.Host = request.Host.Trim();
         server.Port = request.Port;
         server.Username = request.Username.Trim();
+        server.HostKeyFingerprint = request.HostKeyFingerprint.Trim();
+        server.ProjectName = request.ProjectName.Trim();
+        server.ProjectDirectory = request.ProjectDirectory.Trim();
+        server.ComposeFiles = request.ComposeFiles.Select(x => x.Trim()).ToList();
         if (!string.IsNullOrWhiteSpace(request.Password))
             server.Password = request.Password;
         server.UpdatedAtUtc = DateTime.UtcNow;
 
-        await _sshClient.TestConnectionAsync(server, cancellationToken);
+        await ValidateConnectionAndProjectAsync(server, cancellationToken);
         _db.Servers.Update(server);
+        InvalidateServicesCache(serverId);
         return ToDto(server);
     }
 
     public bool DeleteServer(Guid serverId)
     {
-        _db.Containers.DeleteMany(x => x.ServerId == serverId);
         _db.QuickActions.DeleteMany(x => x.ServerId == serverId);
+        InvalidateServicesCache(serverId);
         return _db.Servers.Delete(serverId);
     }
 
-    public async Task<IReadOnlyList<DiscoveredRemoteContainerDto>> DiscoverContainersAsync(Guid serverId, CancellationToken cancellationToken = default)
-    {
-        var server = RequireServer(serverId);
-        var trackedNames = _db.Containers.Find(x => x.ServerId == serverId)
-            .Select(x => x.ContainerName)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var containers = await ListContainersWithComposeMetadataAsync(server, cancellationToken);
-        return containers.Select(x => x.Container)
-            .Where(x => !trackedNames.Contains(x.ContainerName))
-            .ToList();
-    }
-
-    public async Task<RemoteContainerStatusDto?> AddContainerAsync(Guid serverId, string containerName, CancellationToken cancellationToken = default)
-    {
-        var server = RequireServer(serverId);
-        var normalizedName = containerName.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedName))
-            throw new ArgumentException("Не указано имя контейнера");
-        if (_db.Containers.Exists(x => x.ServerId == serverId && x.ContainerName == normalizedName))
-            throw new InvalidOperationException("Контейнер уже добавлен");
-
-        var found = (await ListContainersWithComposeMetadataAsync(server, cancellationToken))
-            .FirstOrDefault(x => string.Equals(x.Container.ContainerName, normalizedName, StringComparison.OrdinalIgnoreCase));
-        if (found is null)
-            return null;
-
-        var container = new RemoteContainer
-        {
-            ServerId = serverId,
-            ContainerName = found.Container.ContainerName,
-            ComposeServiceName = found.Metadata.ServiceName,
-            ComposeFiles = found.Metadata.ConfigFiles,
-            ComposeWorkingDirectory = found.Metadata.WorkingDirectory
-        };
-        _db.Containers.Insert(container);
-        return ToStatusDto(container, found.Container.State, found.Container.Status);
-    }
-
-    public async Task<IReadOnlyList<RemoteContainerStatusDto>> GetContainersStatusAsync(Guid serverId, CancellationToken cancellationToken = default)
-    {
-        var server = RequireServer(serverId);
-        var containers = _db.Containers.Find(x => x.ServerId == serverId)
-            .OrderBy(x => x.ContainerName)
-            .ToList();
-        if (containers.Count == 0)
-            return [];
-
-        var currentContainers = (await ListContainersAsync(server, cancellationToken))
-            .ToDictionary(x => x.ContainerName, StringComparer.OrdinalIgnoreCase);
-
-        return containers.Select(container => currentContainers.TryGetValue(container.ContainerName, out var status)
-                ? ToStatusDto(container, status.State, status.Status)
-                : ToStatusDto(container, "not_found", "Не найден"))
-            .ToList();
-    }
-
-    public bool DeleteContainer(Guid serverId, Guid containerId)
-    {
-        var container = _db.Containers.FindById(containerId);
-        return container is not null && container.ServerId == serverId && _db.Containers.Delete(containerId);
-    }
-
-    public Task<IRemoteSshShell> OpenShellAsync(Guid serverId, CancellationToken cancellationToken = default)
-    {
-        var server = RequireServer(serverId);
-        return _sshClient.OpenShellAsync(server, cancellationToken);
-    }
-
-    public async Task<ContainerActionResponseDto> ExecuteActionAsync(Guid serverId, Guid containerId, string action,
+    public async Task<IReadOnlyList<RemoteComposeServiceDto>> GetServicesAsync(Guid serverId,
         CancellationToken cancellationToken = default)
     {
         var server = RequireServer(serverId);
-        var container = _db.Containers.FindById(containerId);
-        if (container is null || container.ServerId != serverId)
-            return Fail("Контейнер не найден");
-
-        try
-        {
-            string command;
-            switch (action)
-            {
-                case "start":
-                    command = $"docker start {EscapeShell(container.ContainerName)}";
-                    break;
-                case "stop":
-                    command = $"docker stop -t 30 {EscapeShell(container.ContainerName)}";
-                    break;
-                case "restart":
-                    command = $"docker restart -t 30 {EscapeShell(container.ContainerName)}";
-                    break;
-                case "pull":
-                    if (!container.CanUpdate)
-                        return Fail("Обновление доступно только для контейнеров Docker Compose");
-                    command = BuildComposeUpdateCommand(container);
-                    break;
-                default:
-                    return Fail("Неизвестное действие");
-            }
-
-            var result = await _sshClient.RunAsync(server, command, cancellationToken);
-            if (result.ExitCode != 0)
-                return Fail($"Ошибка {ActionLabel(action)} контейнера {container.ContainerName}", result.Stderr);
-
-            InvalidateContainersCache(serverId);
-            _logger.LogInformation("Действие {Action} над {ContainerName} на {Server} выполнено", action, container.ContainerName, server.Name);
-            return Ok($"Контейнер {container.ContainerName} успешно {ActionLabel(action)}");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Ошибка {Action} контейнера {ContainerName} на {Server}", action, container.ContainerName, server.Name);
-            return Fail($"Ошибка {ActionLabel(action)} контейнера {container.ContainerName}", ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Список контейнеров сервера по <c>docker ps</c>. Результат кэшируется на
-    /// <see cref="ContainersCacheTtl"/>; параллельные опросы одного сервера на cache-miss
-    /// координируются через per-server <see cref="SemaphoreSlim"/> (один SSH-вызов).
-    /// </summary>
-    private async Task<List<DiscoveredRemoteContainerDto>> ListContainersAsync(RemoteServer server, CancellationToken cancellationToken)
-    {
-        var cacheKey = ContainersCacheKey(server.Id);
-        if (_cache.TryGetValue(cacheKey, out List<DiscoveredRemoteContainerDto>? cached) && cached is not null)
+        var cacheKey = ServicesCacheKey(serverId);
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<RemoteComposeServiceDto>? cached) && cached is not null)
             return cached;
 
-        var gate = GetServerLock(server.Id);
+        var gate = GetServerLock(serverId);
         await gate.WaitAsync(cancellationToken);
         try
         {
             if (_cache.TryGetValue(cacheKey, out cached) && cached is not null)
                 return cached;
 
-            var result = await _sshClient.RunAsync(server, "docker ps --all --format '{{json .}}'", cancellationToken);
-            ThrowIfFailed(result, "Не удалось получить список Docker-контейнеров");
-            var containers = ParseDockerPsOutput(result.Stdout);
-            _cache.Set(cacheKey, containers, ContainersCacheTtl);
-            return containers;
+            var services = await ListProjectServicesAsync(server, cancellationToken);
+            _cache.Set(cacheKey, services, ServicesCacheTtl);
+            return services;
         }
         finally
         {
@@ -274,190 +161,290 @@ public class RemoteDockerService
         }
     }
 
-    private void InvalidateContainersCache(Guid serverId) => _cache.Remove(ContainersCacheKey(serverId));
+    public Task<IRemoteSshShell> OpenShellAsync(Guid serverId, CancellationToken cancellationToken = default) =>
+        _sshClient.OpenShellAsync(RequireServer(serverId), cancellationToken);
 
-    private async Task<List<DiscoveredContainerWithMetadata>> ListContainersWithComposeMetadataAsync(
-        RemoteServer server, CancellationToken cancellationToken)
+    public async Task<SshActionResponseDto> ExecuteServiceActionAsync(Guid serverId, string serviceName, string action,
+        CancellationToken cancellationToken = default)
     {
-        const string separator = "__BARKFLUFF_REMOTE_CONTAINER_LABELS__";
-        var result = await _sshClient.RunAsync(server,
-            "docker ps --all --format '{{json .}}' || exit $?; " +
-            $"printf '\\n{separator}\\n'; " +
-            "docker ps --all --quiet | xargs -r docker inspect --format '{{.Name}}\\t{{json .Config.Labels}}' || true",
-            cancellationToken);
-        ThrowIfFailed(result, "Не удалось получить список Docker-контейнеров");
+        var server = RequireServer(serverId);
+        if (!ServiceNamePattern.IsMatch(serviceName))
+            return Fail("Некорректное имя Compose-сервиса");
 
-        var separatorIndex = result.Stdout.IndexOf(separator, StringComparison.Ordinal);
-        var containersOutput = separatorIndex < 0 ? result.Stdout : result.Stdout[..separatorIndex];
-        var labelsOutput = separatorIndex < 0 ? string.Empty : result.Stdout[(separatorIndex + separator.Length)..];
-        var metadataByContainer = ParseComposeMetadataOutput(labelsOutput);
-
-        return ParseDockerPsOutput(containersOutput)
-            .Select(container => new DiscoveredContainerWithMetadata(
-                container,
-                metadataByContainer.GetValueOrDefault(container.ContainerName) ?? new ComposeMetadata()))
-            .Select(item =>
-            {
-                item.Container.IsComposeManaged = item.Metadata.CanUpdate;
-                return item;
-            })
-            .ToList();
-    }
-
-    private static Dictionary<string, ComposeMetadata> ParseComposeMetadataOutput(string output)
-    {
-        var result = new Dictionary<string, ComposeMetadata>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var separatorIndex = line.IndexOf('\t');
-            if (separatorIndex <= 0)
-                continue;
-
-            var containerName = line[..separatorIndex].Trim().TrimStart('/');
-            var metadata = ParseComposeMetadata(line[(separatorIndex + 1)..]);
-            result[containerName] = metadata;
-        }
-
-        return result;
-    }
-
-    private static ComposeMetadata ParseComposeMetadata(string labelsJson)
-    {
         try
         {
-            var labels = JsonSerializer.Deserialize<Dictionary<string, string>>(labelsJson) ?? [];
-            return new ComposeMetadata
+            var services = await GetServicesAsync(serverId, cancellationToken);
+            if (!services.Any(x => string.Equals(x.Name, serviceName, StringComparison.Ordinal)))
+                return Fail("Сервис не найден в настроенном Compose-проекте");
+
+            var operation = action switch
             {
-                ServiceName = labels.GetValueOrDefault("com.docker.compose.service"),
-                ConfigFiles = labels.GetValueOrDefault("com.docker.compose.project.config_files"),
-                WorkingDirectory = labels.GetValueOrDefault("com.docker.compose.project.working_dir")
+                "start" => $"up -d --no-deps {EscapeShell(serviceName)}",
+                "stop" => $"stop {EscapeShell(serviceName)}",
+                "restart" => $"restart {EscapeShell(serviceName)}",
+                _ => null
             };
+            if (operation is null)
+                return Fail("Неизвестное действие");
+
+            var result = await _sshClient.RunAsync(server, BuildComposeCommand(server, operation), cancellationToken);
+            if (result.ExitCode != 0)
+                return Fail($"Compose-команда завершилась с кодом {result.ExitCode}");
+
+            InvalidateServicesCache(serverId);
+            _logger.LogInformation("Действие {Action} над Compose-сервисом {Service} на {Server} выполнено",
+                action, serviceName, server.Name);
+            return Ok($"Сервис {serviceName}: {ActionLabel(action)}");
         }
-        catch (JsonException)
+        catch (Exception ex)
         {
-            return new ComposeMetadata();
+            _logger.LogWarning(ex, "Не удалось выполнить Compose-действие {Action} над {Service} на {Server}",
+                action, serviceName, server.Name);
+            return Fail("Не удалось выполнить действие через SSH для настроенного Compose-проекта");
         }
     }
 
-    private static List<DiscoveredRemoteContainerDto> ParseDockerPsOutput(string output)
+    public async Task<SshActionResponseDto> ExecuteProjectActionAsync(Guid serverId, string action,
+        CancellationToken cancellationToken = default)
     {
-        var containers = new List<DiscoveredRemoteContainerDto>();
-        foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var server = RequireServer(serverId);
+        if (action is not ("restart" or "update"))
+            return Fail("Неизвестное действие с проектом");
+
+        try
+        {
+            var command = action == "update"
+                ? $"docker compose{ComposeOptions(server)} pull --ignore-buildable && docker compose{ComposeOptions(server)} build --pull --build-arg LOGNARA_REFRESH=$(date +%s) && docker compose{ComposeOptions(server)} up -d --pull never"
+                : BuildComposeCommand(server, "restart");
+            var result = await _sshClient.RunAsync(server, command, cancellationToken);
+            if (result.ExitCode != 0)
+                return Fail($"Compose-команда завершилась с кодом {result.ExitCode}");
+
+            InvalidateServicesCache(serverId);
+            _logger.LogInformation("Действие {Action} над Compose-проектом {Project} на {Server} выполнено",
+                action, server.ProjectName, server.Name);
+            return Ok(action == "update" ? "Образы обновлены, Compose-проект пересоздан" : "Compose-проект перезапущен");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось выполнить Compose-действие {Action} для проекта {Project} на {Server}",
+                action, server.ProjectName, server.Name);
+            return Fail("Не удалось выполнить действие через SSH для настроенного Compose-проекта");
+        }
+    }
+
+    private async Task ValidateConnectionAndProjectAsync(RemoteServer server, CancellationToken cancellationToken)
+    {
+        await _sshClient.TestConnectionAsync(server, cancellationToken);
+        var result = await _sshClient.RunAsync(server, BuildComposeCommand(server, "config --services"), cancellationToken);
+        if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Stdout))
+            throw new InvalidOperationException("SSH-подключение открыто, но настроенный Compose-проект недоступен этому пользователю.");
+    }
+
+    private async Task<IReadOnlyList<RemoteComposeServiceDto>> ListProjectServicesAsync(RemoteServer server,
+        CancellationToken cancellationToken)
+    {
+        var command = BuildComposeCommand(server, "config --services") +
+                      $" && printf '\\n{ComposePsMarker}\\n' && " +
+                      BuildComposeCommand(server, "ps --all --format json");
+        var result = await _sshClient.RunAsync(server, command, cancellationToken);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("Не удалось прочитать настроенный Compose-проект через SSH.");
+
+        var marker = $"\n{ComposePsMarker}\n";
+        var markerIndex = result.Stdout.IndexOf(marker, StringComparison.Ordinal);
+        if (markerIndex < 0)
+            throw new InvalidOperationException("SSH-команда вернула неполный ответ Compose.");
+
+        var serviceNames = result.Stdout[..markerIndex]
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => ServiceNamePattern.IsMatch(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var services = serviceNames.ToDictionary(
+            x => x,
+            x => new RemoteComposeServiceDto(x, "not_created", "Контейнер не создан", null),
+            StringComparer.Ordinal);
+
+        foreach (var line in result.Stdout[(markerIndex + marker.Length)..]
+                     .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             try
             {
                 using var document = JsonDocument.Parse(line);
                 var root = document.RootElement;
-                containers.Add(new DiscoveredRemoteContainerDto
-                {
-                    Id = root.GetPropertyOrDefault("ID"),
-                    ContainerName = root.GetPropertyOrDefault("Names"),
-                    Image = root.GetPropertyOrDefault("Image"),
-                    State = root.GetPropertyOrDefault("State"),
-                    Status = root.GetPropertyOrDefault("Status")
-                });
+                var name = root.GetStringOrDefault("Service");
+                if (!services.ContainsKey(name))
+                    continue;
+
+                var current = services[name];
+                var state = root.GetStringOrDefault("State");
+                var status = root.GetStringOrDefault("Status");
+                var image = root.GetStringOrDefault("Image");
+                services[name] = MergeStatus(current, state, status, image);
             }
             catch (JsonException)
             {
-                // Docker can return a non-JSON line only when its output is corrupted; ignore it.
+                _logger.LogDebug("Пропущена некорректная строка Compose ps для {Server}", server.Name);
             }
         }
-        return containers.Where(x => !string.IsNullOrWhiteSpace(x.ContainerName)).ToList();
+
+        return services.Values.OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
     }
 
-    private static string BuildComposeUpdateCommand(RemoteContainer container)
+    private static RemoteComposeServiceDto MergeStatus(RemoteComposeServiceDto current,
+        string state, string status, string image)
     {
-        var composeArguments = string.Join(" ", container.ComposeFiles!
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => $"-f {EscapeShell(x)}"));
-        var service = EscapeShell(container.ComposeServiceName!);
-        return $"cd {EscapeShell(container.ComposeWorkingDirectory!)}" +
-               $" && docker compose {composeArguments} pull {service}" +
-               $" && docker compose {composeArguments} up --force-recreate -d {service}" +
-               " && docker image prune -f";
+        if (current.State == "running" && state != "running")
+            return current;
+
+        return new RemoteComposeServiceDto(
+            current.Name,
+            string.IsNullOrWhiteSpace(state) ? "unknown" : state,
+            string.IsNullOrWhiteSpace(status) ? state : status,
+            string.IsNullOrWhiteSpace(image) ? current.Image : image);
     }
 
-    private RemoteServer RequireServer(Guid serverId) => _db.Servers.FindById(serverId)
-        ?? throw new KeyNotFoundException("Сервер не найден");
+    private static string BuildComposeCommand(RemoteServer server, string operation) =>
+        $"docker compose{ComposeOptions(server)} {operation}";
+
+    private static string ComposeOptions(RemoteServer server)
+    {
+        var options = $" --project-name {EscapeShell(server.ProjectName)} --project-directory {EscapeShell(server.ProjectDirectory)}";
+        foreach (var composeFile in server.ComposeFiles)
+            options += $" -f {EscapeShell($"{server.ProjectDirectory.TrimEnd('/')}/{composeFile}")}";
+        return options;
+    }
+
+    private void InvalidateServicesCache(Guid serverId) => _cache.Remove(ServicesCacheKey(serverId));
+
+    private RemoteServer RequireServer(Guid serverId)
+    {
+        var server = _db.Servers.FindById(serverId) ?? throw new KeyNotFoundException("SSH-сервер не найден");
+        if (GetBlockedReason(server) is { } reason)
+            throw new InvalidOperationException(reason);
+        return server;
+    }
 
     private void EnsureServerNameIsAvailable(string name, Guid? exceptId)
     {
-        var existing = _db.Servers.FindOne(x => x.Name == name.Trim());
+        var normalizedName = name.Trim();
+        var existing = _db.Servers.FindAll().FirstOrDefault(x =>
+            string.Equals(x.Name, normalizedName, StringComparison.OrdinalIgnoreCase));
         if (existing is not null && existing.Id != exceptId)
-            throw new ArgumentException("Сервер с таким названием уже существует");
+            throw new ArgumentException("SSH-сервер с таким названием уже существует");
     }
+
+    private static RemoteServer CreateServer(SaveRemoteServerRequest request) => new()
+    {
+        Name = request.Name.Trim(),
+        Host = request.Host.Trim(),
+        Port = request.Port,
+        Username = request.Username.Trim(),
+        Password = request.Password!,
+        HostKeyFingerprint = request.HostKeyFingerprint.Trim(),
+        ProjectName = request.ProjectName.Trim(),
+        ProjectDirectory = request.ProjectDirectory.Trim(),
+        ComposeFiles = request.ComposeFiles.Select(x => x.Trim()).ToList()
+    };
 
     private static void ValidateServerRequest(SaveRemoteServerRequest request, bool passwordRequired)
     {
-        if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host) || string.IsNullOrWhiteSpace(request.Username))
-            throw new ArgumentException("Название, host и пользователь обязательны");
+        if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host) ||
+            string.IsNullOrWhiteSpace(request.Username))
+            throw new ArgumentException("Название, host и SSH-пользователь обязательны");
+        if (string.Equals(request.Username.Trim(), "root", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Для SSH используйте отдельного ограниченного пользователя, не root");
         if (request.Port is < 1 or > 65535)
             throw new ArgumentException("SSH-порт должен быть от 1 до 65535");
+        if (!FingerprintPattern.IsMatch(request.HostKeyFingerprint?.Trim() ?? ""))
+            throw new ArgumentException("Укажите SHA256-отпечаток ключа SSH-сервера");
         if (passwordRequired && string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("SSH-пароль обязателен");
+        if (!ProjectNamePattern.IsMatch(request.ProjectName?.Trim() ?? string.Empty))
+            throw new ArgumentException("Имя Compose-проекта должно содержать строчные буквы, цифры, дефисы или подчёркивания");
+        if (!IsSafeProjectDirectory(request.ProjectDirectory))
+            throw new ArgumentException("Укажите абсолютный каталог Compose-проекта на Linux-сервере");
+        if (request.ComposeFiles is null || request.ComposeFiles.Count is < 1 or > 8 ||
+            request.ComposeFiles.Any(x => !IsSafeComposeFile(x)) ||
+            request.ComposeFiles.Distinct(StringComparer.Ordinal).Count() != request.ComposeFiles.Count)
+            throw new ArgumentException("Укажите от 1 до 8 уникальных Compose-файлов относительно каталога проекта");
+    }
+
+    private static bool IsSafeProjectDirectory(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim() == "/" || !value.StartsWith("/", StringComparison.Ordinal) ||
+            value.Contains('\\') || value.Any(char.IsControl))
+            return false;
+
+        return !value.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(x => x is "." or "..");
+    }
+
+    private static bool IsSafeComposeFile(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.StartsWith("/", StringComparison.Ordinal) ||
+            value.Contains('\\') || value.Any(char.IsControl))
+            return false;
+
+        var segments = value.Split('/');
+        return segments.All(x => x.Length > 0 && x is not "." and not "..") &&
+               (value.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) ||
+                value.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string? GetBlockedReason(RemoteServer server)
+    {
+        if (string.Equals(server.Username?.Trim(), "root", StringComparison.OrdinalIgnoreCase))
+            return "Сохранённая root-сессия отключена; задайте ограниченного SSH-пользователя";
+        if (!FingerprintPattern.IsMatch(server.HostKeyFingerprint ?? ""))
+            return "Укажите проверенный SHA256-отпечаток SSH-сервера";
+        if (!IsSafeProjectDirectory(server.ProjectDirectory) ||
+            !ProjectNamePattern.IsMatch(server.ProjectName ?? string.Empty) ||
+            server.ComposeFiles is null || server.ComposeFiles.Count == 0 || server.ComposeFiles.Any(x => !IsSafeComposeFile(x)))
+            return "Настройте абсолютный каталог, имя проекта и Compose-файлы";
+        return null;
     }
 
     private static void ValidateQuickActionRequest(SaveRemoteSshQuickActionRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Укажите название SSH-действия");
+            throw new ArgumentException("Укажите название командного пресета");
         if (request.Name.Trim().Length > 80)
-            throw new ArgumentException("Название SSH-действия не должно превышать 80 символов");
+            throw new ArgumentException("Название командного пресета не должно превышать 80 символов");
         if (string.IsNullOrWhiteSpace(request.Commands))
             throw new ArgumentException("Укажите хотя бы одну SSH-команду");
         if (request.Commands.Length > 10000)
             throw new ArgumentException("Последовательность команд не должна превышать 10000 символов");
     }
 
-    private static void ThrowIfFailed(RemoteSshCommandResult result, string message)
+    private static RemoteServerDto ToDto(RemoteServer server)
     {
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(result.Stderr) ? message : result.Stderr.Trim());
+        var reason = GetBlockedReason(server);
+        return new RemoteServerDto(server.Id, server.Name, server.Host, server.Port, server.Username, server.HostKeyFingerprint,
+            server.ProjectName ?? string.Empty, server.ProjectDirectory ?? string.Empty,
+            server.ComposeFiles ?? [], reason is null, reason, !string.IsNullOrWhiteSpace(server.Password),
+            server.CreatedAtUtc, server.UpdatedAtUtc);
     }
-
-    private static RemoteServerDto ToDto(RemoteServer server) => new(server.Id, server.Name, server.Host, server.Port,
-        server.Username, !string.IsNullOrWhiteSpace(server.Password), server.CreatedAtUtc, server.UpdatedAtUtc);
 
     private static RemoteSshQuickActionDto ToDto(RemoteSshQuickAction action) =>
         new(action.Id, action.Name, action.Commands);
 
-    private static RemoteContainerStatusDto ToStatusDto(RemoteContainer container, string state, string status) => new()
-    {
-        Id = container.Id,
-        ContainerName = container.ContainerName,
-        ComposeServiceName = container.ComposeServiceName,
-        CanUpdate = container.CanUpdate,
-        State = state,
-        Status = status
-    };
+    private static string EscapeShell(string value) => $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'";
 
-    private static string EscapeShell(string value) => $"'{value.Replace("'", "'\\''")}'";
     private static string ActionLabel(string action) => action switch
     {
         "start" => "запущен",
         "stop" => "остановлен",
         "restart" => "перезапущен",
-        "pull" => "обновлён",
         _ => "обработан"
     };
-    private static ContainerActionResponseDto Ok(string message) => new() { Success = true, Message = message };
-    private static ContainerActionResponseDto Fail(string message, string? details = null) => new() { Success = false, Message = message, ErrorDetails = details };
 
-    private class ComposeMetadata
-    {
-        public string? ServiceName { get; init; }
-        public string? ConfigFiles { get; init; }
-        public string? WorkingDirectory { get; init; }
-        public bool CanUpdate => !string.IsNullOrWhiteSpace(ServiceName)
-            && !string.IsNullOrWhiteSpace(ConfigFiles)
-            && !string.IsNullOrWhiteSpace(WorkingDirectory);
-    }
-
-    private record DiscoveredContainerWithMetadata(DiscoveredRemoteContainerDto Container, ComposeMetadata Metadata);
+    private static SshActionResponseDto Ok(string message) => new(true, message);
+    private static SshActionResponseDto Fail(string message) => new(false, message);
 }
 
-internal static class JsonElementExtensions
+internal static class RemoteComposeJsonExtensions
 {
-    public static string GetPropertyOrDefault(this JsonElement element, string propertyName) =>
+    public static string GetStringOrDefault(this JsonElement element, string propertyName) =>
         element.TryGetProperty(propertyName, out var property) ? property.GetString() ?? string.Empty : string.Empty;
 }

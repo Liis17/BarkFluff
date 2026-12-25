@@ -10,6 +10,7 @@ import BFCore
 
 struct UserSearchRowView: View {
     let user: User
+    var selected: Bool? = nil
 
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
@@ -32,9 +33,14 @@ struct UserSearchRowView: View {
 
             Spacer()
 
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            if let selected {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+            } else {
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
     }

@@ -1,0 +1,16 @@
+{
+  "fill" : { "solid" : "extended-srgb:0.96078,0.96078,0.96078,1.00000" },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "Orbit.png",
+          "name" : "Orbit",
+          "position" : { "scale" : 3.1, "translation-in-points" : [0, 0] }
+        }
+      ],
+      "name" : "BarkFluff"
+    }
+  ],
+  "supported-platforms" : { "squares" : ["macOS"] }
+}

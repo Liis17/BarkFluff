@@ -8,13 +8,13 @@
 import SwiftUI
 
 /// Сторона хвостика пузырька
-enum BubbleTailSide {
+nonisolated enum BubbleTailSide {
     case left
     case right
 }
 
 /// Единая форма пузырька сообщения с S-образным хвостиком в стиле iMessage
-struct MessageBubbleShape: Shape {
+nonisolated struct MessageBubbleShape: Shape {
     let tailSide: BubbleTailSide
     let showTail: Bool
     let cornerRadius: CGFloat

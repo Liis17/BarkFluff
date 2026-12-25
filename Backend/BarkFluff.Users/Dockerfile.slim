@@ -1,4 +1,4 @@
-FROM alpine:3.22 AS lognara-agent
+FROM alpine:3.25 AS lognara-agent
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates coreutils curl
 COPY Docker/Lognara/agent/install-agent.sh /tmp/install-agent.sh

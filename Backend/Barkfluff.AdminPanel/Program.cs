@@ -65,7 +65,6 @@ public class Program
         builder.Services.AddSingleton<MetricsCacheDbContext>();
         builder.Services.AddSingleton<RemoteDockerDbContext>();
         builder.Services.AddSingleton<AuditDbContext>();
-        builder.Services.AddSingleton<DeployJobDbContext>();
 
         // Register Services
         builder.Services.AddSingleton<PendingAuthService>();
@@ -115,31 +114,14 @@ public class Program
         // Register S3BrowserService as Singleton
         builder.Services.AddSingleton<S3BrowserService>();
 
-        builder.Services.AddSingleton<IDockerCommandRunner, DockerCommandRunner>();
-        builder.Services.AddSingleton<DockerContainerNameResolver>();
-
-        // Register DockerService as Singleton
-        builder.Services.AddSingleton<DockerService>();
-
-        // Register ComposeImageService as Singleton
-        builder.Services.AddSingleton<ComposeImageService>();
-
-        // Плавное обновление (секция Deploy): выключено по умолчанию, проба готовности новой версии по сети панели
-        builder.Services.Configure<DeployOptions>(builder.Configuration.GetSection(DeployOptions.SectionName));
-        builder.Services.AddSingleton<ICandidateReadinessProbe, CandidateReadinessProbe>();
-
-        // Register DeployJobService — серверная очередь деплой-операций (один потребитель: задачи сериализованы)
-        builder.Services.AddSingleton<DeployJobService>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<DeployJobService>());
-
-        // Register Remote Docker management services
+        // Remote service administration uses the configured SSH user and Compose project only.
         builder.Services.AddSingleton<IRemoteSshClient, SshNetRemoteSshClient>();
         builder.Services.AddSingleton<RemoteDockerService>();
 
         // Register MetricsCollectorService as background service
         builder.Services.AddHostedService<MetricsCollectorService>();
 
-        // Register HealthCollectorService — фоновый сбор liveness-статусов (/ping + Docker + Seq)
+        // Register HealthCollectorService — probes, configured SSH Compose status and Seq.
         builder.Services.AddSingleton<HealthCollectorService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<HealthCollectorService>());
 
@@ -319,9 +301,6 @@ public class Program
         // Map Logs Compression Endpoints (ручной триггер ежедневного сжатия метрик)
         app.MapLogsCompressionEndpoints();
 
-        // Map Docker Endpoints
-        app.MapDockerEndpoints();
-
         // Map Badges Endpoints
         app.MapBadgesEndpoints();
 
@@ -352,7 +331,7 @@ public class Program
         // Map S3 Browser Endpoints
         app.MapS3BrowserEndpoints();
 
-        // Map Remote Docker Endpoints
+        // Map SSH and configured Compose project endpoints
         app.MapRemoteDockerEndpoints();
 
         // Map Notifications Endpoints (push-рассылки)

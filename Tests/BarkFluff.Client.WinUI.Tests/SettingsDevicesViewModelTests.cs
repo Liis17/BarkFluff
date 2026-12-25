@@ -8,6 +8,41 @@ namespace BarkFluff.Client.WinUI.Tests;
 public sealed class SettingsDevicesViewModelTests
 {
     [Fact]
+    public async Task RenameAsync_UpdatesOnlyTargetAndRestoresOriginalNameWhenCleared()
+    {
+        var service = new FakeDeviceSettingsService
+        {
+            Sessions = [new() { DeviceId = "other", OriginalName = "Phone" }]
+        };
+        var vm = new SettingsDevicesViewModel(service);
+        await vm.LoadAsync();
+        await vm.RenameAsync(vm.CurrentDevice!, " Desktop ");
+        Assert.Equal(("current", "Desktop"), service.LastRename);
+        await vm.RenameAsync(vm.OtherDevices.Single(), "Mobile");
+        Assert.Equal("Mobile", vm.OtherDevices.Single().Name);
+        await vm.RenameAsync(vm.OtherDevices.Single(), " ");
+        Assert.Equal(("other", ""), service.LastRename);
+        Assert.Equal("Phone", vm.OtherDevices.Single().Name);
+        Assert.Equal("Desktop", vm.CurrentDevice!.Name);
+    }
+
+    [Fact]
+    public async Task RenameAsync_FailureKeepsNameAndRetryClearsError()
+    {
+        var service = new FakeDeviceSettingsService { FailedDeviceIds = { "current" } };
+        var vm = new SettingsDevicesViewModel(service);
+        await vm.LoadAsync();
+        var before = vm.CurrentDevice!;
+        await vm.RenameAsync(before, "Laptop");
+        Assert.Equal(before, vm.CurrentDevice);
+        Assert.Equal("Error_SettingsSaveFailed", vm.ErrorMessage);
+        service.FailedDeviceIds.Clear();
+        await vm.RenameAsync(before, "Laptop");
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal("Laptop", vm.CurrentDevice!.Name);
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenCurrentDevicePayloadIsMissing_ShowsLoadErrorInsteadOfThrowing()
     {
         var viewModel = new SettingsDevicesViewModel(new FakeDeviceSettingsService
@@ -137,6 +172,14 @@ internal sealed class FakeDeviceSettingsService : IDeviceSettingsService
 
     public Task<(string? ErrorKey, List<GetActiveSessionsResponse.Types.Session>? Sessions)> GetDevicesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<(string?, List<GetActiveSessionsResponse.Types.Session>?)>((null, Sessions));
+
+    public (string Id, string Name) LastRename { get; private set; }
+
+    public Task<string?> RenameDeviceAsync(string deviceId, string name)
+    {
+        LastRename = (deviceId, name);
+        return Task.FromResult<string?>(FailedDeviceIds.Contains(deviceId) ? "Error_SettingsSaveFailed" : null);
+    }
 
     public Task<string?> RemoveSessionAsync(string deviceId, CancellationToken cancellationToken = default)
     {

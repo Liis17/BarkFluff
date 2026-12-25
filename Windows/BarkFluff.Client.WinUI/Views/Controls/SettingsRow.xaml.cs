@@ -35,6 +35,16 @@ public sealed partial class SettingsRow : UserControl
 
     public SettingsRow() => InitializeComponent();
 
+    private void OnRowSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (ActionContent is null) return;
+        var stacked = args.NewSize.Width < 480 && ActionContent is not (ToggleSwitch or FontIcon or RadioButton or ComboBox);
+        Grid.SetRow(ActionHost, stacked ? 1 : 0);
+        Grid.SetColumn(ActionHost, stacked ? 1 : 3);
+        Grid.SetColumnSpan(ActionHost, stacked ? 3 : 1);
+        ActionHost.Margin = stacked ? new Thickness(0, 12, 0, 0) : new Thickness(16, 0, 0, 0);
+    }
+
     /// <summary>Глиф Segoe Fluent Icons. Пустая строка убирает колонку иконки.</summary>
     public string Glyph
     {

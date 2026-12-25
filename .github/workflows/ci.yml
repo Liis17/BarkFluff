@@ -182,6 +182,9 @@ jobs:
           --configuration Release
           --filter FullyQualifiedName~BuilderSampleOutputTests.GenerateSamplesWhenOutputDirectoryIsConfigured
 
+      - name: Validate Lognara Compose fixtures
+        run: pwsh -NoProfile -File Tests/DeploymentFixtures/Lognara/test-compose.ps1
+
       - name: Validate generated Compose files
         env:
           BUILDER_SAMPLE_OUTPUT: ${{ runner.temp }}/builder-samples
@@ -304,7 +307,7 @@ jobs:
         env:
           STATUS_IMAGE: barkfluff-status:ci
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: bash Docker/nightly/status/smoke/smoke.sh
+        run: bash Tests/BarkFluff.Status.Tests/DeploymentSmoke/smoke/smoke.sh
 
   required:
     name: Tests passed
@@ -687,10 +690,11 @@ jobs:
         run: sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${NEW_VERSION};/g" Barkfluff.xcodeproj/project.pbxproj
 
       - name: Archive (без подписи)
+        env:
+          BARKFLUFF_BRANCH: ${{ github.ref_name }}
         run: |
           set -o pipefail
-          NSUnbufferedIO=YES xcodebuild -project Barkfluff.xcodeproj \
-            -scheme Barkfluff \
+          NSUnbufferedIO=YES sh Packaging/build.sh \
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -archivePath build/Barkfluff.xcarchive \
@@ -1178,6 +1182,7 @@ jobs:
             '-p:Platform=x64'
             '-p:PublishProfile='
             '-p:PublishAppxPackage=true'
+            "-p:BARKFLUFF_BRANCH=$env:ASSET_DIRECTORY"
             '-p:AppxBundle=Never'
             '-p:GenerateAppInstallerFile=false'
             '-p:GenerateTemporaryStoreCertificate=false'
@@ -1229,6 +1234,21 @@ jobs:
                   [string]$candidateIdentity.Name -eq $env:EXPECTED_IDENTITY) {
                 if ($null -eq $candidatePackage.GetEntry('barkfluff_signal_shim.dll')) {
                   throw 'В MSIX отсутствует barkfluff_signal_shim.dll'
+                }
+                $icons = @{
+                  'Resources/Icons/barkfluff.ico' = "Resources/Icons/$env:ASSET_DIRECTORY.ico"
+                  'Resources/Icons/WelcomeLogo.png' = "Assets/$env:ASSET_DIRECTORY/StoreLogo.scale-400.png"
+                }
+                foreach ($path in $icons.Keys) {
+                  $source = Join-Path (Split-Path $projectPath) $icons[$path]
+                  $stream = $candidatePackage.GetEntry($path).Open()
+                  try {
+                    if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+                      throw "Иконка $path в MSIX не соответствует $source"
+                    }
+                  } finally {
+                    $stream.Dispose()
+                  }
                 }
                 $msix = $candidate
                 $manifestText = $candidateManifestText

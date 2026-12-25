@@ -20,7 +20,15 @@ namespace BarkFluff.Client.WinUI.Views;
 /// </remarks>
 public sealed partial class SettingsPage : Page
 {
-    public SettingsPage() => InitializeComponent();
+    public SettingsPage()
+    {
+        InitializeComponent();
+        foreach (var item in SectionList.Items.OfType<ListViewItem>())
+        {
+            var row = (StackPanel)item.Content;
+            SectionPicker.Items.Add(row.Children.OfType<TextBlock>().Single().Text);
+        }
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

@@ -6,13 +6,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-from ci_plan import ANDROID_PROTOS, CLIENTS, SERVICES, matches, project_inputs
+from ci_plan import ANDROID_PROTOS, CLIENTS, LEGAL_DOCS, SERVICES, matches, project_inputs, touches
 
 SUITES = ('backend', 'windows', 'android', 'macos', 'scripts', 'frontend', 'builder', 'status')
 JOBS = ('backend', 'clients', 'scripts', 'frontend', 'builder', 'status')
 FRONTEND = ('Backend/BarkFluff.Web/', 'Frontend/Developers/', 'Backend/BarkFluff.Navigator/Admin/',
             'Shared/BarkFluff.Proto/')
-BUILDER = (*CLIENTS['builder'], 'Tests/BarkFluff.Builder.Tests/**')
+BUILDER = (*CLIENTS['builder'], 'Tests/BarkFluff.Builder.Tests/**', 'Tests/DeploymentFixtures/**')
 # Статус ноды: образ и его входы (проект, общий NodeSubdomains, Docker-конфиги отдельного развёртывания).
 STATUS = (*next(s['sources'] for s in SERVICES if s['name'] == 'status'), 'Tests/BarkFluff.Status.Tests/**',
           'Docker/nightly/status/**')
@@ -50,7 +50,7 @@ def untested_services(root):
 
 
 def depends(path, inputs):
-    return any(path == item or (item.endswith('/') and path.startswith(item)) for item in inputs)
+    return any(matches(path, item) or (item.endswith('/') and path.startswith(item)) for item in inputs)
 
 
 def select(paths, projects=None):
@@ -63,9 +63,12 @@ def select(paths, projects=None):
             continue
         if path in SELECTOR_FILES:
             return dict.fromkeys(SUITES, True), None
+        if path.startswith('Tests/DeploymentFixtures/'):
+            selected['builder'] = True
+            continue
         if any(matches(path, pattern) for pattern in STATUS):
             selected['status'] = True
-        if path.startswith('Docker/nightly/status/'):
+        if path.startswith(('Docker/nightly/status/', 'Tests/BarkFluff.Status.Tests/DeploymentSmoke/')):
             # Отдельное развёртывание не входит в backend-граф: не запускать все backend-тесты из-за Docker-файла.
             continue
         users = {name for name, (_, inputs) in projects.items() if depends(path, inputs)}
@@ -86,7 +89,7 @@ def select(paths, projects=None):
             selected['backend'] = True
         elif path.startswith(BACKEND_FALLBACK) and not windows_users and not path.endswith('.md'):
             selected['backend'] = backend_everything = True
-        if path.startswith(('Android/', 'Backend/Barkfluff.WebServer/html/legal/', *BFT_SPEC)) or path in ANDROID_PROTOS:
+        if path.startswith(('Android/', *BFT_SPEC)) or path in ANDROID_PROTOS or touches([path], LEGAL_DOCS):
             selected['android'] = True
         if path.startswith('Mac/'):
             selected['macos'] = True

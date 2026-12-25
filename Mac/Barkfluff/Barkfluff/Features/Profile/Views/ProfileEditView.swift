@@ -69,7 +69,7 @@ struct ProfileEditView: View {
                     // Имя
                     VStack(alignment: .leading, spacing: 6) {
                         Text("profile.edit.first_name.label")
-                            .font(.caption)
+                            .font(.body)
                             .foregroundStyle(.secondary)
                         TextField("profile.edit.first_name.label", text: $viewModel.firstName)
                             .textFieldStyle(.roundedBorder)
@@ -78,25 +78,22 @@ struct ProfileEditView: View {
                     // Фамилия
                     VStack(alignment: .leading, spacing: 6) {
                         Text("profile.edit.last_name.label")
-                            .font(.caption)
+                            .font(.body)
                             .foregroundStyle(.secondary)
                         TextField("profile.edit.last_name.label", text: $viewModel.lastName)
                             .textFieldStyle(.roundedBorder)
                     }
 
-                    Divider()
-                        .padding(.vertical, 4)
-
                     // О себе
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("profile.edit.bio.label")
-                                .font(.caption)
+                                .font(.body)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Text("\(viewModel.bio.count)/200")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
                         }
 
                         TextField("profile.edit.bio.placeholder", text: $viewModel.bio, axis: .vertical)
@@ -109,28 +106,21 @@ struct ProfileEditView: View {
                             }
 
                         Text("profile.edit.bio.hint")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-
-                    Divider()
-                        .padding(.vertical, 4)
 
                     // Username
                     VStack(alignment: .leading, spacing: 6) {
                         Text("profile.edit.username.label")
-                            .font(.caption)
+                            .font(.body)
                             .foregroundStyle(.secondary)
 
-                        HStack {
-                            Text("@")
-                                .foregroundStyle(.secondary)
-                            TextField("profile.edit.username.placeholder", text: $viewModel.username)
-                                .textFieldStyle(.roundedBorder)
-                                .onChange(of: viewModel.username) { _, _ in
-                                    viewModel.validateUsername()
-                                }
-                        }
+                        TextField("profile.edit.username.placeholder", text: $viewModel.username)
+                            .textFieldStyle(.roundedBorder)
+                            .onChange(of: viewModel.username) { _, _ in
+                                viewModel.validateUsername()
+                            }
 
                         // Статус валидации
                         if let status = viewModel.usernameStatus {
@@ -145,13 +135,10 @@ struct ProfileEditView: View {
                                     Text(key)
                                 }
                             }
-                            .font(.caption)
+                            .font(.body)
                             .foregroundStyle(status.color)
                         }
                     }
-
-                    Divider()
-                        .padding(.vertical, 8)
 
                     // Выход из аккаунта
                     Button(role: .destructive) {
@@ -164,7 +151,9 @@ struct ProfileEditView: View {
                     .tint(.red)
                     .disabled(isLoggingOut)
                 }
+                .controlSize(.large)
                 .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             }
         }
         .navigationTitle("profile.edit.title")

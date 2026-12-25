@@ -24,30 +24,13 @@ struct UserProfilePanelView: View {
                         // 1. Шапка: аватар, имя, юзернейм
                         ProfileHeaderSection(viewModel: viewModel)
 
-                        Divider()
-                            .padding(.horizontal, Theme.Spacing.md)
-
-                        // 2. Информация: био, баджи, дата, хранилище
-                        ProfileInfoSection(viewModel: viewModel)
-
-                        Divider()
-                            .padding(.horizontal, Theme.Spacing.md)
-
-                        // 3. Действия
-                        ProfileActionsSection(chat: chat, viewModel: viewModel)
-
-                        // 4. Участники (только для групповых чатов)
                         if chat.isGroupChat {
-                            Divider()
-                                .padding(.horizontal, Theme.Spacing.md)
-
                             GroupMembersSection(viewModel: viewModel)
+                        } else {
+                            ProfileInfoSection(viewModel: viewModel)
+                            ProfileActionsSection(chat: chat, viewModel: viewModel)
                         }
 
-                        Divider()
-                            .padding(.horizontal, Theme.Spacing.md)
-
-                        // 5. Shared Media
                         SharedMediaSection(viewModel: viewModel)
                     }
                     .padding(.bottom, Theme.Spacing.xl)

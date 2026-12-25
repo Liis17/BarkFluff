@@ -96,7 +96,6 @@ struct SecuritySettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding()
         .sheet(isPresented: $showChangePassword) {
             ChangePasswordSheet()
         }
@@ -133,9 +132,9 @@ struct ChangePasswordSheet: View {
     @State private var confirmPassword = ""
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(alignment: .leading, spacing: 20) {
             Text("settings.security.password.change_title")
-                .font(.title2)
+                .font(.title2.bold())
 
             VStack(spacing: Theme.Spacing.md) {
                 SecureField("settings.security.password.current", text: $currentPassword)
@@ -145,9 +144,10 @@ struct ChangePasswordSheet: View {
                 SecureField("settings.security.password.confirm", text: $confirmPassword)
                     .textFieldStyle(.roundedBorder)
             }
-            .frame(width: 300)
+            .controlSize(.large)
 
             HStack {
+                Spacer()
                 Button("common.cancel") {
                     dismiss()
                 }
@@ -162,8 +162,8 @@ struct ChangePasswordSheet: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
-        .frame(width: 400, height: 300)
+        .padding(24)
+        .frame(width: 420)
     }
 }
 

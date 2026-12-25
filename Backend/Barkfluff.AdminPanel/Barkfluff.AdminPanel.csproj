@@ -33,6 +33,7 @@
     <None Remove="Pages\v2\assets\preview-mode.js" />
     <None Remove="Pages\v2\assets\admin-panel-wait.js" />
     <None Remove="Pages\v2\assets\terminal.js" />
+    <None Remove="Pages\v2\assets\ssh-sessions.js" />
   </ItemGroup>
 
   <ItemGroup>
@@ -114,6 +115,9 @@
     <Content Include="Pages\v2\assets\terminal.js">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <Content Include="Pages\v2\assets\ssh-sessions.js">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>
@@ -140,6 +144,8 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Seq.Api" Version="2026.1.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="Telegram.Bot" Version="22.10.3.3" />
   </ItemGroup>
 

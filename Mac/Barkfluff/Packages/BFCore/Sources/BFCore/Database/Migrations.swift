@@ -121,6 +121,13 @@ enum Migrations {
             }
         }
 
+        migrator.registerMigration("v7_chat_list_state") { db in
+            try db.alter(table: "cached_chat") { t in
+                t.add(column: "pinned_at", .double)
+                t.add(column: "marked_unread", .integer).notNull().defaults(to: 0)
+            }
+        }
+
         return migrator
     }
 }
