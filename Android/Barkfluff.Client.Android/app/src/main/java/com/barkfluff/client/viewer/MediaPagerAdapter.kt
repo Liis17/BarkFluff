@@ -1,0 +1,172 @@
+package com.barkfluff.client.viewer
+
+import android.graphics.drawable.Animatable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.recyclerview.widget.RecyclerView
+import barkfluff.shared.Shared
+import com.barkfluff.client.R
+import com.barkfluff.client.databinding.ItemMediaPageImageBinding
+import com.barkfluff.client.databinding.ItemMediaPageVideoBinding
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.ImageLoadHelper
+import com.google.android.material.button.MaterialButton
+import java.io.File
+
+/** Страницы просмотрщика. Адаптер загружает только превью, файлом и плеером владеет Activity. */
+class MediaPagerAdapter(
+    private val items: List<MediaGalleryItem>,
+    private val downloadUrl: suspend (String) -> String?,
+    private val onPageAttached: (Int) -> Unit,
+    private val onVideoTap: () -> Unit,
+    private val onLoadRequested: (Int) -> Unit,
+) : RecyclerView.Adapter<MediaPagerAdapter.PageHolder>() {
+
+    override fun getItemCount() = items.size
+
+    override fun getItemViewType(position: Int) = if (items[position].kind == MediaKind.VIDEO) TYPE_VIDEO else TYPE_IMAGE
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_VIDEO) VideoHolder(ItemMediaPageVideoBinding.inflate(inflater, parent, false))
+        else ImageHolder(ItemMediaPageImageBinding.inflate(inflater, parent, false))
+    }
+
+    override fun onBindViewHolder(holder: PageHolder, position: Int) = holder.bind(items[position])
+
+    override fun onViewAttachedToWindow(holder: PageHolder) {
+        holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let(onPageAttached)
+    }
+
+    override fun onViewRecycled(holder: PageHolder) = holder.release()
+
+    abstract inner class PageHolder(
+        root: View,
+        private val progress: View,
+        private val actionPanel: View,
+        private val errorText: View,
+        private val actionButton: MaterialButton,
+    ) : RecyclerView.ViewHolder(root) {
+
+        abstract fun bind(item: MediaGalleryItem)
+        abstract fun release()
+
+        fun showContent() {
+            progress.visibility = View.GONE
+            actionPanel.visibility = View.GONE
+        }
+
+        fun showLoading() {
+            progress.visibility = View.VISIBLE
+            actionPanel.visibility = View.GONE
+        }
+
+        fun showError(retry: () -> Unit = ::requestLoad) = showAction(R.string.action_retry, isError = true, retry)
+
+        fun showPlay() = showAction(R.string.cd_play, isError = false, ::requestLoad)
+
+        private fun showAction(text: Int, isError: Boolean, action: () -> Unit) {
+            progress.visibility = View.GONE
+            actionPanel.visibility = View.VISIBLE
+            errorText.visibility = if (isError) View.VISIBLE else View.GONE
+            actionButton.setText(text)
+            actionButton.setOnClickListener { action() }
+        }
+
+        private fun requestLoad() {
+            bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let(onLoadRequested)
+        }
+
+        /** Ключ кеша всегда совпадает с загруженным файлом, иначе превью сошло бы в чате за оригинал. */
+        protected fun load(view: ImageView, fileId: String, isVideo: Boolean = false, onSuccess: () -> Unit, onError: () -> Unit) {
+            ImageLoadHelper.loadByFileId(
+                imageView = view,
+                fileId = fileId,
+                getUrlCallback = { downloadUrl(fileId) },
+                size = PREVIEW_SIZE,
+                isVideo = isVideo,
+                onSuccess = onSuccess,
+                onError = onError,
+            )
+        }
+    }
+
+    inner class ImageHolder(private val binding: ItemMediaPageImageBinding) : PageHolder(
+        binding.root, binding.loadingProgress, binding.actionPanel, binding.errorText, binding.actionButton,
+    ) {
+        init {
+            binding.photoView.maximumScale = 5f
+            binding.photoView.mediumScale = 2.5f
+        }
+
+        override fun bind(item: MediaGalleryItem) {
+            binding.photoView.setImageDrawable(null)
+            binding.photoView.contentDescription = item.fileName
+            showLoading()
+            if (item.previewFileId.isBlank() || FileCache.hasFile(item.fileId)) loadOriginal(item)
+            else load(binding.photoView, item.previewFileId, onSuccess = ::showContent, onError = { loadOriginal(item) })
+        }
+
+        private fun loadOriginal(item: MediaGalleryItem) =
+            load(binding.photoView, item.fileId, onSuccess = ::showContent, onError = { showError { bind(item) } })
+
+        /** Превью GIF статичное, анимируется только оригинал. */
+        fun showGif(item: MediaGalleryItem, file: File) {
+            val attachment = Shared.MessageAttachment.newBuilder()
+                .setFileId(item.fileId)
+                .setType(Shared.MessageAttachmentType.GIF)
+                .build()
+            ImageLoadHelper.loadLocal(
+                binding.photoView, attachment, file,
+                onSuccess = {
+                    showContent()
+                    (binding.photoView.drawable as? Animatable)?.start()
+                },
+                onError = { showError() },
+            )
+        }
+
+        fun stopGif() {
+            (binding.photoView.drawable as? Animatable)?.stop()
+        }
+
+        override fun release() = stopGif()
+    }
+
+    inner class VideoHolder(private val binding: ItemMediaPageVideoBinding) : PageHolder(
+        binding.root, binding.loadingProgress, binding.actionPanel, binding.errorText, binding.actionButton,
+    ) {
+        val playerView get() = binding.playerView
+
+        init {
+            binding.root.setOnClickListener { onVideoTap() }
+        }
+
+        override fun bind(item: MediaGalleryItem) {
+            binding.previewImage.setImageDrawable(null)
+            showPreview(true)
+            showContent()
+            when {
+                item.previewFileId.isNotBlank() -> load(binding.previewImage, item.previewFileId, onSuccess = {}, onError = {})
+                FileCache.hasFile(item.fileId) ->
+                    load(binding.previewImage, item.fileId, isVideo = true, onSuccess = {}, onError = {})
+            }
+        }
+
+        fun showPreview(visible: Boolean) {
+            binding.previewImage.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        }
+
+        override fun release() {
+            playerView.player = null
+        }
+    }
+
+    private companion object {
+        const val TYPE_IMAGE = 0
+        const val TYPE_VIDEO = 1
+        const val PREVIEW_SIZE = 1024
+    }
+}

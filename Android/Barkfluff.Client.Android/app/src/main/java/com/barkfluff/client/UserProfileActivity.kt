@@ -22,6 +22,7 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.DrawableRes
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
@@ -56,7 +57,8 @@ import coil.load
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.OfflineMediaShareFile
-import com.barkfluff.client.utils.FileMediaUrl
+import com.barkfluff.client.viewer.MediaGallery
+import com.barkfluff.client.viewer.mediaTabOrder
 import com.barkfluff.client.utils.OnlineTimeFormatter
 import com.barkfluff.client.utils.accountStatusLabel
 import com.barkfluff.client.utils.accountRestrictionRpcMessage
@@ -149,6 +151,16 @@ class UserProfileActivity : AppCompatActivity() {
                 putExtra(EXTRA_CHAT_AVATAR_FILE_ID, chatAvatarFileId)
             }
         }
+    }
+
+    private val mediaViewerLauncher = AppLockGate.registerActivityResult(this,
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val messageId = MediaViewerActivity.messageIdFrom(result) ?: return@registerActivityResult
+        startActivity(
+            ChatActivity.voiceMessageIntent(this, chatId, chatTitle, messageId, isGroupChat, otherUserId)
+                .putExtra(EXTRA_CHAT_AVATAR_FILE_ID, chatAvatarFileId)
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -731,34 +743,17 @@ class UserProfileActivity : AppCompatActivity() {
                 val att = attachmentInfo.attachment
                 when (att.type) {
                     barkfluff.shared.Shared.MessageAttachmentType.IMAGE,
-                    barkfluff.shared.Shared.MessageAttachmentType.GIF -> {
-                        val media = panelFor(selectedAttachmentTab).items
-                        val allFileIds = media.map { it.attachment.fileId }
-                        val allPreviewUrls = media.map { FileMediaUrl.rewrite(this@UserProfileActivity, it.attachment.previewUrl) }
-                        val allFileNames = media.map { it.attachment.fileName }
-                        val sourceMessageIds = media.map { it.messageId }
-                        val position = media.indexOf(attachmentInfo).coerceAtLeast(0)
-                        startActivity(
-                            ImageViewerActivity.createIntent(
-                                this,
-                                allFileIds,
-                                allPreviewUrls,
-                                position,
-                                fileNames = allFileNames,
-                                sourceMessageIds = sourceMessageIds
-                            )
+                    barkfluff.shared.Shared.MessageAttachmentType.GIF,
+                    barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> mediaViewerLauncher.launch(
+                        MediaViewerActivity.createIntent(
+                            this,
+                            MediaGallery.fromAttachments(
+                                panelFor(selectedAttachmentTab).items,
+                                attachmentInfo,
+                                canOpenMessage = chatId.isNotBlank(),
+                            ),
                         )
-                    }
-                    barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> {
-                        startActivity(
-                            MediaViewerActivity.createIntent(
-                                this,
-                                att.fileId,
-                                att.fileName.ifBlank { getString(R.string.attachment_video) },
-                                com.barkfluff.client.utils.AttachmentOpenFile.capture(att.fileId)
-                            )
-                        )
-                    }
+                    )
                     else -> {
                         val scopeId = FileCache.currentScopeId() ?: return@attachmentClick
                         val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@attachmentClick
@@ -903,7 +898,7 @@ class UserProfileActivity : AppCompatActivity() {
                 val images = messageGateway.attachments(chatId, barkfluff.shared.Shared.MessageAttachmentType.IMAGE).getOrNull().orEmpty()
                 val gifs = messageGateway.attachments(chatId, barkfluff.shared.Shared.MessageAttachmentType.GIF).getOrNull().orEmpty()
                 val videos = messageGateway.attachments(chatId, barkfluff.shared.Shared.MessageAttachmentType.VIDEO).getOrNull().orEmpty()
-                val merged = (images + gifs + videos).sortedByDescending { it.sentAt.seconds }
+                val merged = (images + gifs + videos).sortedWith(mediaTabOrder)
                 if (!isCurrentLoad(Tab.MEDIA, version, requestedChatId)) return@launch
                 if (merged.isEmpty()) showEmpty(Tab.MEDIA, getString(R.string.media_no_attachments)) else showList(Tab.MEDIA, merged)
             } catch (e: Exception) {

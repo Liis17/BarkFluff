@@ -2,6 +2,10 @@ package com.barkfluff.client
 
 import com.barkfluff.client.security.AppLockGate
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,42 +14,52 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import com.barkfluff.client.databinding.ActivityMediaViewerBinding
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.utils.FileCache
-import com.barkfluff.client.utils.MediaSessionGate
-import com.barkfluff.client.utils.MediaSessionToken
-import com.barkfluff.client.utils.AttachmentOpenFile
 import com.barkfluff.client.utils.FileSaveUtils
 import com.barkfluff.client.utils.OfflineMediaActions
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
+import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.utils.SwipeToDismissHelper
 import com.barkfluff.client.view.M3ContextMenu
+import com.barkfluff.client.viewer.MediaGallery
+import com.barkfluff.client.viewer.MediaGalleryItem
+import com.barkfluff.client.viewer.MediaKind
+import com.barkfluff.client.viewer.MediaPagerAdapter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Активити для просмотра видеофайлов с ExoPlayer.
+ * Единый просмотрщик фото, GIF и видео с листанием, масштабированием фото и закрытием свайпом.
+ * Один ExoPlayer живёт только на текущей странице и освобождается при уходе с неё.
  * Не полноэкранный — статус-бар остаётся видимым.
- * Поддерживает свайп вверх/вниз для закрытия с анимацией.
  */
 @AndroidEntryPoint
 class MediaViewerActivity : AppCompatActivity() {
+
+    /** Состояние видео до пересоздания Activity, действует только для своей страницы. */
+    private class PlaybackRestore(val page: Int, val position: Long, val play: Boolean)
 
     private lateinit var binding: ActivityMediaViewerBinding
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
@@ -53,47 +67,37 @@ class MediaViewerActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var progressUpdateJob: Job? = null
 
-    private var fileId: String = ""
-    private var fileName: String = ""
-    private var sessionToken: MediaSessionToken? = null
+    private var items: List<MediaGalleryItem> = emptyList()
+    /** Страница, на которой пейджер остановился, или NO_PAGE во время листания. */
+    private var settledPage = NO_PAGE
+    private var restore: PlaybackRestore? = null
+    private var playingBeforePause = false
     private var isSeeking = false
     private var controlsVisible = true
-    private var restorePlaybackState = false
-    private var restoredPlaybackPosition = 0L
-    private var restoredWasPlaying = false
-    private var restoredControlsVisible = true
-    private var controlsRestorePending = false
 
     private lateinit var swipeHelper: SwipeToDismissHelper
 
+    private val currentItem: MediaGalleryItem get() = items[binding.viewPager.currentItem]
+
     companion object {
-        const val RESULT_CACHE_DELETED = 100
-        const val EXTRA_FILE_ID = "file_id"
+        private const val NO_PAGE = -1
         private const val ACTION_REMOVE_CACHE = 1
         private const val ACTION_SAVE_OFFLINE = 2
         private const val ACTION_REMOVE_OFFLINE = 3
-        private const val EXTRA_FILE_NAME = "file_name"
-        private const val EXTRA_CACHED_PATH = "cached_path"
-        private const val EXTRA_CACHED_SCOPE = "cached_scope"
-        private const val EXTRA_SESSION_GENERATION = "session_generation"
+        private const val ACTION_GO_TO_MESSAGE = 4
+        private const val RESULT_MESSAGE_ID = "media_viewer_message_id"
+        private const val STATE_PAGE = "media_viewer_page"
         private const val STATE_POSITION = "media_viewer_position"
-        private const val STATE_WAS_PLAYING = "media_viewer_was_playing"
+        private const val STATE_PLAY = "media_viewer_play"
         private const val STATE_CONTROLS_VISIBLE = "media_viewer_controls_visible"
 
-        fun createIntent(
-            context: Context,
-            fileId: String,
-            fileName: String,
-            openFile: AttachmentOpenFile? = null,
-        ): Intent = Intent(context, MediaViewerActivity::class.java).apply {
-            putExtra(EXTRA_FILE_ID, fileId)
-            putExtra(EXTRA_FILE_NAME, fileName)
-            openFile?.let {
-                putExtra(EXTRA_CACHED_PATH, it.file.absolutePath)
-                putExtra(EXTRA_CACHED_SCOPE, it.sessionToken.scopeId)
-                putExtra(EXTRA_SESSION_GENERATION, it.sessionToken.generation)
-            }
-        }
+        fun createIntent(context: Context, gallery: MediaGallery): Intent =
+            Intent(context, MediaViewerActivity::class.java).also(gallery::writeTo)
+
+        /** Сообщение, к которому пользователь попросил перейти. Переход выполняет вызвавший экран. */
+        fun messageIdFrom(result: ActivityResult): Long? =
+            result.data?.takeIf { result.resultCode == Activity.RESULT_OK }
+                ?.getLongExtra(RESULT_MESSAGE_ID, 0L)?.takeIf { it > 0L }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,147 +106,217 @@ class MediaViewerActivity : AppCompatActivity() {
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
-        restorePlaybackState = savedInstanceState != null
-        restoredPlaybackPosition = savedInstanceState?.getLong(STATE_POSITION) ?: 0L
-        restoredWasPlaying = savedInstanceState?.getBoolean(STATE_WAS_PLAYING) == true &&
-            !viewModel.wasRestoredAfterProcessDeath
-        restoredControlsVisible = savedInstanceState?.getBoolean(STATE_CONTROLS_VISIBLE, true) ?: true
-        controlsRestorePending = savedInstanceState != null
+        // После разблокировки сохранённая страница есть только в восстановленном состоянии.
+        val state = AppLockGate.restoreDeferredSavedState(this, savedInstanceState)
+        super.onCreate(state)
         binding = ActivityMediaViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        fileId = intent.getStringExtra(EXTRA_FILE_ID) ?: ""
-        fileName = intent.getStringExtra(EXTRA_FILE_NAME) ?: "video"
+        val gallery = MediaGallery.readFrom(intent)
+        items = gallery.items
+        if (items.isEmpty()) { finish(); return }
 
-        if (fileId.isEmpty()) { finish(); return }
+        var startPage = gallery.startIndex
+        if (state?.containsKey(STATE_PAGE) == true) {
+            startPage = state.getInt(STATE_PAGE).coerceIn(0, items.lastIndex)
+            restore = PlaybackRestore(startPage, state.getLong(STATE_POSITION), state.getBoolean(STATE_PLAY))
+            controlsVisible = state.getBoolean(STATE_CONTROLS_VISIBLE, true)
+        }
 
         swipeHelper = SwipeToDismissHelper(this, binding.rootLayout) { finish() }
-
         setupButtons()
-
-        val intentPath = intent.getStringExtra(EXTRA_CACHED_PATH)
-        val intentScope = intent.getStringExtra(EXTRA_CACHED_SCOPE)
-        val intentGeneration = intent.takeIf { it.hasExtra(EXTRA_SESSION_GENERATION) }
-            ?.getLongExtra(EXTRA_SESSION_GENERATION, -1L)
-        val currentScope = FileCache.currentScopeId()
-        sessionToken = currentScope?.let(MediaSessionGate::capture)
-        val suppliedFile = if (intentPath != null && intentScope != null && intentScope == currentScope && intentGeneration != null) {
-            val token = sessionToken
-            val candidate = File(intentPath)
-            candidate.takeIf {
-                token != null && token.generation == intentGeneration &&
-                    FileCache.isValidOpenFile(fileId, candidate, intentScope, token)
+        setupViewPager(startPage)
+        lifecycleScope.launch {
+            // В фоне видео не запускается: готовый файл дождётся возврата на экран.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                viewModel.loadState.collect { renderCurrentPage() }
             }
-        } else null
-        // The path is accepted only when it is the exact saved, LRU, or fileId-matched oversize
-        // cache entry for the current endpoint/user and the session that created the intent.
-        val existingCache = suppliedFile ?: FileCache.getFile(fileId, currentScope)
-            ?: FileCache.getTransientFile(fileId, currentScope)
-
-        if (existingCache != null) {
-            setupPlayerWithFile(existingCache)
-        } else if (viewModel.loadState.value == MediaViewerLoadState.Interrupted) {
-            Toast.makeText(this, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
-            finish()
-        } else {
-            downloadAndPlay()
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putLong(STATE_POSITION, player?.currentPosition ?: restoredPlaybackPosition)
-        outState.putBoolean(STATE_WAS_PLAYING, player?.isPlaying == true)
-        outState.putBoolean(STATE_CONTROLS_VISIBLE, controlsVisible)
+        if (!AppLockGate.isDeferredCreate(this) && items.isNotEmpty()) {
+            val current = player
+            outState.putInt(STATE_PAGE, binding.viewPager.currentItem)
+            outState.putLong(STATE_POSITION, current?.currentPosition ?: restore?.position ?: 0L)
+            outState.putBoolean(
+                STATE_PLAY,
+                if (current != null) isChangingConfigurations && playingBeforePause else restore?.play ?: true,
+            )
+            outState.putBoolean(STATE_CONTROLS_VISIBLE, controlsVisible)
+        }
         super.onSaveInstanceState(outState)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (swipeHelper.onDispatchTouchEvent(ev)) return true
+        if (this::swipeHelper.isInitialized && swipeHelper.onDispatchTouchEvent(ev)) return true
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun setupPlayerWithFile(file: File) {
-        if (player != null) return
-        binding.loadingProgress.visibility = View.GONE
-        applyRestoredControls()
-        initPlayer(Uri.fromFile(file))
+    // ── Страницы ──────────────────────────────────────────────────────────────
+
+    private fun setupViewPager(startPage: Int) {
+        binding.viewPager.adapter = MediaPagerAdapter(
+            items = items,
+            downloadUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
+            onPageAttached = { page -> if (page == settledPage) renderCurrentPage() },
+            onVideoTap = ::toggleControls,
+            onLoadRequested = { page ->
+                if (page == settledPage) {
+                    viewModel.load(items[page].fileId)
+                    renderCurrentPage()
+                }
+            },
+        )
+        // Соседние страницы создаются заранее, чтобы их превью были готовы к листанию.
+        binding.viewPager.offscreenPageLimit = 1
+        binding.viewPager.setCurrentItem(startPage, false)
+        binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                if (position != settledPage) leavePage()
+                updatePanels()
+                if (binding.viewPager.scrollState == ViewPager2.SCROLL_STATE_IDLE) settle(position)
+            }
+
+            override fun onPageScrollStateChanged(state: Int) {
+                if (state == ViewPager2.SCROLL_STATE_IDLE) settle(binding.viewPager.currentItem)
+            }
+        })
+        settle(startPage)
+        updatePanels()
     }
 
-    private fun downloadAndPlay() {
-        val expectedSession = sessionToken ?: return finish()
-        binding.loadingProgress.visibility = View.VISIBLE
-        binding.controlsCard.visibility = View.INVISIBLE
-        controlsVisible = false
-        viewModel.download(fileId, expectedSession)
-        lifecycleScope.launch {
-            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                viewModel.loadState.collect { state ->
-                    when (state) {
-                        MediaViewerLoadState.Idle, MediaViewerLoadState.Loading -> Unit
-                        is MediaViewerLoadState.Ready -> setupPlayerWithFile(state.file)
-                        MediaViewerLoadState.Interrupted -> {
-                            Toast.makeText(this@MediaViewerActivity, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
-                            finish()
-                        }
-                        MediaViewerLoadState.Failed -> {
-                            binding.loadingProgress.visibility = View.GONE
-                            Toast.makeText(this@MediaViewerActivity, R.string.media_load_failed, Toast.LENGTH_SHORT).show()
-                            finish()
-                        }
-                    }
-                }
+    /** Файл загружается только после остановки пейджера, быстрое листание не создаёт загрузок. */
+    private fun settle(page: Int) {
+        if (page == settledPage) return
+        settledPage = page
+        val item = items[page]
+        if (item.kind != MediaKind.IMAGE) viewModel.open(item.fileId)
+        renderCurrentPage()
+    }
+
+    private fun leavePage() {
+        if (settledPage == NO_PAGE) return
+        (holderAt(settledPage) as? MediaPagerAdapter.ImageHolder)?.stopGif()
+        releasePlayer()
+        settledPage = NO_PAGE
+        restore = null
+        viewModel.leave()
+    }
+
+    private fun holderAt(page: Int): MediaPagerAdapter.PageHolder? =
+        (binding.viewPager.getChildAt(0) as RecyclerView)
+            .findViewHolderForAdapterPosition(page) as? MediaPagerAdapter.PageHolder
+
+    /** Идемпотентно: вызывается и при смене состояния загрузки, и при появлении страницы. */
+    private fun renderCurrentPage() {
+        val item = items.getOrNull(settledPage) ?: return
+        val holder = holderAt(settledPage) ?: return
+        val state = viewModel.loadState.value
+        if (item.kind == MediaKind.IMAGE || state.fileId != item.fileId) return
+        when (state) {
+            MediaViewerLoadState.Idle -> Unit
+            is MediaViewerLoadState.Loading -> holder.showLoading()
+            is MediaViewerLoadState.Failed -> holder.showError()
+            is MediaViewerLoadState.Removed -> holder.showPlay()
+            is MediaViewerLoadState.Ready -> when (holder) {
+                is MediaPagerAdapter.VideoHolder -> showVideo(holder, state.file)
+                is MediaPagerAdapter.ImageHolder -> holder.showGif(item, state.file)
             }
         }
     }
 
-    private fun initPlayer(uri: Uri) {
-        player = ExoPlayer.Builder(this)
+    /** Счётчик, набор кнопок и меню для выбранной страницы. */
+    private fun updatePanels() {
+        val item = currentItem
+        val isVideo = item.kind == MediaKind.VIDEO
+        binding.counterTextView.text =
+            if (items.size > 1) getString(R.string.media_counter, binding.viewPager.currentItem + 1, items.size) else ""
+        binding.actionsToolbarCard.visibility = if (isVideo) View.GONE else View.VISIBLE
+        binding.forwardButton.isEnabled = item.sourceMessageId > 0L
+        binding.moreButton.visibility = if (isVideo || item.messageId > 0L) View.VISIBLE else View.INVISIBLE
+        updateControlsCard()
+    }
+
+    private fun updateControlsCard() {
+        val visible = player != null && controlsVisible
+        binding.controlsCard.animate().cancel()
+        binding.controlsCard.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        binding.controlsCard.alpha = 1f
+        binding.controlsCard.translationY = 0f
+    }
+
+    // ── Видео ─────────────────────────────────────────────────────────────────
+
+    private fun showVideo(holder: MediaPagerAdapter.VideoHolder, file: File) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        holder.showContent()
+        val exo = player ?: createPlayer(file).also { player = it }
+        if (holder.playerView.player !== exo) {
+            holder.showPreview(true)
+            holder.playerView.player = exo
+        }
+        updateControlsCard()
+    }
+
+    private fun createPlayer(file: File): ExoPlayer {
+        val page = settledPage
+        val saved = restore?.takeIf { it.page == page }
+        restore = null
+        return ExoPlayer.Builder(this)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                 .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build().also { exo ->
-            binding.playerView.player = exo
-            exo.setMediaItem(MediaItem.fromUri(uri))
-            exo.prepare()
-            exo.playWhenReady = !restorePlaybackState
+                exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)), saved?.position?.coerceAtLeast(0L) ?: 0L)
+                exo.addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        (holderAt(page) as? MediaPagerAdapter.VideoHolder)?.showPreview(false)
+                    }
 
-            exo.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) {
-                        updatePlayPauseIcon()
-                        updatePlaybackProgress()
-                        startProgressUpdates()
-                        if (restorePlaybackState) {
-                            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
-                            exo.playWhenReady = restoredWasPlaying
-                            restorePlaybackState = false
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (state == Player.STATE_READY) {
+                            updatePlayPauseIcon()
+                            updatePlaybackProgress()
+                            startProgressUpdates()
+                        }
+                        if (state == Player.STATE_ENDED) {
+                            binding.playPauseButton.setIconResource(R.drawable.icon_play)
+                            binding.videoSeekBar.progress = 0
+                            binding.timeText.text = getString(R.string.media_time_position, formatTime(0), formatTime(exo.duration))
+                            exo.seekTo(0)
+                            exo.playWhenReady = false
                         }
                     }
-                    if (state == Player.STATE_ENDED) {
-                        binding.playPauseButton.setIconResource(R.drawable.icon_play)
-                        binding.videoSeekBar.progress = 0
-                        binding.timeText.text = getString(R.string.media_time_position, formatTime(0), formatTime(exo.duration))
-                        exo.seekTo(0)
-                        exo.playWhenReady = false
-                    }
-                }
 
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    updatePlayPauseIcon()
-                }
-            })
-        }
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        updatePlayPauseIcon()
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        releasePlayer()
+                        holderAt(page)?.showError()
+                    }
+                })
+                exo.playWhenReady = saved?.play ?: true
+                exo.prepare()
+            }
     }
 
-    private fun applyRestoredControls() {
-        if (!controlsRestorePending) return
-        controlsRestorePending = false
-        controlsVisible = restoredControlsVisible
-        binding.controlsCard.visibility = if (controlsVisible) View.VISIBLE else View.INVISIBLE
-        binding.controlsCard.alpha = if (controlsVisible) 1f else 0f
-        binding.controlsCard.translationY = if (controlsVisible) 0f else 24f * resources.displayMetrics.density
+    private fun releasePlayer() {
+        val current = player ?: return
+        player = null
+        progressUpdateJob?.cancel()
+        isSeeking = false
+        (holderAt(settledPage) as? MediaPagerAdapter.VideoHolder)?.let {
+            it.playerView.player = null
+            it.showPreview(true)
+        }
+        current.release()
+        binding.videoSeekBar.progress = 0
+        binding.timeText.text = getString(R.string.media_time_position, formatTime(0), formatTime(0))
+        updateControlsCard()
     }
 
     private fun updatePlayPauseIcon() {
@@ -274,9 +348,13 @@ class MediaViewerActivity : AppCompatActivity() {
         binding.timeText.text = getString(R.string.media_time_position, formatTime(position), formatTime(duration))
     }
 
+    // ── Действия ──────────────────────────────────────────────────────────────
+
     private fun setupButtons() {
         binding.backButton.setOnClickListener { swipeHelper.dismiss() }
-        binding.playerView.setOnClickListener { toggleControls() }
+        binding.saveButton.setOnClickListener { saveCurrentImage() }
+        binding.copyButton.setOnClickListener { copyCurrentImageToClipboard() }
+        binding.forwardButton.setOnClickListener { forwardCurrentImage() }
 
         binding.playPauseButton.setOnClickListener {
             player?.let {
@@ -315,6 +393,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun toggleControls() {
+        if (player == null) return
         if (controlsVisible) hideControls() else showControls()
     }
 
@@ -347,41 +426,54 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun showMoreMenu(anchor: View) {
-        val offlineSaved = FileCache.isOfflineSaved(fileId)
-        val ordinaryCached = FileCache.hasOrdinaryFile(fileId)
+        val item = currentItem
         val items = buildList {
-            add(M3ContextMenu.Item(
-                id = if (offlineSaved) ACTION_REMOVE_OFFLINE else ACTION_SAVE_OFFLINE,
-                title = getString(if (offlineSaved) R.string.offline_media_remove else R.string.offline_media_save),
-                icon = if (offlineSaved) R.drawable.icon_delete else R.drawable.icon_save,
-                danger = offlineSaved,
+            if (item.messageId > 0L) add(M3ContextMenu.Item(
+                id = ACTION_GO_TO_MESSAGE,
+                title = getString(R.string.pinned_go_to_message),
+                icon = R.drawable.icon_messages,
             ))
-            if (ordinaryCached) add(M3ContextMenu.Item(
-                id = ACTION_REMOVE_CACHE,
-                title = getString(R.string.file_remove_from_cache),
-                icon = R.drawable.icon_delete,
-                danger = true,
-            ))
+            if (item.kind == MediaKind.VIDEO) {
+                val offlineSaved = FileCache.isOfflineSaved(item.fileId)
+                add(M3ContextMenu.Item(
+                    id = if (offlineSaved) ACTION_REMOVE_OFFLINE else ACTION_SAVE_OFFLINE,
+                    title = getString(if (offlineSaved) R.string.offline_media_remove else R.string.offline_media_save),
+                    icon = if (offlineSaved) R.drawable.icon_delete else R.drawable.icon_save,
+                    danger = offlineSaved,
+                ))
+                if (FileCache.hasOrdinaryFile(item.fileId)) add(M3ContextMenu.Item(
+                    id = ACTION_REMOVE_CACHE,
+                    title = getString(R.string.file_remove_from_cache),
+                    icon = R.drawable.icon_delete,
+                    danger = true,
+                ))
+            }
         }
         M3ContextMenu.show(
             anchor = anchor,
             items = items,
             alignEnd = true,
-            onItemSelected = { item ->
-                when (item.id) {
-                    ACTION_REMOVE_CACHE -> { deleteFromCacheAndClose(); true }
-                    ACTION_SAVE_OFFLINE -> saveOffline()
-                    ACTION_REMOVE_OFFLINE -> removeOffline()
+            onItemSelected = { selected ->
+                when (selected.id) {
+                    ACTION_GO_TO_MESSAGE -> { goToMessage(item); true }
+                    ACTION_REMOVE_CACHE -> { deleteFromCache(item); true }
+                    ACTION_SAVE_OFFLINE -> saveOffline(item)
+                    ACTION_REMOVE_OFFLINE -> removeOffline(item)
                     else -> false
                 }
             },
         )
     }
 
-    private fun saveOffline(): Boolean {
+    private fun goToMessage(item: MediaGalleryItem) {
+        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_MESSAGE_ID, item.messageId))
+        finish()
+    }
+
+    private fun saveOffline(item: MediaGalleryItem): Boolean {
         val scope = CacheScope.from(GlobalParam(this))?.id
         lifecycleScope.launch {
-            val outcome = OfflineMediaActions.save(this@MediaViewerActivity, fileMediaGateway, scope, fileId, fileName)
+            val outcome = OfflineMediaActions.save(this@MediaViewerActivity, fileMediaGateway, scope, item.fileId, videoFileName(item))
             val message = when (outcome) {
                 OfflineMediaSaveOutcome.SAVED, OfflineMediaSaveOutcome.ALREADY_SAVED -> R.string.offline_media_saved
                 OfflineMediaSaveOutcome.LIMIT_EXCEEDED -> R.string.offline_media_limit_reached
@@ -392,10 +484,10 @@ class MediaViewerActivity : AppCompatActivity() {
         return true
     }
 
-    private fun removeOffline(): Boolean {
+    private fun removeOffline(item: MediaGalleryItem): Boolean {
         val scope = CacheScope.from(GlobalParam(this))?.id
         lifecycleScope.launch {
-            val removed = OfflineMediaActions.remove(scope, fileId)
+            val removed = OfflineMediaActions.remove(scope, item.fileId)
             Toast.makeText(
                 this@MediaViewerActivity,
                 if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
@@ -405,24 +497,26 @@ class MediaViewerActivity : AppCompatActivity() {
         return true
     }
 
-    private fun deleteFromCacheAndClose() {
-        player?.stop()
-        player?.release()
-        player = null
-        FileCache.deleteFile(fileId)
+    private fun deleteFromCache(item: MediaGalleryItem) {
+        val isCurrent = items.getOrNull(settledPage) == item
+        if (isCurrent) releasePlayer()
+        FileCache.deleteFile(item.fileId)
         Toast.makeText(this, R.string.file_removed_from_cache, Toast.LENGTH_SHORT).show()
-        setResult(RESULT_CACHE_DELETED)
-        finish()
+        if (isCurrent) {
+            viewModel.onCacheRemoved(item.fileId)
+            renderCurrentPage()
+        }
     }
 
     private fun saveToDownloads() {
-        val videoFile = FileCache.getFile(fileId)
+        val item = currentItem
+        val videoFile = FileCache.getFile(item.fileId)
         if (videoFile == null) {
             Toast.makeText(this, R.string.file_not_in_cache, Toast.LENGTH_SHORT).show()
             return
         }
 
-        val displayName = fileName.ifBlank {
+        val displayName = item.fileName.ifBlank {
             getString(R.string.media_default_video_filename, System.currentTimeMillis())
         }
         lifecycleScope.launch {
@@ -437,6 +531,81 @@ class MediaViewerActivity : AppCompatActivity() {
         }
     }
 
+    private fun copyCurrentImageToClipboard() {
+        val item = currentItem
+        val fileId = item.fileId
+        val scopeId = FileCache.currentScopeId() ?: return
+        val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return
+        lifecycleScope.launch {
+            val source = getImageFile(fileId, scopeId)
+            if (source == null) {
+                Toast.makeText(this@MediaViewerActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            try {
+                val fileName = imageFileName(item)
+                val ext = fileName.substringAfterLast('.', "").lowercase().ifBlank { "jpg" }
+                val shareFile = OfflineMediaShareFile.providerFile(
+                    this@MediaViewerActivity, source, fileId, fileName, scopeId, sessionToken, forceCopy = true,
+                )
+                val mime = FileSaveUtils.getMimeType("image.$ext").takeIf { it.startsWith("image/") }
+                    ?: "image/jpeg"
+                OfflineMediaShareFile.withCurrent(this@MediaViewerActivity, shareFile) { uri ->
+                    val clipData = ClipData(
+                        ClipDescription("BarkFluff image", arrayOf(mime)),
+                        ClipData.Item(uri)
+                    )
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(clipData)
+                    Toast.makeText(this@MediaViewerActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Toast.makeText(this@MediaViewerActivity, R.string.message_copy_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun saveCurrentImage() {
+        val item = currentItem
+        lifecycleScope.launch {
+            val source = getImageFile(item.fileId)
+            if (source == null) {
+                Toast.makeText(this@MediaViewerActivity, R.string.message_image_download_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val ok = withContext(Dispatchers.IO) {
+                FileSaveUtils.saveImageToGallery(this@MediaViewerActivity, source, imageFileName(item))
+            }
+            Toast.makeText(
+                this@MediaViewerActivity,
+                if (ok) R.string.image_saved_to_gallery else R.string.save_failed,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun forwardCurrentImage() {
+        val messageId = currentItem.sourceMessageId
+        if (messageId <= 0L) return
+
+        ForwardChatPickerBottomSheet.newInstance(messageId)
+            .show(supportFragmentManager, "forward_image")
+    }
+
+    private suspend fun getImageFile(fileId: String, scopeId: String? = FileCache.currentScopeId()): File? {
+        return FileCache.getFile(fileId, scopeId) ?: fileMediaGateway.download(fileId)
+    }
+
+    private fun imageFileName(item: MediaGalleryItem): String =
+        item.fileName.ifBlank { "image_${item.fileId.take(8)}.jpg" }
+
+    private fun videoFileName(item: MediaGalleryItem): String =
+        item.fileName.ifBlank { "video" }
+
     private fun formatTime(ms: Long): String {
         if (ms <= 0) return "0:00"
         val totalSec = ms / 1000
@@ -445,21 +614,15 @@ class MediaViewerActivity : AppCompatActivity() {
         return "%d:%02d".format(min, sec)
     }
 
-    override fun onDestroy() {
-        if (AppLockGate.isDeferredCreate(this)) {
-            super.onDestroy()
-            return
-        }
-        progressUpdateJob?.cancel()
-        player?.release()
-        player = null
-        super.onDestroy()
-    }
-
     override fun onPause() {
         super.onPause()
         if (AppLockGate.isDeferredCreate(this)) return
+        playingBeforePause = player?.playWhenReady == true
         player?.pause()
     }
 
+    override fun onDestroy() {
+        if (this::binding.isInitialized) releasePlayer()
+        super.onDestroy()
+    }
 }

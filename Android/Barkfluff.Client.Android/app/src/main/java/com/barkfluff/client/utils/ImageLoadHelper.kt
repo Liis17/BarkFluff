@@ -39,6 +39,8 @@ object ImageLoadHelper {
         scopeId: String? = FileCache.currentScopeId(),
         cacheFileId: String = attachment.fileId,
         expectedSessionToken: MediaSessionToken? = null,
+        onSuccess: (() -> Unit)? = null,
+        onError: (() -> Unit)? = null,
     ) {
         val scope = scopeId?.takeIf(String::isNotBlank) ?: return
         val token = expectedSessionToken ?: MediaSessionGate.capture(scope) ?: return
@@ -55,9 +57,10 @@ object ImageLoadHelper {
                     if (isBound(imageView, scope, token, key)) {
                         imageView.blurPreview(cacheFileId != attachment.fileId)
                         imageView.setImageDrawable(drawable)
+                        onSuccess?.invoke()
                     }
                 },
-                onError = { if (isBound(imageView, scope, token, key)) Unit },
+                onError = { if (isBound(imageView, scope, token, key)) onError?.invoke() },
             )
             .size(maxOf(imageView.width, imageView.height, 256).coerceAtMost(1024))
             .apply {

@@ -1279,7 +1279,6 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">No se pudo cargar</string>
-    <string name="media_download_interrupted">La descarga se interrumpió. Vuelve a abrir el archivo para iniciar otra descarga.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Eliminar de la caché</string>
     <string name="file_not_in_cache">No se encontró el archivo en la caché</string>

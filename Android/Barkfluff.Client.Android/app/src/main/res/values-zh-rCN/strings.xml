@@ -1265,7 +1265,6 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">加载失败</string>
-    <string name="media_download_interrupted">下载已中断。请重新打开文件以开始新的下载。</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">从缓存中删除</string>
     <string name="file_not_in_cache">缓存中未找到文件</string>

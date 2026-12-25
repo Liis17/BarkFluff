@@ -33,12 +33,6 @@ internal data class MediaAlbumPlan(
     val cells: List<MediaCellRect>,
 )
 
-internal fun imageGalleryIndex(mediaItems: List<barkfluff.shared.Shared.MessageAttachment>, position: Int): Int =
-    mediaItems.take(position.coerceAtLeast(0)).count {
-        it.type == barkfluff.shared.Shared.MessageAttachmentType.IMAGE ||
-            it.type == barkfluff.shared.Shared.MessageAttachmentType.GIF
-    }
-
 /** Pure placement rules for chat media. Rectangles are expressed in pixels and never overlap. */
 internal object MediaAlbumLayout {
     fun create(

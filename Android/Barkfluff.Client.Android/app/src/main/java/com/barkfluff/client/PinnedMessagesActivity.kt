@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -43,6 +44,7 @@ import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.viewer.MediaGallery
 
 /**
  * Полноэкранный список всех закреплённых сообщений в чате.
@@ -130,12 +132,8 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     private fun handleAttachmentAction(action: MessageAttachmentAction) {
         when (action) {
-            is MessageAttachmentAction.OpenImage -> startActivity(ImageViewerActivity.createIntent(
-                this, action.fileIds, action.previewUrls, action.clickedIndex,
-                fileNames = action.fileNames, sourceMessageIds = action.sourceMessageIds,
-            ))
-            is MessageAttachmentAction.OpenVideo -> startActivity(MediaViewerActivity.createIntent(
-                this, action.fileId, action.fileName, action.openFile,
+            is MessageAttachmentAction.OpenMedia -> mediaViewerLauncher.launch(MediaViewerActivity.createIntent(
+                this, MediaGallery.fromRows(adapter.currentList, action.anchor, action.clicked),
             ))
             is MessageAttachmentAction.OpenDocument -> {
                 val scopeId = action.openFile.sessionToken.scopeId
@@ -275,15 +273,22 @@ class PinnedMessagesActivity : AppCompatActivity() {
         }
     }
 
+    private val mediaViewerLauncher = AppLockGate.registerActivityResult(this,
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        MediaViewerActivity.messageIdFrom(result)?.let(::openInChat)
+    }
+
+    private fun openInChat(messageId: Long) {
+        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_SCROLL_TO_MESSAGE_ID, messageId))
+        finish()
+    }
+
     private fun showUnpinMenu(item: MessageItem) {
         AlertDialog.Builder(this)
             .setItems(arrayOf(getString(R.string.pinned_go_to_message), getString(R.string.message_unpin))) { _, which ->
                 when (which) {
-                    0 -> {
-                        val data = Intent().putExtra(RESULT_SCROLL_TO_MESSAGE_ID, item.messageId)
-                        setResult(Activity.RESULT_OK, data)
-                        finish()
-                    }
+                    0 -> openInChat(item.messageId)
                     1 -> unpin(item.messageId)
                 }
             }

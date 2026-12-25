@@ -3,6 +3,8 @@ package com.barkfluff.client.adapter
 import java.io.File
 import android.view.View
 import com.barkfluff.client.utils.AttachmentOpenFile
+import com.barkfluff.client.viewer.MediaCellAnchor
+import com.barkfluff.client.viewer.MediaGalleryItem
 
 /** UI event boundary for a rendered row; the adapter never performs navigation or domain work. */
 interface MessageRowEventSink {
@@ -23,18 +25,9 @@ interface MessageRowEventSink {
  * the adapter prevents row recycling from owning navigation, Toasts, FileProvider or MediaStore.
  */
 sealed interface MessageAttachmentAction {
-    data class OpenImage(
-        val fileIds: List<String>,
-        val previewUrls: List<String>,
-        val clickedIndex: Int,
-        val fileNames: List<String>,
-        val sourceMessageIds: List<Long>,
-    ) : MessageAttachmentAction
-
-    data class OpenVideo(
-        val fileId: String,
-        val fileName: String,
-        val openFile: AttachmentOpenFile?,
+    data class OpenMedia(
+        val clicked: MediaGalleryItem,
+        val anchor: MediaCellAnchor,
     ) : MessageAttachmentAction
 
     data class OpenDocument(
