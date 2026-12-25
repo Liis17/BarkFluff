@@ -2,10 +2,11 @@
     'use strict';
     window.BF = window.BF || {};
     var overlay, body, btnImages, btnDocs, btnConfirm, btnCancel, btnClose;
-    var modeToggle, subtitle, captionInput;
+    var modeToggle, subtitle, captionInput, limitNotice;
     var currentFiles = [];
-    var mode = 'images';
+    var mode = 'media';
     var onSendCallback = null;
+    var MAX_ATTACHMENTS = 10;
 
     function init() {
         overlay = document.getElementById('attachOverlay');
@@ -18,10 +19,11 @@
         modeToggle = document.getElementById('attachModeToggle');
         subtitle = document.getElementById('attachDialogSubtitle');
         captionInput = document.getElementById('attachCaption');
+        limitNotice = document.getElementById('attachLimitNotice');
         btnClose.addEventListener('click', close);
         btnCancel.addEventListener('click', close);
         overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-        btnImages.addEventListener('click', function () { setMode('images'); render(); });
+        btnImages.addEventListener('click', function () { setMode('media'); render(); });
         btnDocs.addEventListener('click', function () { setMode('docs'); render(); });
         btnConfirm.addEventListener('click', submit);
         captionInput.addEventListener('input', autosizeCaption);
@@ -32,10 +34,33 @@
     }
 
     var IMAGE_EXTS = ['jpg','jpeg','png','gif','webp','bmp','avif','heic','heif','tiff','tif','svg','ico'];
+    var VIDEO_EXTS = ['mp4','mov','avi','mkv','webm','m4v'];
     function isImageFile(f) {
         if (f.type && f.type.startsWith('image/')) return true;
         var ext = (f.name || '').split('.').pop().toLowerCase();
         return IMAGE_EXTS.indexOf(ext) !== -1;
+    }
+
+    function isVideoFile(f) {
+        if (f.type && f.type.startsWith('video/')) return true;
+        var ext = (f.name || '').split('.').pop().toLowerCase();
+        return VIDEO_EXTS.indexOf(ext) !== -1;
+    }
+
+    function canSendAsMedia() {
+        return currentFiles.length > 0 && currentFiles.every(function (item) { return item.isMedia; });
+    }
+
+    function updateControls() {
+        var mediaAllowed = canSendAsMedia();
+        btnImages.style.display = mediaAllowed ? '' : 'none';
+        btnDocs.style.display = mediaAllowed ? '' : 'none';
+        modeToggle.style.display = mediaAllowed ? '' : 'none';
+        limitNotice.style.display = currentFiles.length > MAX_ATTACHMENTS ? '' : 'none';
+        limitNotice.textContent = currentFiles.length > MAX_ATTACHMENTS ? BF.i18n.t('attach.limitExceeded') : '';
+        btnConfirm.disabled = currentFiles.length > MAX_ATTACHMENTS;
+        if (!mediaAllowed) mode = 'docs';
+        setMode(mode);
     }
 
     function formatSize(bytes) {
@@ -48,14 +73,11 @@
     function open(files, onSend, prefillText) {
         onSendCallback = onSend;
         currentFiles = Array.from(files).map(function (f) {
-            return { file: f, isImage: isImageFile(f), previewUrl: null };
+            var isImage = isImageFile(f);
+            var isVideo = isVideoFile(f);
+            return { file: f, isImage: isImage, isVideo: isVideo, isMedia: isImage || isVideo, previewUrl: null };
         });
-        var hasAnyImage = currentFiles.some(function (f) { return f.isImage; });
-        var hasNonImage = currentFiles.some(function (f) { return !f.isImage; });
-        mode = hasNonImage ? 'docs' : 'images';
-        btnImages.style.display = hasAnyImage ? '' : 'none';
-        btnDocs.style.display = '';
-        modeToggle.style.display = hasAnyImage ? '' : 'none';
+        mode = canSendAsMedia() ? 'media' : 'docs';
         captionInput.value = prefillText || '';
         autosizeCaption();
         render();
@@ -69,12 +91,15 @@
         captionInput.value = '';
         captionInput.style.height = 'auto';
         btnConfirm.disabled = false;
+        limitNotice.style.display = 'none';
+        limitNotice.textContent = '';
         onSendCallback = null;
     }
 
     function setMode(m) {
+        if (m === 'media' && !canSendAsMedia()) m = 'docs';
         mode = m;
-        btnImages.classList.toggle('active', m === 'images');
+        btnImages.classList.toggle('active', m === 'media');
         btnDocs.classList.toggle('active', m === 'docs');
     }
 
@@ -95,6 +120,7 @@
         rm.textContent = '\xd7';
         rm.addEventListener('click', function (e) {
             e.stopPropagation();
+            var hadNonMedia = currentFiles.some(function (f) { return !f.isMedia; });
             // Вычисляем актуальный индекс в момент клика, а не захваченный
             // (splice сдвигает массив после первого удаления).
             var actualIdx = currentFiles.indexOf(item);
@@ -103,12 +129,9 @@
                 currentFiles.splice(actualIdx, 1);
             }
             if (currentFiles.length === 0) { close(); return; }
-            var hasAnyImage = currentFiles.some(function (f) { return f.isImage; });
-            var hasNonImage = currentFiles.some(function (f) { return !f.isImage; });
-            mode = hasNonImage ? 'docs' : 'images';
-            btnImages.style.display = hasAnyImage ? '' : 'none';
-            btnDocs.style.display = '';
-            modeToggle.style.display = hasAnyImage ? '' : 'none';
+            var hasNonMedia = currentFiles.some(function (f) { return !f.isMedia; });
+            if (hasNonMedia) mode = 'docs';
+            else if (hadNonMedia) mode = 'media';
             render();
         });
         return rm;
@@ -117,31 +140,43 @@
     function render() {
         body.innerHTML = '';
         updateSubtitle();
-        var asGrid = mode === 'images';
+        updateControls();
+        var asGrid = mode === 'media';
         var container = document.createElement('div');
         container.className = asGrid ? 'attach-grid' : 'attach-list';
         currentFiles.forEach(function (item) {
             var div = document.createElement('div');
             div.className = 'attach-preview-item';
-            if (asGrid && item.isImage) {
+            if (asGrid && item.isMedia) {
                 if (!item.previewUrl) item.previewUrl = URL.createObjectURL(item.file);
-                var img = document.createElement('img');
-                img.src = item.previewUrl;
-                img.alt = item.file.name;
-                img.style.cursor = 'pointer';
-                img.title = BF.i18n.t('common.edit');
-                img.addEventListener('click', function (e) {
-                    e.stopPropagation();
-                    if (!window.BF.imageEditor) return;
-                    BF.imageEditor.open(item.file, function (newFile) {
-                        if (!newFile) return;
-                        if (item.previewUrl) { URL.revokeObjectURL(item.previewUrl); item.previewUrl = null; }
-                        item.file = newFile;
-                        item.isImage = true;
-                        render();
+                var preview;
+                if (item.isVideo) {
+                    preview = document.createElement('video');
+                    preview.src = item.previewUrl;
+                    preview.preload = 'metadata';
+                    preview.muted = true;
+                    preview.playsInline = true;
+                    preview.className = 'attach-preview-video';
+                } else {
+                    preview = document.createElement('img');
+                    preview.src = item.previewUrl;
+                    preview.alt = item.file.name;
+                    preview.style.cursor = 'pointer';
+                    preview.title = BF.i18n.t('common.edit');
+                    preview.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        if (!window.BF.imageEditor) return;
+                        BF.imageEditor.open(item.file, function (newFile) {
+                            if (!newFile) return;
+                            if (item.previewUrl) { URL.revokeObjectURL(item.previewUrl); item.previewUrl = null; }
+                            item.file = newFile;
+                            item.isImage = true;
+                            item.isMedia = true;
+                            render();
+                        });
                     });
-                });
-                div.appendChild(img);
+                }
+                div.appendChild(preview);
             } else {
                 var row = document.createElement('div');
                 row.className = 'attach-doc-row';
@@ -171,7 +206,7 @@
     }
 
     function submit() {
-        if (currentFiles.length === 0) return;
+        if (currentFiles.length === 0 || currentFiles.length > MAX_ATTACHMENTS) return;
         btnConfirm.disabled = true;
         var asDocuments = mode === 'docs';
         var caption = captionInput.value.trim();

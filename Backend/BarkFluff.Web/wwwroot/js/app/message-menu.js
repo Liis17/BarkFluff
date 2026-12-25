@@ -79,7 +79,7 @@
                 singleImageFileId = imgAtts[0].fileId;
             }
         }
-        contextMenuTarget.image = singleImageFileId ? msgEl.querySelector('.attach-image-grid img') : null;
+        contextMenuTarget.image = singleImageFileId ? msgEl.querySelector('.attach-media-grid img') : null;
         if (copyImageBtn) copyImageBtn.style.display = contextMenuTarget.image ? '' : 'none';
 
         msgContextMenu.classList.add('visible');
