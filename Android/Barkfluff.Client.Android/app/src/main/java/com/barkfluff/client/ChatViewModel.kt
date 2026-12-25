@@ -1229,6 +1229,7 @@ class ChatViewModel @Inject constructor(
         val version = ++timelineLoadVersion
         loadMessagesJob?.cancel()
         if (!hasMoreMessagesDown && _uiState.value.items.isNotEmpty()) {
+            isAnchoredTimeline = false
             setLoading(false)
             setScrollToLatest(true)
             return
