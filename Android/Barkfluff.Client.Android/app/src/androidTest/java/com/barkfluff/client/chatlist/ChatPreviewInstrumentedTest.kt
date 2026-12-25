@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -15,13 +16,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import barkfluff.shared.Shared
 import com.barkfluff.client.ArchiveActivity
+import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.R
 import com.barkfluff.client.adapter.ChatAdapter
 import com.barkfluff.client.adapter.SecretChatListRow
 import com.barkfluff.client.adapter.SecretChatRowKind
 import com.barkfluff.client.chat.MessageScrollHostActivity
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.security.AppLockGate
+import com.barkfluff.client.security.AppLockSettings
+import com.barkfluff.client.security.AppLockTimeout
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,18 +51,73 @@ class ChatPreviewInstrumentedTest {
             ChatRowGestures(list, { chat("a") }, { true }, { _, action -> swipes += action })
         }
         val (x, y) = avatarCenter(list)
-        val downAt = press(list, x, y)
+        fun moveRight(downAt: Long) = onMain {
+            for (step in 1..10) send(list, MotionEvent.ACTION_MOVE, x + list.width * step / 12f, y, downAt)
+        }
+        fun release(downAt: Long) = onMain { send(list, MotionEvent.ACTION_UP, x + list.width * 10 / 12f, y, downAt) }
+
+        val held = press(list, x, y)
         awaitEvent()
         assertEquals(listOf("preview a"), events)
-        onMain {
-            for (step in 1..10) send(list, MotionEvent.ACTION_MOVE, x + list.width * step / 12f, y, downAt)
-            assertEquals(0f, list.getChildAt(0).translationX, 0f)
-            send(list, MotionEvent.ACTION_UP, x + list.width * 10 / 12f, y, downAt)
-        }
-        instrumentation.waitForIdleSync()
+        moveRight(held)
+        awaitDrawnFrame(list)
+        onMain { assertEquals(0f, list.getChildAt(0).translationX, 0f) }
+        release(held)
+        // Свайп выполняет действие после доводки строки (250 мс у ItemTouchHelper), а новое касание её отменило бы.
+        awaitUntil(timeoutMillis = 1_000) { swipes.isNotEmpty() }
         assertEquals(emptyList<ChatSwipeAction>(), swipes)
+
+        // Контроль: та же траектория без удержания обязана сдвинуть строку и выполнить действие.
+        val swiped = press(list, x, y)
+        moveRight(swiped)
+        awaitDrawnFrame(list)
+        onMain { assertTrue(list.getChildAt(0).translationX > 0f) }
+        release(swiped)
+        awaitUntil { swipes.isNotEmpty() }
+        assertEquals(listOf(ChatSwipeAction.DELETE), swipes)
         assertEquals(listOf("preview a"), events)
     }
+
+    @Test
+    fun movingFingerVerticallyAfterPreviewDoesNotScrollList() =
+        withRows(*Array(40) { chat("c$it") }) { list ->
+            val (x, _) = avatarCenter(list)
+            val y = list.height * 0.6f
+            fun moveUp(downAt: Long) = onMain {
+                for (step in 1..10) send(list, MotionEvent.ACTION_MOVE, x, y - list.height * step / 20f, downAt)
+            }
+            var rowY = y
+            onMain {
+                val row = requireNotNull(list.findChildViewUnder(x, y))
+                rowY = row.top + row.height / 2f
+            }
+
+            val held = press(list, x, rowY)
+            awaitEvent()
+            assertTrue(events.single().startsWith("preview "))
+            moveUp(held)
+            onMain {
+                assertEquals(0, list.computeVerticalScrollOffset())
+                send(list, MotionEvent.ACTION_UP, x, y - list.height / 2f, held)
+            }
+
+            val dragged = press(list, x, rowY)
+            moveUp(dragged)
+            onMain {
+                assertTrue(list.computeVerticalScrollOffset() > 0)
+                send(list, MotionEvent.ACTION_CANCEL, x, y - list.height / 2f, dragged)
+            }
+        }
+
+    @Test
+    fun holdingPrivateChatAvatarOpensMenu() =
+        withRows(chat("p", Shared.ChatType.CHAT_TYPE_PRIVATE)) { list ->
+            val (x, y) = avatarCenter(list)
+            val held = press(list, x, y)
+            awaitEvent()
+            onMain { send(list, MotionEvent.ACTION_UP, x, y, held) }
+            assertEquals(listOf("menu p"), events)
+        }
 
     @Test
     fun holdingRestOfRowOpensMenuAndTappingAvatarOpensChat() = withRows(chat("a")) { list ->
@@ -133,32 +197,87 @@ class ChatPreviewInstrumentedTest {
     }
 
     @Test
-    fun previewIsClosedWhenItsScreenStops() {
-        val global = GlobalParam(instrumentation.targetContext)
-        val beacon = global.socketBeacon
-        val userId = global.userId
-        global.socketBeacon = "chat-preview-test.invalid:1"
-        global.userId = Long.MAX_VALUE - 21
-        try {
-            ActivityScenario.launch(ArchiveActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    ChatPreviewDialogFragment.newInstance("a", SingleChatTarget(chat("a")))
-                        .showNow(activity.supportFragmentManager, ChatPreviewDialogFragment.TAG)
-                }
-                instrumentation.waitForIdleSync()
-                scenario.onActivity { assertNotNull(preview(it)) }
-                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-                scenario.onActivity { assertNull(preview(it)) }
+    fun previewIsClosedWhenItsScreenStops() = withPreviewHost { scenario, _ ->
+        scenario.onActivity { actions(it).showPreview(chat("a")) }
+        instrumentation.waitForIdleSync()
+        scenario.onActivity { assertNotNull(preview(it)) }
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        scenario.onActivity { assertNull(preview(it)) }
+    }
+
+    @Test
+    fun chatIsOpenedOnlyByTappingThePreview() = withPreviewHost { scenario, _ ->
+        scenario.onActivity { actions(it).showPreview(chat("b")) }
+        instrumentation.waitForIdleSync()
+        assertEquals(emptyList<String>(), events)
+        assertFalse(OpenChatManager.isOpen("b"))
+
+        lateinit var window: View
+        scenario.onActivity { window = requireNotNull(preview(it)).requireView() }
+        val tapped = press(window, window.width / 2f, window.height / 2f)
+        onMain { send(window, MotionEvent.ACTION_UP, window.width / 2f, window.height / 2f, tapped) }
+        awaitEvent()
+
+        assertEquals(listOf("open b"), events)
+        instrumentation.waitForIdleSync()
+        scenario.onActivity { assertNull(preview(it)) }
+    }
+
+    @Test
+    fun previewIsNotShownWhileAppIsLocked() = withPreviewHost { scenario, global ->
+        global.accessToken = "chat-preview-access"
+        global.refreshToken = "chat-preview-refresh"
+        scenario.onActivity { activity ->
+            val actions = actions(activity)
+            val manager = activity.supportFragmentManager
+            // Контроль: до блокировки тот же вызов показывает окно.
+            assertFalse(AppLockGate.isContentLocked(activity))
+            actions.showPreview(chat("a"))
+            manager.executePendingTransactions()
+            requireNotNull(preview(activity)).dismissNow()
+            try {
+                assertTrue(AppLockGate.updateSettings(
+                    activity, AppLockSettings(enabled = true, timeout = AppLockTimeout.IMMEDIATELY), authenticated = true,
+                ))
+                (activity.application as BarkFluffApplication).appLockController.onProcessStopped()
+                assertTrue(AppLockGate.isContentLocked(activity))
+
+                actions.showPreview(chat("a"))
+                manager.executePendingTransactions()
+                assertNull(preview(activity))
+            } finally {
+                AppLockGate.updateSettings(activity, AppLockSettings(enabled = false), authenticated = true)
             }
-        } finally {
-            global.socketBeacon = beacon
-            global.userId = userId
         }
     }
 
-    private fun preview(activity: ArchiveActivity) =
-        activity.supportFragmentManager.findFragmentByTag(ChatPreviewDialogFragment.TAG)
+    /** Экран с Hilt и отдельным аккаунтом: предпросмотру нужны зависимости приложения и CacheScope. */
+    private fun withPreviewHost(block: (ActivityScenario<ArchiveActivity>, GlobalParam) -> Unit) {
+        val global = GlobalParam(instrumentation.targetContext)
+        val beacon = global.socketBeacon
+        val userId = global.userId
+        val accessToken = global.accessToken
+        val refreshToken = global.refreshToken
+        global.socketBeacon = "chat-preview-${UUID.randomUUID()}.invalid:1"
+        global.userId = Long.MAX_VALUE - 21
+        try {
+            ActivityScenario.launch(ArchiveActivity::class.java).use { block(it, global) }
+        } finally {
+            global.socketBeacon = beacon
+            global.userId = userId
+            global.accessToken = accessToken
+            global.refreshToken = refreshToken
+            onMain { AppLockGate.settings(instrumentation.targetContext) }
+        }
+    }
+
+    private fun actions(activity: ArchiveActivity) = ChatListActions(
+        activity, activity.supportFragmentManager, activity, ChatsTarget(listOf(chat("a"), chat("b"))),
+    ) { events += "open ${it.id}" }
+
+    private fun preview(activity: ArchiveActivity) = activity.supportFragmentManager
+        .findFragmentByTag(ChatPreviewDialogFragment.TAG) as ChatPreviewDialogFragment?
 
     private fun withRows(vararg chats: ChatSummary, block: (RecyclerView) -> Unit) {
         ActivityScenario.launch(MessageScrollHostActivity::class.java).use { scenario ->
@@ -204,12 +323,29 @@ class ChatPreviewInstrumentedTest {
         try { view.dispatchTouchEvent(event) } finally { event.recycle() }
     }
 
-    private fun awaitEvent() {
-        val deadline = SystemClock.uptimeMillis() + ViewConfiguration.getLongPressTimeout() + 5_000
-        while (events.isEmpty() && SystemClock.uptimeMillis() < deadline) {
+    private fun awaitEvent() = awaitUntil { events.isNotEmpty() }
+
+    private fun awaitUntil(
+        timeoutMillis: Long = ViewConfiguration.getLongPressTimeout() + 5_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMillis
+        while (SystemClock.uptimeMillis() < deadline) {
+            var met = false
+            onMain { met = condition() }
+            if (met) return
             SystemClock.sleep(20)
-            instrumentation.waitForIdleSync()
         }
+    }
+
+    /** ItemTouchHelper двигает строку при отрисовке; второй кадр начинается после отрисовки первого. */
+    private fun awaitDrawnFrame(view: View) {
+        val drawn = CountDownLatch(1)
+        onMain {
+            view.invalidate()
+            view.postOnAnimation { view.postOnAnimation { drawn.countDown() } }
+        }
+        assertTrue(drawn.await(5, TimeUnit.SECONDS))
     }
 
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
@@ -236,10 +372,10 @@ class ChatPreviewInstrumentedTest {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
     }
 
-    private class SingleChatTarget(private val chat: ChatSummary) : ChatListActionTarget {
+    private class ChatsTarget(private val chats: List<ChatSummary>) : ChatListActionTarget {
         override val chatListStateSupported = false
-        override fun chatById(chatId: String) = chat.takeIf { it.id == chatId }
-        override fun displayTitle(chatId: String) = chat.title
+        override fun chatById(chatId: String) = chats.firstOrNull { it.id == chatId }
+        override fun displayTitle(chatId: String) = "Чат $chatId"
         override fun setArchived(chatId: String, archived: Boolean) = Unit
         override fun setPinned(chatId: String, pinned: Boolean) = Unit
         override fun setMarkedUnread(chatId: String, markedUnread: Boolean) = Unit
