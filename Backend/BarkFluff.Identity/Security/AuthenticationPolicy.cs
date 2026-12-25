@@ -9,7 +9,10 @@ public static class AuthenticationPolicy
     {
         AuthLoginMode.Password => AuthLoginMode.Password,
         AuthLoginMode.TelegramLogin => AuthLoginMode.TelegramLogin,
-        AuthLoginMode.PasswordSecondFactor => AuthLoginMode.PasswordSecondFactor,
+        // Без единого включённого фактора подтверждать вход нечем, иначе аккаунт был бы заперт.
+        // Включённый, но недоступный на ноде фактор вход по одному паролю не разрешает.
+        AuthLoginMode.PasswordSecondFactor => settings is { OtpEnabled: true } or { EmailOtpEnabled: true } or { TelegramOtpEnabled: true }
+            ? AuthLoginMode.PasswordSecondFactor : AuthLoginMode.Password,
         _ => settings is { OtpEnabled: true } or { EmailOtpEnabled: true }
             ? AuthLoginMode.PasswordSecondFactor : AuthLoginMode.Password
     };

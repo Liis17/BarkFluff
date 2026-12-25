@@ -172,7 +172,8 @@ public static class UsersEndpoints
                 twoFactor = details.TwoFactor != null ? new
                 {
                     authenticatorEnabled = details.TwoFactor.AuthenticatorEnabled,
-                    emailEnabled = details.TwoFactor.EmailEnabled
+                    emailEnabled = details.TwoFactor.EmailEnabled,
+                    telegramEnabled = details.TwoFactor.TelegramEnabled
                 } : null,
                 sessions = details.Sessions?.Sessions.Select(s => new
                 {

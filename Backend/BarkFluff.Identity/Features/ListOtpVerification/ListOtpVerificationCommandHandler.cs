@@ -46,6 +46,7 @@ public class ListOtpVerificationCommandHandler : IRequestHandler<ListOtpVerifica
         {
             EmailEnabled = otpAuth.EmailOtpEnabled,
             AuthenticatorEnabled = otpAuth.OtpEnabled,
+            TelegramEnabled = otpAuth.TelegramOtpEnabled,
         };
     }
 }
