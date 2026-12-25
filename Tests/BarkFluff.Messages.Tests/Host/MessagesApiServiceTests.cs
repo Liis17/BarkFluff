@@ -40,6 +40,26 @@ public class MessagesApiServiceTests
         (await reversed.Should().ThrowAsync<RpcException>()).Which.StatusCode.Should().Be(StatusCode.InvalidArgument);
     }
 
+    [Theory]
+    [InlineData("не-guid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task SearchMessages_RejectsInvalidChatId(string chatId)
+    {
+        var search = async () => await _service.SearchMessages(
+            new SearchMessagesRequest { Query = "текст", ChatId = chatId }, new TestServerCallContext());
+
+        (await search.Should().ThrowAsync<RpcException>()).Which.StatusCode.Should().Be(StatusCode.InvalidArgument);
+    }
+
+    [Fact]
+    public async Task SearchMessages_ChatIdAloneIsNotASearch()
+    {
+        var search = async () => await _service.SearchMessages(
+            new SearchMessagesRequest { ChatId = Guid.NewGuid().ToString() }, new TestServerCallContext());
+
+        (await search.Should().ThrowAsync<RpcException>()).Which.StatusCode.Should().Be(StatusCode.InvalidArgument);
+    }
+
     [Fact]
     public async Task GetPersonChatId_UserIdZeroWithUuid_MapsToNullUserId()
     {

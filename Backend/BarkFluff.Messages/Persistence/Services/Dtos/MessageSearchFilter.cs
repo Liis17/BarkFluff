@@ -5,6 +5,7 @@ namespace BarkFluff.Messages.Persistence.Services.Dtos;
 public sealed record MessageSearchFilter
 {
     public string Text { get; init; } = string.Empty;
+    public Guid? ChatId { get; init; }
     public long? AuthorUserId { get; init; }
     public Guid? AuthorUserUuid { get; init; }
     public DateTime? SentFrom { get; init; }

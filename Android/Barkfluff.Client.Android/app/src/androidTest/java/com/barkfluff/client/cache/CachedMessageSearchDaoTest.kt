@@ -112,6 +112,27 @@ class CachedMessageSearchDaoTest {
     }
 
     @Test
+    fun chatFilterPagesAndCountsOnlyTheRequestedChat() = runBlocking {
+        makeChats("regular", "other")
+        (1L..50L).forEach { save(if (it % 2 == 0L) CHAT else "other", message(it, "interleaved", seconds = it / 4)) }
+        save(CHAT, message(51, "unrelated"))
+
+        val found = mutableListOf<Long>()
+        var cursor: MessageSearchCursor? = null
+        do {
+            val page = search("interleaved", cursor = cursor, limit = 8, chatId = CHAT)
+            found += page.take(7).map { it.messageId }
+            val last = page.take(7).last()
+            cursor = MessageSearchCursor(last.sentAtSeconds, last.sentAtNanos, last.messageId, CHAT)
+        } while (page.size > 7)
+
+        assertEquals((1L..50L).filter { it % 2 == 0L }.reversed(), found)
+        assertEquals(25, count("interleaved", CHAT))
+        assertEquals(50, count("interleaved", ""))
+        assertEquals(0, count("interleaved", "missing"))
+    }
+
+    @Test
     fun paginationIsBoundedAndUsesTimestampAndMessageCursor() = runBlocking {
         makeChats("regular")
         save((1L..300L).map { message(it, "large result", seconds = 123) })
@@ -248,8 +269,10 @@ class CachedMessageSearchDaoTest {
         typeMask: Int = 0,
         cursor: MessageSearchCursor? = null,
         limit: Int = 50,
+        chatId: String = "",
     ) = database.cacheDao().searchRegularMessages(
             scopeId = scope,
+            chatId = chatId,
             needle = text.trim().foldMessageSearchCase(),
             authorId = authorId,
             authorUuid = authorUuid,
@@ -264,6 +287,11 @@ class CachedMessageSearchDaoTest {
             cursorIsPrivate = cursor?.isPrivateChat ?: false,
             limit = limit,
         )
+
+    private suspend fun count(text: String, chatId: String) = database.cacheDao().countRegularMessages(
+        scopeId = SCOPE, chatId = chatId, needle = text.foldMessageSearchCase(), authorId = null, authorUuid = "",
+        sentFromMillis = null, sentBeforeMillis = null, attachmentPresence = 0, attachmentTypesMask = 0,
+    )
 
     private fun chat(id: String, type: Int) = chat(SCOPE, id, type)
 

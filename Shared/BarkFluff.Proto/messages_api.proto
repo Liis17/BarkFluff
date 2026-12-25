@@ -380,6 +380,8 @@ message SearchMessagesRequest {
   repeated barkfluff.shared.MessageAttachmentType attachment_types = 7;
   MessageSearchCursor cursor = 8;
   int32 page_size = 9;
+  // Ограничивает поиск одним чатом. Сам по себе не считается условием поиска.
+  string chat_id = 10;
 }
 
 enum MessageSearchAttachmentPresence {
@@ -415,6 +417,10 @@ message MessageSearchHit {
 message SearchMessagesResponse {
   repeated MessageSearchHit hits = 1;
   MessageSearchCursor next_cursor = 2;
+  // Применённый фильтр чата. Пусто при chat_id в запросе: нода не поддерживает фильтр, выдача глобальная.
+  string chat_id = 3;
+  // Всего совпадений в чате. Только на первой странице запроса с chat_id.
+  optional int32 total_count = 4;
 }
 
 message ListMessagesRequest {
