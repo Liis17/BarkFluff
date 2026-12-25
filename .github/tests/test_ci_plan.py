@@ -1,14 +1,17 @@
 """Push build selection, promotion guard and notification formatting."""
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / '.github/scripts'))
 import ci_notify  # noqa: E402
+import ci_plan  # noqa: E402
 from ci_plan import SERVICES, plan  # noqa: E402
 import promote_backend  # noqa: E402
 
@@ -18,6 +21,20 @@ def built(branch, paths):
 
 
 class CiPlanTests(unittest.TestCase):
+    def test_manual_benchmark_on_topic_branch_selects_only_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'outputs'
+            env = dict(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF_NAME='perf/ci',
+                       MODE='benchmark', GITHUB_OUTPUT=str(output))
+            with patch.dict(ci_plan.os.environ, env), patch('builtins.print'):
+                self.assertEqual(ci_plan.main(), 0)
+            values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+            self.assertEqual(json.loads(values['backend']), SERVICES)
+            self.assertEqual(values['has_backend'], 'true')
+            self.assertFalse(set(values) & {'android', 'winui', 'macos', 'builder', 'promote'})
+            with patch.dict(ci_plan.os.environ, dict(env, MODE='build')), self.assertRaises(SystemExit):
+                ci_plan.main()
+
     def test_catalog_matches_repository(self):
         for service in SERVICES:
             with self.subTest(service=service['name']):
@@ -157,6 +174,64 @@ class PromotionGuardTests(unittest.TestCase):
             promote_backend.check_revision('0' * 40, self.sources)
 
 
+class PromotionBatchTests(unittest.TestCase):
+    def test_sequential_copies_report_failures_and_keep_catalog_order(self):
+        order = []
+
+        def copy(service, *_):
+            order.append(service['name'])
+            if service['name'] == 'A':
+                raise promote_backend.PromotionError('stale')
+            return ('promoted' if service['name'] == 'B' else 'unchanged'), '1.0'
+
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / 'summary'
+            env = dict(GITHUB_REF_NAME='dev', BACKEND='', MODE='build', REGISTRY_USERNAME='test', REGISTRY_PASSWORD='test', RESULTS_DIR=directory,
+                       GITHUB_STEP_SUMMARY=str(summary))
+            with patch.dict(promote_backend.os.environ, env), \
+                    patch.object(promote_backend, 'SERVICES', [{'name': n} for n in 'ABC']), \
+                    patch.object(promote_backend, 'promote', copy), \
+                    patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)), \
+                    patch('builtins.print'):
+                self.assertEqual(promote_backend.main(), 1)
+            self.assertEqual(order, ['A', 'B', 'C'])
+            self.assertEqual(summary.read_text(encoding='utf-8').splitlines()[-3:],
+                             ['- ❌ A: stale', '- ✅ B 1.0', '- ⏭ C 1.0'])
+            self.assertEqual(sorted(p.name for p in Path(directory).glob('*.txt')),
+                             ['publish-A.txt', 'publish-B.txt'])
+
+    def test_benchmark_imports_one_archive_then_tags_latest_before_next_image(self):
+        services = [dict(name=n, image='bf-' + n, version='0.0.0') for n in ('one', 'two')]
+        with tempfile.TemporaryDirectory() as directory:
+            for service in services:
+                Path(directory, service['name'] + '.tar').touch()
+            env = dict(MODE='benchmark', BACKEND=json.dumps(services), ARCHIVES_DIR=directory,
+                       RESULTS_DIR=directory)
+            with patch.dict(promote_backend.os.environ, env, clear=True), \
+                    patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                    patch('builtins.print'):
+                self.assertEqual(promote_backend.main(), 0)
+            commands = [c.args[0] for c in run.call_args_list]
+            self.assertEqual(commands[0][:6], ['regctl', 'registry', 'set', 'localhost:5000', '--req-concurrent', '1'])
+            expected = []
+            for name in ('one', 'two'):
+                repo = f'localhost:5000/bf-{name}-nightly'
+                expected.extend([['regctl', 'image', 'import', repo + ':0.0.0', str(Path(directory, name + '.tar'))],
+                                 ['regctl', 'image', 'copy', repo + ':0.0.0', repo + ':latest']])
+            self.assertEqual(commands[1:], expected)
+
+    def test_failed_import_never_updates_latest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'one.tar').touch()
+            service = dict(name='one', image='bf-one', version='1.0.1')
+            with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)) as run, \
+                    patch.object(promote_backend.time, 'sleep'), patch('builtins.print'), \
+                    self.assertRaises(promote_backend.PromotionError):
+                promote_backend.publish(service, 'localhost:5000', Path(directory))
+            self.assertEqual(run.call_count, 6)
+            self.assertTrue(all(c.args[0][2] == 'import' for c in run.call_args_list))
+
+
 class NotifyTests(unittest.TestCase):
     ENV = {'GITHUB_REF_NAME': 'nightly', 'GITHUB_SHA': 'a' * 40, 'GITHUB_ACTOR': 'some_user'}
 
@@ -173,7 +248,7 @@ class NotifyTests(unittest.TestCase):
             Path(directory, 'backend-messages.txt').write_text('failure|🐳 messages|\n', encoding='utf-8')
             Path(directory, 'android.txt').write_text('success|📱 Android|1.2.3\n', encoding='utf-8')
             results, failed_jobs = ci_notify.read_results(directory)
-        needs = {'backend': {'result': 'failure'}, 'promote': {'result': 'skipped'},
+        needs = {'backend': {'result': 'failure'}, 'publish': {'result': 'skipped'},
                  'android': {'result': 'success'}, 'winui': {'result': 'cancelled'}}
         extra = ci_notify.missing_failures(needs, failed_jobs)
         self.assertEqual(failed_jobs, {'backend'})

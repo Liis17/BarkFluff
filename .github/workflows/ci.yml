@@ -19,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "build — собрать и опубликовать всё для ветки; tests — прогнать все проверки"
+        description: "build — собрать и опубликовать всё для ветки; tests — прогнать все проверки; benchmark — собрать backend без публикации"
         type: choice
-        options: [build, tests]
+        options: [build, tests, benchmark]
         default: build
 
 permissions:
@@ -384,7 +384,7 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   plan:
     name: "🧭 Состав сборки"
-    if: ${{ github.event_name == 'push' || inputs.mode == 'build' }}
+    if: ${{ github.event_name == 'push' || inputs.mode == 'build' || inputs.mode == 'benchmark' }}
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.plan.outputs.backend }}
@@ -401,19 +401,39 @@ jobs:
       - id: plan
         env:
           BEFORE: ${{ github.event.before }}
+          MODE: ${{ inputs.mode }}
         run: python3 .github/scripts/ci_plan.py
 
-  backend:
-    name: "🐳 ${{ matrix.name }}"
+  versions:
+    name: "Версии backend-образов"
     needs: plan
     if: ${{ needs.plan.outputs.has_backend == 'true' }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ inputs.mode == 'benchmark' && github.run_id || 'backend-registry' }}
+      queue: max
+    outputs:
+      backend: ${{ steps.versions.outputs.backend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: versions
+        env:
+          MODE: ${{ inputs.mode }}
+          BACKEND: ${{ needs.plan.outputs.backend }}
+          REGISTRY_USERNAME: ${{ inputs.mode != 'benchmark' && secrets.REGISTRY_USERNAME || '' }}
+          REGISTRY_PASSWORD: ${{ inputs.mode != 'benchmark' && secrets.REGISTRY_PASSWORD || '' }}
+        run: python3 .github/scripts/promote_backend.py versions
+
+  backend:
+    name: "🐳 ${{ matrix.name }}"
+    needs: versions
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Ограничение одновременных push в реестр; можно поднять, если реестр выдерживает.
-      max-parallel: 6
+      # До двух волн для полного каталога из 23 образов.
+      max-parallel: 12
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.backend) }}
+        include: ${{ fromJSON(needs.versions.outputs.backend) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -425,8 +445,8 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('**/*.csproj', '**/*.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-${{ matrix.name }}-
+          key: nuget-backend-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', 'global.json') }}
+          restore-keys: nuget-backend-${{ runner.os }}-
 
       - name: Set up Node.js
         if: ${{ matrix.node_dir != '' }}
@@ -450,56 +470,83 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - name: Версия образа
-        id: vars
-        uses: ./.github/actions/docker-version
-        with:
-          image: ${{ matrix.image }}
-          registry-username: ${{ secrets.REGISTRY_USERNAME }}
-          registry-password: ${{ secrets.REGISTRY_PASSWORD }}
-
-      - name: "📤 Сборка образа и отправка в реестр"
+      - name: Сборка OCI
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
-          VERSION: ${{ steps.vars.outputs.version }}
-          TAGS: ${{ steps.vars.outputs.tags }}
-          REVISION: ${{ github.sha }}
-          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-        run: bash .github/scripts/push-docker-image.sh
-
-      - name: Итог
-        if: ${{ always() }}
-        uses: ./.github/actions/ci-result
+          VERSION: ${{ matrix.version }}
+          NAME: ${{ matrix.name }}
+        run: |
+          docker buildx build --output "type=oci,dest=$RUNNER_TEMP/$NAME.tar" -f "$DOCKERFILE" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          key: backend-${{ matrix.name }}
-          status: ${{ job.status }}
-          label: "🐳 ${{ matrix.name }}"
-          detail: ${{ steps.vars.outputs.version }}
+          name: oci-${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.tar
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
 
-  promote:
-    name: "🔁 Перенос backend-образов"
-    needs: plan
-    if: ${{ needs.plan.outputs.promote == 'true' }}
+  publish:
+    name: "📤 Публикация backend-образов"
+    needs: [plan, versions, backend]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+          (needs.backend.result == 'success' || needs.plan.outputs.promote == 'true') }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ inputs.mode == 'benchmark' && github.run_id || 'backend-registry' }}
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - name: Копирование проверенных образов по digest
+          fetch-depth: ${{ needs.plan.outputs.promote == 'true' && '0' || '1' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.backend.result == 'success'
+        with:
+          pattern: oci-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - name: Установка regctl
+        run: |
+          curl -fsSL --retry 3 https://github.com/regclient/regclient/releases/download/v0.12.0/regctl-linux-amd64 -o "$RUNNER_TEMP/regctl"
+          echo "5d29de7d03b04b50e03d7504bf57430d0d0cb434ffa126989b09960f1b0180e4  $RUNNER_TEMP/regctl" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/regctl"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Временный реестр для замера
+        if: inputs.mode == 'benchmark'
+        run: |
+          docker run -d -p 127.0.0.1:5000:5000 registry:3
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 3 http://localhost:5000/v2/
+      - name: Последовательная отправка образов
         env:
-          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          MODE: ${{ inputs.mode }}
+          BACKEND: ${{ needs.versions.outputs.backend }}
+          ARCHIVES_DIR: ${{ runner.temp }}/images
+          REGISTRY_USERNAME: ${{ inputs.mode != 'benchmark' && secrets.REGISTRY_USERNAME || '' }}
+          REGISTRY_PASSWORD: ${{ inputs.mode != 'benchmark' && secrets.REGISTRY_PASSWORD || '' }}
           RESULTS_DIR: ${{ runner.temp }}/ci-results
         run: python3 .github/scripts/promote_backend.py
+      - name: Проверка тегов во временном реестре
+        if: inputs.mode == 'benchmark'
+        env:
+          BACKEND: ${{ needs.versions.outputs.backend }}
+        run: |
+          for image in $(jq -r '.[].image' <<< "$BACKEND"); do
+            repo="localhost:5000/$image-nightly"
+            version=$(regctl manifest digest "$repo:0.0.0")
+            latest=$(regctl manifest digest "$repo:latest")
+            test -n "$version" && test "$version" = "$latest" || exit 1
+          done
       - name: Итог
-        if: ${{ always() }}
+        if: ${{ always() && inputs.mode != 'benchmark' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ci-result-promote
+          name: ci-result-publish
           path: ${{ runner.temp }}/ci-results/
           if-no-files-found: ignore
+          overwrite: true
           retention-days: 3
 
   android:
@@ -592,7 +639,7 @@ jobs:
           # Резервный CA сервера обновлений — уезжает в APK строкой BuildConfig.STORAGE_CA_PEM_B64.
           # Сначала клиент использует системный trust store, этот CA нужен для fallback.
           STORAGE_CA_PEM_B64: ${{ secrets.CLOUDFLARE_ORIGIN_CA_BUNDLE_B64 }}
-        run: ./gradlew ":app-v1:assemble${FLAVOR}Release" --no-daemon -PappVersionName="$APP_VERSION"
+        run: ./gradlew ":app-v1:assemble${FLAVOR}Release" --no-daemon --parallel --max-workers=4 --build-cache -PappVersionName="$APP_VERSION"
 
       - name: Поиск APK
         id: apk
@@ -651,9 +698,16 @@ jobs:
           xcode-version: latest
 
       - name: Проверка версии Xcode/Swift
+        id: toolchain
         run: |
           xcodebuild -version
           swift --version
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: xcode-${{ runner.arch }}-${{ steps.toolchain.outputs.build }}-${{ hashFiles('Mac/Barkfluff/Packages/**/Package.swift') }}
 
       - name: Установить xcbeautify и create-dmg
         run: brew install xcbeautify create-dmg
@@ -701,6 +755,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -archivePath build/Barkfluff.xcarchive \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -868,12 +923,35 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Проверка SDK из global.json
+        id: sdk
+        shell: pwsh
+        run: |
+          $version = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          $installed = dotnet --list-sdks | Where-Object { $_.StartsWith("$version ") }
+          if ($installed) { 'installed=true' >> $env:GITHUB_OUTPUT }
       - name: Настройка .NET SDK
+        if: steps.sdk.outputs.installed != 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
 
+      - name: Кэш NuGet Windows
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: nuget-win-publish-${{ hashFiles('Windows/**/*.csproj', 'Shared/**/*.csproj', 'Tests/**/*.csproj', '**/*.props', 'global.json') }}
+          restore-keys: nuget-win-publish-
+
+      - name: Кэш DLL Signal shim (x64)
+        id: shim
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: Windows/BarkFluff.SignalShim/target/x86_64-pc-windows-msvc/release/barkfluff_signal_shim.dll
+          key: signal-dll-x64-${{ hashFiles('Windows/BarkFluff.SignalShim/**', 'Shared/BarkFluff.Proto/BarkFluff.Proto.csproj') }}
+
       - name: Кэш Cargo для Signal shim
+        if: steps.shim.outputs.cache-hit != 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
@@ -883,6 +961,7 @@ jobs:
           key: ${{ runner.os }}-signal-x64-${{ hashFiles('Windows/BarkFluff.SignalShim/Cargo.lock', 'Windows/BarkFluff.SignalShim/rust-toolchain.toml') }}
 
       - name: Сборка Signal shim (x64)
+        if: steps.shim.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./Windows/BarkFluff.SignalShim/build.ps1
 
@@ -1485,7 +1564,7 @@ jobs:
   notify:
     name: "📣 Уведомление о сборке"
     if: ${{ always() && (github.event_name == 'push' || inputs.mode == 'build') }}
-    needs: [plan, backend, promote, android, macos, winui, builder]
+    needs: [plan, versions, backend, publish, android, macos, winui, builder]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

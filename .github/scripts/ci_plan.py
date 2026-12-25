@@ -14,7 +14,7 @@ LEGAL_DOCS = ('Backend/Barkfluff.WebServer/html/legal/TERMS_OF_SERVICE.*.md',
 # Image inputs outside the .csproj graph: SDK pin, Docker context and the Lognara agent layer.
 BACKEND_COMMON = ('global.json', '.dockerignore', 'Docker/Lognara/**')
 # Files that change how images are built or published, not what they contain.
-BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh')
+BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/promote_backend.py')
 # MSBuild items whose Include is not a file path.
 NON_FILE_ITEMS = ('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'PackageVersion')
 
@@ -172,12 +172,13 @@ def changed_paths(before, sha):
 
 def main():
     branch = os.environ['GITHUB_REF_NAME']
-    if branch not in ('nightly', 'dev', 'master'):
+    benchmark = os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and os.environ.get('MODE') == 'benchmark'
+    if not benchmark and branch not in ('nightly', 'dev', 'master'):
         sys.exit(f'Ветка {branch} не привязана к каналу сборок')
     paths = None
     if os.environ['GITHUB_EVENT_NAME'] == 'push':
         paths = changed_paths(os.environ.get('BEFORE', ''), os.environ['GITHUB_SHA'])
-    result = plan(branch, paths)
+    result = {'backend': SERVICES} if benchmark else plan(branch, paths)
     outputs = {name: str(value).lower() for name, value in result.items() if isinstance(value, bool)}
     outputs['backend'] = json.dumps(result['backend'], separators=(',', ':'))
     outputs['has_backend'] = str(bool(result['backend'])).lower()
