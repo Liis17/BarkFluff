@@ -525,6 +525,40 @@ public class AuthenticationFlowTests
     }
 
     [Fact]
+    public async Task SecondFactorModeWithoutEnabledFactors_SignsInWithPasswordOnly()
+    {
+        using var h = new Harness(); await h.Register();
+        var settings = await h.Db.AuthUserProperties.SingleAsync(x => x.UserId == 42);
+        Assert.Equal(AuthLoginMode.PasswordSecondFactor, settings.LoginMode);
+        settings.TelegramOtpEnabled = false;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(AuthLoginMode.Password,
+            (await h.Service.ResolveSignIn(new ResolveSignInRequest { Login = "newuser" }, default)).LoginMode);
+        var request = h.SignIn(); request.LoginMode = AuthLoginMode.Password; request.Factor = OtpTypeId.Unknown;
+        var pending = await h.Service.BeginSignIn(request, default);
+
+        Assert.Equal(AuthChallengeState.Approved, pending.State);
+        Assert.NotNull((await h.Complete(pending)).Session);
+    }
+
+    [Fact]
+    public async Task EnabledFactorUnavailableOnNode_DoesNotAllowPasswordOnlySignIn()
+    {
+        using var h = new Harness(); await h.Register();
+        var settings = await h.Db.AuthUserProperties.SingleAsync(x => x.UserId == 42);
+        settings.TelegramOtpEnabled = false;
+        settings.EmailOtpEnabled = true; // SMTP is disabled on this node.
+        await h.Db.SaveChangesAsync();
+        var request = h.SignIn(); request.Factor = OtpTypeId.Unknown;
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => h.Service.BeginSignIn(request, default));
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+        request.LoginMode = AuthLoginMode.Password;
+        Assert.Equal("login_mode_disabled", (await h.Service.BeginSignIn(request, default)).ErrorCode);
+    }
+
+    [Fact]
     public async Task RecoveryCodeSignIn_DoesNotSendAnotherFactorCode()
     {
         using var h = new Harness(); var registered = await h.Register();

@@ -45,6 +45,11 @@ public class DisableOtpVerificationServerCommandHandler : IRequestHandler<Disabl
             await _authPropertiesStorage.DisableEmailOtp(request.UserId);
         }
 
+        if (request.OtpType == OtpTypeId.Telegram)
+        {
+            await _authPropertiesStorage.DisableTelegramOtp(request.UserId);
+        }
+
         _logger.LogInformation(
             "2FA успешно отключена для пользователя {UserId}. Тип: {OtpType}",
             request.UserId, request.OtpType);

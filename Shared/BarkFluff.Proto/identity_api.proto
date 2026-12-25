@@ -221,6 +221,7 @@ message ListOtpVerificationRequest {
 message ListOtpVerificationResponse {
   bool authenticator_enabled = 1; // Включен ли 2ФА по otp анутиифкатору
   bool email_enabled = 2; // Включен ли 2ФА по почте
+  bool telegram_enabled = 3; // Включен ли 2ФА по коду из Telegram
 }
 
 enum OtpTypeId {

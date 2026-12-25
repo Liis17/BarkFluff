@@ -355,7 +355,7 @@ public sealed class UsersEndpointsTests : IDisposable
         _identityClient
             .Setup(client => client.ListOtpVerificationServerAsync(It.IsAny<ListOtpVerificationServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns((ListOtpVerificationServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
-                UnaryCall(new ListOtpVerificationResponse { AuthenticatorEnabled = true }));
+                UnaryCall(new ListOtpVerificationResponse { AuthenticatorEnabled = true, TelegramEnabled = true }));
         _identityClient
             .Setup(client => client.GetActiveSessionsServerAsync(It.IsAny<GetActiveSessionsServerRequest>(), It.IsAny<Metadata>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns((GetActiveSessionsServerRequest _, Metadata __, DateTime? ___, CancellationToken ____) =>
@@ -407,8 +407,9 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.Equal(["fileType", "fileTypeName", "usedStorage"], storageType.EnumerateObject().Select(property => property.Name));
         Assert.Equal(UploadFileType.UserAvatar.ToString(), storageType.GetProperty("fileTypeName").GetString());
         var twoFactor = body.RootElement.GetProperty("twoFactor");
-        Assert.Equal(["authenticatorEnabled", "emailEnabled"], twoFactor.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(["authenticatorEnabled", "emailEnabled", "telegramEnabled"], twoFactor.EnumerateObject().Select(property => property.Name));
         Assert.True(twoFactor.GetProperty("authenticatorEnabled").GetBoolean());
+        Assert.True(twoFactor.GetProperty("telegramEnabled").GetBoolean());
         var session = body.RootElement.GetProperty("sessions")[0];
         Assert.Equal(["id", "deviceId", "originalName", "customName", "appName", "operationSystem", "location", "createdAt", "expirationAt"], session.EnumerateObject().Select(property => property.Name));
         Assert.Equal(9, session.GetProperty("id").GetInt64());
