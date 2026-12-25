@@ -20,8 +20,10 @@
     var pendingFileSelectionEntry = null;
     var GENERIC_MESSAGE_TYPE = 1;
     var IMAGE_UPLOAD_TYPE = 2;
+    var VIDEO_UPLOAD_TYPE = 3;
     var GIF_UPLOAD_TYPE = 4;
-    var IMAGE_PROBE_TIMEOUT_MS = 150;
+    var MAX_ATTACHMENTS = 10;
+    var MEDIA_PROBE_TIMEOUT_MS = 150;
     var MEDIA_DECODE_TIMEOUT_MS = 3000;
 
     function newOperationId() {
@@ -48,17 +50,36 @@
 
     function attachRuntimePreview(entry, upload, file) {
         var attachment = entry.localMessage.content.attachments[upload.index];
-        if (attachment && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE)) {
+        if (
+            attachment &&
+            (upload.uploadType === IMAGE_UPLOAD_TYPE ||
+                upload.uploadType === VIDEO_UPLOAD_TYPE ||
+                upload.uploadType === GIF_UPLOAD_TYPE)
+        ) {
             var previewUrl = URL.createObjectURL(file);
             entry.previewUrls.push(previewUrl);
             attachment.localPreviewUrl = previewUrl;
         }
     }
 
+    function isUploadComplete(upload) {
+        return upload.state === 'completed' && !!upload.resultFileId;
+    }
+
     function hasUploadWithoutFile(entry) {
         return entry.uploads.some(function (upload) {
-            return upload.state !== 'completed' && !(entry.runtimeFiles && entry.runtimeFiles[upload.index]);
+            return !isUploadComplete(upload) && !(entry.runtimeFiles && entry.runtimeFiles[upload.index]);
         });
+    }
+
+    function exceedsAttachmentLimit(entry) {
+        return entry.uploads && entry.uploads.length > MAX_ATTACHMENTS;
+    }
+
+    function warnAttachmentLimit(entry) {
+        if (!exceedsAttachmentLimit(entry)) return false;
+        deps.showToast(BF.i18n.t('attach.limitExceeded'), false);
+        return true;
     }
 
     // After a reload, picks up the bytes BF.pendingFiles kept for the send. Entries whose every unfinished
@@ -72,12 +93,14 @@
                 entry.runtimeFiles = new Array(entry.uploads.length);
                 entry.uploads.forEach(function (upload) {
                     var file = files[upload.index];
-                    if (upload.state === 'completed' || !file || !BF.files.matchesPendingUpload(upload, file)) return;
+                    if (isUploadComplete(upload) || !file || !BF.files.matchesPendingUpload(upload, file)) return;
                     entry.runtimeFiles[upload.index] = file;
                     attachRuntimePreview(entry, upload, file);
                 });
-                if (hasUploadWithoutFile(entry)) refreshPendingElement(entry);
-                else setPendingState(entry, 'unknown');
+                return probeLocalMediaSizes(entry, entry.runtimeFiles).then(function () {
+                    if (hasUploadWithoutFile(entry)) refreshPendingElement(entry);
+                    else setPendingState(entry, 'unknown');
+                });
             })
             .catch(function () {})
             .then(function () {
@@ -136,6 +159,24 @@
                 return id === serverIds[index];
             })
         );
+    }
+
+    function preservePendingMediaSizes(entry, msg) {
+        var pending = (entry.localMessage.content && entry.localMessage.content.attachments) || [];
+        var server = (msg.content && msg.content.attachments) || [];
+        var byFileId = new Map();
+        pending.forEach(function (attachment) {
+            if (attachment.fileId && attachment.imageWidth > 0 && attachment.imageHeight > 0) {
+                byFileId.set(String(attachment.fileId).toLowerCase(), attachment);
+            }
+        });
+        server.forEach(function (attachment) {
+            if (!attachment.fileId) return;
+            var source = byFileId.get(String(attachment.fileId).toLowerCase());
+            if (!source) return;
+            if (!(attachment.imageWidth > 0)) attachment.imageWidth = source.imageWidth;
+            if (!(attachment.imageHeight > 0)) attachment.imageHeight = source.imageHeight;
+        });
     }
 
     function mergePendingUploadsIntoMessages(chatId) {
@@ -211,7 +252,20 @@
             .then(function (newEl) {
                 newEl.dataset.date = BF.utils.formatDate(msg.sentAt);
                 return waitForDecodedMedia(newEl).then(function () {
-                    if (oldEl.isConnected) BF.feed.replaceElement(oldEl, newEl);
+                    if (oldEl.isConnected) {
+                        var oldRect = oldEl.getBoundingClientRect && oldEl.getBoundingClientRect();
+                        var areaRect = messagesArea.getBoundingClientRect && messagesArea.getBoundingClientRect();
+                        var preserveAbove =
+                            oldRect &&
+                            areaRect &&
+                            oldRect.bottom <= areaRect.top &&
+                            messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight > 32;
+                        var oldHeight = preserveAbove ? oldRect.height : 0;
+                        BF.feed.replaceElement(oldEl, newEl);
+                        if (preserveAbove && newEl.getBoundingClientRect) {
+                            messagesArea.scrollTop += newEl.getBoundingClientRect().height - oldHeight;
+                        }
+                    }
                     releasePendingPreviews(entry);
                 });
             })
@@ -226,6 +280,7 @@
         var entry = hintedEntry && !hintedEntry.settled ? hintedEntry : findPendingUpload(chatId, msg);
         if (!entry) return false;
 
+        preservePendingMediaSizes(entry, msg);
         entry.settled = true;
         pendingUploads.delete(entry.localId);
         forgetStoredSend(entry);
@@ -323,13 +378,20 @@
             });
             var attachments = uploads.map(function (upload, index) {
                 var isImage = upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE;
+                var isVideo = upload.uploadType === VIDEO_UPLOAD_TYPE;
                 return {
-                    type: isImage ? (upload.uploadType === GIF_UPLOAD_TYPE ? 'GIF' : 'IMAGE') : 'DOCUMENT',
+                    type: isImage
+                        ? upload.uploadType === GIF_UPLOAD_TYPE
+                            ? 'GIF'
+                            : 'IMAGE'
+                        : isVideo
+                          ? 'VIDEO'
+                          : 'DOCUMENT',
                     fileId: upload.resultFileId || '',
                     fileName: upload.name,
                     attachmentSize: upload.size,
                     localPreviewUrl: '',
-                    uploadProgress: upload.state === 'completed' ? 100 : 0,
+                    uploadProgress: isUploadComplete(upload) ? 100 : 0,
                     uploadIndex: index,
                     isPending: true
                 };
@@ -342,7 +404,7 @@
                 type: GENERIC_MESSAGE_TYPE,
                 isPending: true,
                 pendingState: uploads.some(function (upload) {
-                    return upload.state !== 'completed';
+                    return !isUploadComplete(upload);
                 })
                     ? 'waiting-file'
                     : stored.state === 'failed' || stored.state === 'unknown'
@@ -378,7 +440,7 @@
             })
         );
         pendingUploads.forEach(function (entry) {
-            if (hasUploadWithoutFile(entry)) loadStoredFiles(entry);
+            if (!exceedsAttachmentLimit(entry) && hasUploadWithoutFile(entry)) loadStoredFiles(entry);
         });
     }
 
@@ -420,7 +482,7 @@
         var timeout = new Promise(function (resolve) {
             timer = setTimeout(function () {
                 resolve(null);
-            }, IMAGE_PROBE_TIMEOUT_MS);
+            }, MEDIA_PROBE_TIMEOUT_MS);
         });
         return Promise.race([sized, timeout]).then(function (size) {
             clearTimeout(timer);
@@ -428,11 +490,56 @@
         });
     }
 
-    function probeLocalImageSizes(entry, files) {
+    function probeVideoSize(previewUrl) {
+        return new Promise(function (resolve) {
+            if (!document || !document.createElement || !previewUrl) {
+                resolve(null);
+                return;
+            }
+            var video = document.createElement('video');
+            var timer;
+            var settled = false;
+            function finish(size) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                video.removeEventListener('loadedmetadata', onMetadata);
+                video.removeEventListener('error', onError);
+                if (video.removeAttribute) video.removeAttribute('src');
+                else video.src = '';
+                if (video.load) video.load();
+                resolve(size);
+            }
+            function onMetadata() {
+                finish(
+                    video.videoWidth > 0 && video.videoHeight > 0
+                        ? { width: video.videoWidth, height: video.videoHeight }
+                        : null
+                );
+            }
+            function onError() {
+                finish(null);
+            }
+            video.preload = 'metadata';
+            video.addEventListener('loadedmetadata', onMetadata);
+            video.addEventListener('error', onError);
+            timer = setTimeout(function () {
+                finish(null);
+            }, MEDIA_PROBE_TIMEOUT_MS);
+            video.src = previewUrl;
+            if (video.load) video.load();
+        });
+    }
+
+    function probeLocalMediaSizes(entry, files) {
         return Promise.all(
             entry.localMessage.content.attachments.map(function (attachment, index) {
-                if (!attachment.localPreviewUrl) return null;
-                return probeImageSize(files[index], attachment.localPreviewUrl).then(function (size) {
+                if (!attachment.localPreviewUrl || !files[index]) return null;
+                var probe =
+                    attachment.type === 'VIDEO'
+                        ? probeVideoSize(attachment.localPreviewUrl)
+                        : probeImageSize(files[index], attachment.localPreviewUrl);
+                return probe.then(function (size) {
                     if (!size) return;
                     attachment.imageWidth = size.width;
                     attachment.imageHeight = size.height;
@@ -463,10 +570,18 @@
             var file = files[upload.index];
             var isImage =
                 !asDocuments && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE);
-            var previewUrl = isImage ? URL.createObjectURL(file) : '';
+            var isVideo = !asDocuments && upload.uploadType === VIDEO_UPLOAD_TYPE;
+            var isMedia = isImage || isVideo;
+            var previewUrl = isMedia ? URL.createObjectURL(file) : '';
             if (previewUrl) previewUrls.push(previewUrl);
             return {
-                type: isImage ? (upload.uploadType === GIF_UPLOAD_TYPE ? 'GIF' : 'IMAGE') : 'DOCUMENT',
+                type: isImage
+                    ? upload.uploadType === GIF_UPLOAD_TYPE
+                        ? 'GIF'
+                        : 'IMAGE'
+                    : isVideo
+                      ? 'VIDEO'
+                      : 'DOCUMENT',
                 fileId: '',
                 fileName: upload.name,
                 attachmentSize: upload.size,
@@ -622,6 +737,7 @@
     }
 
     function runPendingSend(entry, retry) {
+        if (warnAttachmentLimit(entry)) return Promise.resolve();
         sendBtn.disabled = true;
         return entry.uploads.length ? uploadPendingFiles(entry, retry) : dispatchPendingSend(entry);
     }
@@ -638,6 +754,7 @@
     function retryPendingSend(localId) {
         var entry = pendingUploads.get(localId);
         if (!entry || entry.settled || entry.retrying) return;
+        if (warnAttachmentLimit(entry)) return;
         if (entry.storedFilesLoad) {
             entry.retrying = true;
             entry.storedFilesLoad.then(function () {
@@ -759,6 +876,11 @@
 
     function sendMessageWithFiles(files, asDocuments, caption) {
         if (deps.canSend && !deps.canSend()) return;
+        if (!files || files.length === 0) return;
+        if (files.length > MAX_ATTACHMENTS) {
+            deps.showToast(BF.i18n.t('attach.limitExceeded'), false);
+            return;
+        }
         if (BF.composer.getEdit()) {
             // Во время редактирования attach-flow заблокирован, чтобы не отправить новое сообщение
             // вместо правки исходного. Завершите или отмените редактирование.
@@ -774,7 +896,7 @@
         }
         if (BF.pendingFiles) BF.pendingFiles.put(entry.operationId, files);
         BF.composer.clearForSend();
-        probeLocalImageSizes(entry, files).then(function () {
+        probeLocalMediaSizes(entry, files).then(function () {
             showPendingSend(entry);
             runPendingSend(entry, false);
         });
@@ -804,8 +926,7 @@
             if (retryEntry && !retryEntry.settled) {
                 var incomplete = retryEntry.uploads.filter(function (upload) {
                     return (
-                        upload.state !== 'completed' &&
-                        !(retryEntry.runtimeFiles && retryEntry.runtimeFiles[upload.index])
+                        !isUploadComplete(upload) && !(retryEntry.runtimeFiles && retryEntry.runtimeFiles[upload.index])
                     );
                 });
                 var matches =
@@ -824,10 +945,12 @@
                     retryEntry.runtimeFiles[upload.index] = files[index];
                     attachRuntimePreview(retryEntry, upload, files[index]);
                 });
-                refreshPendingElement(retryEntry);
-                retryEntry.retrying = true;
-                runPendingSend(retryEntry, true).finally(function () {
-                    retryEntry.retrying = false;
+                probeLocalMediaSizes(retryEntry, retryEntry.runtimeFiles).then(function () {
+                    refreshPendingElement(retryEntry);
+                    retryEntry.retrying = true;
+                    runPendingSend(retryEntry, true).finally(function () {
+                        retryEntry.retrying = false;
+                    });
                 });
                 return;
             }

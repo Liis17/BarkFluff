@@ -68,6 +68,9 @@ async function wait(ms) { await new Promise((resolve) => setTimeout(resolve, ms)
 
 async function main() {
     let files = loadFiles();
+    assert.equal(files.getUploadFileType('video/mp4', false, 'clip.mp4'), 3);
+    assert.equal(files.getUploadFileType('video/mp4', true, 'clip.mp4'), 5, 'document mode includes videos');
+    assert.equal(files.getUploadFileType('image/gif', true, 'loop.gif'), 5, 'document mode includes GIFs');
     assert.equal(files.matchesPendingUpload({
         name: 'file.bin',
         size: 3,

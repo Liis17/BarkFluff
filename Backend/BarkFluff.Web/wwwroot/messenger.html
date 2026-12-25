@@ -681,10 +681,11 @@
                 <button class="attach-dialog-close" id="attachDialogClose" data-i18n-title="common.close" title="Закрыть" data-i18n-aria-label="common.close" aria-label="Закрыть"><span class="bf-icon" data-bf-icon="close" aria-hidden="true"></span></button>
             </div>
             <div class="attach-mode-toggle" id="attachModeToggle">
-                <button class="attach-mode-btn" id="attachAsImages" data-i18n="attach.asImages">Как изображения</button>
+                <button class="attach-mode-btn" id="attachAsImages" data-i18n="attach.asMedia">Как медиа</button>
                 <button class="attach-mode-btn" id="attachAsDocs" data-i18n="attach.asDocuments">Как документы</button>
             </div>
             <div class="attach-dialog-body" id="attachDialogBody"></div>
+            <div class="attach-limit-notice" id="attachLimitNotice" role="alert" aria-live="polite" style="display:none"></div>
             <div class="attach-caption-wrap">
                 <textarea class="attach-caption-input" id="attachCaption" rows="1"
                           data-i18n-placeholder="attach.caption.placeholder" placeholder="Добавить подпись..." maxlength="4096"></textarea>
