@@ -1,4 +1,5 @@
 """Push build selection, promotion guard and notification formatting."""
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -11,6 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / '.github/scripts'))
 import ci_notify  # noqa: E402
+import ci_plan  # noqa: E402
 from ci_plan import SERVICES, plan  # noqa: E402
 import promote_backend  # noqa: E402
 
@@ -20,6 +22,20 @@ def built(branch, paths):
 
 
 class CiPlanTests(unittest.TestCase):
+    def test_manual_benchmark_on_topic_branch_selects_only_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'outputs'
+            env = dict(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF_NAME='perf/ci',
+                       MODE='benchmark', GITHUB_OUTPUT=str(output))
+            with patch.dict(ci_plan.os.environ, env), patch('builtins.print'):
+                self.assertEqual(ci_plan.main(), 0)
+            values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+            self.assertEqual(json.loads(values['backend']), SERVICES)
+            self.assertEqual(values['has_backend'], 'true')
+            self.assertFalse(set(values) & {'android', 'winui', 'macos', 'builder', 'promote'})
+            with patch.dict(ci_plan.os.environ, dict(env, MODE='build')), self.assertRaises(SystemExit):
+                ci_plan.main()
+
     def test_catalog_matches_repository(self):
         for service in SERVICES:
             with self.subTest(service=service['name']):
