@@ -89,6 +89,8 @@ data class ChatSearchOrigin(val messageId: Long = 0L, val offsetPx: Int = 0, val
 /** Переход ленты к выбранному результату. */
 data class ChatSearchTarget(val messageId: Long, val fromLocalCache: Boolean)
 
+private data class SourceSelection(val position: MessageSearchCursor, val isLocal: Boolean)
+
 private val MessageSearchHit.position get() = MessageSearchCursor(sentAtSeconds, sentAtNanos, messageId)
 
 /** По возрастанию времени: меньшее значение старше. */
@@ -139,6 +141,8 @@ class MessageSearchViewModel @Inject constructor(
     private var isChatFilterUnsupported = false
     private var navigateOnPublish = false
     private var isOlderStepPending = false
+    /** Выбор до смены источника: в другом источнике сообщения может не быть, хотя его не удаляли. */
+    private var sourceSelection: SourceSelection? = null
 
     init {
         viewModelScope.launch {
@@ -205,6 +209,7 @@ class MessageSearchViewModel @Inject constructor(
         isChatSearchLocal = false
         navigateOnPublish = false
         isOlderStepPending = false
+        sourceSelection = null
         publishedLocalResult = null
         chatTargetChannel.tryReceive()
         savedState["search_chat_id"] = null
@@ -219,6 +224,7 @@ class MessageSearchViewModel @Inject constructor(
     fun selectOlder() {
         val state = _uiState.value
         if (!state.canSelectOlder) return
+        sourceSelection = null
         if (state.selectedIndex < state.hits.lastIndex) selectChatHit(state.selectedIndex + 1)
         else {
             isOlderStepPending = true
@@ -228,7 +234,9 @@ class MessageSearchViewModel @Inject constructor(
 
     fun selectNewer() {
         val state = _uiState.value
-        if (state.canSelectNewer) selectChatHit(state.selectedIndex - 1)
+        if (!state.canSelectNewer) return
+        sourceSelection = null
+        selectChatHit(state.selectedIndex - 1)
     }
 
     private fun selectChatHit(index: Int, navigate: Boolean = true) {
@@ -260,6 +268,7 @@ class MessageSearchViewModel @Inject constructor(
             setSelected(null)
             navigateOnPublish = true
             isOlderStepPending = false
+            sourceSelection = null
         }
         val state = _uiState.value
         val active = state.query.isNotBlank() || state.filters.isActive
@@ -343,7 +352,7 @@ class MessageSearchViewModel @Inject constructor(
         val first = fetch(query)
         val hits = first.hits.toMutableList()
         var cursor = first.nextCursor
-        val selected = _uiState.value.selected
+        val selected = sourceSelection?.position ?: _uiState.value.selected
         while (cursor != null && selected != null) {
             val reached = hits.lastOrNull()?.let { searchPositionOrder.compare(it.position, selected) } ?: 1
             if (reached < 0 || (reached == 0 && !isOlderStepPending)) break
@@ -356,8 +365,14 @@ class MessageSearchViewModel @Inject constructor(
 
     /** Единственная точка замены выдачи поиска внутри чата. */
     private fun publishChatPage(page: MessageSearchPage, isLocal: Boolean, isIndexing: Boolean) {
-        val previous = _uiState.value.selected
-        _uiState.value = _uiState.value.copy(
+        val state = _uiState.value
+        if (sourceSelection == null && state.selected != null && isLocal != state.isLocalScope) {
+            sourceSelection = SourceSelection(state.selected, state.isLocalScope)
+        }
+        val previous = sourceSelection?.position ?: state.selected
+        // В прежнем источнике отсутствие сообщения снова означает удаление.
+        if (sourceSelection?.isLocal == isLocal) sourceSelection = null
+        _uiState.value = state.copy(
             hits = page.hits, nextCursor = page.nextCursor, totalCount = page.totalCount,
             phase = when {
                 page.hits.isNotEmpty() -> SearchPhase.Results
@@ -381,6 +396,8 @@ class MessageSearchViewModel @Inject constructor(
             .let { if (it < 0) page.hits.lastIndex else it }
         val navigate = navigateOnPublish
         navigateOnPublish = false
+        // Лента уходит к найденному сообщению либо выбор уже на месте: возвращать нечего.
+        if (navigate || isOlderStepPending || page.hits[index].position == previous) sourceSelection = null
         selectChatHit(index, navigate)
         // Удалённое выбранное уже заменено более старым результатом: это и есть запрошенный шаг.
         if (isOlderStepPending && page.hits[index].position != previous) {
@@ -438,6 +455,7 @@ class MessageSearchViewModel @Inject constructor(
         indexJob?.cancel()
         indexScope = null
         publishedLocalResult = null
+        sourceSelection = null
         revision++
         _uiState.value = _uiState.value.copy(
             phase = SearchPhase.Idle,

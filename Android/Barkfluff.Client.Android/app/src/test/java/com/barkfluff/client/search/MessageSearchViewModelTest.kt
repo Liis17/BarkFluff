@@ -383,6 +383,71 @@ class MessageSearchViewModelTest {
         assertEquals(3, targets.size)
     }
 
+    @Test fun selectionReturnsAfterLocalResultsWithoutIt() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val offline = FakeOfflineSearch { Result.success(page(listOf(5, 1), it, size = 30)) }
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), offline = offline, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(2) { vm.selectOlder(); advanceUntilIdle() }
+        assertEquals(3L, vm.uiState.value.selected?.messageId)
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        assertEquals(1L, vm.uiState.value.selected?.messageId)
+        offline.revision++
+        offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+        advanceUntilIdle()
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(3L, vm.uiState.value.selected?.messageId)
+        assertEquals(2, vm.uiState.value.selectedIndex)
+        assertEquals(listOf(5L, 4L, 3L), targets.map { it.messageId })
+    }
+
+    @Test fun selectionReturnsAfterEmptyLocalResults() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(3) { vm.selectOlder(); advanceUntilIdle() }
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        assertEquals(SearchPhase.Empty, vm.uiState.value.phase)
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(2L, vm.uiState.value.selected?.messageId)
+        assertEquals(3, vm.uiState.value.selectedIndex)
+        assertEquals(listOf(5L, 4L, 3L, 2L), targets.map { it.messageId })
+    }
+
+    @Test fun stepInLocalResultsCancelsSelectionReturn() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val offline = FakeOfflineSearch { Result.success(page(listOf(5, 2, 1), it, size = 30)) }
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), offline = offline, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(2) { vm.selectOlder(); advanceUntilIdle() }
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        vm.selectOlder()
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(1L, vm.uiState.value.selected?.messageId)
+        assertEquals(listOf(5L, 4L, 3L, 1L), targets.map { it.messageId })
+    }
+
     @Test fun deletedSelectionMovesToNearestOlderMatch() = runTest(dispatcher) {
         val offline = FakeOfflineSearch { Result.success(page(listOf(3, 2, 1), it, size = 30)) }
         val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
