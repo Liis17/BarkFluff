@@ -198,7 +198,13 @@ public class FederationInternalApiHandler
             _metrics.Increment("remote_file_fetches.denied");
             throw;
         }
-        catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
+        catch (Exception) when (context.CancellationToken.IsCancellationRequested)
+        {
+            // Вызывающий ушёл (перемотка, закрытый просмотрщик): origin тут ни при чём, circuit не
+            // трогаем. Смотрим на токен, а не на тип: из WriteAsync отмена приходит по-разному.
+            throw new RpcException(new Status(StatusCode.Cancelled, "вызывающий отменил скачивание"));
+        }
+        catch (OperationCanceledException)
         {
             // Сработал idle-надзор, а не отмена вызывающим.
             _circuitBreaker.RecordFailure(request.ServerName);

@@ -1350,8 +1350,9 @@ open class GrpcApiTransport(context: Context) {
     /**
      * Получает временный URL для скачивания файла по fileId.
      * Аналог GetFile в WebApiFileManager.
+     * @param originServer нода-владелец файла, пусто для файла своей ноды
      */
-    suspend fun getFileDownloadUrl(fileId: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun getFileDownloadUrl(fileId: String, originServer: String = ""): Result<String> = withContext(Dispatchers.IO) {
         try {
             if (filesClient == null) {
                 Log.e(TAG, "getFileDownloadUrl: Files клиент не создан")
@@ -1361,16 +1362,26 @@ open class GrpcApiTransport(context: Context) {
             Log.d(TAG, "getFileDownloadUrl: Запрос URL для fileId=$fileId")
 
             val request = FilesApiOuterClass.GetTempDownloadUrlRequest.newBuilder()
-                .addFileIds(fileId)
+                .apply {
+                    if (originServer.isBlank()) {
+                        addFileIds(fileId)
+                    } else {
+                        addFedFiles(
+                            FilesApiOuterClass.FedFileRef.newBuilder()
+                                .setOriginServer(originServer)
+                                .setFileId(fileId)
+                        )
+                    }
+                }
                 .build()
 
             val response = filesClient!!.getTempDownloadUrl(request)
 
             Log.d(TAG, "getFileDownloadUrl: Получен ответ, fileUrlsList.size=${response.fileUrlsList.size}")
 
-            val fileUrl = response.fileUrlsList.firstOrNull()
+            val fileUrl = response.fileUrlsList.firstOrNull { it.fileId.equals(fileId, ignoreCase = true) }
             if (fileUrl == null) {
-                Log.e(TAG, "getFileDownloadUrl: Пустой список fileUrlsList для fileId=$fileId")
+                Log.e(TAG, "getFileDownloadUrl: В ответе нет ссылки для fileId=$fileId")
                 return@withContext Result.failure(Exception("URL не получен: пустой ответ"))
             }
 

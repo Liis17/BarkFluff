@@ -117,6 +117,9 @@ internal fun chatSwipeActionFor(zone: ChatGestureZone, chat: ChatSummary, chatLi
         }
     }
 
+/** Предпросмотр есть у обычных чатов: переписка приватных и секретных чатов видна только в самом чате. */
+internal fun canPreviewChat(chat: ChatSummary): Boolean = chat.chatType == Shared.ChatType.CHAT_TYPE_REGULAR
+
 /** Счётчик непрочитанного для папок и архива: отметка «непрочитанный» без сообщений даёт одну точку. */
 internal fun chatUnreadBadgeCount(chat: ChatSummary): Long = when {
     chat.countUnread > 0L -> chat.countUnread

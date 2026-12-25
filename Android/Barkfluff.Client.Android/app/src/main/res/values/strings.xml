@@ -1310,10 +1310,8 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Ошибка загрузки</string>
-    <string name="media_download_interrupted">Загрузка прервалась. Откройте файл ещё раз, чтобы начать заново.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Удалить из кеша</string>
-    <string name="file_not_in_cache">Файл не найден в кеше</string>
     <string name="offline_media_title">Сохранено офлайн</string>
     <string name="offline_media_usage">Занято: %1$s из %2$s</string>
     <string name="offline_media_saves_paused">Лимит ниже занятого объёма. Новые сохранения приостановлены: %1$s из %2$s</string>
@@ -1694,6 +1692,9 @@
     <string name="chat_action_unarchive">Из архива</string>
     <string name="chat_action_delete">Удалить чат</string>
     <string name="chat_action_leave">Покинуть группу</string>
+    <string name="chat_preview_action">Предпросмотр</string>
+    <string name="chat_preview_open">Открыть чат</string>
+    <string name="chat_preview_empty">Нет сохранённых сообщений</string>
     <string name="chat_delete_title">Удалить чат?</string>
     <string name="chat_delete_message">Чат исчезнет из вашего списка.</string>
     <string name="chat_delete_for_both">Удалить также для %1$s</string>

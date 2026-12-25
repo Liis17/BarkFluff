@@ -1,6 +1,7 @@
 using BarkFluff.Files.Domain;
 using BarkFluff.Files.Exceptions;
 using BarkFluff.Files.Extensions;
+using BarkFluff.Files.Helpers;
 using BarkFluff.Files.Infrastructure;
 using BarkFluff.Files.Persistence;
 using FileNotFoundException = BarkFluff.Shared.Exceptions.Files.FileNotFoundException;
@@ -97,6 +98,8 @@ public class DownloadFileCommandHandler : IRequestHandler<DownloadFileCommand, D
             }
         }
 
+        var isPreview = false;
+
         // Это ссылка на превью
         if (file is null)
         {
@@ -107,6 +110,7 @@ public class DownloadFileCommandHandler : IRequestHandler<DownloadFileCommand, D
             {
                 _logger.LogDebug("Найдено превью для файла {OriginalFileId}", file.Id);
                 file.Id = file.PreviewId!.Value;
+                isPreview = true;
             }
         }
 
@@ -136,6 +140,38 @@ public class DownloadFileCommandHandler : IRequestHandler<DownloadFileCommand, D
             file.Size
         );
 
+        // У превью file.Size — размер оригинала, диапазон по нему считать нельзя.
+        var rangeStatus = ByteRangeHeader.TryParse(isPreview ? null : request.RangeHeader, file.Size, out var range);
+
+        if (rangeStatus == ByteRangeHeader.Status.Unsatisfiable)
+        {
+            throw new RangeNotSatisfiableException(file.Size);
+        }
+
+        if (rangeStatus == ByteRangeHeader.Status.Satisfiable)
+        {
+            var part = await _s3Uploader.DownloadRangeAsync(bucketName, $"{file.Id}", range.From, range.To);
+
+            _logger.LogInformation(
+                "Диапазон {From}-{To} файла {FileId} ({FileName}) успешно открыт. Полный размер: {TotalSize} байт",
+                range.From,
+                range.To,
+                file.Id,
+                file.Filename,
+                part.TotalSize
+            );
+
+            return new DownloadFileResult
+            {
+                FileStream = part.Content,
+                FileName = file.Filename,
+                ContentType = contentType,
+                SupportsRange = true,
+                Range = range,
+                TotalSize = part.TotalSize
+            };
+        }
+
         // Скачиваем файл из S3
         var fileStream = await _s3Uploader.DownloadAsync(
             bucketName, // Имя бакета на основе типа файла
@@ -154,7 +190,8 @@ public class DownloadFileCommandHandler : IRequestHandler<DownloadFileCommand, D
         {
             FileStream = fileStream,
             FileName = file.Filename,
-            ContentType = contentType
+            ContentType = contentType,
+            SupportsRange = !isPreview
         };
     }
 }

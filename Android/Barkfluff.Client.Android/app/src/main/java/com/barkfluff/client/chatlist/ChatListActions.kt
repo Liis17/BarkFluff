@@ -17,6 +17,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.barkfluff.client.R
 import com.barkfluff.client.domain.model.ChatSummary
+import com.barkfluff.client.security.AppLockGate
 
 private const val CHAT_ACTIONS_RESULT_KEY = "chat_actions_result"
 private const val RESULT_CHAT_ID = "chat_id"
@@ -108,14 +109,15 @@ interface ChatListActionTarget {
 }
 
 /**
- * Общие действия списка чатов для главного экрана и архива: меню, свайпы и диалоги
- * удаления и выхода. Результаты действий идут в [ChatListActionTarget].
+ * Общие действия списка чатов для главного экрана и архива: меню, предпросмотр, свайпы и диалоги
+ * удаления и выхода. Результаты действий идут в [ChatListActionTarget], открытие чата — в [onOpenChat].
  */
 internal class ChatListActions(
     private val context: Context,
     private val fragmentManager: FragmentManager,
     lifecycleOwner: LifecycleOwner,
     private val target: ChatListActionTarget,
+    private val onOpenChat: (ChatSummary) -> Unit,
 ) {
     init {
         fragmentManager.setFragmentResultListener(CHAT_ACTIONS_RESULT_KEY, lifecycleOwner) { _, bundle ->
@@ -125,11 +127,20 @@ internal class ChatListActions(
             val chat = target.chatById(chatId) ?: return@setFragmentResultListener
             perform(chat, action)
         }
+        fragmentManager.setFragmentResultListener(CHAT_PREVIEW_RESULT_KEY, lifecycleOwner) { _, bundle ->
+            bundle.getString(ChatPreviewDialogFragment.ARG_CHAT_ID)?.let(target::chatById)?.let(onOpenChat)
+        }
     }
 
     fun showMenu(chat: ChatSummary) {
         val actions = chatActionsFor(chat, target.chatListStateSupported)
         ChatActionsBottomSheet.newInstance(chat.id, actions).show(fragmentManager, SHEET_TAG)
+    }
+
+    fun showPreview(chat: ChatSummary) {
+        if (AppLockGate.isContentLocked(context) || fragmentManager.isStateSaved) return
+        if (fragmentManager.findFragmentByTag(ChatPreviewDialogFragment.TAG) != null) return
+        ChatPreviewDialogFragment.newInstance(chat.id, target).show(fragmentManager, ChatPreviewDialogFragment.TAG)
     }
 
     fun onSwipe(chat: ChatSummary, action: ChatSwipeAction) {

@@ -40,7 +40,8 @@ class AttachmentAutoDownloadViews(
     init {
         controller.update(settings.settings.value, network.network.value)
         owner.lifecycleScope.launch {
-            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // The translucent viewer leaves the chat STARTED while it streams the same video.
+            owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 controller.update(settings.settings.value, network.network.value)
                 refresh()
                 controller.setActive(true)

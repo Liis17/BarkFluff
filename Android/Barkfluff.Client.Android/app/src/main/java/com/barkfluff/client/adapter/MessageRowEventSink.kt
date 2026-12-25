@@ -35,6 +35,7 @@ sealed interface MessageAttachmentAction {
         val fileId: String,
         val fileName: String,
         val openFile: AttachmentOpenFile?,
+        val originServer: String = "",
     ) : MessageAttachmentAction
 
     data class OpenDocument(

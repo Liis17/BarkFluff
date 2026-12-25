@@ -32,7 +32,7 @@ Activities/ViewModels → typed gateway → production gateway adapter → GrpcA
 
 MediaHttpTransport обрабатывает Files upload/download отдельно от gRPC через OkHttp. При включённом прокси `TlsTransportFactory` связывает endpoint с логическим BFT service ID, подменяет DNS на loopback и создаёт внутренний TLS `bft.internal` с pin из HELLO. `GrpcClientRegistry`, `TlsCallFactory` и HTTP pools инвалидируются по transport generation; неизвестный BarkFluff host не уходит напрямую. Только LiveKit и FCM используют явные прямые исключения. TLS политика сосредоточена в core/security/TlsTransportFactory.kt, core/security/TlsTrustStore.kt и core/security/TlsCertificateProbe.kt; процессный туннель и маршрутизация — в core/bft/BftProxyManager.kt и core/bft/BftServiceRouter.kt.
 
-Точки входа: core/grpc/GrpcClientRegistry.kt, core/grpc/GrpcApiTransport.kt, core/grpc/TokenCoordinator.kt, core/grpc/MediaHttpTransport.kt; core/domain/gateway/DomainGateways.kt и core/domain/gateway/GrpcGatewayAdapters.kt; core/bft/BftProxyManager.kt, core/bft/BftServiceRouter.kt, core/security/TlsTransportFactory.kt; app/di/AppModule.kt.
+Точки входа: core/grpc/GrpcClientRegistry.kt, core/grpc/GrpcApiTransport.kt, core/grpc/TokenCoordinator.kt, core/grpc/MediaHttpTransport.kt; core/utils/VideoStreamDownloader.kt и app/media/VideoStreamSource.kt (потоковое видео); core/domain/gateway/DomainGateways.kt и core/domain/gateway/GrpcGatewayAdapters.kt; core/bft/BftProxyManager.kt, core/bft/BftServiceRouter.kt, core/security/TlsTransportFactory.kt; app/di/AppModule.kt.
 
 ### Профиль и бейджи
 

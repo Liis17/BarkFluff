@@ -142,7 +142,8 @@ public class FederatedDownloadService
                     return new FederatedDownloadResult(false, written);
                 }
 
-                chunk.Data.WriteTo(response.Body);
+                // Только асинхронно: синхронную запись в тело ответа Kestrel запрещает.
+                await response.Body.WriteAsync(chunk.Data.Memory, httpContext.RequestAborted);
                 await response.Body.FlushAsync(httpContext.RequestAborted);
             }
 
@@ -166,6 +167,11 @@ public class FederatedDownloadService
             _metrics.Add("fed_download_bytes_total", written);
             return new FederatedDownloadResult(true, written);
         }
+        catch (RpcException) when (httpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Клиент ушёл сам: ни отказа, ни обрыва со стороны origin не было.
+            return new FederatedDownloadResult(false, written);
+        }
         catch (RpcException ex) when (!headersSent)
         {
             WriteErrorStatus(response, ex, tempFile);
@@ -187,8 +193,8 @@ public class FederatedDownloadService
     /// </summary>
     /// <remarks>
     /// <c>PermissionDenied</c> и <c>NotFound</c> намеренно сливаются в 404: capability-модель
-    /// не должна светить причину отказа. <c>Unavailable</c> — единственный «временный» код,
-    /// и только он получает <c>Retry-After</c>.
+    /// не должна светить причину отказа. «Временные» коды — <c>Unavailable</c> и
+    /// <c>ResourceExhausted</c> (лимит запросов на origin): 503 и <c>Retry-After</c>.
     /// </remarks>
     private void WriteErrorStatus(HttpResponse response, RpcException ex, TempFile tempFile)
     {
@@ -201,6 +207,18 @@ public class FederatedDownloadService
             _logger.LogWarning(
                 "Origin {Origin} недоступен при скачивании {FileId}: {Detail}",
                 tempFile.OriginServer, tempFile.OriginalFileId, ex.Status.Detail);
+            return;
+        }
+
+        if (ex.StatusCode == StatusCode.ResourceExhausted)
+        {
+            response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            response.Headers.RetryAfter = _retryAfterSeconds.ToString();
+
+            _metrics.Increment("fed_download_total.rate_limited");
+            _logger.LogWarning(
+                "Origin {Origin} ограничил частоту запросов при скачивании {FileId}",
+                tempFile.OriginServer, tempFile.OriginalFileId);
             return;
         }
 

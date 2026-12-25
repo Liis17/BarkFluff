@@ -1275,10 +1275,8 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Failed to load</string>
-    <string name="media_download_interrupted">Download was interrupted. Open the file again to start a new download.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Remove from cache</string>
-    <string name="file_not_in_cache">File not found in cache</string>
     <string name="offline_media_title">Saved offline</string>
     <string name="offline_media_usage">Used: %1$s of %2$s</string>
     <string name="offline_media_saves_paused">The limit is below current usage. New saves are paused: %1$s of %2$s</string>
@@ -1643,6 +1641,9 @@
     <string name="chat_action_unarchive">Unarchive</string>
     <string name="chat_action_delete">Delete chat</string>
     <string name="chat_action_leave">Leave group</string>
+    <string name="chat_preview_action">Preview</string>
+    <string name="chat_preview_open">Open chat</string>
+    <string name="chat_preview_empty">No saved messages</string>
     <string name="chat_delete_title">Delete chat?</string>
     <string name="chat_delete_message">The chat will be removed from your list.</string>
     <string name="chat_delete_for_both">Also delete for %1$s</string>

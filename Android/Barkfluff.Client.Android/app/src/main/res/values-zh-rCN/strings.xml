@@ -1265,10 +1265,8 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">加载失败</string>
-    <string name="media_download_interrupted">下载已中断。请重新打开文件以开始新的下载。</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">从缓存中删除</string>
-    <string name="file_not_in_cache">缓存中未找到文件</string>
     <string name="offline_media_title">离线保存</string>
     <string name="offline_media_usage">已用：%1$s，共 %2$s</string>
     <string name="offline_media_saves_paused">限制低于当前占用空间，已暂停新的保存：%1$s / %2$s</string>
@@ -1633,6 +1631,9 @@
     <string name="chat_action_unarchive">取消归档</string>
     <string name="chat_action_delete">删除聊天</string>
     <string name="chat_action_leave">退出群组</string>
+    <string name="chat_preview_action">预览</string>
+    <string name="chat_preview_open">打开聊天</string>
+    <string name="chat_preview_empty">没有已保存的消息</string>
     <string name="chat_delete_title">删除聊天吗？</string>
     <string name="chat_delete_message">聊天将从你的列表中移除。</string>
     <string name="chat_delete_for_both">同时为 %1$s 删除</string>

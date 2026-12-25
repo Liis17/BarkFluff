@@ -45,6 +45,31 @@ class AttachmentAutoDownloadControllerTest {
     }
 
     @Test
+    fun `federated video ignores the local file with the same id`() = runTest {
+        val downloads = Downloads()
+        val controller = AttachmentAutoDownloadController(downloads.loader, this)
+        controller.update(AutoDownloadSettings(), AutoDownloadNetwork.WIFI)
+        controller.setActive(true)
+        val video = attachment().toBuilder().setType(Shared.MessageAttachmentType.VIDEO).build()
+        val federated = mutableListOf<AttachmentDownloadState>()
+        val federatedTile = controller.bind(video.toBuilder().setOriginServer("node-b").build(), federated::add)
+        federatedTile.setVisible(true)
+        runCurrent()
+        assertTrue(downloads.requests.isEmpty())
+
+        val localTile = controller.bind(video) {}
+        localTile.setVisible(true)
+        runCurrent()
+        downloads.complete("photo")
+        runCurrent()
+        controller.refresh()
+        runCurrent()
+        assertEquals(listOf<AttachmentDownloadState>(AttachmentDownloadState.Waiting), federated)
+        federatedTile.close()
+        localTile.close()
+    }
+
+    @Test
     fun `late cache result cannot update a recycled tile`() = runTest {
         val pending = CompletableDeferred<File?>()
         val controller = AttachmentAutoDownloadController(Downloads().loader, this) { pending.await() }

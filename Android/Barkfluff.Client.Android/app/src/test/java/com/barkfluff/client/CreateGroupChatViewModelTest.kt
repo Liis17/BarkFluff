@@ -145,14 +145,14 @@ class CreateGroupChatViewModelTest {
     }
 
     private class FakeFileMediaGateway : FileMediaGateway {
-        override suspend fun downloadUrl(fileId: String) = Result.failure<String>(UnsupportedOperationException())
+        override suspend fun downloadUrl(fileId: String, originServer: String) = Result.failure<String>(UnsupportedOperationException())
         override suspend fun uploadUrl(fileType: FilesApiOuterClass.UploadFileType) =
             Result.failure<com.barkfluff.client.domain.model.MediaUpload>(UnsupportedOperationException())
         override suspend fun upload(bytes: ByteArray, fileType: FilesApiOuterClass.UploadFileType) =
             Result.failure<String>(UnsupportedOperationException())
         override suspend fun upload(file: File, fileType: FilesApiOuterClass.UploadFileType) =
             Result.failure<String>(UnsupportedOperationException())
-        override suspend fun download(fileId: String, onProgress: (Int) -> Unit): File? = null
+        override suspend fun download(fileId: String, originServer: String, onProgress: (Int) -> Unit): File? = null
         override suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit): File? = null
     }
 
