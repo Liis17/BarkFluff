@@ -24,6 +24,7 @@ import kotlin.math.min
  */
 class ReplySwipeCallback(
     private val context: Context,
+    private val isTextSelectionActive: () -> Boolean = { false },
     private val onSwipeTriggered: (position: Int) -> Unit
 ) : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
 
@@ -40,7 +41,7 @@ class ReplySwipeCallback(
     internal var isReplySwipeBlocked = false
 
     override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
-        if (isReplySwipeBlocked) return 0
+        if (isReplySwipeBlocked || isTextSelectionActive()) return 0
         if (viewHolder !is MessageAdapter.SentMessageViewHolder &&
             viewHolder !is MessageAdapter.ReceivedMessageViewHolder) {
             return 0

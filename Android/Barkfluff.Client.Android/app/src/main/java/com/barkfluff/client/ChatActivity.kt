@@ -72,6 +72,8 @@ import com.barkfluff.client.calls.CallActivity
 import com.barkfluff.client.calls.CallExtras
 import com.barkfluff.client.chat.ChatScrollDecision
 import com.barkfluff.client.chat.InChatSearchController
+import com.barkfluff.client.chat.MessageLayoutManager
+import com.barkfluff.client.chat.MessageTextSelectionController
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -277,6 +279,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     // Индикатор набора текста ("печатает...") — подписка и heartbeat принадлежат ViewModel.
     private var suppressTypingInput = false
     private var renderedTypingUserIds: Set<Long> = emptySet()
+    private val textSelection = MessageTextSelectionController()
     private var selectionGestureController: MessageSelectionTouchController? = null
     /** Где палец последний раз коснулся списка сообщений — меню действий открывается над этой точкой. */
     private var lastMessageTouch: android.graphics.Point? = null
@@ -972,6 +975,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 val wasAtBottom = isRecyclerViewAtBottom()
 
                 if (state.items != previousItems) {
+                    textSelection.onMessagesChanged(state.items)
                     // Решение принимается против закоммиченного снимка адаптера до submit:
                     // submitList может проглотить промежуточный commit-callback, а рост
                     // числа строк (препенд истории, структурные строки) — не добавление в хвост.
@@ -1871,6 +1875,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
             eventSink = object : MessageRowEventSink {
+                override fun onMessageTextAttached(item: MessageItem, row: View) {
+                    textSelection.onRowAttached(item, row)
+                }
+
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
                     showMessageActionMenu(bubble, item)
                 }
@@ -1909,7 +1917,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
 
         binding.messagesRecyclerView.apply {
-            layoutManager = LinearLayoutManager(this@ChatActivity).apply {
+            layoutManager = MessageLayoutManager(this@ChatActivity).apply {
                 stackFromEnd = true // Прокрутка к концу списка
             }
             adapter = messageAdapter
@@ -1917,6 +1925,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             val selectionTouchController = MessageSelectionTouchController()
             selectionGestureController = selectionTouchController
             addOnItemTouchListener(selectionTouchController)
+            addOnItemTouchListener(textSelection)
             addItemDecoration(
                 MessageTimeSpacingDecoration(
                     smallSpacingPx = (2 * resources.displayMetrics.density).toInt(),  // 2dp
@@ -1925,7 +1934,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             )
 
             // Свайп влево по сообщению — триггер reply
-            val swipeCallback = com.barkfluff.client.adapter.ReplySwipeCallback(this@ChatActivity) { position ->
+            val swipeCallback = com.barkfluff.client.adapter.ReplySwipeCallback(
+                this@ChatActivity, isTextSelectionActive = { textSelection.isActive },
+            ) { position ->
                 val item = messageAdapter.getMessageAt(position) ?: return@ReplySwipeCallback
                 setPendingReply(item)
             }
@@ -2887,6 +2898,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
         onBackPressedDispatcher.addCallback(this, backCallback)
+        onBackPressedDispatcher.addCallback(this, textSelection.backCallback)
     }
 
     /** Раздел ленты, которому принадлежит позиция (заголовок или стикер); для подсветки вкладок. */
@@ -3510,13 +3522,17 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val unsavedOfflineAttachments = offlineAttachments.filterNot { FileCache.isOfflineSaved(it.fileId) }
         val savedOfflineAttachments = offlineAttachments.filter { FileCache.isOfflineSaved(it.fileId) }
         val hasText = item.text.isNotBlank()
+        val touchPoint = messageTouchPoint(bubble)
+        val target = if (hasText) textSelection.target(bubble, item, touchPoint) else null
         val isPinned = viewModel.isMessagePinned(item.messageId)
 
         // Частые действия — иконками на панели под списком, остальные — списком.
         val barActions = buildList {
             add(MessageActionsOverlay.Action(MessageActionId.REPLY, R.drawable.icon_reply, getString(R.string.msg_action_reply)))
             if (hasText) {
-                add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_copy_plain, getString(R.string.select_message_text)))
+                if (target != null) {
+                    add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_copy_plain, getString(R.string.select_message_text)))
+                }
                 add(MessageActionsOverlay.Action(MessageActionId.COPY_TEXT, R.drawable.icon_copy_plain, getString(R.string.msg_action_copy_text)))
             }
             if (imageAtts.size == 1) {
@@ -3566,13 +3582,25 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
 
+        // Без анимаций onDismiss опережает обработчик пункта, с анимацией окно ещё держит фокус.
+        var menuClosed = false
+        var selectAfterDismiss = false
+        fun startTextSelection() {
+            if (target == null || isDestroyed || viewModel.state.value.selection.isActive) return
+            if (viewModel.state.value.items.none { it.messageId == item.messageId && it.text == item.text }) return
+            val position = messageAdapter.currentList.indexOfFirst { it.messageId == item.messageId }
+            val row = binding.messagesRecyclerView.findViewHolderForAdapterPosition(position)?.itemView ?: return
+            textSelection.start(target, row)
+        }
         messageActionsOverlay.show(
             bubble = bubble,
             actions = actions,
             alignEnd = isOwnMessage,
             barActions = barActions,
-            touchPoint = messageTouchPoint(bubble),
+            touchPoint = touchPoint,
             onDismiss = {
+                menuClosed = true
+                if (selectAfterDismiss) startTextSelection()
                 // Закрытие анимированное (~180мс) — за это время действие могло уже включить
                 // режим выделения (SELECT), который сам управляет backCallback. Не перетираем.
                 if (!viewModel.state.value.selection.isActive) {
@@ -3583,10 +3611,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         ) { actionId ->
             when (actionId) {
                 MessageActionId.REPLY -> setPendingReply(item)
-                MessageActionId.SELECT_TEXT -> com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setMessage(MarkdownRenderer.strip(item.text))
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show().findViewById<android.widget.TextView>(android.R.id.message)?.setTextIsSelectable(true)
+                MessageActionId.SELECT_TEXT -> {
+                    if (menuClosed) startTextSelection() else selectAfterDismiss = true
+                }
                 MessageActionId.COPY_TEXT -> copyMessageText(item)
                 MessageActionId.COPY_MARKDOWN -> copyMessageMarkdown(item)
                 MessageActionId.COPY_IMAGE -> copyMessageImage(imageAtts.first())
@@ -3707,6 +3734,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun renderSelectionState(previous: SelectionState?, current: SelectionState, animate: Boolean) {
+        if (current.isActive) textSelection.clear()
         if (previous == null || previous.isActive != current.isActive) {
             if (current.isActive) showSelectionToolbar(animate) else hideSelectionToolbar(animate)
         }
@@ -3878,6 +3906,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (textSelection.isActive) return false
                     lastMessageTouch = android.graphics.Point(event.rawX.toInt(), event.rawY.toInt())
                     startTracking(event)
                     return capturedSelectionTap
@@ -4711,6 +4740,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             controller.dispose()
         }
         selectionGestureController = null
+        binding.messagesRecyclerView.removeOnItemTouchListener(textSelection)
+        textSelection.clear()
         binding.messagesRecyclerView.adapter = null
         super.onDestroy()
         // Сбрасываем открытый чат

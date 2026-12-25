@@ -34,6 +34,7 @@ import android.widget.TableRow
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import coil.request.ImageRequest
+import com.barkfluff.client.view.MessageTextView
 
 /**
  * Базовый markdown-рендер для пузырей сообщений. Бэкенд хранит обычный текст с
@@ -388,7 +389,7 @@ object MarkdownRenderer {
     private fun normalizeTableRow(cells: List<String>, width: Int): List<String> =
         List(width) { cells.getOrElse(it) { "" } }
 
-    private fun createTextBlock(template: TextView, source: String, gravityOverride: Int? = null): TextView = TextView(template.context).apply {
+    private fun createTextBlock(template: TextView, source: String, gravityOverride: Int? = null): TextView = MessageTextView(template.context).apply {
         val original = template.layoutParams as ViewGroup.MarginLayoutParams
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also {
             it.leftMargin = original.leftMargin
