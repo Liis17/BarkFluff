@@ -17,6 +17,9 @@ import com.barkfluff.client.chat.ChunkChatHistory
 import com.barkfluff.client.chat.ConfirmedMessageTimeline
 import com.barkfluff.client.chat.MessageNavigator
 import com.barkfluff.client.chat.findOutgoingEchoMatch
+import com.barkfluff.client.chat.ChunkTimeoutAction
+import com.barkfluff.client.chat.chunkTimeoutAction
+import com.barkfluff.client.chat.isMessageShown
 import com.barkfluff.client.chat.MessageTarget
 import com.barkfluff.client.chat.MessageTargetMissingException
 import com.barkfluff.client.chat.isLocalSender
@@ -124,6 +127,8 @@ data class TimelineState(
     val firstVisibleMessageId: Long = 0L,
     val lastVisibleMessageId: Long = 0L,
     val target: MessageTarget? = null,
+    /** Хвост загружен и ждёт прокрутки вниз после коммита списка. */
+    val scrollToLatest: Boolean = false,
     val hasConfirmedEmptyHistory: Boolean = false,
     val scrollAnchorRevision: Long = 0L,
 )
@@ -230,7 +235,10 @@ sealed interface ChatIntent {
         val remotePeerServerName: String = "",
         val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
     ) : ChatIntent
-    data class NavigateToMessage(val messageId: Long) : ChatIntent
+    data class NavigateToMessage(val messageId: Long, val fromLocalCache: Boolean = false) : ChatIntent
+    /** Возврат к запомненной позиции; [messageId] 0 — к хвосту. [latestMessageId] нужен для хвоста из кеша. */
+    data class RestorePosition(val messageId: Long, val offsetPx: Int, val latestMessageId: Long) : ChatIntent
+    data object LatestNavigationHandled : ChatIntent
     data class MessageNavigationHandled(val requestId: Long) : ChatIntent
     data object Load : ChatIntent
     data object LoadUp : ChatIntent
@@ -429,7 +437,12 @@ class ChatViewModel @Inject constructor(
                 remotePeerServerName = intent.remotePeerServerName,
                 federatedStatus = intent.federatedStatus,
             )
-            is ChatIntent.NavigateToMessage -> navigateToMessage(intent.messageId)
+            is ChatIntent.NavigateToMessage -> navigateToMessage(intent.messageId, intent.fromLocalCache)
+            is ChatIntent.RestorePosition -> {
+                restoreLatestMessageId = intent.latestMessageId
+                if (intent.messageId > 0L) navigateToMessage(intent.messageId, offsetPx = intent.offsetPx) else navigateToLatest()
+            }
+            ChatIntent.LatestNavigationHandled -> setScrollToLatest(false)
             is ChatIntent.MessageNavigationHandled -> acknowledgeMessageNavigation(intent.requestId)
             ChatIntent.Load -> loadMessages()
             ChatIntent.LoadUp -> loadMessagesUp()
@@ -478,6 +491,8 @@ class ChatViewModel @Inject constructor(
     private val recoveryCursor = ChatRecoveryCursor()
     private var hasMoreMessagesUp = true
     private var hasMoreMessagesDown = true
+    /** Загружено всё до последнего сообщения: низ ленты совпадает с низом чата. */
+    val isLatestLoaded: Boolean get() = !hasMoreMessagesDown
     private var isLoadingMessages = false
     private var loadMessagesJob: Job? = null
     private var catchUpJob: Job? = null
@@ -486,6 +501,7 @@ class ChatViewModel @Inject constructor(
     private var initialLoadJob: Job? = null
     private var timelineLoadVersion = 0L
     private var isAnchoredTimeline = false
+    private var restoreLatestMessageId = 0L
     private var firstUnreadMessageId = 0L
     private val locallyQueuedReadMessageIds = mutableSetOf<Long>()
 
@@ -950,18 +966,28 @@ class ChatViewModel @Inject constructor(
         val online = hasNetwork
         val outcome: Result<HistoryWindowSnapshot<Shared.Message>>? = when {
             target != null -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) {
-                history.jumpTo(target.messageId, requireSync = online)
+                history.jumpTo(target.messageId, requireSync = online && !targetFromLocalCache)
             }
             !online -> history.cached()?.let { Result.success(it) }
             firstUnreadMessageId > 0L -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.jumpTo(firstUnreadMessageId) }
             else -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.open() }
         }
         // Таймаут: показанное окно остаётся, иначе запрос уходит на legacy-путь.
-        if (outcome == null) return chunkWindow != null
+        if (outcome == null) return when (chunkTimeoutAction(target != null, chunkWindow != null)) {
+            ChunkTimeoutAction.LOAD_LEGACY -> false
+            ChunkTimeoutAction.KEEP_WINDOW -> true
+            ChunkTimeoutAction.FAIL_NAVIGATION -> {
+                failMessageNavigation(target!!, java.util.concurrent.TimeoutException())
+                true
+            }
+        }
         if (version != timelineLoadVersion) return true
         return outcome.fold(
             onSuccess = { snapshot ->
                 showChunkWindow(snapshot)
+                if (target != null && !isMessageShown(snapshot.messages, target.messageId)) {
+                    failMessageNavigation(target, MessageTargetMissingException())
+                }
                 true
             },
             onFailure = { error ->
@@ -1179,18 +1205,75 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun navigateToMessage(messageId: Long) {
+    private fun navigateToMessage(messageId: Long, fromLocalCache: Boolean = false, offsetPx: Int? = null) {
         if (messageId <= 0L) return
-        targetFromLocalCache = false
-        val target = messageNavigator.request(messageId)
+        targetFromLocalCache = fromLocalCache
+        val target = messageNavigator.request(messageId, offsetPx)
         isAnchoredTimeline = true
         savedStateHandle[KEY_TARGET_MESSAGE] = messageId
         ++timelineLoadVersion
         loadMessagesJob?.cancel()
-        _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(target = target))
+        _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(target = target, scrollToLatest = false))
         if (_uiState.value.items.any { it.type == MessageType.MESSAGE && it.messageId == messageId }) {
             setLoading(false)
         } else loadMessages()
+    }
+
+    private fun setScrollToLatest(requested: Boolean) {
+        _uiState.value = _uiState.value.copy(timeline = _uiState.value.timeline.copy(scrollToLatest = requested))
+    }
+
+    /** Показывает хвост чата вместо текущего окна. При ошибке лента остаётся на месте. */
+    private fun navigateToLatest() {
+        messageNavigator.pending?.let { acknowledgeMessageNavigation(it.requestId) }
+        val version = ++timelineLoadVersion
+        loadMessagesJob?.cancel()
+        if (!hasMoreMessagesDown && _uiState.value.items.isNotEmpty()) {
+            setLoading(false)
+            setScrollToLatest(true)
+            return
+        }
+        setLoading(true)
+        loadMessagesJob = viewModelScope.launch {
+            try {
+                val isShown = loadLatestWindow(version)
+                if (version != timelineLoadVersion) return@launch
+                if (isShown) setScrollToLatest(true) else emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not open the latest messages", error)
+                if (version == timelineLoadVersion) emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+            } finally {
+                if (version == timelineLoadVersion) setLoading(false)
+            }
+        }
+    }
+
+    private suspend fun loadLatestWindow(version: Long): Boolean {
+        val history = chunkHistory?.takeIf { chunkHistoryEnabled() }
+        if (history != null) {
+            val latest = if (hasNetwork) withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.open() } else null
+            latest?.exceptionOrNull()?.let { handleChunkFailure(it, dropWindow = false) }
+            val snapshot = latest?.getOrNull() ?: restoreLatestMessageId.takeIf { it > 0L && chunkHistoryEnabled() }
+                ?.let { withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.jumpTo(it, requireSync = false) }?.getOrNull() }
+            if (version != timelineLoadVersion) return false
+            if (snapshot != null) {
+                showChunkWindow(snapshot)
+                return true
+            }
+            if (chunkHistoryActive()) return false
+        }
+        val scope = cacheScope
+        val tailVersion = messageNavigator.liveTailVersion
+        val messages = if (hasNetwork) {
+            messageGateway.loadMessages(chatId, fromMessageId = 0L, count = PAGE_SIZE).getOrThrow()
+        } else {
+            scope?.let { regularChatSession.cached(it, chatId, PAGE_SIZE) }.orEmpty()
+        }
+        if (version != timelineLoadVersion || messages.isEmpty()) return false
+        showLatestPage(messages, tailVersion)
+        return true
     }
 
     fun targetPositionIn(committedMessageIds: List<Long>, listIsCommitted: Boolean): Int? =
@@ -1211,6 +1294,10 @@ class ChatViewModel @Inject constructor(
         setLoading(false)
         val missing = error is MessageTargetMissingException ||
             io.grpc.Status.fromThrowable(error ?: MessageTargetMissingException()).code == io.grpc.Status.Code.NOT_FOUND
+        if (missing && target.offsetPx != null) {
+            navigateToLatest()
+            return
+        }
         emitEffect(ChatEffect.ToastRes(if (missing) R.string.search_message_unavailable else R.string.messages_load_failed))
         if (_uiState.value.items.isEmpty()) loadMessages()
     }
@@ -2559,20 +2646,23 @@ class ChatViewModel @Inject constructor(
             val result = messageGateway.loadMessages(chatId, fromMessageId = 0L, count = PAGE_SIZE)
             if (version != timelineLoadVersion || messageNavigator.pending != null) return false
             if (result.isSuccess) {
-                val messages = result.getOrThrow()
-                displayMessages(messages)
-                val sorted = messages.sortedWith(messageChronologicalOrder)
-                firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
-                lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
-                recoveryCursor.recordHistory(sorted)
-                hasMoreMessagesUp = messages.size >= PAGE_SIZE
-                hasMoreMessagesDown = messageNavigator.hasUnloadedTailSince(tailVersion)
-                isAnchoredTimeline = hasMoreMessagesDown
+                showLatestPage(result.getOrThrow(), tailVersion)
             }
             return result.isSuccess
         } finally {
             if (version == timelineLoadVersion) setLoading(false)
         }
+    }
+
+    private fun showLatestPage(messages: List<Shared.Message>, tailVersion: Long) {
+        displayMessages(messages)
+        val sorted = messages.sortedWith(messageChronologicalOrder)
+        firstVisibleMessageId = sorted.firstOrNull()?.id ?: 0L
+        lastVisibleMessageId = sorted.lastOrNull()?.id ?: 0L
+        recoveryCursor.recordHistory(sorted)
+        hasMoreMessagesUp = messages.size >= PAGE_SIZE
+        hasMoreMessagesDown = messageNavigator.hasUnloadedTailSince(tailVersion)
+        isAnchoredTimeline = hasMoreMessagesDown
     }
 
     fun togglePinForMessage(item: MessageItem) {

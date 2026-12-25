@@ -2,9 +2,23 @@ package com.barkfluff.client.chat
 
 import barkfluff.shared.Shared
 
-data class MessageTarget(val messageId: Long, val requestId: Long)
+/** [offsetPx] задан, когда экран возвращается к запомненной позиции: точный отступ и без вспышки. */
+data class MessageTarget(val messageId: Long, val requestId: Long, val offsetPx: Int? = null)
 class MessageTargetMissingException : Exception()
 internal val messageChronologicalOrder = compareBy<Shared.Message> { it.sentAt.seconds }.thenBy { it.sentAt.nanos }.thenBy { it.id }
+
+/** Удалённое сообщение остаётся в окне истории отметкой, но в ленте его нет. */
+internal fun isMessageShown(messages: List<Shared.Message>, messageId: Long): Boolean =
+    messages.any { it.id == messageId && !it.isDeleted }
+
+internal enum class ChunkTimeoutAction { LOAD_LEGACY, KEEP_WINDOW, FAIL_NAVIGATION }
+
+/** Незавершённая цель блокирует догрузку, поэтому при показанном окне переход завершается ошибкой. */
+internal fun chunkTimeoutAction(hasTarget: Boolean, hasWindow: Boolean): ChunkTimeoutAction = when {
+    !hasWindow -> ChunkTimeoutAction.LOAD_LEGACY
+    hasTarget -> ChunkTimeoutAction.FAIL_NAVIGATION
+    else -> ChunkTimeoutAction.KEEP_WINDOW
+}
 
 /** Owns pending navigation until the adapter has committed the requested message. */
 class MessageNavigator(private val load: suspend (Long, Int, Int) -> Result<List<Shared.Message>>) {
@@ -17,8 +31,8 @@ class MessageNavigator(private val load: suspend (Long, Int, Int) -> Result<List
     fun deferLiveMessage() { liveTailVersion++ }
     fun hasUnloadedTailSince(version: Long): Boolean = liveTailVersion != version
 
-    fun request(messageId: Long): MessageTarget {
-        return MessageTarget(messageId, ++nextRequestId).also { pending = it }
+    fun request(messageId: Long, offsetPx: Int? = null): MessageTarget {
+        return MessageTarget(messageId, ++nextRequestId, offsetPx).also { pending = it }
     }
 
     suspend fun window(target: MessageTarget): Result<RegularChatSession.Page>? {
