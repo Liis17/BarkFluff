@@ -87,6 +87,7 @@ class SecretChatController(
     private val realtimeService: RealtimeService,
     private val globalParam: GlobalParam,
     private val chat: SecretChatRepository.SecretChat,
+    private val playMessageSound: (Boolean) -> Unit,
 ) {
 
     private val cacheScope: CacheScope? = CacheScope.from(globalParam)
@@ -311,6 +312,7 @@ class SecretChatController(
                         serverAccepted = true
                         if (protectedSend && send != null) acceptedComposer?.sendSucceeded(send)
                         restoreText = null
+                        withContext(Dispatchers.Main.immediate) { playMessageSound(true) }
                     },
                     refresh = {
                         withContext(Dispatchers.Main.immediate) {
@@ -363,6 +365,7 @@ class SecretChatController(
                 .collect { event ->
                     repo.decryptIncoming(event.envelope)
                         .onSuccess { decrypted ->
+                            playMessageSound(false)
                             try {
                                 val attemptedAcks = refreshHistory()
                                 if (decrypted.messageId !in attemptedAcks) repo.ack(decrypted.messageId)

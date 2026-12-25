@@ -52,7 +52,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
@@ -166,6 +168,33 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
+    private var messageSounds: ChatMessageSounds? = null
+
+    private fun playMessageSound(outgoing: Boolean) {
+        if (!isFinishing && lifecycle.currentState == Lifecycle.State.RESUMED) {
+            messageSounds?.play(outgoing)
+        }
+    }
+
+    private fun setupMessageSounds(chatKind: Int) {
+        messageSounds = ChatMessageSounds(this)
+        if (chatKind == KIND_SECRET || isFederatedFirstMessage) return
+        val events = ChatSoundEvents(chatId, currentUserId, ::playMessageSound)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (chatKind == KIND_PRIVATE) {
+                    realtimeService.privateMessages.collect { event ->
+                        events.onMessage(event.chatId, event.message.id, event.message.senderId)
+                    }
+                } else {
+                    realtimeService.newMessages.collect { event ->
+                        events.onMessage(event.chatId, event.message)
+                    }
+                }
+            }
+        }
+    }
+
 
     @javax.inject.Inject lateinit var audioPlayback: com.barkfluff.client.audio.AudioPlayback
     @javax.inject.Inject lateinit var voiceCallEvents: com.barkfluff.client.calls.CallEventsService
@@ -568,6 +597,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         // E2E-чаты (приватный/секретный) рендерятся в облегчённом shell того же Activity.
         val chatKind = intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR)
+        setupMessageSounds(chatKind)
         if (chatKind != KIND_REGULAR) {
             setupE2eShell(chatKind)
             return
@@ -759,6 +789,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
                 if (!acceptedCurrentOperation) return@launch
                 if (!federatedFirstMessageDraftRepository.isCurrent(session)) return@launch
+                playMessageSound(outgoing = true)
                 binding.onlineStatusTextView.text = getString(R.string.federated_first_message_accepted)
                 Toast.makeText(this@ChatActivity, R.string.federated_first_message_accepted, Toast.LENGTH_SHORT).show()
                 resolveAcceptedFederatedFirstMessage(record.clientOperationId, receipt.chatId)
@@ -1223,6 +1254,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     realtimeService = realtimeService,
                     globalParam = globalParam,
                     chat = chat,
+                    playMessageSound = ::playMessageSound,
                 )
                     .start()
             }
@@ -4449,6 +4481,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     override fun onDestroy() {
+        messageSounds?.release()
+        messageSounds = null
         if (AppLockGate.isDeferredCreate(this)) {
             super.onDestroy()
             return
