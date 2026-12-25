@@ -97,6 +97,9 @@ object MarkdownRenderer {
         linkifyBareUrls(sb)
         val hasLink = sb.getSpans(0, sb.length, URLSpan::class.java).isNotEmpty()
         textView.movementMethod = if (hasLink) LinkOnlyMovementMethod else null
+        // setMovementMethod включает оба флага. Только сама ссылка должна перехватывать тап.
+        textView.isClickable = false
+        textView.isLongClickable = false
         textView.text = sb
     }
 
