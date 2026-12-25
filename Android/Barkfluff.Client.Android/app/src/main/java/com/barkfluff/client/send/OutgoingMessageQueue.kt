@@ -51,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -144,6 +145,7 @@ class OutgoingMessageQueue(
     private val appContext = context.applicationContext
     private val workManager by lazy { WorkManager.getInstance(appContext) }
     private val inMemoryUploadProgress = ConcurrentHashMap<OperationId, LiveAttachmentProgress>()
+    private val outgoingMediaDimensions = ConcurrentHashMap<String, MediaDimensions>()
     private val notificationReplyMutationLock = Any()
 
     suspend fun enqueue(request: SendJob): List<OperationId> {
@@ -249,6 +251,7 @@ class OutgoingMessageQueue(
     fun observeChat(chatId: String): Flow<List<OutgoingMessageSnapshot>> {
         val scope = currentScopeOrNull() ?: return kotlinx.coroutines.flow.flowOf(emptyList())
         return cache.observeOutgoing(scope, chatId).map { records -> records.map(::snapshotOf) }
+            .flowOn(Dispatchers.IO)
     }
 
     fun observeAll(expectedScopeId: String): Flow<List<OutgoingMessageListItem>> {
@@ -315,6 +318,7 @@ class OutgoingMessageQueue(
             cancellationRequests[operationId] = System.currentTimeMillis()
         }
         inMemoryUploadProgress.remove(operationId)
+        removeOutgoingMediaDimensions(operationId)
         operationDirectory(scope, operationId).deleteRecursively()
         if (record.notificationReadMessageId != null) {
             synchronized(notificationReplyMutationLock) {
@@ -340,6 +344,7 @@ class OutgoingMessageQueue(
     suspend fun cancelAllForCurrentScope() {
         val scope = currentScopeOrNull() ?: return
         inMemoryUploadProgress.clear()
+        outgoingMediaDimensions.clear()
         val now = System.currentTimeMillis()
         val operationIds = cache.outgoingOperationIds(scope)
         synchronized(notificationReplyMutationLock) {
@@ -355,6 +360,7 @@ class OutgoingMessageQueue(
     suspend fun cancelPendingOutgoing() {
         val scope = currentScopeOrNull() ?: return
         inMemoryUploadProgress.clear()
+        outgoingMediaDimensions.clear()
         val operationIds = cache.outgoingOperationIds(scope)
         val records = operationIds.mapNotNull { cache.outgoing(scope, it) }
         val now = System.currentTimeMillis()
@@ -401,6 +407,7 @@ class OutgoingMessageQueue(
                 cache.recoverExpiredOutgoingLeases(scope, now)
                 cache.oldSentOutgoing(scope, now - SENT_RETENTION_MILLIS).forEach { record ->
                     cache.deleteOutgoing(scope, record.operationId)
+                    removeOutgoingMediaDimensions(record.operationId)
                     operationDirectory(scope, record.operationId).deleteRecursively()
                 }
 
@@ -712,7 +719,11 @@ class OutgoingMessageQueue(
         val directory = operationDirectory(scope, operationId).apply { mkdirs() }
         return try {
             val attachments = withContext(Dispatchers.IO) {
-                part.attachments.mapIndexed { index, spec -> stageAttachment(directory, index, spec, request.sendAsFile) }
+                part.attachments.mapIndexed { index, spec ->
+                    stageAttachment(directory, index, spec, request.sendAsFile).also { attachment ->
+                        rememberOutgoingMediaDimensions(operationId, attachment)
+                    }
+                }
             }
             val queued = staging.copy(
                 state = OutgoingMessageState.QUEUED,
@@ -732,6 +743,7 @@ class OutgoingMessageQueue(
             }
             operationId
         } catch (e: Throwable) {
+            removeOutgoingMediaDimensions(operationId)
             cache.deleteOutgoing(scope, operationId)
             directory.deleteRecursively()
             throw e
@@ -1200,10 +1212,37 @@ class OutgoingMessageQueue(
         state = record.state,
         progress = record.progress,
         previewPaths = record.attachments.sortedBy { it.attachmentIndex }.mapNotNull { it.previewPath },
-        attachments = buildOutgoingAttachmentUi(record, inMemoryUploadProgress[record.operationId]),
+        attachments = outgoingAttachmentUi(record),
         failureCategory = record.failureCategory,
         serverMessageId = record.serverMessageId
     )
+
+    private fun outgoingAttachmentUi(record: OutgoingMessageRecord): List<OutgoingAttachmentUi> {
+        val recordsByIndex = record.attachments.associateBy { it.attachmentIndex }
+        return buildOutgoingAttachmentUi(record, inMemoryUploadProgress[record.operationId]).map { ui ->
+            val attachment = recordsByIndex[ui.index] ?: return@map ui
+            val dimensions = rememberOutgoingMediaDimensions(record.operationId, attachment)
+            ui.copy(
+                fileId = attachment.finalFileId,
+                imageWidth = dimensions.width,
+                imageHeight = dimensions.height,
+            )
+        }
+    }
+
+    private fun rememberOutgoingMediaDimensions(
+        operationId: OperationId,
+        attachment: OutgoingAttachmentRecord,
+    ): MediaDimensions {
+        val key = "$operationId:${attachment.attachmentIndex}:${attachment.sourcePath}"
+        return outgoingMediaDimensions.computeIfAbsent(key) {
+            MediaDimensionsReader.read(attachment.sourcePath, attachment.kind)
+        }
+    }
+
+    private fun removeOutgoingMediaDimensions(operationId: OperationId) {
+        outgoingMediaDimensions.keys.removeIf { it.startsWith("$operationId:") }
+    }
 
     private fun listItemOf(record: OutgoingMessageListRecord): OutgoingMessageListItem? {
         val state = runCatching { OutgoingMessageState.valueOf(record.state) }.getOrNull()

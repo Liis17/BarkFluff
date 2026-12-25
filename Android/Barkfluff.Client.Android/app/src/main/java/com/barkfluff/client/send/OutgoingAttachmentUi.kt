@@ -17,6 +17,9 @@ data class OutgoingAttachmentUi(
     val sizeBytes: Long,
     val uploadState: OutgoingAttachmentUploadState,
     val progress: Int,
+    val fileId: String? = null,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
 )
 
 enum class OutgoingAttachmentUploadState { WAITING, PREPARING, UPLOADING, DONE }

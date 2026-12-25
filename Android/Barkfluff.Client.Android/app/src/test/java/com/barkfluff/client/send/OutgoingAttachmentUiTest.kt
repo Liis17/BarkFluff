@@ -4,6 +4,7 @@ import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.cache.OutgoingAttachmentRecord
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
+import barkfluff.shared.Shared
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -124,6 +125,31 @@ class OutgoingAttachmentUiTest {
         assertNull(ui[3].previewPath)
     }
 
+    @Test
+    fun `outbox dimensions fill zero sized history attachments by file id`() {
+        val outgoing = listOf(
+            outgoingMedia(index = 1, fileId = "file-b", width = 1920, height = 1080),
+            outgoingMedia(index = 0, fileId = "file-a", width = 800, height = 1200),
+        )
+        val remembered = outgoing.associate { it.fileId!! to MediaDimensions(it.imageWidth, it.imageHeight) }
+        val history = listOf(
+            historyMedia("file-a"),
+            historyMedia("file-b"),
+            historyMedia("file-a"),
+        )
+
+        val enriched = applyKnownOutgoingMediaDimensions(history, remembered)
+
+        assertEquals(listOf(800 to 1200, 1920 to 1080, 800 to 1200), enriched.map { it.imageWidth to it.imageHeight })
+    }
+
+    @Test
+    fun `rotated local dimensions swap width and height once`() {
+        assertEquals(MediaDimensions(1080, 1920), MediaDimensions.oriented(1920, 1080, 90))
+        assertEquals(MediaDimensions(1080, 1920), MediaDimensions.oriented(1920, 1080, 270))
+        assertEquals(MediaDimensions(1920, 1080), MediaDimensions.oriented(1920, 1080, 180))
+    }
+
     private fun record(
         state: OutgoingMessageState,
         progress: Int,
@@ -174,4 +200,24 @@ class OutgoingAttachmentUiTest {
         trimEndMs = -1L,
         compressTo480p = false,
     )
+
+    private fun outgoingMedia(index: Int, fileId: String, width: Int, height: Int) = OutgoingAttachmentUi(
+        index = index,
+        kind = OutgoingAttachmentKind.RAW_IMAGE,
+        fileName = "$fileId.jpg",
+        mimeType = "image/jpeg",
+        previewPath = "/preview/$fileId.jpg",
+        stagedPath = "/staged/$fileId.jpg",
+        sizeBytes = 1L,
+        uploadState = OutgoingAttachmentUploadState.DONE,
+        progress = 100,
+        fileId = fileId,
+        imageWidth = width,
+        imageHeight = height,
+    )
+
+    private fun historyMedia(fileId: String) = Shared.MessageAttachment.newBuilder()
+        .setType(Shared.MessageAttachmentType.IMAGE)
+        .setFileId(fileId)
+        .build()
 }

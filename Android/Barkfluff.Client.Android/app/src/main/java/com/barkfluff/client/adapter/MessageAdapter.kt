@@ -4,8 +4,8 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -38,7 +38,6 @@ import com.barkfluff.client.databinding.ViewMessageQuoteBinding
 import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
-import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.OutgoingAttachmentKind
@@ -55,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.WeakHashMap
 
 /**
  * Адаптер для отображения сообщений в чате с разделителями дат.
@@ -84,6 +84,8 @@ class MessageAdapter(
     private val contentRenderer = MessageContentRenderer()
     private val attachmentRenderer = MessageAttachmentRenderer(attachmentLoader)
     private val audioRenderer = MessageAudioRenderer(audioPlaybackController)
+    private val boundMediaWidthsPx = WeakHashMap<View, Int>()
+    private val mediaWidthLayoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
 
     /** Возвращает MessageItem по позиции для обработчика свайпа (ItemTouchHelper). null если позиция вне диапазона или не сообщение. */
     fun isAttachmentCached(fileId: String): Boolean = attachmentLoader.hasCached(fileId)
@@ -449,6 +451,8 @@ class MessageAdapter(
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         autoDownloadViews?.recycleTree(holder.itemView)
+        mediaWidthLayoutListeners.remove(holder.itemView)?.let(holder.itemView::removeOnLayoutChangeListener)
+        boundMediaWidthsPx.remove(holder.itemView)
         clearMediaImages(holder.itemView)
         viewOperations.cancelTree(holder.itemView)
         super.onViewRecycled(holder)
@@ -456,6 +460,11 @@ class MessageAdapter(
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         autoDownloadViews?.detach(recyclerView)
+        mediaWidthLayoutListeners.toMap().forEach { (view, listener) ->
+            view.removeOnLayoutChangeListener(listener)
+        }
+        mediaWidthLayoutListeners.clear()
+        boundMediaWidthsPx.clear()
         viewOperations.cancelAll()
         super.onDetachedFromRecyclerView(recyclerView)
     }
@@ -623,7 +632,7 @@ class MessageAdapter(
             bindRowClick(binding.root, binding.messageCard, binding.stickerContainer, bubbleClickListener)
 
             // Цитата reply (выше текста) и forward (ниже текста) — выбираем какую показать
-            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo)
+            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo, binding.root)
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — он рендерится через quote)
             val displayedAttachments = item.attachments.filter {
@@ -697,7 +706,7 @@ class MessageAdapter(
                 )
 
                 if (item.outgoingAttachments.isNotEmpty()) {
-                    val mediaWidthPx = if (hasOutgoingMedia) calcMediaWidthPx(binding.root.context) else 0
+                    val mediaWidthPx = if (hasOutgoingMedia) calcMediaWidthPx(binding.root) else 0
                     binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
                         it.width = if (mediaWidthPx > 0) mediaWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT
                     }
@@ -711,22 +720,27 @@ class MessageAdapter(
                         roundMediaTop,
                         roundMediaBottom,
                     )
+                    binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
+                        it.width = outgoingView.layoutParams.width
+                    }
                     binding.attachmentsContainer.addView(outgoingView)
                     if (showMediaTimeOverlay && mediaGrid != null) bindMediaTimeOverlay(mediaGrid, item)
                     binding.attachmentsContainer.visibility = View.VISIBLE
                 } else if (item.localPreviewUris.isNotEmpty()) {
                     // Оптимистичное сообщение: вложения ещё не на сервере — рендерим локальные превью.
-                    val mediaWidthPx = calcMediaWidthPx(binding.root.context)
+                    val mediaWidthPx = calcMediaWidthPx(binding.root)
                     binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
                         it.width = mediaWidthPx
                     }
                     binding.attachmentsContainer.removeAllViews()
-                    binding.attachmentsContainer.addView(
-                        buildLocalMediaGrid(
-                            binding.root.context, item.localPreviewUris, mediaWidthPx,
-                            bubbleCorners, roundMediaTop, roundMediaBottom
-                        )
+                    val localGrid = buildLocalMediaGrid(
+                        binding.root.context, item.localPreviewUris, mediaWidthPx,
+                        bubbleCorners, roundMediaTop, roundMediaBottom
                     )
+                    binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
+                        it.width = localGrid.layoutParams.width
+                    }
+                    binding.attachmentsContainer.addView(localGrid)
                     if (showMediaTimeOverlay) {
                         bindMediaTimeOverlay(binding.attachmentsContainer, item)
                     }
@@ -737,7 +751,7 @@ class MessageAdapter(
                         it.type == Shared.MessageAttachmentType.GIF  ||
                         it.type == Shared.MessageAttachmentType.VIDEO
                     }
-                    val mediaWidthPx = if (hasMedia) calcMediaWidthPx(binding.root.context) else 0
+                    val mediaWidthPx = if (hasMedia) calcMediaWidthPx(binding.root) else 0
                     binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
                         it.width = if (mediaWidthPx > 0) mediaWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT
                     }
@@ -868,7 +882,13 @@ class MessageAdapter(
             bindRowClick(binding.root, binding.messageCard, binding.stickerContainer, bubbleClickListener)
 
             // Цитата reply (выше текста) и forward (ниже текста)
-            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo)
+            bindQuoteSplit(
+                binding.replyQuote,
+                binding.forwardQuotesContainer,
+                item.attachments,
+                item.replyTo,
+                binding.root,
+            )
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — рендерится через quote)
             val displayedAttachments = item.attachments.filter {
@@ -943,7 +963,9 @@ class MessageAdapter(
                         it.type == Shared.MessageAttachmentType.GIF  ||
                         it.type == Shared.MessageAttachmentType.VIDEO
                     }
-                    val mediaWidthPx = if (hasMedia) calcMediaWidthPx(binding.root.context) else 0
+                    val mediaWidthPx = if (hasMedia) {
+                        calcMediaWidthPx(binding.root)
+                    } else 0
                     binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
                         it.width = if (mediaWidthPx > 0) mediaWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT
                     }
@@ -999,7 +1021,8 @@ class MessageAdapter(
         replyBinding: ViewMessageQuoteBinding,
         forwardContainer: LinearLayout,
         attachments: List<Shared.MessageAttachment>,
-        replyTo: Shared.ReplyInfo?
+        replyTo: Shared.ReplyInfo?,
+        messageRow: View,
     ) {
         if (replyTo != null) {
             renderReply(replyBinding, replyTo)
@@ -1022,9 +1045,10 @@ class MessageAdapter(
         // Каждое пересланное сообщение — свой блок: пачку нельзя схлопнуть в один,
         // иначе часть пересланного просто не будет показана.
         val inflater = LayoutInflater.from(forwardContainer.context)
+        val maxMediaWidthPx = (calcMediaWidthPx(messageRow) * 0.85f).toInt()
         for (data in forwarded) {
             val quote = ViewMessageQuoteBinding.inflate(inflater, forwardContainer, false)
-            renderForward(quote, data)
+            renderForward(quote, data, maxMediaWidthPx)
             forwardContainer.addView(quote.root)
         }
         forwardContainer.visibility = View.VISIBLE
@@ -1079,7 +1103,11 @@ class MessageAdapter(
         }
     }
 
-    private fun renderForward(quote: ViewMessageQuoteBinding, data: Shared.ForwardedMessageAttachment) {
+    private fun renderForward(
+        quote: ViewMessageQuoteBinding,
+        data: Shared.ForwardedMessageAttachment,
+        maxMediaWidthPx: Int,
+    ) {
         quote.quoteContainer.visibility = View.VISIBLE
         quote.replyView.visibility = View.GONE
         quote.forwardView.visibility = View.VISIBLE
@@ -1091,12 +1119,10 @@ class MessageAdapter(
         val nestedAtts = data.attachmentsList
         if (nestedAtts.isNotEmpty()) {
             quote.forwardAttachmentsContainer.removeAllViews()
-            val ctx = quote.forwardAttachmentsContainer.context
-            val maxWidthPx = (calcMediaWidthPx(ctx) * 0.85f).toInt()
             setupAttachmentsContainer(
                 quote.forwardAttachmentsContainer,
                 nestedAtts,
-                maxWidthPx,
+                maxMediaWidthPx,
                 isSentByMe = false,
                 sourceMessageId = data.originalMessageId
             )
@@ -1196,34 +1222,30 @@ class MessageAdapter(
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
-    /**
-     * Определяет раскладку строк для медиа-сетки (как в WPF MultiImageGrid).
-     * Возвращает список, где каждый элемент — количество ячеек в строке.
-     */
-    private fun determineLayout(count: Int): List<Int> = when (count) {
-        0 -> emptyList()
-        1 -> listOf(1)
-        2 -> listOf(2)
-        3 -> listOf(2, 1)
-        4 -> listOf(2, 2)
-        5 -> listOf(3, 2)
-        6 -> listOf(3, 3)
-        7 -> listOf(3, 2, 2)
-        8 -> listOf(3, 3, 2)
-        9 -> listOf(3, 3, 3)
-        else -> listOf(3, 2, 2, 3)
-    }
-
-    /**
-     * Считает ширину медиа-области (px).
-     * ~70 % ширины экрана, максимум 320 dp.
-     */
-    private fun calcMediaWidthPx(context: android.content.Context): Int {
-        val dm = context.resources.displayMetrics
-        return minOf(
-            (dm.widthPixels * 0.70f).toInt(),
-            (320 * dm.density + 0.5f).toInt()
-        )
+    /** Available row content width, including existing XML insets exactly once. */
+    private fun calcMediaWidthPx(row: View): Int {
+        val parent = row.parent as? View
+        val rowWidth = row.width.takeIf { it > 0 } ?: parent?.let {
+            it.width - it.paddingLeft - it.paddingRight
+        }?.takeIf { it > 0 } ?: row.resources.displayMetrics.widthPixels
+        val width = mediaContentWidthPx(rowWidth, row.paddingLeft, row.paddingRight)
+        boundMediaWidthsPx[row] = width
+        if (mediaWidthLayoutListeners[row] == null) {
+            val listener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                if (view.width <= 0) return@OnLayoutChangeListener
+                val measuredWidth = mediaContentWidthPx(view.width, view.paddingLeft, view.paddingRight)
+                val previousWidth = boundMediaWidthsPx.put(view, measuredWidth)
+                if (previousWidth == null || previousWidth == measuredWidth) return@OnLayoutChangeListener
+                view.post {
+                    val recyclerView = view.parent as? RecyclerView ?: return@post
+                    val position = recyclerView.getChildViewHolder(view).bindingAdapterPosition
+                    if (position != RecyclerView.NO_POSITION) notifyItemChanged(position)
+                }
+            }
+            mediaWidthLayoutListeners[row] = listener
+            row.addOnLayoutChangeListener(listener)
+        }
+        return width
     }
 
     // ─── Attachment Container Setup ───────────────────────────────────────────
@@ -1276,6 +1298,12 @@ class MessageAdapter(
                 context, mediaItems, mediaWidthPx, sourceMessageId,
                 mediaCorners, roundMediaTop, effectiveRoundBottom
             )
+            if (mediaItems.size == 1 && stickers.isEmpty() && audios.isEmpty() && docs.isEmpty()) {
+                wrapper.layoutParams = (wrapper.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                    width = mediaGrid.layoutParams.width
+                }
+                container.layoutParams = container.layoutParams?.apply { width = mediaGrid.layoutParams.width }
+            }
             wrapper.addView(mediaGrid)
         }
 
@@ -1313,166 +1341,101 @@ class MessageAdapter(
         container.addView(wrapper)
     }
 
-    // ─── Media Grid (row-based, matching WPF MultiImageGrid) ────────────────
+    // ─── Media Grid ───────────────────────────────────────────────────────────
 
-    /**
-     * Строит медиа-сетку из рядов с разным числом ячеек.
-     * Ячейки квадратные, между ними отступ 2 dp.
-     */
     private fun buildMediaGrid(
-        context: android.content.Context,
+        context: Context,
         mediaItems: List<Shared.MessageAttachment>,
         maxWidth: Int,
         sourceMessageId: Long?,
         bubbleCorners: FloatArray = ZERO_CORNERS,
         roundTop: Boolean = false,
-        roundBottom: Boolean = false
+        roundBottom: Boolean = false,
     ): View {
-        val dm = context.resources.displayMetrics
-        val spacingPx = (2 * dm.density + 0.5f).toInt()
         val capped = mediaItems.take(10)
-        val layout = determineLayout(capped.size)
-
-        val column = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                maxWidth,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+        return createMediaGrid(
+            context = context,
+            aspects = capped.map { MediaAspect(it.imageWidth, it.imageHeight) },
+            maxWidth = maxWidth,
+            bubbleCorners = bubbleCorners,
+            roundTop = roundTop,
+            roundBottom = roundBottom,
+        ) { cell, index, corners ->
+            bindMediaCell(cell, capped[index], capped, index, sourceMessageId, corners)
         }
-
-        var itemIndex = 0
-        for ((rowIdx, itemsInRow) in layout.withIndex()) {
-            val totalSpacing = spacingPx * (itemsInRow - 1)
-            val cellWidth = (maxWidth - totalSpacing) / itemsInRow
-
-            // Высота ряда — по усреднённому соотношению сторон картинок этого ряда,
-            // считается от ширины одной ячейки (cellWidth), а не всего ряда.
-            val rowRatios = capped.subList(itemIndex, (itemIndex + itemsInRow).coerceAtMost(capped.size))
-                .mapNotNull { attachment ->
-                    val imgW = attachment.imageWidth
-                    val imgH = attachment.imageHeight
-                    if (imgW > 0 && imgH > 0) imgW.toFloat() / imgH.toFloat() else null
-                }
-            val avgRatio = if (rowRatios.isNotEmpty()) rowRatios.average().toFloat() else 1f
-            val cellHeight = (cellWidth / avgRatio).toInt().coerceIn(cellWidth / 3, cellWidth * 2)
-
-            val row = android.widget.LinearLayout(context).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(maxWidth, cellHeight).apply {
-                    if (rowIdx > 0) topMargin = spacingPx
-                }
-            }
-
-            for (col in 0 until itemsInRow) {
-                if (itemIndex >= capped.size) break
-                val attachment = capped[itemIndex]
-
-                val cellView = LayoutInflater.from(context)
-                    .inflate(R.layout.item_attachment_media_cell, row, false)
-                cellView.layoutParams = android.widget.LinearLayout.LayoutParams(cellWidth, cellHeight).apply {
-                    if (col > 0) marginStart = spacingPx
-                }
-
-                val cellCorners = mediaCellCorners(
-                    bubbleCorners, roundTop, roundBottom,
-                    isTopRow = rowIdx == 0,
-                    isBottomRow = rowIdx == layout.lastIndex,
-                    isLeftCol = col == 0,
-                    isRightCol = col == itemsInRow - 1
-                )
-                bindMediaCell(cellView, attachment, capped, itemIndex, sourceMessageId, cellCorners)
-                row.addView(cellView)
-                itemIndex++
-            }
-
-            column.addView(row)
-        }
-
-        return column
     }
 
-    /**
-     * Строит медиа-сетку из локальных URI (оптимистичное сообщение, до загрузки на сервер).
-     * Использует тот же ряд-алгоритм и квадратные ячейки, что и [buildMediaGrid].
-     */
     private fun buildLocalMediaGrid(
-        context: android.content.Context,
+        context: Context,
         uris: List<Uri>,
         maxWidth: Int,
         bubbleCorners: FloatArray = ZERO_CORNERS,
         roundTop: Boolean = false,
-        roundBottom: Boolean = false
+        roundBottom: Boolean = false,
     ): View {
-        val dm = context.resources.displayMetrics
-        val spacingPx = (2 * dm.density + 0.5f).toInt()
         val capped = uris.take(10)
-        val layout = determineLayout(capped.size)
-        val isSingle = capped.size == 1
-        val singleRatio: Float? = if (isSingle) {
-            val uri = capped[0]
+        return createMediaGrid(
+            context = context,
+            aspects = List(capped.size) { MediaAspect(0, 0) },
+            maxWidth = maxWidth,
+            bubbleCorners = bubbleCorners,
+            roundTop = roundTop,
+            roundBottom = roundBottom,
+        ) { cell, index, corners ->
+            applyMediaCellCorners(cell, corners)
+            val uri = capped[index]
             val isVideo = context.contentResolver.getType(uri)?.startsWith("video/") == true
-            val dims = if (isVideo) getVideoDimensions(uri, context) else ImageCompressor.getImageDimensions(uri, context)
-            dims?.takeIf { it.first > 0 && it.second > 0 }?.let { (w, h) -> w.toFloat() / h.toFloat() }
-        } else null
-
-        val column = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                maxWidth,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            cell.findViewById<View>(R.id.videoOverlay).visibility = if (isVideo) View.VISIBLE else View.GONE
+            cell.findViewById<ImageView>(R.id.playIcon).visibility = if (isVideo) View.VISIBLE else View.GONE
+            cell.findViewById<ImageView>(R.id.thumbnailImage).load(uri) {
+                crossfade(150)
+                error(R.drawable.bg_media_placeholder)
+            }
         }
+    }
 
-        var itemIndex = 0
-        for ((rowIdx, itemsInRow) in layout.withIndex()) {
-            val totalSpacing = spacingPx * (itemsInRow - 1)
-            val cellWidth = (maxWidth - totalSpacing) / itemsInRow
-            val cellHeight = when {
-                isSingle && singleRatio != null -> (cellWidth / singleRatio).toInt().coerceIn(cellWidth / 3, cellWidth * 2)
-                isSingle -> (cellWidth * 0.75f).toInt()
-                else -> cellWidth
-            }
-
-            val row = android.widget.LinearLayout(context).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(maxWidth, cellHeight).apply {
-                    if (rowIdx > 0) topMargin = spacingPx
+    private fun createMediaGrid(
+        context: Context,
+        aspects: List<MediaAspect>,
+        maxWidth: Int,
+        bubbleCorners: FloatArray,
+        roundTop: Boolean,
+        roundBottom: Boolean,
+        bindCell: (View, Int, FloatArray) -> Unit,
+    ): android.widget.FrameLayout {
+        val density = context.resources.displayMetrics.density
+        val plan = MediaAlbumLayout.create(
+            aspects = aspects,
+            maxWidth = maxWidth,
+            gap = (2 * density + 0.5f).toInt(),
+            minTileSize = (56 * density + 0.5f).toInt(),
+            minSingleHeight = (120 * density + 0.5f).toInt(),
+            singleHeightExtra = (100 * density + 0.5f).toInt(),
+        )
+        return android.widget.FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(plan.width, plan.height)
+            plan.cells.forEach { rect ->
+                val cell = LayoutInflater.from(context).inflate(R.layout.item_attachment_media_cell, this, false)
+                cell.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width, rect.height).apply {
+                    leftMargin = rect.left
+                    topMargin = rect.top
+                    gravity = Gravity.LEFT or Gravity.TOP
                 }
-            }
-
-            for (col in 0 until itemsInRow) {
-                if (itemIndex >= capped.size) break
-                val uri = capped[itemIndex]
-                val cellView = LayoutInflater.from(context)
-                    .inflate(R.layout.item_attachment_media_cell, row, false)
-                cellView.layoutParams = android.widget.LinearLayout.LayoutParams(cellWidth, cellHeight).apply {
-                    if (col > 0) marginStart = spacingPx
-                }
-                val cellCorners = mediaCellCorners(
-                    bubbleCorners, roundTop, roundBottom,
-                    isTopRow = rowIdx == 0,
-                    isBottomRow = rowIdx == layout.lastIndex,
-                    isLeftCol = col == 0,
-                    isRightCol = col == itemsInRow - 1
+                val corners = mediaCellCorners(
+                    bubbleCorners,
+                    roundTop,
+                    roundBottom,
+                    isTopRow = rect.top == 0,
+                    isBottomRow = rect.bottom == plan.height,
+                    isLeftCol = rect.left == 0,
+                    isRightCol = rect.right == plan.width,
                 )
-                applyMediaCellCorners(cellView, cellCorners)
-                val thumbnail = cellView.findViewById<ImageView>(R.id.thumbnailImage)
-                val videoOverlay = cellView.findViewById<View>(R.id.videoOverlay)
-                val playIcon = cellView.findViewById<ImageView>(R.id.playIcon)
-                val isVideo = context.contentResolver.getType(uri)?.startsWith("video/") == true
-                videoOverlay.visibility = if (isVideo) View.VISIBLE else View.GONE
-                playIcon.visibility = if (isVideo) View.VISIBLE else View.GONE
-                thumbnail.load(uri) {
-                    crossfade(150)
-                    error(R.drawable.bg_media_placeholder)
-                }
-                row.addView(cellView)
-                itemIndex++
+                bindCell(cell, rect.index, corners)
+                cell.findViewById<ImageView>(R.id.thumbnailImage).scaleType =
+                    if (plan.cells.size == 1) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                addView(cell)
             }
-            column.addView(row)
         }
-        return column
     }
 
     private fun OutgoingAttachmentUi.isOutgoingMedia(): Boolean = when (kind) {
@@ -1499,13 +1462,6 @@ class MessageAdapter(
         val ordered = attachments.sortedBy { it.index }
         val media = ordered.filter { it.isOutgoingMedia() }
         val other = ordered.filterNot { it.isOutgoingMedia() }
-        val wrapper = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                if (mediaWidthPx > 0) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
         var mediaGrid: android.widget.FrameLayout? = null
         if (media.isNotEmpty() && mediaWidthPx > 0) {
             mediaGrid = buildOutgoingMediaGrid(
@@ -1517,8 +1473,19 @@ class MessageAdapter(
                 roundTop = roundMediaTop,
                 roundBottom = roundMediaBottom && other.isEmpty(),
             )
-            wrapper.addView(mediaGrid)
         }
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                when {
+                    mediaWidthPx <= 0 -> ViewGroup.LayoutParams.WRAP_CONTENT
+                    other.isEmpty() && media.size == 1 -> mediaGrid?.layoutParams?.width ?: mediaWidthPx
+                    else -> mediaWidthPx
+                },
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        mediaGrid?.let(wrapper::addView)
         other.forEach { attachment ->
             val row = if (attachment.isOutgoingAudio()) {
                 buildOutgoingAudioRow(container, attachment, item)
@@ -1539,92 +1506,38 @@ class MessageAdapter(
         roundTop: Boolean,
         roundBottom: Boolean,
     ): android.widget.FrameLayout {
-        val dm = context.resources.displayMetrics
-        val spacingPx = (2 * dm.density + 0.5f).toInt()
         val capped = attachments.take(10)
-        val layout = determineLayout(capped.size)
-        val grid = android.widget.FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(maxWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                maxWidth,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-
-        var itemIndex = 0
-        for ((rowIdx, itemsInRow) in layout.withIndex()) {
-            val cellWidth = (maxWidth - spacingPx * (itemsInRow - 1)) / itemsInRow
-            val rowAttachments = capped.subList(itemIndex, (itemIndex + itemsInRow).coerceAtMost(capped.size))
-            val rowRatios = if (capped.size == 1) {
-                rowAttachments.mapNotNull { outgoingMediaRatio(context, it) }
+        return createMediaGrid(
+            context = context,
+            aspects = capped.map { MediaAspect(it.imageWidth, it.imageHeight) },
+            maxWidth = maxWidth,
+            bubbleCorners = bubbleCorners,
+            roundTop = roundTop,
+            roundBottom = roundBottom,
+        ) { cell, index, corners ->
+            val attachment = capped[index]
+            applyMediaCellCorners(cell, corners)
+            cell.tag = attachment
+            val thumbnail = cell.findViewById<ImageView>(R.id.thumbnailImage)
+            val localFile = File(attachment.previewPath ?: attachment.stagedPath)
+            // Перерисовка пузыря во время отправки берёт уже декодированное превью из памяти,
+            // чтобы картинка не пропадала на кадр-заглушку.
+            val memoryKey = "outgoing:${localFile.path}"
+            val seeded = ImageLoadHelper.peekMemory(context.imageLoader, memoryKey)
+            if (seeded != null) {
+                thumbnail.setImageBitmap(seeded)
             } else {
-                emptyList()
-            }
-            val avgRatio = if (rowRatios.isNotEmpty()) rowRatios.average().toFloat() else 1f
-            val cellHeight = (cellWidth / avgRatio).toInt().coerceIn(cellWidth / 3, cellWidth * 2)
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(maxWidth, cellHeight).apply {
-                    if (rowIdx > 0) topMargin = spacingPx
-                }
-            }
-            for (col in 0 until itemsInRow) {
-                if (itemIndex >= capped.size) break
-                val attachment = capped[itemIndex]
-                val cell = LayoutInflater.from(context)
-                    .inflate(R.layout.item_attachment_media_cell, row, false)
-                cell.layoutParams = LinearLayout.LayoutParams(cellWidth, cellHeight).apply {
-                    if (col > 0) marginStart = spacingPx
-                }
-                val corners = mediaCellCorners(
-                    bubbleCorners, roundTop, roundBottom,
-                    isTopRow = rowIdx == 0,
-                    isBottomRow = rowIdx == layout.lastIndex,
-                    isLeftCol = col == 0,
-                    isRightCol = col == itemsInRow - 1,
-                )
-                applyMediaCellCorners(cell, corners)
-                cell.tag = attachment
-                val thumbnail = cell.findViewById<ImageView>(R.id.thumbnailImage)
-                val localFile = File(attachment.previewPath ?: attachment.stagedPath)
-                // Перерисовка пузыря во время отправки берёт уже декодированное превью из памяти,
-                // чтобы картинка не пропадала на кадр-заглушку.
-                val memoryKey = "outgoing:${localFile.path}"
-                val seeded = ImageLoadHelper.peekMemory(context.imageLoader, memoryKey)
-                if (seeded != null) {
-                    thumbnail.setImageBitmap(seeded)
-                } else {
-                    thumbnail.setImageResource(R.drawable.bg_media_placeholder)
-                    if (localFile.isFile) {
-                        thumbnail.load(localFile) {
-                            memoryCacheKey(memoryKey)
-                            crossfade(150)
-                            error(R.drawable.bg_media_placeholder)
-                        }
+                thumbnail.setImageResource(R.drawable.bg_media_placeholder)
+                if (localFile.isFile) {
+                    thumbnail.load(localFile) {
+                        memoryCacheKey(memoryKey)
+                        crossfade(150)
+                        error(R.drawable.bg_media_placeholder)
                     }
                 }
-                renderOutgoingAttachmentIndicator(cell, attachment, item)
-                row.addView(cell)
-                itemIndex++
             }
-            column.addView(row)
+            renderOutgoingAttachmentIndicator(cell, attachment, item)
         }
-        grid.addView(column)
-        return grid
-    }
-
-    private fun outgoingMediaRatio(context: Context, attachment: OutgoingAttachmentUi): Float? {
-        val uri = Uri.fromFile(File(attachment.previewPath ?: attachment.stagedPath))
-        val dimensions = if (attachment.kind == OutgoingAttachmentKind.VIDEO) {
-            getVideoDimensions(uri, context)
-        } else {
-            ImageCompressor.getImageDimensions(uri, context)
-        }
-        return dimensions?.takeIf { it.first > 0 && it.second > 0 }
-            ?.let { (width, height) -> width.toFloat() / height.toFloat() }
     }
 
     private fun buildOutgoingAudioRow(
@@ -1819,7 +1732,7 @@ class MessageAdapter(
                     it.type == Shared.MessageAttachmentType.IMAGE ||
                     it.type == Shared.MessageAttachmentType.GIF
                 }
-                val clickedIndex = imageItems.indexOf(attachment).coerceAtLeast(0)
+                val clickedIndex = imageGalleryIndex(allMedia, position)
                 val allFileIds    = imageItems.map { it.fileId }
                 val allPreviewUrls = imageItems.map { attachmentRenderer.previewUrl(cellView.context, it) }
                 eventSink?.onAttachmentAction(
@@ -2203,21 +2116,6 @@ class MessageAdapter(
 
         return binding.root
     }
-    private fun getVideoDimensions(uri: Uri, context: Context): Pair<Int, Int>? {
-        return try {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(context, uri)
-            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            retriever.release()
-            if (width <= 0 || height <= 0) null
-            else if (rotation == 90 || rotation == 270) Pair(height, width) else Pair(width, height)
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     private fun loadVoiceWaveform(
         fileId: String,
         file: File,
@@ -2570,6 +2468,7 @@ class MessageAdapter(
             else oldItem == newItem
 
         override fun getChangePayload(oldItem: MessageItem, newItem: MessageItem): Any? {
+            if (!sameOutgoingAttachmentLayout(oldItem.outgoingAttachments, newItem.outgoingAttachments)) return null
             val progressChanged = oldItem.uploadProgress != newItem.uploadProgress ||
                 oldItem.outgoingState != newItem.outgoingState ||
                 oldItem.outgoingAttachments != newItem.outgoingAttachments ||
@@ -2590,6 +2489,19 @@ class MessageAdapter(
                 isSelected = newItem.isSelected,
                 selectionEnabled = newItem.selectionEnabled,
             ).takeIf { it == newItem }?.let { flags }
+        }
+
+        private fun sameOutgoingAttachmentLayout(
+            old: List<OutgoingAttachmentUi>,
+            new: List<OutgoingAttachmentUi>,
+        ): Boolean = old.size == new.size && old.zip(new).all { (before, after) ->
+            before.index == after.index &&
+                before.kind == after.kind &&
+                before.mimeType == after.mimeType &&
+                before.previewPath == after.previewPath &&
+                before.stagedPath == after.stagedPath &&
+                before.imageWidth == after.imageWidth &&
+                before.imageHeight == after.imageHeight
         }
     }
 }
