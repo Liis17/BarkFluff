@@ -66,26 +66,26 @@
     function renderAttachments(attachments, bubble, onMediaClick) {
         if (!attachments || attachments.length === 0) return;
 
-        var images = [], videos = [], audios = [], docs = [];
+        var media = [], stickers = [], audios = [], docs = [];
         attachments.forEach(function (a) {
             var t = normType(a);
             if (t === 'FORWARDED_MESSAGE') return;
             var norm = (t !== a.type) ? Object.assign({}, a, { type: t }) : a;
             switch (t) {
-                case 'IMAGE': case 'GIF': case 'STICKER': images.push(norm); break;
-                case 'VIDEO': videos.push(norm); break;
+                case 'IMAGE': case 'GIF': case 'VIDEO': media.push(norm); break;
+                case 'STICKER': stickers.push(norm); break;
                 case 'AUDIO': case 'VOICE': audios.push(norm); break;
                 default: docs.push(norm); break;
             }
         });
 
-        if (images.length === 0 && videos.length === 0 && audios.length === 0 && docs.length === 0) return;
+        if (media.length === 0 && stickers.length === 0 && audios.length === 0 && docs.length === 0) return;
 
         var div = document.createElement('div');
         div.className = 'msg-attachments';
 
-        if (images.length > 0) renderImageGrid(images, div, onMediaClick);
-        if (videos.length > 0) renderVideos(videos, div, onMediaClick);
+        if (media.length > 0) renderMediaGrid(media, div, onMediaClick);
+        if (stickers.length > 0) renderStickers(stickers, div);
         if (audios.length > 0) renderAudios(audios, div);
         if (docs.length > 0) renderDocs(docs, div);
 
@@ -157,10 +157,90 @@
     }
 
 
-    function renderImageGrid(images, container, onMediaClick) {
-        var isSticker = images.length === 1 && images[0].type === 'STICKER';
-        if (isSticker) {
-            var sticker = images[0];
+    function mediaAspectRatio(attachment) {
+        var width = Number(attachment.imageWidth) || 0;
+        var height = Number(attachment.imageHeight) || 0;
+        if (width > 0 && height > 0) return width / height;
+        return attachment.type === 'VIDEO' ? 16 / 9 : 4 / 3;
+    }
+
+    function balancedMediaRows(ratios, width) {
+        var best = new Array(ratios.length + 1);
+        best[0] = { score: 0, rows: [] };
+        for (var end = 1; end <= ratios.length; end++) {
+            for (var count = 1; count <= 3 && count <= end; count++) {
+                var start = end - count;
+                var previous = best[start];
+                if (!previous) continue;
+                var rowRatios = ratios.slice(start, end);
+                var sum = rowRatios.reduce(function (total, ratio) { return total + ratio; }, 0);
+                var naturalHeight = width / sum;
+                var height = Math.max(120, Math.min(width + 100, naturalHeight));
+                var tileRatio = (width / count) / height;
+                var cropCost = rowRatios.reduce(function (cost, ratio) {
+                    return cost + Math.abs(Math.log(ratio / tileRatio));
+                }, 0);
+                var smallTileCost = Math.max(0, 108 - width / count) / 108 * 2;
+                var heightCost = Math.abs(Math.log(naturalHeight / height)) * 0.75;
+                var singleTileCost = count === 1 ? 0.9 : 0;
+                var score = previous.score + cropCost + smallTileCost + heightCost + singleTileCost + 0.15;
+                if (!best[end] || score < best[end].score) {
+                    best[end] = { score: score, rows: previous.rows.concat([rowRatios.map(function (_, index) { return start + index; })]) };
+                }
+            }
+        }
+        return best[ratios.length].rows;
+    }
+
+    function getMediaLayout(attachments) {
+        var ratios = attachments.map(mediaAspectRatio);
+        var count = ratios.length;
+        if (count <= 1) return { kind: 'single', ratios: ratios, positions: [{ column: 1, row: 1 }] };
+
+        var isPanorama = ratios.some(function (ratio) { return ratio > 2; });
+        var layoutWidth = Math.min(400, Math.max(200, (window.innerWidth || 464) - 64));
+        if (isPanorama || count > 4) {
+            return { kind: 'rows', ratios: ratios, rows: balancedMediaRows(ratios, layoutWidth) };
+        }
+        if (count === 2) {
+            var widePair = ratios[0] > 1.2 && ratios[1] > 1.2;
+            return {
+                kind: widePair ? 'two-stack' : 'two-side',
+                ratios: ratios,
+                columns: widePair ? 1 : 2,
+                rowCount: 2,
+                height: widePair ? 300 : 200,
+                positions: [{ column: 1, row: 1 }, { column: widePair ? 1 : 2, row: 2 }]
+            };
+        }
+        if (count === 3) {
+            var portraitFirst = ratios[0] < 0.8;
+            return {
+                kind: portraitFirst ? 'three-left' : 'three-top',
+                ratios: ratios,
+                columns: 2,
+                rowCount: 2,
+                height: 280,
+                positions: portraitFirst
+                    ? [{ column: 1, row: 1, rowSpan: 2 }, { column: 2, row: 1 }, { column: 2, row: 2 }]
+                    : [{ column: 1, row: 1 }, { column: 2, row: 1 }, { column: 1, row: 2, columnSpan: 2 }]
+            };
+        }
+        var wideFirst = ratios[0] > 1.2;
+        return {
+            kind: wideFirst ? 'four-top' : 'four-left',
+            ratios: ratios,
+            columns: wideFirst ? 3 : 2,
+            rowCount: wideFirst ? 2 : 3,
+            height: wideFirst ? 300 : 330,
+            positions: wideFirst
+                ? [{ column: 1, row: 1, columnSpan: 3 }, { column: 1, row: 2 }, { column: 2, row: 2 }, { column: 3, row: 2 }]
+                : [{ column: 1, row: 1, rowSpan: 3 }, { column: 2, row: 1 }, { column: 2, row: 2 }, { column: 2, row: 3 }]
+        };
+    }
+
+    function renderStickers(stickers, container) {
+        stickers.forEach(function (sticker) {
             var stickerFile = BF.files.getCachedFileUrl(sticker.fileId);
             var stickerUrl = (stickerFile && stickerFile.url) || (stickerFile && stickerFile.previewUrl) || sticker.previewUrl || '';
             var img = document.createElement('img');
@@ -172,52 +252,103 @@
                 if (BF.stickerPack) BF.stickerPack.openByFile(sticker.fileId);
             });
             container.appendChild(img);
-            return;
-        }
+        });
+    }
 
-        var grid = document.createElement('div');
-        var visible = Math.min(images.length, 10);
-        grid.className = 'attach-image-grid grid-' + visible;
+    function renderMediaTile(attachment, index, onMediaClick) {
+        var fd = attachment.fileId ? BF.files.getCachedFileUrl(attachment.fileId) : null;
+        var url = (fd && fd.url) || '';
+        var preview = (fd && fd.previewUrl) || attachment.previewUrl || '';
+        var source = attachment.localPreviewUrl || (attachment.type === 'VIDEO' ? url : preview || url);
+        var item = document.createElement('div');
+        item.className = 'attach-media-item' + (attachment.type === 'VIDEO' ? ' attach-media-video' : ' attach-media-image');
+        item.dataset.fileId = attachment.fileId || '';
+        item.dataset.mediaType = attachment.type;
 
-        if (visible === 1) {
-            var w = images[0].imageWidth || 0;
-            var h = images[0].imageHeight || 0;
-            var sized = w > 0 && h > 0;
-            grid.style.width = (sized ? Math.min(w, 400) : 400) + 'px';
-            grid.style.maxWidth = '100%';
-            grid.style.aspectRatio = sized ? w + ' / ' + h : '4 / 3';
-            grid.style.maxHeight = '350px';
+        var media;
+        if (attachment.type === 'VIDEO') {
+            media = document.createElement('video');
+            media.preload = 'metadata';
+            media.playsInline = true;
+            if (attachment.isPending) media.muted = true;
+            if (preview && preview !== source) media.poster = preview;
+            media.src = source;
+            if (!attachment.isPending && attachment.fileId) BF.files.bindResilientMedia(media, attachment.fileId, false);
         } else {
-            grid.style.width = '400px';
-            grid.style.maxWidth = '100%';
-        }
-
-        for (var i = 0; i < visible; i++) {
-            var attachment = images[i];
-            var file = BF.files.getCachedFileUrl(attachment.fileId);
-            var url = (file && file.url) || '';
-            var prev = (file && file.previewUrl) || attachment.previewUrl || '';
-
-            var im = document.createElement('img');
-            if (attachment.imageWidth > 0 && attachment.imageHeight > 0) { im.width = attachment.imageWidth; im.height = attachment.imageHeight; }
-            im.src = attachment.localPreviewUrl || prev || url;
-
-            if (attachment.isPending) {
-                var item = document.createElement('div');
-                item.className = 'attach-image-item is-uploading';
-                item.dataset.uploadIndex = attachment.uploadIndex;
-                im.alt = attachment.fileName || '';
-                item.appendChild(im);
-                item.appendChild(createCircularProgress(attachment.uploadProgress || 0));
-                grid.appendChild(item);
-            } else {
-                im.loading = 'lazy';
-                im.onerror = (function (im2, u) { return function () { if (im2.src !== u && u) im2.src = u; }; })(im, url);
-                BF.files.bindResilientMedia(im, attachment.fileId, true);
-                markMediaPending(im);
-                im.addEventListener('click', (function (u2, fid) { return function () { if (onMediaClick) onMediaClick('image', u2, fid); }; })(url || prev, attachment.fileId));
-                grid.appendChild(im);
+            media = document.createElement('img');
+            media.alt = attachment.fileName || '';
+            media.src = source;
+            if (!attachment.isPending) {
+                media.loading = 'lazy';
+                media.onerror = (function (img, fullUrl) { return function () { if (img.src !== fullUrl && fullUrl) img.src = fullUrl; }; })(media, url);
+                if (attachment.fileId) BF.files.bindResilientMedia(media, attachment.fileId, true);
+                markMediaPending(media);
             }
+        }
+        item.appendChild(media);
+
+        if (attachment.isPending) {
+            item.classList.add('is-uploading');
+            item.dataset.uploadIndex = attachment.uploadIndex;
+            item.appendChild(createCircularProgress(attachment.uploadProgress || 0));
+        } else {
+            if (attachment.type === 'VIDEO') {
+                var overlay = document.createElement('div');
+                overlay.className = 'video-play-overlay';
+                overlay.innerHTML = '<span class="video-play-disc">' + BF.icons.html('play') + '</span>';
+                item.appendChild(overlay);
+            }
+            item.addEventListener('click', function () {
+                if (onMediaClick) onMediaClick(attachment.type === 'VIDEO' ? 'video' : 'image', url || preview, attachment.fileId);
+            });
+        }
+        return item;
+    }
+
+    function renderMediaGrid(media, container, onMediaClick) {
+        var layout = getMediaLayout(media);
+        var grid = document.createElement('div');
+        grid.className = 'attach-media-grid layout-' + layout.kind;
+        if (layout.kind === 'single') {
+            var attachment = media[0];
+            var ratio = layout.ratios[0];
+            var viewportWidth = window.innerWidth || 464;
+            var maxWidth = Math.min(400, Math.max(1, viewportWidth - 64));
+            var naturalWidth = Number(attachment.imageWidth) || 0;
+            var width = Math.min(naturalWidth > 0 ? naturalWidth : maxWidth, maxWidth);
+            if (ratio < 1) width = Math.min(width, maxWidth * 0.7);
+            var height = width / ratio;
+            var maxHeight = Math.max(120, width + 100);
+            if (height > maxHeight) {
+                height = maxHeight;
+                width = Math.min(width, height * ratio);
+            }
+            grid.style.width = width + 'px';
+            grid.style.height = 'auto';
+            grid.style.aspectRatio = width + ' / ' + Math.max(120, height);
+            grid.appendChild(renderMediaTile(attachment, 0, onMediaClick));
+        } else if (layout.kind === 'rows') {
+            layout.rows.forEach(function (indices) {
+                var row = document.createElement('div');
+                var sum = indices.reduce(function (total, index) { return total + layout.ratios[index]; }, 0);
+                row.className = 'attach-media-row';
+                row.style.gridTemplateColumns = 'repeat(' + indices.length + ', minmax(0, 1fr))';
+                row.style.aspectRatio = sum + ' / 1';
+                indices.forEach(function (index) {
+                    row.appendChild(renderMediaTile(media[index], index, onMediaClick));
+                });
+                grid.appendChild(row);
+            });
+        } else {
+            grid.style.gridTemplateColumns = 'repeat(' + layout.columns + ', minmax(0, 1fr))';
+            grid.style.gridTemplateRows = 'repeat(' + layout.rowCount + ', minmax(0, 1fr))';
+            grid.style.height = layout.height + 'px';
+            layout.positions.forEach(function (position, index) {
+                var item = renderMediaTile(media[index], index, onMediaClick);
+                item.style.gridColumn = position.column + (position.columnSpan ? ' / span ' + position.columnSpan : '');
+                item.style.gridRow = position.row + (position.rowSpan ? ' / span ' + position.rowSpan : '');
+                grid.appendChild(item);
+            });
         }
         container.appendChild(grid);
     }
@@ -252,37 +383,6 @@
             '</svg><span>' + Math.round(progress) + '%</span>';
         wrap.querySelector('.upload-progress-value').style.strokeDashoffset = String(100 - progress);
         return wrap;
-    }
-
-    function renderVideos(videos, container, onMediaClick) {
-        videos.forEach(function (a) {
-            var fd = BF.files.getCachedFileUrl(a.fileId);
-            var url = (fd && fd.url) || '';
-            var prev = (fd && fd.previewUrl) || a.previewUrl || '';
-
-            var wrap = document.createElement('div');
-            wrap.className = 'attach-video-wrap';
-            // Размер резервируется до загрузки метаданных: ширина и пропорция из файла, иначе 16:9.
-            var vw = a.imageWidth || 0;
-            var vh = a.imageHeight || 0;
-            var vSized = vw > 0 && vh > 0;
-            wrap.style.width = (vSized ? Math.min(vw, 400) : 400) + 'px';
-            wrap.style.maxWidth = '100%';
-            wrap.style.aspectRatio = vSized ? vw + ' / ' + vh : '16 / 9';
-            wrap.style.maxHeight = '300px';
-            var vid = document.createElement('video');
-            vid.preload = 'metadata';
-            if (prev) vid.poster = prev;
-            vid.src = url;
-            BF.files.bindResilientMedia(vid, a.fileId, false);
-            var ov = document.createElement('div');
-            ov.className = 'video-play-overlay';
-            ov.innerHTML = '<span class="video-play-disc">' + BF.icons.html('play') + '</span>';
-            wrap.appendChild(vid);
-            wrap.appendChild(ov);
-            wrap.addEventListener('click', function () { if (onMediaClick) onMediaClick('video', url, a.fileId); });
-            container.appendChild(wrap);
-        });
     }
 
     function renderAudios(audios, container) {
@@ -535,6 +635,7 @@
             var hasImages = hasImg && !isSticker;
             var imageOnly = hasImages && !hasVideo && !hasAudio && !hasDoc && !text && !fwd;
             var videoOnly = hasVideo && !hasImg && !hasAudio && !hasDoc && !text && !fwd;
+            var mediaOnly = (hasImg || hasVideo) && !hasAudio && !hasDoc && !text && !fwd;
             var videoWithText = hasVideo && !!text;
             var docsOnly = hasDoc && !hasImg && !hasVideo && !hasAudio && !fwd;
             bubble.className = 'msg-bubble ' + direction + (isSticker ? ' sticker' : '')
@@ -542,6 +643,7 @@
                 + (imageOnly ? ' image-only' : '')
                 + (hasVideo ? ' has-videos' : '')
                 + (videoOnly ? ' video-only' : '')
+                + (mediaOnly ? ' media-only' : '')
                 + (videoWithText ? ' video-with-text' : '')
                 + (docsOnly ? ' docs-only' : '');
 
@@ -589,7 +691,7 @@
                 }
 
                 var meta = document.createElement('div');
-                meta.className = 'msg-meta' + (imageOnly || videoOnly ? ' msg-img-overlay-meta' : '');
+                meta.className = 'msg-meta' + (mediaOnly ? ' msg-img-overlay-meta' : '');
                 if (msg.isEdited) {
                     var editedEl = document.createElement('span');
                     editedEl.className = 'msg-edited';
@@ -621,6 +723,7 @@
         updateMessageStatus: updateMessageStatus,
         updateAttachmentProgress: updateAttachmentProgress,
         renderAttachments: renderAttachments,
+        getMediaLayout: getMediaLayout,
         renderForwardedBlock: renderForwardedBlock,
         renderReplyQuote: renderReplyQuote
     };

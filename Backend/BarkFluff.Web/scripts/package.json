@@ -35,6 +35,7 @@
     "test:main-chat-state": "node test-main-chat-state.js",
     "test:search": "node test-search.js",
     "test:chat-media": "node test-chat-media.js",
+    "test:message-media-layout": "node test-message-media-layout.js",
     "test:chat-calls": "node test-chat-calls.js",
     "test:call-history": "node test-call-history.js",
     "test:settings-badges-storage": "node test-settings-badges-storage.js",

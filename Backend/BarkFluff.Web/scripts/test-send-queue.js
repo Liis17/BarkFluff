@@ -24,6 +24,10 @@ function makeEl(id) {
         scrollHeight: 0,
         scrollTop: 0,
         clientHeight: 0,
+        rect: { top: 100, bottom: 140, height: 40 },
+        getBoundingClientRect: function () {
+            return this.rect;
+        },
         listeners: {},
         querySelectorAll: function () {
             return this.images || [];
@@ -88,7 +92,8 @@ function createHarness(options) {
         groupEls: groupEls,
         snapshots: {},
         storedFiles: options.storedFiles || {},
-        imageSizes: options.imageSizes || {}
+        imageSizes: options.imageSizes || {},
+        videoSizes: options.videoSizes || {}
     };
     var BF = {
         i18n: {
@@ -160,8 +165,8 @@ function createHarness(options) {
             }
         },
         files: {
-            getUploadFileType: function () {
-                return state.uploadType;
+            getUploadFileType: function (mimeType, asDocument, fileName) {
+                return asDocument ? 5 : options.uploadTypeForFile ? options.uploadTypeForFile(mimeType, fileName) : state.uploadType;
             },
             uploadFile: function (f, uploadType, progress, options) {
                 calls.push(['uploadFile', f.name]);
@@ -301,11 +306,40 @@ function createHarness(options) {
             calls.push(['abort']);
         };
     }
+    function createProbeVideo() {
+        var listeners = {};
+        var video = { preload: '', videoWidth: 0, videoHeight: 0 };
+        video.addEventListener = function (type, callback) {
+            listeners[type] = callback;
+        };
+        video.removeEventListener = function (type) {
+            delete listeners[type];
+        };
+        video.load = function () {};
+        Object.defineProperty(video, 'src', {
+            get: function () { return video._src || ''; },
+            set: function (url) {
+                video._src = url;
+                if (!url) return;
+                var size = state.videoSizes[url];
+                if (size === 'stall') return;
+                Promise.resolve().then(function () {
+                    video.videoWidth = size ? size.width : 0;
+                    video.videoHeight = size ? size.height : 0;
+                    if (listeners.loadedmetadata) listeners.loadedmetadata();
+                });
+            }
+        });
+        return video;
+    }
     var context = vm.createContext({
         BF: BF,
         document: {
             querySelector: function (selector) {
                 return els[selector] || null;
+            },
+            createElement: function (tag) {
+                return tag === 'video' ? createProbeVideo() : makeEl(tag);
             }
         },
         URL: {
@@ -664,6 +698,14 @@ async function main() {
         assert.deepEqual(h.calls(), []);
     });
 
+    await test('sendMessageWithFiles rejects more than ten files before creating previews or uploads', async function () {
+        var h = createHarness();
+        h.BF.sendQueue.sendMessageWithFiles(Array.from({ length: 11 }, function (_, index) { return file(index + '.png'); }), false, '');
+        await settle();
+        assert.deepEqual(h.calls(), [['toast', 'attach.limitExceeded', false]]);
+        assert.equal(h.state.messages.length, 0);
+    });
+
     await test('a storage failure for a file send releases the object URLs and shows a toast', async function () {
         var h = createHarness({ putResult: false });
         h.BF.sendQueue.sendMessageWithFiles([file('a.png')], false, 'caption');
@@ -721,6 +763,35 @@ async function main() {
             h.calls().filter((c) => c[0] === 'api.sendMessage'),
             [['api.sendMessage', 'chat-a', 'caption', ['file-a.png', 'file-b.png'], 0]]
         );
+    });
+
+    await test('a pending video uses upload type 3, local preview, probed dimensions and progress', async function () {
+        var h = createHarness({
+            uploadType: 3,
+            sendResult: holdSend,
+            videoSizes: { 'blob:clip.mp4': { width: 1920, height: 1080 } }
+        });
+        h.BF.sendQueue.sendMessageWithFiles([file('clip.mp4', 40, 'video/mp4')], false, '');
+        await settle();
+        var message = h.state.messages[0];
+        var attachment = message.content.attachments[0];
+        assert.equal(attachment.type, 'VIDEO');
+        assert.equal(attachment.localPreviewUrl, 'blob:clip.mp4');
+        assert.equal(attachment.imageWidth, 1920);
+        assert.equal(attachment.imageHeight, 1080);
+        assert.equal(h.state.snapshots[message.clientOperationId].uploads[0].uploadType, 3);
+        assert.deepEqual(h.calls().filter((call) => call[0] === 'progress'), [['progress', 0, 50]]);
+    });
+
+    await test('a document-mode video uses upload type 5 and keeps its pending attachment a document', async function () {
+        var h = createHarness({ uploadType: 3, sendResult: holdSend });
+        h.BF.sendQueue.sendMessageWithFiles([file('clip.mp4', 40, 'video/mp4')], true, '');
+        await settle();
+        var message = h.state.messages[0];
+        assert.equal(message.content.attachments[0].type, 'DOCUMENT');
+        assert.equal(message.content.attachments[0].localPreviewUrl, '');
+        assert.equal(h.state.snapshots[message.clientOperationId].uploads[0].uploadType, 5);
+        assert.equal(h.has('createObjectURL'), false);
     });
 
     await test('a document attachment does not create an object-URL preview even for an image mime type', async function () {
@@ -1716,6 +1787,50 @@ async function main() {
         );
     });
 
+    await test('reordered server media inherit dimensions by fileId and keep the read anchor above the viewport', async function () {
+        var h = createHarness({
+            sendResult: holdSend,
+            uploadTypeForFile: function (mimeType, fileName) { return fileName.endsWith('.mp4') ? 3 : 2; },
+            imageSizes: { 'blob:a.png': { width: 640, height: 480 } },
+            videoSizes: { 'blob:b.mp4': { width: 1920, height: 1080 } },
+            buildElementResult: function () {
+                var built = makeEl('built');
+                built.rect = { top: 0, bottom: 100, height: 100 };
+                return Promise.resolve(built);
+            }
+        });
+        h.BF.sendQueue.sendMessageWithFiles([file('a.png'), file('b.mp4', 10, 'video/mp4')], false, '');
+        await settle();
+        var local = h.state.messages[0];
+        var localId = local.id;
+        var oldEl = makeEl('el-' + localId);
+        oldEl.rect = { top: -80, bottom: -40, height: 40 };
+        h.groupEls[localId] = oldEl;
+        h.els['#messagesArea'].rect = { top: 0, bottom: 500, height: 500 };
+        h.els['#messagesArea'].scrollHeight = 2000;
+        h.els['#messagesArea'].clientHeight = 500;
+        h.els['#messagesArea'].scrollTop = 1300;
+
+        var serverMessage = {
+            id: 940,
+            senderId: 1,
+            sentAt: 100,
+            clientOperationId: local.clientOperationId,
+            content: { attachments: [{ type: 'VIDEO', fileId: 'file-b.mp4' }, { type: 'IMAGE', fileId: 'file-a.png' }] }
+        };
+        h.BF.sendQueue.reconcilePendingUpload('chat-a', serverMessage);
+        await settle();
+        assert.equal(serverMessage.content.attachments[0].imageWidth, 1920);
+        assert.equal(serverMessage.content.attachments[0].imageHeight, 1080);
+        assert.equal(serverMessage.content.attachments[1].imageWidth, 640);
+        assert.equal(serverMessage.content.attachments[1].imageHeight, 480);
+        assert.deepEqual(
+            h.calls().filter((call) => call[0] === 'revokeObjectURL').map((call) => call[1]).sort(),
+            ['blob:a.png', 'blob:b.mp4']
+        );
+        assert.equal(h.els['#messagesArea'].scrollTop, 1360, 'a changed item above the viewport keeps the same visible anchor');
+    });
+
     await test('reconciling releases the object-URL preview after successfully swapping in the real element', async function () {
         var h = createHarness({ sendResult: holdSend });
         h.BF.sendQueue.sendMessageWithFiles([file('a.png')], false, '');
@@ -2032,6 +2147,41 @@ async function main() {
             [['pendingSends.put', 'chat-a', 'unknown']]
         );
         assert.equal(h.has('createObjectURL'), true);
+    });
+
+    await test('a restored mixed send skips a completed upload without its blob and resumes the stored video', async function () {
+        var stored = {
+            operationId: 'op-mixed',
+            chatId: 'chat-a',
+            fileIds: ['server-image'],
+            uploads: [
+                { operationId: 'u-image', name: 'done.png', size: 10, type: 'image/png', uploadType: 2, state: 'completed', resultFileId: 'server-image' },
+                { operationId: 'u-video', name: 'clip.mp4', size: 20, type: 'video/mp4', uploadType: 3, state: 'pending' }
+            ]
+        };
+        var h = createHarness({
+            pendingFiles: true,
+            storedEntries: [stored],
+            storedFiles: { 'op-mixed': [null, file('clip.mp4', 20, 'video/mp4')] },
+            videoSizes: { 'blob:clip.mp4': { width: 1280, height: 720 } },
+            sendResult: function (payload) {
+                return Promise.resolve({ message: { id: 930, senderId: 1, clientOperationId: payload.clientOperationId, content: {} } });
+            }
+        });
+        h.BF.sendQueue.restorePendingSends();
+        await settle();
+        h.state.messages = [];
+        h.BF.sendQueue.mergePendingUploadsIntoMessages('chat-a');
+        var attachment = h.state.messages[0].content.attachments[1];
+        assert.equal(attachment.type, 'VIDEO');
+        assert.equal(attachment.localPreviewUrl, 'blob:clip.mp4');
+        assert.equal(attachment.imageWidth, 1280);
+        h.BF.sendQueue.retryPendingSend('pending-send-op-mixed');
+        await settle();
+        assert.equal(h.els['#fileInput'].calls, undefined);
+        assert.deepEqual(h.calls().filter((call) => call[0] === 'retryUpload'), [['retryUpload', 'clip.mp4']]);
+        var send = h.calls().find((call) => call[0] === 'api.sendMessage');
+        assert.deepEqual(send[3], ['server-image', 'file-clip.mp4']);
     });
 
     await test('a large file that was not stored is the only one the picker asks for, and lands in its slot', async function () {
