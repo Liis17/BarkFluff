@@ -1463,6 +1463,7 @@
     <string name="chat_message_search_hint">Search in chat</string>
     <string name="chat_search_count">%1$d of %2$d</string>
     <string name="chat_search_count_saved">%1$d of %2$d saved</string>
+    <string name="chat_search_nothing_found_saved">Not found in saved</string>
     <string name="cd_chat_search_older">Go to older match</string>
     <string name="cd_chat_search_newer">Go to newer match</string>
 

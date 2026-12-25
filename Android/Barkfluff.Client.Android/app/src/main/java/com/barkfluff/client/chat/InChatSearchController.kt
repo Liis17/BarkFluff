@@ -81,7 +81,9 @@ class InChatSearchController(
         val text = when {
             canRetry -> activity.getString(R.string.search_retry)
             state.phase == SearchPhase.Loading -> activity.getString(R.string.loading)
-            state.phase == SearchPhase.Empty -> activity.getString(R.string.search_nothing_found)
+            state.phase == SearchPhase.Empty -> activity.getString(
+                if (state.isLocalScope) R.string.chat_search_nothing_found_saved else R.string.search_nothing_found
+            )
             state.selectedIndex >= 0 -> activity.getString(
                 if (state.isLocalScope) R.string.chat_search_count_saved else R.string.chat_search_count,
                 state.selectedIndex + 1,

@@ -1453,6 +1453,7 @@
     <string name="chat_message_search_hint">在聊天中搜索</string>
     <string name="chat_search_count">第 %1$d 条，共 %2$d 条</string>
     <string name="chat_search_count_saved">第 %1$d 条，已保存消息中共 %2$d 条</string>
+    <string name="chat_search_nothing_found_saved">已保存消息中未找到</string>
     <string name="cd_chat_search_older">转到较早的匹配项</string>
     <string name="cd_chat_search_newer">转到较新的匹配项</string>
 

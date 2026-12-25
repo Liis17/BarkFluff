@@ -1156,6 +1156,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 suppressDraftSave = false
             }
         }
+        refreshComposerVisibility()
         updateSendButtonMode()
     }
 
@@ -4503,12 +4504,17 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (!isChatSearchOpen) return
         val origin = messageSearch.closeChat()
         renderChatSearch()
-        if (!restorePosition) return
+        val isKeyboardVisible =
+            ViewCompat.getRootWindowInsets(binding.chatRootLayout)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (!restorePosition) {
+            // Открытая клавиатура переходит к композеру без нового события трекера.
+            if (isKeyboardVisible) inputPanelState = InputPanelState.KEYBOARD
+            return
+        }
         if (isReturnToQuoteHiddenBySearch) binding.returnToQuote.visibility = View.VISIBLE
         pendingSearchReturn = ChatIntent.RestorePosition(origin.messageId, origin.offsetPx, origin.latestMessageId)
-        val root = binding.chatRootLayout
-        if (ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
-            WindowInsetsControllerCompat(window, root).hide(WindowInsetsCompat.Type.ime())
+        if (isKeyboardVisible) {
+            WindowInsetsControllerCompat(window, binding.chatRootLayout).hide(WindowInsetsCompat.Type.ime())
         } else completeSearchReturn()
     }
 
