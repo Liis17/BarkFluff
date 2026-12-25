@@ -58,10 +58,12 @@ public class ByteRangeHeaderTests
         range.To.Should().Be(TotalSize);
     }
 
-    [Fact]
-    public void UpperBoundBeyondFile_IsClamped()
+    [Theory]
+    [InlineData("bytes=900-99999")]
+    [InlineData("bytes=900-9223372036854775807")] // long.MaxValue: без переполнения
+    public void UpperBoundBeyondFile_IsClamped(string header)
     {
-        var status = ByteRangeHeader.TryParse("bytes=900-99999", TotalSize, out var range);
+        var status = ByteRangeHeader.TryParse(header, TotalSize, out var range);
 
         status.Should().Be(ByteRangeHeader.Status.Satisfiable);
         range.To.Should().Be(TotalSize);

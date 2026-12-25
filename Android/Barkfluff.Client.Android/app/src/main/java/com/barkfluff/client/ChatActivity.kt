@@ -1982,6 +1982,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         action.fileId,
                         action.fileName,
                         action.openFile,
+                        action.originServer,
                     )
                 )
             }

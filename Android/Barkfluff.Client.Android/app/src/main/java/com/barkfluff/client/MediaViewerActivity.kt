@@ -12,10 +12,13 @@ import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import com.barkfluff.client.databinding.ActivityMediaViewerBinding
 import com.barkfluff.client.cache.CacheScope
@@ -29,13 +32,13 @@ import com.barkfluff.client.utils.FileSaveUtils
 import com.barkfluff.client.utils.OfflineMediaActions
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.SwipeToDismissHelper
+import com.barkfluff.client.utils.VideoStreamState
 import com.barkfluff.client.view.M3ContextMenu
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -54,6 +57,8 @@ class MediaViewerActivity : AppCompatActivity() {
     private var progressUpdateJob: Job? = null
 
     private var fileId: String = ""
+    private var originServer: String = ""
+    private var cacheKey: String = ""
     private var fileName: String = ""
     private var sessionToken: MediaSessionToken? = null
     private var isSeeking = false
@@ -72,6 +77,8 @@ class MediaViewerActivity : AppCompatActivity() {
         private const val ACTION_REMOVE_CACHE = 1
         private const val ACTION_SAVE_OFFLINE = 2
         private const val ACTION_REMOVE_OFFLINE = 3
+        private const val ACTION_SAVE_TO_DOWNLOADS = 4
+        private const val EXTRA_ORIGIN_SERVER = "origin_server"
         private const val EXTRA_FILE_NAME = "file_name"
         private const val EXTRA_CACHED_PATH = "cached_path"
         private const val EXTRA_CACHED_SCOPE = "cached_scope"
@@ -85,9 +92,11 @@ class MediaViewerActivity : AppCompatActivity() {
             fileId: String,
             fileName: String,
             openFile: AttachmentOpenFile? = null,
+            originServer: String = "",
         ): Intent = Intent(context, MediaViewerActivity::class.java).apply {
             putExtra(EXTRA_FILE_ID, fileId)
             putExtra(EXTRA_FILE_NAME, fileName)
+            putExtra(EXTRA_ORIGIN_SERVER, originServer)
             openFile?.let {
                 putExtra(EXTRA_CACHED_PATH, it.file.absolutePath)
                 putExtra(EXTRA_CACHED_SCOPE, it.sessionToken.scopeId)
@@ -114,12 +123,21 @@ class MediaViewerActivity : AppCompatActivity() {
 
         fileId = intent.getStringExtra(EXTRA_FILE_ID) ?: ""
         fileName = intent.getStringExtra(EXTRA_FILE_NAME) ?: "video"
+        originServer = intent.getStringExtra(EXTRA_ORIGIN_SERVER) ?: ""
+        cacheKey = FileCache.cacheKey(fileId, originServer)
 
         if (fileId.isEmpty()) { finish(); return }
 
         swipeHelper = SwipeToDismissHelper(this, binding.rootLayout) { finish() }
 
         setupButtons()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.saveResults.collect {
+                    Toast.makeText(this@MediaViewerActivity, it, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         val intentPath = intent.getStringExtra(EXTRA_CACHED_PATH)
         val intentScope = intent.getStringExtra(EXTRA_CACHED_SCOPE)
@@ -132,21 +150,20 @@ class MediaViewerActivity : AppCompatActivity() {
             val candidate = File(intentPath)
             candidate.takeIf {
                 token != null && token.generation == intentGeneration &&
-                    FileCache.isValidOpenFile(fileId, candidate, intentScope, token)
+                    FileCache.isValidOpenFile(cacheKey, candidate, intentScope, token)
             }
         } else null
-        // The path is accepted only when it is the exact saved, LRU, or fileId-matched oversize
+        // The path is accepted only when it is the exact saved, LRU, or key-matched oversize
         // cache entry for the current endpoint/user and the session that created the intent.
-        val existingCache = suppliedFile ?: FileCache.getFile(fileId, currentScope)
-            ?: FileCache.getTransientFile(fileId, currentScope)
+        val existingCache = suppliedFile ?: FileCache.getFile(cacheKey, currentScope)
+            ?: FileCache.getTransientFile(cacheKey, currentScope)
 
         if (existingCache != null) {
-            setupPlayerWithFile(existingCache)
-        } else if (viewModel.loadState.value == MediaViewerLoadState.Interrupted) {
-            Toast.makeText(this, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
-            finish()
+            initPlayer { it.setMediaItem(MediaItem.fromUri(Uri.fromFile(existingCache))) }
         } else {
-            downloadAndPlay()
+            val token = sessionToken ?: return finish()
+            val source = viewModel.openStream(fileId, originServer, token).mediaSource()
+            initPlayer { it.setMediaSource(source) }
         }
     }
 
@@ -162,41 +179,8 @@ class MediaViewerActivity : AppCompatActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun setupPlayerWithFile(file: File) {
-        if (player != null) return
-        binding.loadingProgress.visibility = View.GONE
+    private fun initPlayer(setSource: (ExoPlayer) -> Unit) {
         applyRestoredControls()
-        initPlayer(Uri.fromFile(file))
-    }
-
-    private fun downloadAndPlay() {
-        val expectedSession = sessionToken ?: return finish()
-        binding.loadingProgress.visibility = View.VISIBLE
-        binding.controlsCard.visibility = View.INVISIBLE
-        controlsVisible = false
-        viewModel.download(fileId, expectedSession)
-        lifecycleScope.launch {
-            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                viewModel.loadState.collect { state ->
-                    when (state) {
-                        MediaViewerLoadState.Idle, MediaViewerLoadState.Loading -> Unit
-                        is MediaViewerLoadState.Ready -> setupPlayerWithFile(state.file)
-                        MediaViewerLoadState.Interrupted -> {
-                            Toast.makeText(this@MediaViewerActivity, R.string.media_download_interrupted, Toast.LENGTH_LONG).show()
-                            finish()
-                        }
-                        MediaViewerLoadState.Failed -> {
-                            binding.loadingProgress.visibility = View.GONE
-                            Toast.makeText(this@MediaViewerActivity, R.string.media_load_failed, Toast.LENGTH_SHORT).show()
-                            finish()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun initPlayer(uri: Uri) {
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(androidx.media3.common.C.USAGE_MEDIA)
@@ -204,21 +188,14 @@ class MediaViewerActivity : AppCompatActivity() {
             .setHandleAudioBecomingNoisy(true)
             .build().also { exo ->
             binding.playerView.player = exo
-            exo.setMediaItem(MediaItem.fromUri(uri))
-            exo.prepare()
-            exo.playWhenReady = !restorePlaybackState
-
             exo.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
+                    binding.loadingProgress.visibility =
+                        if (state == Player.STATE_BUFFERING && viewModel.stream != null) View.VISIBLE else View.GONE
+                    updatePlayPauseIcon()
                     if (state == Player.STATE_READY) {
-                        updatePlayPauseIcon()
                         updatePlaybackProgress()
                         startProgressUpdates()
-                        if (restorePlaybackState) {
-                            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
-                            exo.playWhenReady = restoredWasPlaying
-                            restorePlaybackState = false
-                        }
                     }
                     if (state == Player.STATE_ENDED) {
                         binding.playPauseButton.setIconResource(R.drawable.icon_play)
@@ -229,11 +206,25 @@ class MediaViewerActivity : AppCompatActivity() {
                     }
                 }
 
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayPauseIcon()
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     updatePlayPauseIcon()
                 }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    updatePlayPauseIcon()
+                    showControls()
+                    Toast.makeText(this@MediaViewerActivity, R.string.media_load_failed, Toast.LENGTH_SHORT).show()
+                }
             })
+            setSource(exo)
+            // Restored before loading starts, so that buffering begins there and later taps are kept.
+            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
+            exo.playWhenReady = !restorePlaybackState || restoredWasPlaying
+            exo.prepare()
         }
+        updatePlayPauseIcon()
     }
 
     private fun applyRestoredControls() {
@@ -246,7 +237,8 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun updatePlayPauseIcon() {
-        val isPlaying = player?.isPlaying == true
+        // While buffering the button must offer a pause, although nothing is playing yet.
+        val isPlaying = !Util.shouldShowPlayButton(player)
         binding.playPauseButton.setIconResource(
             if (isPlaying) R.drawable.icon_pause else R.drawable.icon_play
         )
@@ -271,6 +263,9 @@ class MediaViewerActivity : AppCompatActivity() {
         val duration = currentPlayer.duration.takeIf { it > 0 } ?: return
         val position = currentPlayer.currentPosition
         binding.videoSeekBar.progress = (position * 1000L / duration).toInt()
+        viewModel.stream?.let {
+            binding.videoSeekBar.secondaryProgress = (it.downloadedFraction(position.toFloat() / duration) * 1000).toInt()
+        }
         binding.timeText.text = getString(R.string.media_time_position, formatTime(position), formatTime(duration))
     }
 
@@ -279,9 +274,8 @@ class MediaViewerActivity : AppCompatActivity() {
         binding.playerView.setOnClickListener { toggleControls() }
 
         binding.playPauseButton.setOnClickListener {
-            player?.let {
-                if (it.isPlaying) it.pause() else it.play()
-            }
+            viewModel.stream?.takeIf { player?.playerError != null }?.retry()
+            Util.handlePlayPauseButtonAction(player)
         }
 
         binding.downloadButton.setOnClickListener { saveToDownloads() }
@@ -347,8 +341,8 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun showMoreMenu(anchor: View) {
-        val offlineSaved = FileCache.isOfflineSaved(fileId)
-        val ordinaryCached = FileCache.hasOrdinaryFile(fileId)
+        val offlineSaved = FileCache.isOfflineSaved(cacheKey)
+        val ordinaryCached = FileCache.hasOrdinaryFile(cacheKey)
         val items = buildList {
             add(M3ContextMenu.Item(
                 id = if (offlineSaved) ACTION_REMOVE_OFFLINE else ACTION_SAVE_OFFLINE,
@@ -380,22 +374,37 @@ class MediaViewerActivity : AppCompatActivity() {
 
     private fun saveOffline(): Boolean {
         val scope = CacheScope.from(GlobalParam(this))?.id
-        lifecycleScope.launch {
-            val outcome = OfflineMediaActions.save(this@MediaViewerActivity, fileMediaGateway, scope, fileId, fileName)
-            val message = when (outcome) {
+        val context = applicationContext
+        val gateway = fileMediaGateway
+        val model = viewModel
+        val (id, origin, name) = Triple(fileId, originServer, fileName)
+        launchSave(ACTION_SAVE_OFFLINE) {
+            val outcome = OfflineMediaActions.save(
+                context, gateway, scope, id, name,
+                originServer = origin,
+                download = { if (model.stream != null) model.awaitFile() else gateway.download(id, origin) },
+            )
+            when (outcome) {
                 OfflineMediaSaveOutcome.SAVED, OfflineMediaSaveOutcome.ALREADY_SAVED -> R.string.offline_media_saved
                 OfflineMediaSaveOutcome.LIMIT_EXCEEDED -> R.string.offline_media_limit_reached
                 OfflineMediaSaveOutcome.NOT_AVAILABLE, OfflineMediaSaveOutcome.SCOPE_CHANGED -> R.string.offline_media_save_failed
             }
-            Toast.makeText(this@MediaViewerActivity, message, Toast.LENGTH_SHORT).show()
         }
         return true
+    }
+
+    /** A repeated tap joins the running save; [block] must not capture this activity. */
+    private fun launchSave(action: Int, block: suspend () -> Int) {
+        val waitsForFile = viewModel.stream?.let { it.state.value !is VideoStreamState.Ready } == true
+        if (viewModel.launchSave(action, block) && waitsForFile) {
+            Toast.makeText(this, R.string.saving, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun removeOffline(): Boolean {
         val scope = CacheScope.from(GlobalParam(this))?.id
         lifecycleScope.launch {
-            val removed = OfflineMediaActions.remove(scope, fileId)
+            val removed = OfflineMediaActions.remove(scope, cacheKey)
             Toast.makeText(
                 this@MediaViewerActivity,
                 if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
@@ -409,31 +418,25 @@ class MediaViewerActivity : AppCompatActivity() {
         player?.stop()
         player?.release()
         player = null
-        FileCache.deleteFile(fileId)
+        FileCache.deleteFile(cacheKey)
         Toast.makeText(this, R.string.file_removed_from_cache, Toast.LENGTH_SHORT).show()
         setResult(RESULT_CACHE_DELETED)
         finish()
     }
 
     private fun saveToDownloads() {
-        val videoFile = FileCache.getFile(fileId)
-        if (videoFile == null) {
-            Toast.makeText(this, R.string.file_not_in_cache, Toast.LENGTH_SHORT).show()
-            return
-        }
-
         val displayName = fileName.ifBlank {
             getString(R.string.media_default_video_filename, System.currentTimeMillis())
         }
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                FileSaveUtils.saveToDownloads(this@MediaViewerActivity, videoFile, displayName)
+        val context = applicationContext
+        val key = cacheKey
+        val model = viewModel
+        launchSave(ACTION_SAVE_TO_DOWNLOADS) {
+            val saved = withContext(Dispatchers.IO) {
+                val file = FileCache.getFile(key) ?: FileCache.getTransientFile(key) ?: model.awaitFile()
+                file != null && FileSaveUtils.saveToDownloads(context, file, displayName)
             }
-            Toast.makeText(
-                this@MediaViewerActivity,
-                if (ok) R.string.file_saved_to_downloads else R.string.file_save_failed,
-                Toast.LENGTH_SHORT
-            ).show()
+            if (saved) R.string.file_saved_to_downloads else R.string.file_save_failed
         }
     }
 

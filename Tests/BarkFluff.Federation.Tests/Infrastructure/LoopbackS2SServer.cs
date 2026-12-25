@@ -84,6 +84,7 @@ public sealed class StubS2SApi : FederationS2SApi.FederationS2SApiBase
     public Func<DeliverEventsRequest, DeliverEventsResponse>? OnDeliverEvents { get; set; }
     public Func<DeliverEventsRequest, CancellationToken, Task<DeliverEventsResponse>>? OnDeliverEventsAsync { get; set; }
     public Func<GetUserProfileRequest, GetUserProfileResponse>? OnGetUserProfile { get; set; }
+    public Func<IServerStreamWriter<FetchFileChunk>, Task>? OnFetchFile { get; set; }
 
     public override async Task<DeliverEventsResponse> DeliverEvents(DeliverEventsRequest request, ServerCallContext context)
     {
@@ -95,4 +96,7 @@ public sealed class StubS2SApi : FederationS2SApi.FederationS2SApiBase
 
     public override Task<GetUserProfileResponse> GetUserProfile(GetUserProfileRequest request, ServerCallContext context)
         => Task.FromResult(OnGetUserProfile?.Invoke(request) ?? new GetUserProfileResponse { Found = false });
+
+    public override Task FetchFile(FetchFileRequest request, IServerStreamWriter<FetchFileChunk> responseStream, ServerCallContext context)
+        => OnFetchFile?.Invoke(responseStream) ?? Task.CompletedTask;
 }

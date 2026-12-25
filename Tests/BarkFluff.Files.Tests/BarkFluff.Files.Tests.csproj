@@ -28,7 +28,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\Backend\BarkFluff.Files\BarkFluff.Files.csproj" />
+        <!-- Files компилирует часть proto сам; алиас снимает конфликт с теми же типами из BarkFluff.Proto -->
+        <ProjectReference Include="..\..\Backend\BarkFluff.Files\BarkFluff.Files.csproj" Aliases="global,files" />
     </ItemGroup>
 
 </Project>

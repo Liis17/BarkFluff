@@ -167,6 +167,14 @@ class ChatListLogicTest {
         assertTrue(FolderIconCatalog.keys.isNotEmpty())
     }
 
+    @Test
+    fun `preview is available only for regular chats`() {
+        assertTrue(canPreviewChat(chat(id = "dm")))
+        assertTrue(canPreviewChat(chat(id = "group", isGroup = true)))
+        assertFalse(canPreviewChat(chat(id = "private", type = Shared.ChatType.CHAT_TYPE_PRIVATE)))
+        assertFalse(canPreviewChat(chat(id = "secret", type = Shared.ChatType.CHAT_TYPE_SECRET)))
+    }
+
     private fun chat(
         id: String,
         archived: Boolean = false,

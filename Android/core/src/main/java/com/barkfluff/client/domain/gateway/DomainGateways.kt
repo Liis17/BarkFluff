@@ -273,11 +273,11 @@ interface ChatFolderGateway {
 }
 
 interface FileMediaGateway {
-    suspend fun downloadUrl(fileId: String): Result<String>
+    suspend fun downloadUrl(fileId: String, originServer: String = ""): Result<String>
     suspend fun uploadUrl(fileType: barkfluff.files.FilesApiOuterClass.UploadFileType): Result<MediaUpload>
     suspend fun upload(bytes: ByteArray, fileType: barkfluff.files.FilesApiOuterClass.UploadFileType): Result<String>
     suspend fun upload(file: File, fileType: barkfluff.files.FilesApiOuterClass.UploadFileType): Result<String>
-    suspend fun download(fileId: String, onProgress: (Int) -> Unit = {}): File?
+    suspend fun download(fileId: String, originServer: String = "", onProgress: (Int) -> Unit = {}): File?
     suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit = {}): File?
 }
 

@@ -587,7 +587,8 @@ class GrpcChatFolderGateway(private val grpc: GrpcApiTransport) : ChatFolderGate
 }
 
 class GrpcFileMediaGateway(private val repository: ChatRepository) : FileMediaGateway {
-    override suspend fun downloadUrl(fileId: String): Result<String> = repository.getFileDownloadUrl(fileId)
+    override suspend fun downloadUrl(fileId: String, originServer: String): Result<String> =
+        repository.getFileDownloadUrl(fileId, originServer)
 
     override suspend fun uploadUrl(fileType: FilesApiOuterClass.UploadFileType): Result<MediaUpload> =
         repository.getUploadUrl(fileType).map { MediaUpload(it.url, it.fileId) }
@@ -598,8 +599,8 @@ class GrpcFileMediaGateway(private val repository: ChatRepository) : FileMediaGa
     override suspend fun upload(file: File, fileType: FilesApiOuterClass.UploadFileType): Result<String> =
         repository.uploadFile(file, fileType)
 
-    override suspend fun download(fileId: String, onProgress: (Int) -> Unit): File? =
-        repository.downloadFile(fileId, onProgress)
+    override suspend fun download(fileId: String, originServer: String, onProgress: (Int) -> Unit): File? =
+        repository.downloadFile(fileId, originServer, onProgress)
 
     override suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit): File? =
         repository.downloadFileAuto(fileId, maxBytes, onProgress)
