@@ -35,7 +35,8 @@ public class ListOtpVerificationServerCommandHandler : IRequestHandler<ListOtpVe
         return new ListOtpVerificationResponse
         {
             EmailEnabled = otpAuth.EmailOtpEnabled,
-            AuthenticatorEnabled = otpAuth.OtpEnabled
+            AuthenticatorEnabled = otpAuth.OtpEnabled,
+            TelegramEnabled = otpAuth.TelegramOtpEnabled
         };
     }
 }
