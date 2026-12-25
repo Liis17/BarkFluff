@@ -4,6 +4,7 @@ using BarkFluff.GrpcServer.Metrics;
 
 using MediatR;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BarkFluff.Files.Tests.Host;
@@ -26,7 +27,10 @@ public class FilesControllerTests
                 handler.Handle((DownloadFileCommand)command, token));
         var metrics = new MetricsCollector();
         var controller = new FilesController(mediator.Object, helper.TempFilesStorage,
-            null!, null!, Mock.Of<IConfiguration>(), metrics, TestHelper.CreateLogger<FilesController>());
+            null!, null!, Mock.Of<IConfiguration>(), metrics, TestHelper.CreateLogger<FilesController>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
 
         var result = await controller.DownloadFile(tempFile.Id);
 

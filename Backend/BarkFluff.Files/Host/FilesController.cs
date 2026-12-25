@@ -116,11 +116,15 @@ public class FilesController : Controller
 
             var command = new DownloadFileCommand()
             {
-                FileId = fileId
+                FileId = fileId,
+                // Валидаторы (ETag, Last-Modified) не выдаём, сверить If-Range не с чем — файл целиком.
+                RangeHeader = Request.Headers.IfRange.Count > 0 ? null : Request.Headers.Range.ToString()
             };
 
             var result = await _mediator.Send(command);
             var meteredStream = new CountingReadStream(result.FileStream);
+            // Поток S3 держит соединение: освобождаем, даже если до его чтения дело не дойдёт.
+            HttpContext.Response.RegisterForDispose(meteredStream);
             HttpContext.Response.OnCompleted(() =>
             {
                 if (!HttpContext.RequestAborted.IsCancellationRequested &&
@@ -129,7 +133,27 @@ public class FilesController : Controller
                 return Task.CompletedTask;
             });
 
+            if (result.SupportsRange)
+                Response.Headers.AcceptRanges = "bytes";
+
+            if (result.Range is { } range)
+            {
+                Response.StatusCode = StatusCodes.Status206PartialContent;
+                Response.Headers.ContentRange = $"bytes {range.From}-{range.To - 1}/{result.TotalSize}";
+                Response.ContentLength = range.Length;
+            }
+
             return File(meteredStream, result.ContentType, result.FileName);
+        }
+        catch (Exception) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Клиент ушёл (перемотка, закрытый просмотрщик) — это не ошибка, отвечать некому.
+            return new EmptyResult();
+        }
+        catch (RangeNotSatisfiableException ex)
+        {
+            Response.Headers.ContentRange = $"bytes */{ex.TotalSize}";
+            return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
         }
         catch (FileNotFoundException)
         {
