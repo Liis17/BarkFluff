@@ -168,11 +168,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        // Until the first buffering ends the player has not reached the restored position yet.
-        outState.putLong(
-            STATE_POSITION,
-            player?.currentPosition?.takeUnless { restorePlaybackState } ?: restoredPlaybackPosition,
-        )
+        outState.putLong(STATE_POSITION, player?.currentPosition ?: restoredPlaybackPosition)
         outState.putBoolean(STATE_WAS_PLAYING, player?.isPlaying == true)
         outState.putBoolean(STATE_CONTROLS_VISIBLE, controlsVisible)
         super.onSaveInstanceState(outState)
@@ -196,15 +192,10 @@ class MediaViewerActivity : AppCompatActivity() {
                 override fun onPlaybackStateChanged(state: Int) {
                     binding.loadingProgress.visibility =
                         if (state == Player.STATE_BUFFERING && viewModel.stream != null) View.VISIBLE else View.GONE
+                    updatePlayPauseIcon()
                     if (state == Player.STATE_READY) {
-                        updatePlayPauseIcon()
                         updatePlaybackProgress()
                         startProgressUpdates()
-                        if (restorePlaybackState) {
-                            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
-                            exo.playWhenReady = restoredWasPlaying
-                            restorePlaybackState = false
-                        }
                     }
                     if (state == Player.STATE_ENDED) {
                         binding.playPauseButton.setIconResource(R.drawable.icon_play)
@@ -228,8 +219,10 @@ class MediaViewerActivity : AppCompatActivity() {
                 }
             })
             setSource(exo)
+            // Restored before loading starts, so that buffering begins there and later taps are kept.
+            exo.seekTo(restoredPlaybackPosition.coerceAtLeast(0L))
+            exo.playWhenReady = !restorePlaybackState || restoredWasPlaying
             exo.prepare()
-            exo.playWhenReady = !restorePlaybackState
         }
         updatePlayPauseIcon()
     }
