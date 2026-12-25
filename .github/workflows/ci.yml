@@ -518,7 +518,7 @@ jobs:
         if: inputs.mode == 'benchmark'
         run: |
           docker run -d -p 127.0.0.1:5000:5000 registry:3
-          curl -fsS --retry 5 --retry-connrefused http://localhost:5000/v2/
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 3 http://localhost:5000/v2/
       - name: Последовательная отправка образов
         env:
           MODE: ${{ inputs.mode }}
