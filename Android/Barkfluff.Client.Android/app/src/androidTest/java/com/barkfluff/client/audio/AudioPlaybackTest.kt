@@ -240,17 +240,27 @@ class AudioPlaybackTest {
             instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
             await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
             instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
-            await { !playback.state.value.isPlaying }
+            // Сразу после перемотки isPlaying тоже false, поэтому ждём именно конец трека.
+            await { playback.state.value.let { !it.isPlaying && it.positionMillis >= it.durationMillis } }
             assertEquals(1L, playback.state.value.track?.rowId)
             gate.complete(Unit)
             await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
         }
     }
 
+    @Test
+    fun brokenQueuedFileIsSkipped() = withQueue(broken = setOf("queue-2")) { playback, _, voices, file, instrumentation ->
+        instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+        await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+        instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+        await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+    }
+
     /** Очередь из трёх голосовых с одним и тем же звуком; загрузка подменена, сеть и вход не нужны. */
     private fun withQueue(
         beforeLoad: suspend () -> Unit = {},
         unavailable: Set<String> = emptySet(),
+        broken: Set<String> = emptySet(),
         block: (AudioPlayback, BarkFluffApplication, List<AudioTrack>, File, android.app.Instrumentation) -> Unit,
     ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -258,6 +268,7 @@ class AudioPlaybackTest {
         val playback = app.audioPlayback
         val file = File.createTempFile("playback-queue", ".ogg", app.cacheDir)
         instrumentation.context.assets.open("voice_playback.ogg").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val brokenFile = File.createTempFile("playback-broken", ".ogg", app.cacheDir).apply { writeText("not audio") }
         val voices = (1L..3L).map { AudioTrack("queue-$it", "queue-chat", messageId = it, rowId = it) }
         val previousLoader = playback.queueLoader
         val scenario = ActivityScenario.launch(LoginActivity::class.java)
@@ -265,7 +276,7 @@ class AudioPlaybackTest {
             playback.queueLoader = {
                 com.barkfluff.client.adapter.CallbackAttachmentLoader(
                     urlProvider = { null },
-                    downloadProvider = { id, _ -> beforeLoad(); file.takeIf { id !in unavailable } },
+                    downloadProvider = { id, _ -> beforeLoad(); if (id in broken) brokenFile else file.takeIf { id !in unavailable } },
                 )
             }
             block(playback, app, voices, file, instrumentation)
@@ -274,6 +285,7 @@ class AudioPlaybackTest {
             playback.queueLoader = previousLoader
             scenario.close()
             file.delete()
+            brokenFile.delete()
         }
     }
 

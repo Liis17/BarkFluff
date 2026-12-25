@@ -121,6 +121,22 @@ class VoiceQueueTest {
     }
 
     @Test
+    fun shorterHistoryWindowKeepsKnownVoicesBeyondItsEnd() {
+        val voices = (1L..4L).map(::voice)
+        queue.start(voices[0], voices)
+        load(voices[1])
+
+        queue.update(listOf(voice(0), voices[0]))
+        assertEquals(listOf(2L), readyRows())
+
+        queue.update(voices.take(2))
+        load(voices[2])
+        assertEquals(listOf(2L, 3L), readyRows())
+        queue.removeRows(setOf(2L, 3L))
+        assertEquals(4L, queue.nextToLoad()?.rowId)
+    }
+
+    @Test
     fun manualChoiceForgetsThePreviousQueue() {
         val voices = (1L..4L).map(::voice)
         queue.start(voices[0], voices)

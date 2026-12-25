@@ -35,10 +35,19 @@ class VoiceQueue {
         skipped.clear()
     }
 
-    /** Список чата изменился. Если текущего голосового в нём нет, показано другое место истории: очередь прежняя. */
+    /**
+     * Список чата изменился. Если текущего голосового в нём нет, показано другое место истории: очередь прежняя.
+     * Окно истории может закончиться раньше очереди, поэтому известное продолжение за его концом сохраняется;
+     * об удалениях сообщает [removeRows].
+     */
     fun update(voices: List<AudioTrack>) {
         val index = voices.indexOfFirst { it.voiceKey == current?.voiceKey }
-        if (index >= 0) upcoming = voices.drop(index + 1)
+        if (index < 0) return
+        val following = voices.drop(index + 1)
+        val last = following.lastOrNull()?.voiceKey
+        val known = upcoming.indexOfFirst { it.voiceKey == last }
+        val beyond = if (last == null || known >= 0) upcoming.drop(known + 1) else emptyList()
+        upcoming = following + beyond
     }
 
     /** Следующее голосовое, которое пора загрузить, в пределах [PRELOAD_COUNT] ближайших. */

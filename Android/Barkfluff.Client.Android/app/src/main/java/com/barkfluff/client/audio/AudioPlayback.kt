@@ -249,14 +249,14 @@ class AudioPlayback @Inject constructor(
     /** Продолжает очередь, если плеер остановился раньше, чем следующее голосовое попало в плейлист, или на битом файле. */
     private fun continueQueue(player: MediaController) {
         val ended = player.playbackState == Player.STATE_ENDED
-        if (ended && !queue.hasPending) {
-            // Очередь доиграла: голосовое, пришедшее позже, само не включится.
-            queue.clear()
-            return
-        }
         // Ошибку голосового, которое выбрал сам пользователь, показываем, а не пропускаем.
         val failed = player.playerError != null && (queue.hasAdvanced || player.currentPosition > 0L)
         if (!ended && !failed) return
+        if (!queue.hasPending) {
+            // Очередь закончилась: голосовое, пришедшее позже, само не включится.
+            queue.clear()
+            return
+        }
         if (!player.playWhenReady || !playbackAllowed || !player.hasNextMediaItem()) return
         player.seekToNextMediaItem()
         if (failed) player.prepare()
