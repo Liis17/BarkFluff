@@ -71,6 +71,7 @@ import com.barkfluff.client.adapter.ReadStatus
 import com.barkfluff.client.calls.CallActivity
 import com.barkfluff.client.calls.CallExtras
 import com.barkfluff.client.chat.ChatScrollDecision
+import com.barkfluff.client.chat.InChatSearchController
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -200,12 +201,23 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     @javax.inject.Inject lateinit var voiceCallEvents: com.barkfluff.client.calls.CallEventsService
     private lateinit var binding: ActivityChatBinding
     private val viewModel: ChatViewModel by viewModels()
+    private val messageSearch: com.barkfluff.client.search.MessageSearchViewModel by viewModels()
     private var submittedItemsVersion = 0L
     private var committedItemsVersion = 0L
     private var committedScrollAnchorRevision = 0L
     private var chatOpenTracePending = false
     private var chatOpenTraceEnded = false
     private var scrollToBottomJob: Job? = null
+    private var messageFlashAnimator: ValueAnimator? = null
+
+    // Поиск внутри чата
+    private val isChatSearchOpen: Boolean
+        get() = isRegularChat && messageSearch.uiState.value.chatId.isNotEmpty()
+    private lateinit var chatSearchController: InChatSearchController
+    private lateinit var chatSearchBackCallback: OnBackPressedCallback
+    private var isReturnToQuoteHiddenBySearch = false
+    /** Возврат к прежней позиции ждёт, пока скрытие клавиатуры не изменит отступ ленты. */
+    private var pendingSearchReturn: ChatIntent.RestorePosition? = null
     private var renderedOfflineBanner: ChatOfflineBannerPresentation? = null
     private var renderedEmptyChat: ChatEmptyPresentation? = null
 
@@ -407,6 +419,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_PRIVATE_CHAT = 2
         private const val CHAT_MENU_SECRET_CHAT = 3
         private const val CHAT_MENU_DATE = 4
+        private const val CHAT_MENU_SEARCH = 5
+        private const val AUTHORS_TIMEOUT_MS = 3_000L
 
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
@@ -619,6 +633,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         setupToolbar()
         setupMessagesRecyclerView()
         setupMessageInput()
+        setupChatSearch()
         setupStickerPanel()
         setupKeyboardTracking()
         setupChatBackground()
@@ -879,7 +894,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     state,
                     (application as BarkFluffApplication).networkAvailability.value,
                 )
-                if (state.timeline.target != null) {
+                if (state.timeline.target != null || state.timeline.scrollToLatest) {
                     scrollToBottomJob?.cancel()
                     binding.messagesRecyclerView.stopScroll()
                 }
@@ -984,6 +999,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         committedScrollAnchorRevision = state.timeline.scrollAnchorRevision
                         if (applyMessageNavigation(listIsCommitted = true)) {
                             // A target has priority while its window is loading or committing.
+                        } else if (applyLatestNavigation(listIsCommitted = true)) {
+                            // The restored tail is already scrolled to the end.
                         } else if (decision.unreadAppeared) {
                             val idx = messageAdapter.currentList.indexOfFirst { it.type == MessageType.UNREAD_SEPARATOR }
                             if (idx >= 0) {
@@ -1001,7 +1018,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     }
                     previousItems = state.items
                 } else {
-                    applyMessageNavigation(listIsCommitted = committedItemsVersion == submittedItemsVersion)
+                    val listIsCommitted = committedItemsVersion == submittedItemsVersion
+                    if (!applyMessageNavigation(listIsCommitted)) applyLatestNavigation(listIsCommitted)
                     updateScrollToBottomButton()
                 }
 
@@ -1109,6 +1127,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             binding.replyPreviewContentText.text = preview
             binding.replyPreviewBar.visibility = View.VISIBLE
         }
+        refreshComposerVisibility()
         updateSendButtonMode()
     }
 
@@ -1124,8 +1143,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             suppressTypingInput = false
             suppressDraftSave = false
             binding.messageEditText.setSelection(binding.messageEditText.text?.length ?: 0)
-            binding.messageEditText.requestFocus()
-            WindowInsetsControllerCompat(window, binding.chatRootLayout).show(WindowInsetsCompat.Type.ime())
+            if (!isChatSearchOpen) {
+                binding.messageEditText.requestFocus()
+                WindowInsetsControllerCompat(window, binding.chatRootLayout).show(WindowInsetsCompat.Type.ime())
+            }
         } else {
             binding.editPreviewBar.visibility = View.GONE
             if (previous != null) {
@@ -1287,6 +1308,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         )
         val headerBasePaddingTop = binding.chatHeaderBar.paddingTop
         val selectionBasePaddingTop = binding.selectionToolbar.paddingTop
+        val searchBasePaddingTop = binding.chatSearchTop.root.paddingTop
+        val searchBasePaddingBottom = binding.chatSearchBottom.root.paddingBottom
 
         val sendBaseMargin = (binding.sendButton.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
         val inputBaseMargin = (binding.inputBar.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
@@ -1349,6 +1372,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             binding.chatHeaderBar.updatePadding(top = headerBasePaddingTop + bars.top)
             // Панель режима выделения подменяет шапку и должна так же не залезать под статус-бар.
             binding.selectionToolbar.updatePadding(top = selectionBasePaddingTop + bars.top)
+            binding.chatSearchTop.root.updatePadding(top = searchBasePaddingTop + bars.top)
+            binding.chatSearchBottom.root.updatePadding(bottom = searchBasePaddingBottom + maxOf(bars.bottom, ime.bottom))
             // Recyclerview остаётся edge-to-edge снизу — фон/обои ленты уходят под панель
             // ввода и жестовую навигацию, а контент просто не долистывается ниже paddingBottom.
             // Верхний отступ здесь не трогаем: его ведёт слушатель шапки ниже, а сброс на каждом
@@ -1357,6 +1382,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
             binding.sendButton.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = sendBaseMargin + bottomInset }
             binding.inputBar.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = inputBaseMargin + bottomInset }
+            if (ime.bottom == 0) completeSearchReturn()
 
             insets
         }
@@ -1651,6 +1677,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.stickerPanelContainer.visibility = View.GONE
         binding.e2eInviteContainer.visibility = View.GONE
         binding.readOnlyNotice.visibility = View.VISIBLE
+        refreshComposerVisibility()
         WindowInsetsControllerCompat(window, binding.chatRootLayout).hide(WindowInsetsCompat.Type.ime())
     }
 
@@ -1666,6 +1693,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         loadChatAvatar()
         restrictedPeerVisibility?.forEach { (view, visibility) -> view.visibility = visibility }
         restrictedPeerVisibility = null
+        refreshComposerVisibility()
         if (intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR && !isGroupChat) {
             renderPresenceState(viewModel.state.value.presence)
         }
@@ -2697,6 +2725,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             voiceDotAnimator = null
             binding.voiceRecordDot.alpha = 1f
         }
+        refreshComposerVisibility()
     }
 
     private fun sendVoiceDraft() {
@@ -2723,6 +2752,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         KeyboardHeightTracker(binding.chatRootLayout, this) { height, isVisible ->
             if (isVisible) {
                 lastKnownKeyboardHeight = height
+                // Клавиатура поля поиска не относится к композеру.
+                if (binding.chatSearchTop.chatSearchInput.hasFocus()) return@KeyboardHeightTracker
                 if (isTransitioningToStickers) {
                     // Клавиатура ещё не закрылась, ждём
                     return@KeyboardHeightTracker
@@ -3198,6 +3229,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     getString(R.string.attached_photos_count, photosCount)
             }
         }
+        refreshComposerVisibility()
         updateSendButtonMode()
     }
 
@@ -3247,6 +3279,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     private fun setPendingReply(item: MessageItem) {
         if (voiceRecording.state.value.isActive || viewModel.state.value.composer.isVoiceStaging || viewModel.state.value.composer.isSending) return
+        closeChatSearch(restorePosition = false)
         viewModel.dispatch(ChatIntent.SetReply(item))
         binding.messageEditText.requestFocus()
         scheduleDraftSave()
@@ -3267,6 +3300,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun setPendingEdit(item: MessageItem) {
         // Edit и reply — взаимоисключающие режимы (VM чистит reply сам).
         // Поле ввода синхронизирует renderPendingEdit по смене состояния.
+        closeChatSearch(restorePosition = false)
         viewModel.dispatch(ChatIntent.SetEdit(item))
     }
 
@@ -3347,7 +3381,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val anchor = (start..end).firstOrNull { index ->
             rows.getOrNull(index)?.let { it.type == MessageType.MESSAGE && it.messageId > 0 } == true
         }
-        if (anchor != null) {
+        if (anchor != null && !isChatSearchOpen) {
             val id = rows[anchor].messageId
             val offset = (lm.findViewByPosition(anchor)?.top ?: 0) - binding.messagesRecyclerView.paddingTop
             binding.returnToQuote.visibility = View.VISIBLE
@@ -3372,6 +3406,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val startColor = (baseColor and 0x00FFFFFF) or (startAlpha shl 24)
         val endColor = baseColor and 0x00FFFFFF  // alpha 0
 
+        // Прежняя вспышка возвращает пузырю исходный foreground, поэтому завершаем её до чтения.
+        messageFlashAnimator?.cancel()
         val originalForeground = bubble.foreground
         val animator = ValueAnimator.ofArgb(startColor, endColor).apply {
             duration = 1500
@@ -3384,6 +3420,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
             })
         }
+        messageFlashAnimator = animator
         animator.start()
     }
 
@@ -3686,6 +3723,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun showSelectionToolbar(animate: Boolean) {
         // INVISIBLE, не GONE: другие панели привязаны к высоте шапки и должны остаться на месте.
         binding.chatHeaderBar.visibility = View.INVISIBLE
+        binding.chatSearchTop.root.visibility = View.GONE
         val toolbar = binding.selectionToolbar
         toolbar.animate().cancel()
         toolbar.visibility = View.VISIBLE
@@ -3708,7 +3746,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val toolbar = binding.selectionToolbar
         toolbar.animate().cancel()
         binding.chatHeaderBar.animate().cancel()
-        binding.chatHeaderBar.visibility = View.VISIBLE
+        refreshHeaderVisibility()
         if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
             toolbar.visibility = View.GONE
             toolbar.alpha = 1f
@@ -4229,6 +4267,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
+            if (!voiceRecording.state.value.isActive) {
+                add(M3ContextMenu.Item(CHAT_MENU_SEARCH, getString(R.string.search_title), R.drawable.icon_search))
+            }
             add(M3ContextMenu.Item(
                 id = CHAT_MENU_MUTE,
                 title = muteTitle,
@@ -4250,6 +4291,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             alignEnd = true,
             onItemSelected = { item ->
                 when (item.id) {
+                    CHAT_MENU_SEARCH -> openChatSearch()
                     CHAT_MENU_MUTE -> toggleChatMute()
                     CHAT_MENU_DATE -> showHistoryDates()
                     CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
@@ -4391,17 +4433,183 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val recycler = binding.messagesRecyclerView
         val version = committedItemsVersion
         recycler.stopScroll()
-        (recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, recycler.height / 3)
+        (recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, target.offsetPx ?: (recycler.height / 3))
         recycler.doOnNextLayout {
             if (version != committedItemsVersion || committedItemsVersion != submittedItemsVersion || viewModel.state.value.timeline.target != target) return@doOnNextLayout
             val position = messageAdapter.currentList.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == target.messageId }
             if (position >= 0) {
-                highlightMessageAt(position)
+                if (target.offsetPx == null) highlightMessageAt(position)
                 viewModel.dispatch(ChatIntent.MessageNavigationHandled(target.requestId))
                 intent.removeExtra(EXTRA_TARGET_MESSAGE_ID)
             }
         }
         return true
+    }
+
+    /** Прокручивает к хвосту, который запросил возврат из поиска. */
+    private fun applyLatestNavigation(listIsCommitted: Boolean): Boolean {
+        if (!viewModel.state.value.timeline.scrollToLatest) return false
+        if (!listIsCommitted) return true
+        val last = messageAdapter.itemCount - 1
+        if (last >= 0) {
+            binding.messagesRecyclerView.stopScroll()
+            binding.messagesRecyclerView.scrollToPosition(last)
+        }
+        viewModel.dispatch(ChatIntent.LatestNavigationHandled)
+        return true
+    }
+
+    // ─── Поиск внутри чата ────────────────────────────────────────────────────
+
+    private fun setupChatSearch() {
+        chatSearchBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = closeChatSearch(restorePosition = true)
+        }
+        // Раньше callback выделения и панелей: они закрываются первыми.
+        onBackPressedDispatcher.addCallback(this, chatSearchBackCallback)
+        messageSearch.restoreChat(chatId)
+        chatSearchController = InChatSearchController(
+            activity = this,
+            top = binding.chatSearchTop,
+            bottom = binding.chatSearchBottom,
+            search = messageSearch,
+            loadAuthors = ::loadSearchAuthors,
+            onClose = { closeChatSearch(restorePosition = true) },
+        )
+        lifecycleScope.launch { messageSearch.uiState.collect { renderChatSearch() } }
+        lifecycleScope.launch {
+            messageSearch.chatTargets.collect {
+                viewModel.dispatch(ChatIntent.NavigateToMessage(it.messageId, it.fromLocalCache))
+            }
+        }
+    }
+
+    private fun openChatSearch() {
+        if (isChatSearchOpen || voiceRecording.state.value.isActive) return
+        val origin = captureSearchOrigin()
+        pendingSearchReturn = null
+        exitSelectionMode()
+        isTransitioningToStickers = false
+        if (inputPanelState == InputPanelState.STICKER_PANEL) hideStickerPanel()
+        scrollToBottomJob?.cancel()
+        binding.messagesRecyclerView.stopScroll()
+        isReturnToQuoteHiddenBySearch = binding.returnToQuote.visibility == View.VISIBLE
+        messageSearch.openChat(chatId, origin)
+        renderChatSearch()
+        chatSearchController.focusInput()
+    }
+
+    private fun closeChatSearch(restorePosition: Boolean) {
+        if (!isChatSearchOpen) return
+        val origin = messageSearch.closeChat()
+        renderChatSearch()
+        if (!restorePosition) return
+        if (isReturnToQuoteHiddenBySearch) binding.returnToQuote.visibility = View.VISIBLE
+        pendingSearchReturn = ChatIntent.RestorePosition(origin.messageId, origin.offsetPx, origin.latestMessageId)
+        val root = binding.chatRootLayout
+        if (ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+            WindowInsetsControllerCompat(window, root).hide(WindowInsetsCompat.Type.ime())
+        } else completeSearchReturn()
+    }
+
+    private fun completeSearchReturn() {
+        val position = pendingSearchReturn ?: return
+        pendingSearchReturn = null
+        val recycler = binding.messagesRecyclerView
+        // Сначала лента пересчитывает нижний отступ и только затем встаёт на прежнее место.
+        recycler.requestLayout()
+        recycler.doOnNextLayout { recycler.post { viewModel.dispatch(position) } }
+    }
+
+    private fun captureSearchOrigin(): com.barkfluff.client.search.ChatSearchOrigin {
+        val recycler = binding.messagesRecyclerView
+        val layoutManager = recycler.layoutManager as LinearLayoutManager
+        val rows = messageAdapter.currentList
+        fun isConfirmed(item: MessageItem) = item.type == MessageType.MESSAGE && item.messageId > 0L
+        val latest = com.barkfluff.client.search.ChatSearchOrigin(
+            latestMessageId = rows.lastOrNull(::isConfirmed)?.messageId ?: 0L,
+        )
+        if (!recycler.canScrollVertically(1) && viewModel.isLatestLoaded) return latest
+        val anchor = (layoutManager.findFirstVisibleItemPosition()..layoutManager.findLastVisibleItemPosition())
+            .firstOrNull { rows.getOrNull(it)?.let(::isConfirmed) == true } ?: return latest
+        return latest.copy(
+            messageId = rows[anchor].messageId,
+            // С учётом отступов ItemDecoration: от этой границы отсчитывает scrollToPositionWithOffset.
+            offsetPx = (layoutManager.findViewByPosition(anchor)?.let(layoutManager::getDecoratedTop) ?: 0) - recycler.paddingTop,
+        )
+    }
+
+    private fun renderChatSearch() {
+        val isOpen = isChatSearchOpen
+        val state = messageSearch.uiState.value
+        chatSearchBackCallback.isEnabled = isOpen
+        messageAdapter.searchQuery = if (isOpen) state.query.trim() else ""
+        refreshHeaderVisibility()
+        refreshComposerVisibility()
+        binding.chatSearchBottom.root.visibility = if (isOpen) View.VISIBLE else View.GONE
+        if (isOpen) {
+            binding.returnToQuote.visibility = View.GONE
+            chatSearchController.render(state, isGroupChat)
+        }
+    }
+
+    private fun refreshHeaderVisibility() {
+        val isSelecting = viewModel.state.value.selection.isActive
+        // INVISIBLE, не GONE: к высоте шапки привязаны другие панели.
+        binding.chatHeaderBar.visibility = if (isSelecting || isChatSearchOpen) View.INVISIBLE else View.VISIBLE
+        binding.chatSearchTop.root.visibility = if (isChatSearchOpen && !isSelecting) View.VISIBLE else View.GONE
+    }
+
+    /** Видимость композера обычного чата по текущему состоянию: поиск и ограниченный аккаунт важнее остального. */
+    private fun refreshComposerVisibility() {
+        if (!isRegularChat) return
+        fun visibleIf(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
+        val state = viewModel.state.value
+        val isRestricted = !isGroupChat && peerAccountStatus != AccountStatus.ACTIVE
+        val isRecording = voiceRecording.state.value.isActive
+        val isSearching = isChatSearchOpen
+        val canCompose = !isRestricted && !isSearching
+        binding.inputBar.visibility = when {
+            isRestricted -> View.GONE
+            isSearching || isRecording -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        binding.sendButton.visibility = when {
+            isRestricted -> View.GONE
+            isSearching -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        binding.voiceRecordBar.visibility = visibleIf(canCompose && isRecording)
+        binding.replyPreviewBar.visibility = visibleIf(canCompose && state.pendingReply != null)
+        binding.editPreviewBar.visibility = visibleIf(canCompose && state.pendingEdit != null)
+        binding.attachmentPreviewBar.visibility = visibleIf(canCompose &&
+            (state.composer.attachmentPaths.isNotEmpty() || state.composer.voiceSourcePath != null))
+        binding.readOnlyNotice.visibility = visibleIf(isRestricted && !isSearching)
+    }
+
+    private suspend fun loadSearchAuthors(): List<com.barkfluff.client.domain.model.MessageSearchAuthor> {
+        val me = com.barkfluff.client.domain.model.MessageSearchAuthor(
+            userId = currentUserId,
+            name = getString(R.string.search_author_me),
+        )
+        val isOnline = (application as BarkFluffApplication).networkAvailability.value != NetworkAvailability.NONE
+        val members = if (!isOnline) null else kotlinx.coroutines.withTimeoutOrNull(AUTHORS_TIMEOUT_MS) {
+            chatDirectoryGateway.members(chatId).getOrNull()
+        }
+        val others = members?.map {
+            com.barkfluff.client.domain.model.MessageSearchAuthor(
+                it.userId, it.userUuid,
+                groupMemberInfoCache[it.userId]?.first?.takeIf { _ -> it.userId > 0L } ?: "${it.firstName} ${it.lastName}".trim(),
+            )
+        } ?: messageAdapter.currentList
+            .filter { it.type == MessageType.MESSAGE && it.messageId > 0L && (it.senderId > 0L || it.senderUuid.isNotBlank()) }
+            .map {
+                com.barkfluff.client.domain.model.MessageSearchAuthor(
+                    it.senderId, it.senderUuid,
+                    groupMemberInfoCache[it.senderId]?.first?.takeIf { _ -> it.senderId > 0L } ?: it.senderName.orEmpty(),
+                )
+            }
+        return (listOf(me) + others).distinctBy { it.key }
     }
 
     override fun onStart() {
