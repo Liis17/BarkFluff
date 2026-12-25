@@ -156,10 +156,12 @@ class MediaViewerActivity : AppCompatActivity() {
     // ── Страницы ──────────────────────────────────────────────────────────────
 
     private fun setupViewPager(startPage: Int) {
+        val gateway = fileMediaGateway
         binding.viewPager.adapter = MediaPagerAdapter(
             items = items,
-            downloadUrl = { fileId -> fileMediaGateway.downloadUrl(fileId).getOrNull() },
-            onPageAttached = { page -> if (page == settledPage) renderCurrentPage() },
+            downloadUrl = { fileId -> gateway.downloadUrl(fileId).getOrNull() },
+            // Во время первого layout RecyclerView ещё не находит holder по позиции.
+            onPageAttached = { page, holder -> if (page == settledPage) renderCurrentPage(holder) },
             onVideoTap = ::toggleControls,
             onLoadRequested = { page ->
                 if (page == settledPage) {
@@ -209,9 +211,9 @@ class MediaViewerActivity : AppCompatActivity() {
             .findViewHolderForAdapterPosition(page) as? MediaPagerAdapter.PageHolder
 
     /** Идемпотентно: вызывается и при смене состояния загрузки, и при появлении страницы. */
-    private fun renderCurrentPage() {
+    private fun renderCurrentPage(holder: MediaPagerAdapter.PageHolder? = holderAt(settledPage)) {
         val item = items.getOrNull(settledPage) ?: return
-        val holder = holderAt(settledPage) ?: return
+        if (holder == null) return
         val state = viewModel.loadState.value
         if (item.kind == MediaKind.IMAGE || state.fileId != item.fileId) return
         when (state) {

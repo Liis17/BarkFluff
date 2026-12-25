@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.core.view.doOnLayout
 import androidx.recyclerview.widget.RecyclerView
 import barkfluff.shared.Shared
 import com.barkfluff.client.R
@@ -19,7 +20,7 @@ import java.io.File
 class MediaPagerAdapter(
     private val items: List<MediaGalleryItem>,
     private val downloadUrl: suspend (String) -> String?,
-    private val onPageAttached: (Int) -> Unit,
+    private val onPageAttached: (Int, PageHolder) -> Unit,
     private val onVideoTap: () -> Unit,
     private val onLoadRequested: (Int) -> Unit,
 ) : RecyclerView.Adapter<MediaPagerAdapter.PageHolder>() {
@@ -37,7 +38,7 @@ class MediaPagerAdapter(
     override fun onBindViewHolder(holder: PageHolder, position: Int) = holder.bind(items[position])
 
     override fun onViewAttachedToWindow(holder: PageHolder) {
-        holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let(onPageAttached)
+        holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let { onPageAttached(it, holder) }
     }
 
     override fun onViewRecycled(holder: PageHolder) = holder.release()
@@ -81,10 +82,12 @@ class MediaPagerAdapter(
 
         /** Ключ кеша всегда совпадает с загруженным файлом, иначе превью сошло бы в чате за оригинал. */
         protected fun load(view: ImageView, fileId: String, isVideo: Boolean = false, onSuccess: () -> Unit, onError: () -> Unit) {
+            // Callback хранится в статическом кеше URL и не должен удерживать holder.
+            val resolveUrl = downloadUrl
             ImageLoadHelper.loadByFileId(
                 imageView = view,
                 fileId = fileId,
-                getUrlCallback = { downloadUrl(fileId) },
+                getUrlCallback = { resolveUrl(fileId) },
                 size = PREVIEW_SIZE,
                 isVideo = isVideo,
                 onSuccess = onSuccess,
@@ -104,6 +107,12 @@ class MediaPagerAdapter(
         override fun bind(item: MediaGalleryItem) {
             binding.photoView.setImageDrawable(null)
             binding.photoView.contentDescription = item.fileName
+            if (item.kind == MediaKind.GIF) {
+                // Загрузку, ошибку и оригинал GIF показывает Activity, превью их не перекрывает.
+                showContent()
+                if (item.previewFileId.isNotBlank()) load(binding.photoView, item.previewFileId, onSuccess = {}, onError = {})
+                return
+            }
             showLoading()
             if (item.previewFileId.isBlank() || FileCache.hasFile(item.fileId)) loadOriginal(item)
             else load(binding.photoView, item.previewFileId, onSuccess = ::showContent, onError = { loadOriginal(item) })
@@ -118,14 +127,17 @@ class MediaPagerAdapter(
                 .setFileId(item.fileId)
                 .setType(Shared.MessageAttachmentType.GIF)
                 .build()
-            ImageLoadHelper.loadLocal(
-                binding.photoView, attachment, file,
-                onSuccess = {
-                    showContent()
-                    (binding.photoView.drawable as? Animatable)?.start()
-                },
-                onError = { showError() },
-            )
+            // Размер декодирования берётся из View, до первого layout он нулевой.
+            binding.photoView.doOnLayout {
+                ImageLoadHelper.loadLocal(
+                    binding.photoView, attachment, file,
+                    onSuccess = {
+                        showContent()
+                        (binding.photoView.drawable as? Animatable)?.start()
+                    },
+                    onError = { showError() },
+                )
+            }
         }
 
         fun stopGif() {
