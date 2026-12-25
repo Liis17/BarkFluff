@@ -2091,12 +2091,16 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             outgoingMessageQueue.observeChat(chatId).collect { snapshots ->
                 latestOutgoingSnapshots = snapshots
+                val newMediaDimensionFileIds = mutableSetOf<String>()
                 snapshots.asSequence()
                     .flatMap { it.attachments.asSequence() }
                     .filter { !it.fileId.isNullOrBlank() && it.imageWidth > 0 && it.imageHeight > 0 }
                     .forEach { attachment ->
-                        rememberedOutgoingMediaDimensions[attachment.fileId!!] =
-                            MediaDimensions(attachment.imageWidth, attachment.imageHeight)
+                        val fileId = attachment.fileId!!
+                        val dimensions = MediaDimensions(attachment.imageWidth, attachment.imageHeight)
+                        if (rememberedOutgoingMediaDimensions.put(fileId, dimensions) != dimensions) {
+                            newMediaDimensionFileIds += fileId
+                        }
                     }
                 val active = snapshots.filter {
                     it.state != OutgoingMessageState.STAGING &&
@@ -2109,14 +2113,18 @@ class ChatViewModel @Inject constructor(
                     .map { it.operationId }
                     .toSet()
                 val retainedIds = activeIds + sentIdsAwaitingEcho
-                val current = _uiState.value.items.map { item ->
-                    if (item.attachments.isEmpty()) item else item.copy(
-                        attachments = applyKnownOutgoingMediaDimensions(
+                val current = _uiState.value.items.toMutableList()
+                if (newMediaDimensionFileIds.isNotEmpty()) {
+                    current.indices.forEach { index ->
+                        val item = current[index]
+                        if (item.attachments.none { it.fileId in newMediaDimensionFileIds }) return@forEach
+                        val attachments = applyKnownOutgoingMediaDimensions(
                             item.attachments,
                             rememberedOutgoingMediaDimensions,
-                        ),
-                    )
-                }.toMutableList()
+                        )
+                        if (attachments != item.attachments) current[index] = item.copy(attachments = attachments)
+                    }
+                }
                 current.removeAll { item ->
                     item.type == MessageType.MESSAGE && item.outgoingState != null &&
                         item.localId != null && item.localId in observedOutgoingOperationIds &&

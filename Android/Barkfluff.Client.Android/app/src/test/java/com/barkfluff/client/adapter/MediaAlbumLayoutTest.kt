@@ -91,15 +91,80 @@ class MediaAlbumLayoutTest {
     }
 
     @Test
-    fun `single portrait stays within width and height limits while preserving ratio`() {
+    fun `single portrait container stays within width and height limits`() {
         val portrait = layout(listOf(MediaAspect(1, 2)))
         val landscape = layout(listOf(MediaAspect(3, 2)))
         val portraitCell = portrait.cells.single()
 
         assertTrue(portraitCell.width <= (317 * 0.7f).toInt() + 1)
         assertTrue(portraitCell.height in 120..417)
-        assertEquals(0.5f, portraitCell.width.toFloat() / portraitCell.height, 0.015f)
         assertTrue(landscapeCell(landscape).width <= 317)
+    }
+
+    @Test
+    fun `single wide media keeps the minimum container height for fit center`() {
+        val plan = layout(listOf(MediaAspect(4, 1)))
+
+        assertEquals(317, plan.width)
+        assertEquals(120, plan.height)
+        assertValid(plan, 317)
+    }
+
+    @Test
+    fun `media content width subtracts only the existing row insets`() {
+        assertEquals(412, mediaContentWidthPx(rowWidth = 500, paddingLeft = 80, paddingRight = 8))
+        assertEquals(1, mediaContentWidthPx(rowWidth = 50, paddingLeft = 80, paddingRight = 8))
+    }
+
+    @Test
+    fun `three item top layout uses full first item height and exact lower row`() {
+        val plan = layout(listOf(MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1)))
+        val top = plan.cells.single { it.index == 0 }
+        val lower = plan.cells.filter { it.index != 0 }
+
+        assertEquals(plan.width, top.width)
+        assertEquals(plan.width, top.height)
+        assertEquals(top.bottom + 3, lower.first().top)
+        assertEquals(lower[0].height, lower[1].height)
+        assertEquals(lower[0].bottom, lower[1].bottom)
+        assertEquals(lower[0].bottom, plan.height)
+        assertValid(plan, 317)
+    }
+
+    @Test
+    fun `four item top layout adds complete top and lower row heights`() {
+        val plan = layout(listOf(MediaAspect(3, 2), MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1)))
+        val top = plan.cells.single { it.index == 0 }
+        val lower = plan.cells.filter { it.index != 0 }
+
+        assertEquals(plan.width, top.width)
+        assertEquals(top.bottom + 3, lower.first().top)
+        assertTrue(lower.all { it.height == lower.first().height })
+        assertEquals(lower.first().bottom, plan.height)
+        assertValid(plan, 317)
+    }
+
+    @Test
+    fun `two pixel width keeps three and four item layouts inside bounds`() {
+        val three = layout(listOf(MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1)), width = 2)
+        val four = layout(listOf(MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1)), width = 2)
+
+        assertValid(three, 2)
+        assertValid(four, 2)
+    }
+
+    @Test
+    fun `panorama can occupy a row before remaining album media`() {
+        val plan = layout(
+            listOf(MediaAspect(3, 1), MediaAspect(1, 1), MediaAspect(1, 1), MediaAspect(1, 1)),
+        )
+        val panorama = plan.cells.single { it.index == 0 }
+        val remaining = plan.cells.filter { it.index != 0 }
+
+        assertEquals(0, panorama.top)
+        assertTrue(remaining.all { it.top > panorama.top })
+        assertEquals(1, remaining.map { it.top }.distinct().size)
+        assertValid(plan, 317)
     }
 
     @Test

@@ -13,6 +13,9 @@ internal data class MediaAspect(val width: Int, val height: Int) {
         }
 }
 
+internal fun mediaContentWidthPx(rowWidth: Int, paddingLeft: Int, paddingRight: Int): Int =
+    (rowWidth - paddingLeft - paddingRight).coerceAtLeast(1)
+
 internal data class MediaCellRect(
     val index: Int,
     val left: Int,
@@ -79,16 +82,9 @@ internal object MediaAlbumLayout {
         val maxHeight = (maxWidth.toLong() + heightExtra.coerceAtLeast(0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             .coerceAtLeast(1)
         val naturalHeight = widthLimit / ratio
-        val targetHeight = naturalHeight.coerceAtMost(maxHeight.toFloat())
         val minHeightThatFits = minHeight.coerceAtLeast(1).coerceAtMost(maxHeight)
-        val fittedHeight = if (targetHeight < minHeightThatFits && minHeightThatFits * ratio <= widthLimit) {
-            minHeightThatFits.toFloat()
-        } else {
-            targetHeight
-        }
-        val fittedWidth = (fittedHeight * ratio).toInt().coerceIn(1, widthLimit)
-        val height = (fittedWidth / ratio).roundToInt().coerceAtLeast(1)
-        return MediaAlbumPlan(fittedWidth, height, listOf(MediaCellRect(0, 0, 0, fittedWidth, height)))
+        val height = naturalHeight.roundToInt().coerceIn(minHeightThatFits, maxHeight)
+        return MediaAlbumPlan(widthLimit, height, listOf(MediaCellRect(0, 0, 0, widthLimit, height)))
     }
 
     private fun two(ratios: List<Float>, width: Int, gap: Int, minTile: Int): MediaAlbumPlan {
@@ -99,7 +95,7 @@ internal object MediaAlbumLayout {
         val rowGap = gapFor(width, 2, gap)
         val widths = columnWidths(width, rowGap, 2)
         val height = rowHeight(widths.map { it.second }, ratios, minTile)
-        return rowRects(width, 0, rowGap, widths, height, listOf(0, 1))
+        return rowRects(0, widths, height, listOf(0, 1))
             .let { MediaAlbumPlan(width, height, it) }
     }
 
@@ -110,7 +106,7 @@ internal object MediaAlbumLayout {
             val leftHeight = leftWidth / ratios[0]
             val rightNatural = listOf(rightWidth / ratios[1], rightWidth / ratios[2])
             val rightHeight = rightNatural.sum() + rowGap
-            val totalHeight = balancedHeight(leftHeight, rightHeight, width, minTile)
+            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt().coerceAtLeast(rowGap + 2)
             val rightAvailableHeight = (totalHeight - rowGap).coerceAtLeast(2)
             val rightHeights = splitHeights(rightAvailableHeight, rightNatural)
             listOf(
@@ -120,33 +116,32 @@ internal object MediaAlbumLayout {
             ).let { MediaAlbumPlan(width, totalHeight, it) }
         } else {
             val bottomWidths = columnWidths(width, rowGap, 2)
-            val topHeight = (width / ratios[0]).coerceIn(minTile.toFloat(), width.toFloat()).roundToInt()
+            val topHeight = (width / ratios[0]).roundToInt().coerceAtLeast(1)
             val bottomHeight = rowHeight(bottomWidths.map { it.second }, ratios.drop(1), minTile)
-            val totalHeight = balancedHeight(topHeight.toFloat(), bottomHeight.toFloat(), width, minTile)
-            val heights = splitHeights((totalHeight - rowGap).coerceAtLeast(2), listOf(topHeight.toFloat(), bottomHeight.toFloat()))
-            val top = MediaCellRect(0, 0, 0, width, heights[0])
-            val bottom = rowRects(width, heights[0] + rowGap, 0, bottomWidths, heights[1], listOf(1, 2))
+            val totalHeight = topHeight + rowGap + bottomHeight
+            val top = MediaCellRect(0, 0, 0, width, topHeight)
+            val bottom = rowRects(topHeight + rowGap, bottomWidths, bottomHeight, listOf(1, 2))
             MediaAlbumPlan(width, totalHeight, listOf(top) + bottom)
         }
     }
 
     private fun four(ratios: List<Float>, width: Int, gap: Int, minTile: Int): MediaAlbumPlan {
+        if (width < 3) return stack(ratios, width)
         val rowGap = gapFor(width, 3, gap)
         return if (ratios[0] > 1.2f) {
             val bottomWidths = columnWidths(width, rowGap, 3)
-            val topHeight = (width / ratios[0]).coerceIn(minTile.toFloat(), width.toFloat()).roundToInt()
+            val topHeight = (width / ratios[0]).roundToInt().coerceAtLeast(1)
             val bottomHeight = rowHeight(bottomWidths.map { it.second }, ratios.drop(1), minTile)
-            val totalHeight = balancedHeight(topHeight.toFloat(), bottomHeight.toFloat(), width, minTile)
-            val heights = splitHeights((totalHeight - rowGap).coerceAtLeast(2), listOf(topHeight.toFloat(), bottomHeight.toFloat()))
-            val top = MediaCellRect(0, 0, 0, width, heights[0])
-            val bottom = rowRects(width, heights[0] + rowGap, rowGap, bottomWidths, heights[1], listOf(1, 2, 3))
+            val totalHeight = topHeight + rowGap + bottomHeight
+            val top = MediaCellRect(0, 0, 0, width, topHeight)
+            val bottom = rowRects(topHeight + rowGap, bottomWidths, bottomHeight, listOf(1, 2, 3))
             MediaAlbumPlan(width, totalHeight, listOf(top) + bottom)
         } else {
             val (leftWidth, rightWidth) = splitWidths(width, rowGap)
             val leftHeight = leftWidth / ratios[0]
             val rightNatural = ratios.drop(1).map { rightWidth / it }
             val rightHeight = rightNatural.sum() + rowGap * 2
-            val totalHeight = balancedHeight(leftHeight, rightHeight, width, minTile)
+            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt().coerceAtLeast(rowGap * 2 + 3)
             val rightHeights = splitHeights((totalHeight - rowGap * 2).coerceAtLeast(3), rightNatural)
             val rightX = leftWidth + rowGap
             val rects = buildList {
@@ -173,7 +168,7 @@ internal object MediaAlbumLayout {
             val remaining = ratios.size - start
             var best: Choice? = null
             val counts = if (maxColumns == 1) listOf(1) else (2..minOf(maxColumns, remaining)).toList() +
-                if (remaining == 1) listOf(1) else emptyList()
+                if (remaining == 1 || ratios[start] > 2f) listOf(1) else emptyList()
             for (count in counts.distinct().sortedDescending()) {
                 if (start + count < ratios.size && count == 1 && ratios[start] <= 2f) continue
                 val next = solve(start + count)
@@ -181,7 +176,7 @@ internal object MediaAlbumLayout {
                 val rowRatios = ratios.subList(start, start + count)
                 val rowGap = gapFor(width, count, gap)
                 val widths = columnWidths(width, rowGap, count).map { it.second }
-                val height = rowHeight(widths, rowRatios, minTile)
+                val height = rowHeight(widths, rowRatios, minTile, allowShortSingle = count == 1)
                 val target = widths.first().toDouble() / height
                 val cropCost = rowRatios.sumOf { ratio -> ln(target / ratio).let { it * it } }
                 val soloPenalty = if (count == 1 && remaining > 1 && rowRatios[0] <= 2f) 2.0 else 0.0
@@ -200,7 +195,7 @@ internal object MediaAlbumLayout {
             val widths = columnWidths(width, rowGap, count)
             val rowRatios = ratios.subList(index, index + count)
             val height = rowHeight(widths.map { it.second }, rowRatios, minTile, allowShortSingle = count == 1)
-            cells += rowRects(width, top, rowGap, widths, height, (index until index + count).toList())
+            cells += rowRects(top, widths, height, (index until index + count).toList())
             top += height + if (index + count < ratios.size) gap else 0
             index += count
         }
@@ -224,16 +219,14 @@ internal object MediaAlbumLayout {
             val rowGap = gapFor(width, rowIndices.size, gap)
             val widths = columnWidths(width, rowGap, rowIndices.size)
             val rowHeight = heights[rowIndex].coerceAtLeast(1)
-            cells += rowRects(width, top, rowGap, widths, rowHeight, rowIndices)
+            cells += rowRects(top, widths, rowHeight, rowIndices)
             top += rowHeight + if (rowIndex < indices.lastIndex) gap else 0
         }
         return MediaAlbumPlan(width, top, cells)
     }
 
     private fun rowRects(
-        width: Int,
         top: Int,
-        gap: Int,
         columns: List<Pair<Int, Int>>,
         height: Int,
         indices: List<Int>,
@@ -267,11 +260,6 @@ internal object MediaAlbumLayout {
         val natural = tileWidth / geometricRatio
         val minimum = if (allowShortSingle) 1 else minOf(minTile, tileWidth)
         return natural.roundToInt().coerceIn(minimum, maxOf(minimum, tileWidth * 2))
-    }
-
-    private fun balancedHeight(first: Float, second: Float, maxWidth: Int, minTile: Int): Int {
-        val height = exp((ln(first.coerceAtLeast(1f).toDouble()) + ln(second.coerceAtLeast(1f).toDouble())) / 2.0)
-        return height.roundToInt().coerceIn(minTile.coerceAtMost(maxWidth).coerceAtLeast(1), maxWidth.coerceAtLeast(1) * 2)
     }
 
     private fun splitHeights(total: Int, desired: List<Float>): List<Int> {

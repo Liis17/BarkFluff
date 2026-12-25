@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.net.Uri
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.WeakHashMap
 
 /**
  * Адаптер для отображения сообщений в чате с разделителями дат.
@@ -82,6 +84,8 @@ class MessageAdapter(
     private val contentRenderer = MessageContentRenderer()
     private val attachmentRenderer = MessageAttachmentRenderer(attachmentLoader)
     private val audioRenderer = MessageAudioRenderer(audioPlaybackController)
+    private val boundMediaWidthsPx = WeakHashMap<View, Int>()
+    private val mediaWidthLayoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
 
     /** Возвращает MessageItem по позиции для обработчика свайпа (ItemTouchHelper). null если позиция вне диапазона или не сообщение. */
     fun isAttachmentCached(fileId: String): Boolean = attachmentLoader.hasCached(fileId)
@@ -447,6 +451,8 @@ class MessageAdapter(
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         autoDownloadViews?.recycleTree(holder.itemView)
+        mediaWidthLayoutListeners.remove(holder.itemView)?.let(holder.itemView::removeOnLayoutChangeListener)
+        boundMediaWidthsPx.remove(holder.itemView)
         clearMediaImages(holder.itemView)
         viewOperations.cancelTree(holder.itemView)
         super.onViewRecycled(holder)
@@ -454,6 +460,11 @@ class MessageAdapter(
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         autoDownloadViews?.detach(recyclerView)
+        mediaWidthLayoutListeners.toMap().forEach { (view, listener) ->
+            view.removeOnLayoutChangeListener(listener)
+        }
+        mediaWidthLayoutListeners.clear()
+        boundMediaWidthsPx.clear()
         viewOperations.cancelAll()
         super.onDetachedFromRecyclerView(recyclerView)
     }
@@ -877,7 +888,6 @@ class MessageAdapter(
                 item.attachments,
                 item.replyTo,
                 binding.root,
-                if (item.selectionEnabled) SELECTION_SHIFT_DP else 0f,
             )
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — рендерится через quote)
@@ -954,7 +964,7 @@ class MessageAdapter(
                         it.type == Shared.MessageAttachmentType.VIDEO
                     }
                     val mediaWidthPx = if (hasMedia) {
-                        calcMediaWidthPx(binding.root, if (item.selectionEnabled) SELECTION_SHIFT_DP else 0f)
+                        calcMediaWidthPx(binding.root)
                     } else 0
                     binding.attachmentsContainer.layoutParams = binding.attachmentsContainer.layoutParams.also {
                         it.width = if (mediaWidthPx > 0) mediaWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1013,7 +1023,6 @@ class MessageAdapter(
         attachments: List<Shared.MessageAttachment>,
         replyTo: Shared.ReplyInfo?,
         messageRow: View,
-        selectionShiftDp: Float = 0f,
     ) {
         if (replyTo != null) {
             renderReply(replyBinding, replyTo)
@@ -1036,7 +1045,7 @@ class MessageAdapter(
         // Каждое пересланное сообщение — свой блок: пачку нельзя схлопнуть в один,
         // иначе часть пересланного просто не будет показана.
         val inflater = LayoutInflater.from(forwardContainer.context)
-        val maxMediaWidthPx = (calcMediaWidthPx(messageRow, selectionShiftDp) * 0.85f).toInt()
+        val maxMediaWidthPx = (calcMediaWidthPx(messageRow) * 0.85f).toInt()
         for (data in forwarded) {
             val quote = ViewMessageQuoteBinding.inflate(inflater, forwardContainer, false)
             renderForward(quote, data, maxMediaWidthPx)
@@ -1214,14 +1223,29 @@ class MessageAdapter(
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     /** Available row content width, including existing XML insets exactly once. */
-    private fun calcMediaWidthPx(row: View, selectionShiftDp: Float = 0f): Int {
+    private fun calcMediaWidthPx(row: View): Int {
         val parent = row.parent as? View
         val rowWidth = row.width.takeIf { it > 0 } ?: parent?.let {
             it.width - it.paddingLeft - it.paddingRight
         }?.takeIf { it > 0 } ?: row.resources.displayMetrics.widthPixels
-        val density = row.resources.displayMetrics.density
-        val selectionShift = (selectionShiftDp * density + 0.5f).toInt()
-        return (rowWidth - row.paddingLeft - row.paddingRight - selectionShift).coerceAtLeast(1)
+        val width = mediaContentWidthPx(rowWidth, row.paddingLeft, row.paddingRight)
+        boundMediaWidthsPx[row] = width
+        if (mediaWidthLayoutListeners[row] == null) {
+            val listener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                if (view.width <= 0) return@OnLayoutChangeListener
+                val measuredWidth = mediaContentWidthPx(view.width, view.paddingLeft, view.paddingRight)
+                val previousWidth = boundMediaWidthsPx.put(view, measuredWidth)
+                if (previousWidth == null || previousWidth == measuredWidth) return@OnLayoutChangeListener
+                view.post {
+                    val recyclerView = view.parent as? RecyclerView ?: return@post
+                    val position = recyclerView.getChildViewHolder(view).bindingAdapterPosition
+                    if (position != RecyclerView.NO_POSITION) notifyItemChanged(position)
+                }
+            }
+            mediaWidthLayoutListeners[row] = listener
+            row.addOnLayoutChangeListener(listener)
+        }
+        return width
     }
 
     // ─── Attachment Container Setup ───────────────────────────────────────────
@@ -1395,6 +1419,7 @@ class MessageAdapter(
                 cell.layoutParams = android.widget.FrameLayout.LayoutParams(rect.width, rect.height).apply {
                     leftMargin = rect.left
                     topMargin = rect.top
+                    gravity = Gravity.LEFT or Gravity.TOP
                 }
                 val corners = mediaCellCorners(
                     bubbleCorners,
@@ -1406,6 +1431,8 @@ class MessageAdapter(
                     isRightCol = rect.right == plan.width,
                 )
                 bindCell(cell, rect.index, corners)
+                cell.findViewById<ImageView>(R.id.thumbnailImage).scaleType =
+                    if (plan.cells.size == 1) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                 addView(cell)
             }
         }

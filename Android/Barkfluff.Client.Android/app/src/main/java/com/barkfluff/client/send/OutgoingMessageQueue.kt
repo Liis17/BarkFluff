@@ -743,6 +743,7 @@ class OutgoingMessageQueue(
             }
             operationId
         } catch (e: Throwable) {
+            removeOutgoingMediaDimensions(operationId)
             cache.deleteOutgoing(scope, operationId)
             directory.deleteRecursively()
             throw e
