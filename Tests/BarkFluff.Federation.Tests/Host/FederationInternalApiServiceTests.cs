@@ -12,6 +12,8 @@ using BarkFluff.Shared.Exceptions.Federation;
 
 using Google.Protobuf;
 
+using Grpc.Core;
+
 using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +37,8 @@ public class FederationInternalApiServiceTests
         public FakeWellKnownClient FakeWellKnown { get; } = new();
         public FakeNavigatorClient FakeNavigator { get; } = new();
         public PresenceInterestRegistry PresenceInterest { get; } = new(TestHelpers.CreatePresenceOptions());
+        public TestTimeProvider Time { get; } = new();
+        public RemoteFileCircuitBreaker CircuitBreaker { get; }
         public FederationInternalApiHandler Service { get; }
 
         public Fixture(IDictionary<string, string?>? configOverrides = null)
@@ -62,6 +66,8 @@ public class FederationInternalApiServiceTests
 
             var writer = new OutboxWriter(Context, signing, configuration, new MetricsCollector());
 
+            CircuitBreaker = new RemoteFileCircuitBreaker(configuration, new MetricsCollector(), Time);
+
             Service = new FederationInternalApiHandler(
                 Context, configuration, signing, WellKnown, KeyCache, resolver, channelFactory, writer,
                 PresenceInterest, TestHelpers.CreatePresenceOptions(),
@@ -70,7 +76,7 @@ public class FederationInternalApiServiceTests
                     NullLogger<PeerCapabilityCache>.Instance),
                 new MetricsCollector(),
                 new FederatedFileOptions(configuration),
-                new RemoteFileCircuitBreaker(configuration, new MetricsCollector()),
+                CircuitBreaker,
                 Mock.Of<IPublishEndpoint>(),
                 NullLogger<FederationInternalApiHandler>.Instance);
         }
@@ -465,5 +471,93 @@ public class FederationInternalApiServiceTests
 
         response.Found.Should().BeFalse();
         response.ServerName.Should().Be("peer.test");
+    }
+
+    // ---------- FetchRemoteFile ----------
+
+    // Вызывающий уходит, пока чанк ему ещё пишется: именно здесь отмена приходит не как RpcException.
+    private sealed class CallerLeavesDuringWrite(CancellationTokenSource caller, Exception error)
+        : IServerStreamWriter<FetchFileChunk>
+    {
+        public WriteOptions? WriteOptions { get; set; }
+
+        public Task WriteAsync(FetchFileChunk message) => WriteAsync(message, CancellationToken.None);
+
+        public Task WriteAsync(FetchFileChunk message, CancellationToken cancellationToken)
+        {
+            caller.Cancel();
+            return Task.FromException(error);
+        }
+    }
+
+    // Порог 1: единственный ошибочный RecordFailure сразу открывает circuit.
+    private static async Task<Fixture> CreateFetchFixtureAsync(LoopbackS2SServer server)
+    {
+        var fixture = new Fixture(new Dictionary<string, string?>
+        {
+            ["Federation:RemoteFileCircuitFailures"] = "1",
+            ["Federation:RemoteFileCircuitOpenSeconds"] = "60",
+        });
+        await TestHelpers.EnsureActiveKeyAsync(fixture.Context);
+        await fixture.KeyCache.RefreshAsync();
+        await SeedPeerAsync(fixture.Context, server.HostName, server.Endpoint);
+        return fixture;
+    }
+
+    public static TheoryData<Exception, bool> CallerCancellations => new()
+    {
+        { new OperationCanceledException(), false },
+        { new InvalidOperationException("Can't write the message because the request is complete."), false },
+        { new OperationCanceledException(), true },
+    };
+
+    [Theory]
+    [MemberData(nameof(CallerCancellations))]
+    public async Task FetchRemoteFile_CallerCancelsDuringWrite_DoesNotCountAsOriginFailure(
+        Exception writeError, bool afterCircuitWindow)
+    {
+        var stub = new StubS2SApi
+        {
+            OnFetchFile = stream => stream.WriteAsync(new FetchFileChunk { TotalSize = 5 }),
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        using var fixture = await CreateFetchFixtureAsync(server);
+        using var caller = new CancellationTokenSource();
+
+        if (afterCircuitWindow)
+        {
+            // Пробный запрос после окна: его отмена не должна открыть circuit заново.
+            fixture.CircuitBreaker.RecordFailure(server.HostName);
+            fixture.Time.Advance(TimeSpan.FromSeconds(61));
+        }
+
+        var act = () => fixture.Service.FetchRemoteFile(
+            new FetchRemoteFileRequest { ServerName = server.HostName, FileId = Guid.NewGuid().ToString() },
+            new CallerLeavesDuringWrite(caller, writeError),
+            TestHelpers.CreateCallContext(cancellationToken: caller.Token));
+
+        var thrown = (await act.Should().ThrowAsync<RpcException>()).Which;
+        fixture.CircuitBreaker.TryEnter(server.HostName).Should().BeTrue();
+        thrown.StatusCode.Should().Be(StatusCode.Cancelled);
+    }
+
+    [Fact]
+    public async Task FetchRemoteFile_OriginRateLimit_ReachesCallerUnchanged()
+    {
+        var stub = new StubS2SApi
+        {
+            OnFetchFile = _ => throw new RpcException(new Status(StatusCode.ResourceExhausted, "лимит")),
+        };
+        await using var server = await LoopbackS2SServer.StartAsync(stub);
+        using var fixture = await CreateFetchFixtureAsync(server);
+
+        var act = () => fixture.Service.FetchRemoteFile(
+            new FetchRemoteFileRequest { ServerName = server.HostName, FileId = Guid.NewGuid().ToString() },
+            Mock.Of<IServerStreamWriter<FetchFileChunk>>(),
+            TestHelpers.CreateCallContext());
+
+        (await act.Should().ThrowAsync<RpcException>())
+            .Which.StatusCode.Should().Be(StatusCode.ResourceExhausted);
+        fixture.CircuitBreaker.TryEnter(server.HostName).Should().BeTrue();
     }
 }
