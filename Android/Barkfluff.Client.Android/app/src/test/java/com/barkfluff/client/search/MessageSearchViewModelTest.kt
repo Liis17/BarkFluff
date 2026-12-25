@@ -17,7 +17,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -269,6 +272,316 @@ class MessageSearchViewModelTest {
         assertEquals(listOf(80L), vm.uiState.value.hits.map { it.messageId })
     }
 
+    @Test fun chatSearchSelectsNewestMatchAndNavigatesOnce() = runTest(dispatcher) {
+        val gateway = pagedGateway((5L downTo 1L).toList())
+        val vm = viewModel(gateway)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        advanceUntilIdle()
+        assertTrue(gateway.requests.isEmpty())
+
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+
+        assertEquals("chat", gateway.requests.single().chatId)
+        assertEquals(0, vm.uiState.value.selectedIndex)
+        assertEquals(5, vm.uiState.value.matchCount)
+        assertEquals(listOf(ChatSearchTarget(5, fromLocalCache = false)), targets)
+        assertTrue(!vm.uiState.value.canSelectNewer)
+        vm.selectNewer()
+        assertEquals(0, vm.uiState.value.selectedIndex)
+    }
+
+    @Test fun olderStepLoadsNextPageAndStopsAtTheOldestMatch() = runTest(dispatcher) {
+        val vm = viewModel(pagedGateway(listOf(3, 2, 1)))
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        vm.selectOlder()
+        vm.selectOlder()
+        advanceUntilIdle()
+
+        assertEquals(listOf(3L, 2L, 1L), targets.map { it.messageId })
+        assertEquals(2, vm.uiState.value.selectedIndex)
+        assertEquals(3, vm.uiState.value.totalCount)
+        assertTrue(!vm.uiState.value.canSelectOlder)
+        vm.selectNewer()
+        advanceUntilIdle()
+        assertEquals(2L, targets.last().messageId)
+    }
+
+    @Test fun failedNextPageKeepsSelectionAndCanBeRepeated() = runTest(dispatcher) {
+        var fail = true
+        val pages = pagedGateway(listOf(3, 2, 1))
+        val vm = viewModel(FakeGateway { query ->
+            if (query.cursor != null && fail) Result.failure(IllegalStateException()) else pages.search(query)
+        })
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        vm.selectOlder()
+        vm.selectOlder()
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.selectedIndex)
+        assertTrue(vm.uiState.value.moreFailed)
+
+        fail = false
+        vm.selectOlder()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.selectedIndex)
+    }
+
+    @Test fun newQueryResetsSelectionAndIgnoresLatePage() = runTest(dispatcher) {
+        val late = CompletableDeferred<Result<MessageSearchPage>>()
+        val vm = viewModel(FakeGateway { query ->
+            if (query.text == "старый") withContext(NonCancellable) { late.await() }
+            else Result.success(MessageSearchPage(listOf(hit(70)), null, 1))
+        })
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("старый")
+        advanceTimeBy(301)
+        runCurrent()
+        vm.onQueryChanged("новый")
+        advanceTimeBy(301)
+        late.complete(Result.success(MessageSearchPage(listOf(hit(9)), null, 1)))
+        advanceUntilIdle()
+
+        assertEquals(listOf(70L), targets.map { it.messageId })
+        assertEquals(listOf(70L), vm.uiState.value.hits.map { it.messageId })
+    }
+
+    @Test fun networkRefreshKeepsDeepSelectionWithoutScrolling() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        var ids = listOf(5L, 4L, 3L, 2L, 1L)
+        val gate = CompletableDeferred<Unit>()
+        var hold = false
+        val vm = viewModel(FakeGateway { query ->
+            if (hold) gate.await()
+            Result.success(page(ids, query))
+        }, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(2) { vm.selectOlder(); advanceUntilIdle() }
+        assertEquals(3L, targets.last().messageId)
+
+        hold = true
+        ids = listOf(7L, 6L, 5L, 4L, 3L, 2L, 1L)
+        availability.value = NetworkAvailability.LOCAL
+        runCurrent()
+        assertEquals(listOf(5L, 4L, 3L, 2L), vm.uiState.value.hits.map { it.messageId })
+        assertTrue(vm.uiState.value.isRefreshing && !vm.uiState.value.canSelectOlder)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(3L, vm.uiState.value.selected?.messageId)
+        assertEquals(4, vm.uiState.value.selectedIndex)
+        assertEquals(7, vm.uiState.value.matchCount)
+        assertEquals(3, targets.size)
+    }
+
+    @Test fun selectionReturnsAfterLocalResultsWithoutIt() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val offline = FakeOfflineSearch { Result.success(page(listOf(5, 1), it, size = 30)) }
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), offline = offline, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(2) { vm.selectOlder(); advanceUntilIdle() }
+        assertEquals(3L, vm.uiState.value.selected?.messageId)
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        assertEquals(1L, vm.uiState.value.selected?.messageId)
+        offline.revision++
+        offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+        advanceUntilIdle()
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(3L, vm.uiState.value.selected?.messageId)
+        assertEquals(2, vm.uiState.value.selectedIndex)
+        assertEquals(listOf(5L, 4L, 3L), targets.map { it.messageId })
+    }
+
+    @Test fun selectionReturnsAfterEmptyLocalResults() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(3) { vm.selectOlder(); advanceUntilIdle() }
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        assertEquals(SearchPhase.Empty, vm.uiState.value.phase)
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(2L, vm.uiState.value.selected?.messageId)
+        assertEquals(3, vm.uiState.value.selectedIndex)
+        assertEquals(listOf(5L, 4L, 3L, 2L), targets.map { it.messageId })
+    }
+
+    @Test fun stepInLocalResultsCancelsSelectionReturn() = runTest(dispatcher) {
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val offline = FakeOfflineSearch { Result.success(page(listOf(5, 2, 1), it, size = 30)) }
+        val vm = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), offline = offline, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(2) { vm.selectOlder(); advanceUntilIdle() }
+
+        availability.value = NetworkAvailability.NONE
+        advanceUntilIdle()
+        vm.selectOlder()
+        availability.value = NetworkAvailability.INTERNET
+        advanceUntilIdle()
+
+        assertEquals(1L, vm.uiState.value.selected?.messageId)
+        assertEquals(listOf(5L, 4L, 3L, 1L), targets.map { it.messageId })
+    }
+
+    @Test fun deletedSelectionMovesToNearestOlderMatch() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(page(listOf(3, 2, 1), it, size = 30)) }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        vm.selectOlder()
+        offline.revision++
+        offline.result = { Result.success(page(listOf(3, 1), it, size = 30)) }
+        offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+        advanceUntilIdle()
+
+        assertEquals(1L, vm.uiState.value.selected?.messageId)
+        assertEquals(listOf(3L, 2L), targets.map { it.messageId })
+    }
+
+    @Test fun nodeWithoutChatFilterIsAskedOnceUntilNetworkChanges() = runTest(dispatcher) {
+        val gateway = FakeGateway { Result.failure(MessageSearchUnavailableException()) }
+        val offline = FakeOfflineSearch { Result.success(page(listOf(2, 1), it, size = 30)) }
+        val availability = MutableStateFlow(NetworkAvailability.INTERNET)
+        val vm = viewModel(gateway, offline = offline, availability = availability)
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("первый")
+        advanceUntilIdle()
+        repeat(3) {
+            offline.revision++
+            offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+            advanceUntilIdle()
+        }
+        vm.onQueryChanged("второй")
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.requests.size)
+        assertTrue(vm.uiState.value.isLocalScope)
+        assertEquals(2, vm.uiState.value.matchCount)
+        assertEquals(List(2) { ChatSearchTarget(2, fromLocalCache = true) }, targets)
+
+        availability.value = NetworkAvailability.LOCAL
+        advanceUntilIdle()
+        assertEquals(2, gateway.requests.size)
+    }
+
+    @Test fun localChatSearchRetriesWhenCacheChangesDuringScan() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(page(listOf(1), it, size = 30)) }
+        offline.afterSearch = {
+            offline.revision++
+            offline.result = { Result.success(page(listOf(2, 1), it, size = 30)) }
+            offline.messageChanges.tryEmit(checkNotNull(offline.scopeForTest()))
+            offline.afterSearch = null
+        }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L, 1L), vm.uiState.value.hits.map { it.messageId })
+        assertTrue(!vm.uiState.value.isRefreshing)
+    }
+
+    @Test fun olderStepSurvivesCacheChangeAtPageBoundary() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch { Result.success(page(listOf(4, 3, 2, 1), it)) }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        vm.selectOlder()
+        offline.revision++
+        vm.selectOlder()
+        advanceUntilIdle()
+
+        assertEquals(listOf(4L, 3L, 2L), targets.map { it.messageId })
+        assertEquals(2, vm.uiState.value.selectedIndex)
+    }
+
+    @Test fun chatResultsAreCompletedAfterIndexing() = runTest(dispatcher) {
+        val offline = FakeOfflineSearch().apply { isIndexing = true }
+        offline.afterSearch = {
+            offline.afterSearch = null
+            offline.result = { Result.success(page(listOf(8), it)) }
+        }
+        val vm = viewModel(FakeGateway(), offline = offline, availability = MutableStateFlow(NetworkAvailability.NONE))
+        val targets = collectTargets(vm)
+        vm.openChat("chat")
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+
+        assertEquals(1, offline.backfillBatches)
+        assertEquals(listOf(8L), targets.map { it.messageId })
+        assertTrue(!vm.uiState.value.isIndexing && !vm.uiState.value.isRefreshing)
+    }
+
+    @Test fun restoresChatQueryAndSelectionOnlyForTheSameChat() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val original = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), savedState = saved)
+        original.openChat("chat")
+        original.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        repeat(3) { original.selectOlder(); advanceUntilIdle() }
+        assertEquals(2L, original.uiState.value.selected?.messageId)
+        fun copy() = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+
+        val restored = viewModel(pagedGateway(listOf(5, 4, 3, 2, 1)), savedState = copy())
+        val targets = collectTargets(restored)
+        restored.restoreChat("chat")
+        advanceUntilIdle()
+        assertEquals(3, restored.uiState.value.selectedIndex)
+        assertEquals(listOf(2L), targets.map { it.messageId })
+
+        val gateway = pagedGateway(listOf(5))
+        val other = viewModel(gateway, savedState = copy())
+        other.restoreChat("other")
+        advanceUntilIdle()
+        assertEquals("", other.uiState.value.chatId)
+        assertEquals("", other.uiState.value.query)
+        assertTrue(gateway.requests.isEmpty())
+    }
+
+    @Test fun closingChatSearchDropsQueryAndPendingNavigation() = runTest(dispatcher) {
+        val vm = viewModel(pagedGateway(listOf(2, 1)))
+        val origin = ChatSearchOrigin(messageId = 7, offsetPx = -12, latestMessageId = 9)
+        vm.openChat("chat", origin)
+        vm.onQueryChanged("отчёт")
+        advanceUntilIdle()
+        assertEquals(origin, vm.closeChat())
+        val targets = collectTargets(vm)
+        advanceUntilIdle()
+
+        assertEquals(MessageSearchUiState(), vm.uiState.value)
+        assertTrue(targets.isEmpty())
+    }
+
     @Test fun selectedDatesCoverWholeLocalDaysAcrossDst() {
         val zone = ZoneId.of("Europe/Berlin")
         val spring = LocalDate.of(2026, 3, 29).toEpochDay()
@@ -280,6 +593,15 @@ class MessageSearchViewModelTest {
         assertEquals(23 * 3600L, duration(spring))
         assertEquals(25 * 3600L, duration(autumn))
     }
+
+    private fun TestScope.collectTargets(vm: MessageSearchViewModel): List<ChatSearchTarget> {
+        val targets = mutableListOf<ChatSearchTarget>()
+        // advanceUntilIdle не выполняет оставшиеся задачи backgroundScope, поэтому сборщик получает событие сразу.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.chatTargets.collect(targets::add) }
+        return targets
+    }
+
+    private fun pagedGateway(ids: List<Long>) = FakeGateway { Result.success(page(ids, it)) }
 
     private class FakeGateway(private val handler: suspend (MessageSearchQuery) -> Result<MessageSearchPage> = {
         Result.success(MessageSearchPage(listOf(hit(1)), null))
@@ -347,6 +669,16 @@ class MessageSearchViewModelTest {
     }
 
     companion object {
+        /** Страница по [size] результатов из [ids], упорядоченных от новых к старым. */
+        private fun page(ids: List<Long>, query: MessageSearchQuery, size: Int = 2): MessageSearchPage {
+            val rest = ids.filter { id -> query.cursor?.let { id < it.messageId } ?: true }
+            return MessageSearchPage(
+                rest.take(size).map(::hit),
+                rest.getOrNull(size - 1)?.takeIf { rest.size > size }?.let { MessageSearchCursor(0, 0, it) },
+                ids.size.takeIf { query.cursor == null },
+            )
+        }
+
         private fun hit(id: Long) = MessageSearchHit(id, "chat", "Работа", true, "", 0,
             MessageSearchAuthor(userId = 7, name = "Анна"), 0, "Отчёт", emptySet())
     }

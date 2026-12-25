@@ -18,6 +18,14 @@ public sealed class SearchMessagesQueryHandler(
         var pageSize = Math.Clamp(request.Filter.PageSize, 1, 50);
         var found = await messagesStorage.SearchMessages(userContext.UserId, request.Filter, cancellationToken);
         var response = new SearchMessagesResponse();
+        if (request.Filter.ChatId is { } chatId)
+        {
+            response.ChatId = chatId.ToString();
+            if (request.Filter.CursorSentAt is null)
+                response.TotalCount = found.Count <= pageSize
+                    ? found.Count
+                    : await messagesStorage.CountSearchMessages(userContext.UserId, request.Filter, cancellationToken);
+        }
         if (found.Count == 0) return response;
         var messages = found.Take(pageSize).ToList();
         var chats = await messagesStorage.GetSearchChats(

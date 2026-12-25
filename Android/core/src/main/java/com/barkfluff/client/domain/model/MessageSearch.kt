@@ -25,6 +25,8 @@ data class MessageSearchQuery(
     val attachmentTypes: Set<Shared.MessageAttachmentType> = emptySet(),
     val cursor: MessageSearchCursor? = null,
     val pageSize: Int = 30,
+    /** Поиск внутри одного чата; пусто — по всем доступным чатам. */
+    val chatId: String = "",
 )
 
 data class MessageSearchHit(
@@ -46,6 +48,11 @@ data class MessageSearchHit(
     val privateKeyEpoch: Long? = null,
 )
 
-data class MessageSearchPage(val hits: List<MessageSearchHit>, val nextCursor: MessageSearchCursor?)
+data class MessageSearchPage(
+    val hits: List<MessageSearchHit>,
+    val nextCursor: MessageSearchCursor?,
+    /** Число всех совпадений; приходит только на первой странице поиска внутри чата. */
+    val totalCount: Int? = null,
+)
 
 class MessageSearchUnavailableException : Exception()

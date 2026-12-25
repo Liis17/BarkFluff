@@ -11,6 +11,13 @@ import org.junit.Test
 
 class MessageAdapterPayloadTest {
     @Test
+    fun `search highlight merges with other partial payloads`() {
+        val merged = MessageAdapter.mergePayloads(listOf(MessageAdapter.PAYLOAD_SEARCH, MessageAdapter.PAYLOAD_SELECTION))
+
+        assertEquals(MessageAdapter.PAYLOAD_SEARCH or MessageAdapter.PAYLOAD_SELECTION, merged?.flags)
+    }
+
+    @Test
     fun `outgoing progress changes use the partial payload`() {
         val old = optimistic()
         val new = old.copy(

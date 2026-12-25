@@ -26,6 +26,26 @@ class MessageNavigatorTest {
         assertEquals(900L, window.messages.single().id)
     }
 
+    @Test fun returnTargetKeepsItsOffsetAndOrdinaryTargetHasNone() {
+        val navigator = MessageNavigator { _, _, _ -> Result.success(emptyList()) }
+        assertNull(navigator.request(9).offsetPx)
+        assertEquals(-40, navigator.request(9, offsetPx = -40).offsetPx)
+    }
+
+    @Test fun deletedTargetInsideTheWindowIsNotShown() {
+        val deleted = message(9).toBuilder().setIsDeleted(true).build()
+        assertFalse(isMessageShown(listOf(message(8), deleted), 9))
+        assertTrue(isMessageShown(listOf(message(8), deleted), 8))
+        assertFalse(isMessageShown(listOf(message(8)), 7))
+    }
+
+    @Test fun timedOutNavigationFailsOnlyWhenAWindowIsAlreadyShown() {
+        assertEquals(ChunkTimeoutAction.FAIL_NAVIGATION, chunkTimeoutAction(hasTarget = true, hasWindow = true))
+        assertEquals(ChunkTimeoutAction.KEEP_WINDOW, chunkTimeoutAction(hasTarget = false, hasWindow = true))
+        assertEquals(ChunkTimeoutAction.LOAD_LEGACY, chunkTimeoutAction(hasTarget = true, hasWindow = false))
+        assertEquals(ChunkTimeoutAction.LOAD_LEGACY, chunkTimeoutAction(hasTarget = false, hasWindow = false))
+    }
+
     @Test fun waitsForCommittedTargetAndAcknowledgesOnlyThatRequest() = runTest {
         val navigator = MessageNavigator { id, _, _ -> Result.success(listOf(message(id))) }
         val first = navigator.request(9)
