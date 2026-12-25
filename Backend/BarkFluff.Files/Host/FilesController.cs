@@ -81,6 +81,10 @@ public class FilesController : Controller
             _metrics.Increment("fed_avatars_served");
             return new EmptyResult();
         }
+        catch (Exception) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return new EmptyResult();
+        }
         catch (Exception ex)
         {
             // Недоступный/заблокированный origin здесь неотличим от несуществующей ссылки.
