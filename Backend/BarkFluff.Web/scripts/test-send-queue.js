@@ -1577,6 +1577,42 @@ async function main() {
         assert.deepEqual(plain(sent.fileIds), ['rf1']);
     });
 
+    await test('an old restored send with 11 files stays intact and cannot upload, select, or send', async function () {
+        var stored = {
+            operationId: 'op-too-many',
+            chatId: 'chat-a',
+            state: 'failed',
+            fileIds: [],
+            uploads: Array.from({ length: 11 }, function (_, index) {
+                return {
+                    operationId: 'u' + index,
+                    name: 'file-' + index + '.png',
+                    size: 5,
+                    type: 'image/png',
+                    uploadType: 2,
+                    state: index === 0 ? 'completed' : 'pending',
+                    resultFileId: index === 0 ? 'rf1' : undefined
+                };
+            })
+        };
+        var h = createHarness({ pendingFiles: true, storedEntries: [stored] });
+        h.BF.sendQueue.restorePendingSends();
+        await settle();
+        h.clear();
+        h.BF.sendQueue.retryPendingSend('pending-send-op-too-many');
+        await settle();
+        assert.deepEqual(h.calls().filter((call) => call[0] === 'toast'), [['toast', 'attach.limitExceeded', false]]);
+        assert.equal(h.has('pendingFiles.get'), false);
+        assert.equal(h.has('getUploadStatus'), false);
+        assert.equal(h.has('uploadFile'), false);
+        assert.equal(h.has('retryUpload'), false);
+        assert.equal(h.has('api.sendMessage'), false);
+        assert.equal(h.els['#fileInput'].calls, undefined);
+        assert.equal(h.els['#sendBtn'].disabled, false);
+        assert.equal(stored.uploads.length, 11);
+        assert.equal(h.has('pendingSends.remove'), false);
+    });
+
     await test('a completed upload keeps its resultFileId, so a retry does not re-upload it', async function () {
         var bAttempts = 0;
         var h = createHarness({

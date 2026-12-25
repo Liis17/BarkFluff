@@ -1735,6 +1735,7 @@
         .msg-group.outgoing { align-self: flex-end; }
         .msg-group.incoming { align-self: flex-start; }
         .msg-group.grouped-with-previous { margin-top: -2px; }
+        .msg-group.has-media-only { max-width: min(400px, calc(100vw - 64px)); }
 
         .msg-group.incoming.has-sender-gutter {
             display: grid;
@@ -1956,7 +1957,7 @@
             width: min(400px, calc(100vw - 64px));
             min-width: 0;
         }
-        .attach-media-grid.layout-single { display: flex; align-items: center; justify-content: center; }
+        .attach-media-grid.layout-single { display: flex; align-items: center; justify-content: center; min-height: 120px; }
         .attach-media-grid.layout-rows { display: flex; flex-direction: column; }
         .attach-media-row {
             display: grid;

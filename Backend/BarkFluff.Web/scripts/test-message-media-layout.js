@@ -40,6 +40,14 @@ class FakeElement {
         return child;
     }
 
+    getBoundingClientRect() {
+        return { width: parseFloat(this.style.width) || 0, height: parseFloat(this.style.height) || 0 };
+    }
+
+    get offsetWidth() {
+        return parseFloat(this.style.width) || 0;
+    }
+
     replaceChildren(...children) {
         this.children = children;
     }
@@ -63,6 +71,8 @@ class FakeElement {
 }
 
 function createHarness(innerWidth = 1200) {
+    const elements = [];
+    const listeners = {};
     const BF = {
         files: {
             getCachedFileUrl: (id) => ({ url: `https://files.test/${id}`, previewUrl: `https://preview.test/${id}` }),
@@ -80,12 +90,30 @@ function createHarness(innerWidth = 1200) {
     };
     const context = vm.createContext({
         BF,
-        document: { createElement: (tag) => new FakeElement(tag) },
+        document: {
+            createElement: (tag) => {
+                const element = new FakeElement(tag);
+                elements.push(element);
+                return element;
+            },
+            querySelectorAll: () =>
+                elements.filter((element) => element.className.includes('attach-media-grid layout-single'))
+        },
         Promise
     });
     context.window = context;
     context.innerWidth = innerWidth;
+    context.addEventListener = (type, callback) => {
+        listeners[type] = callback;
+    };
+    context.requestAnimationFrame = (callback) => {
+        callback();
+    };
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../wwwroot/js/app/messages.js'), 'utf8'), context);
+    BF.messages.__testResize = () => listeners.resize && listeners.resize();
+    BF.messages.__testSetWidth = (width) => {
+        context.innerWidth = width;
+    };
     return BF.messages;
 }
 
@@ -119,6 +147,24 @@ async function main() {
         assert.equal(messages.getMediaLayout([media('IMAGE', 1.21), media('VIDEO', 1.3)]).kind, 'two-stack');
     });
 
+    await test('two side-by-side items share one row without a diagonal gap', async function () {
+        const bubble = new FakeElement('div');
+        messages.renderAttachments([media('IMAGE', 1.2, 'image-1'), media('VIDEO', 1.21, 'video-2')], bubble, () => {});
+        const grid = bubble.children[0].children[0];
+        assert.equal(grid.style.gridTemplateRows, 'repeat(1, minmax(0, 1fr))');
+        assert.deepEqual(
+            grid.children.map((item) => [item.style.gridColumn, item.style.gridRow]),
+            [
+                ['1', '1'],
+                ['2', '1']
+            ]
+        );
+        assert.deepEqual(
+            grid.children.map((item) => item.dataset.fileId),
+            ['image-1', 'video-2']
+        );
+    });
+
     await test('three items put a portrait first tile on the left only below 0.8:1', async function () {
         assert.equal(
             messages.getMediaLayout([media('IMAGE', 0.799), media('VIDEO', 1.5), media('GIF', 1)]).kind,
@@ -127,6 +173,29 @@ async function main() {
         assert.equal(
             messages.getMediaLayout([media('IMAGE', 0.8), media('VIDEO', 1.5), media('GIF', 1)]).kind,
             'three-top'
+        );
+    });
+
+    await test('three non-portrait items put the first tile across the top and two tiles below', async function () {
+        const bubble = new FakeElement('div');
+        messages.renderAttachments(
+            [media('IMAGE', 0.8, 'image-1'), media('VIDEO', 1.5, 'video-2'), media('GIF', 1, 'gif-3')],
+            bubble,
+            () => {}
+        );
+        const grid = bubble.children[0].children[0];
+        assert.deepEqual(
+            grid.children.map((item) => [item.style.gridColumn, item.style.gridRow]),
+            [
+                ['1 / span 2', '1'],
+                ['1', '2'],
+                ['2', '2']
+            ]
+        );
+        assert.equal(grid.children.length, 3);
+        assert.deepEqual(
+            grid.children.map((item) => item.dataset.fileId),
+            ['image-1', 'video-2', 'gif-3']
         );
     });
 
@@ -205,6 +274,7 @@ async function main() {
         assert.equal(grid.children[1].children[0].poster, 'https://preview.test/video-2');
         const metadata = bubble.children.find((child) => child.className.includes('msg-img-overlay-meta'));
         assert.ok(bubble.className.includes('media-only'));
+        assert.ok(group.classList.contains('has-media-only'));
         assert.ok(metadata, 'time and status stay over a mixed media grid without a caption');
         grid.children[1].listeners.click();
         assert.deepEqual(clicks, [['video', 'https://files.test/video-2', 'video-2']]);
@@ -217,12 +287,16 @@ async function main() {
         const grid = bubble.children[0].children[0];
         assert.equal(grid.className, 'attach-media-grid layout-single');
         const portraitWidthLimit = (390 - 64) * 0.7;
-        assert.ok(parseFloat(grid.style.width) <= portraitWidthLimit);
-        assert.equal(grid.style.height, 'auto');
-        const [ratioWidth, ratioHeight] = grid.style.aspectRatio.split(' / ').map(Number);
-        assert.ok(Math.abs(ratioWidth / ratioHeight - 0.3) < 0.01);
-        assert.ok(ratioHeight >= 120);
-        assert.ok(ratioHeight <= portraitWidthLimit + 100);
+        const width = parseFloat(grid.style.width);
+        const height = parseFloat(grid.style.height);
+        assert.ok(Math.abs(width - portraitWidthLimit) < 0.01);
+        assert.equal(height, width + 100);
+        assert.ok(height >= 120);
+        assert.ok(height <= width + 100);
+        mobile.__testSetWidth(800);
+        mobile.__testResize();
+        assert.equal(parseFloat(grid.style.width), 280);
+        assert.equal(parseFloat(grid.style.height), 380);
     });
 
     console.log('Message media layout tests passed');

@@ -50,7 +50,12 @@
 
     function attachRuntimePreview(entry, upload, file) {
         var attachment = entry.localMessage.content.attachments[upload.index];
-        if (attachment && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === VIDEO_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE)) {
+        if (
+            attachment &&
+            (upload.uploadType === IMAGE_UPLOAD_TYPE ||
+                upload.uploadType === VIDEO_UPLOAD_TYPE ||
+                upload.uploadType === GIF_UPLOAD_TYPE)
+        ) {
             var previewUrl = URL.createObjectURL(file);
             entry.previewUrls.push(previewUrl);
             attachment.localPreviewUrl = previewUrl;
@@ -65,6 +70,16 @@
         return entry.uploads.some(function (upload) {
             return !isUploadComplete(upload) && !(entry.runtimeFiles && entry.runtimeFiles[upload.index]);
         });
+    }
+
+    function exceedsAttachmentLimit(entry) {
+        return entry.uploads && entry.uploads.length > MAX_ATTACHMENTS;
+    }
+
+    function warnAttachmentLimit(entry) {
+        if (!exceedsAttachmentLimit(entry)) return false;
+        deps.showToast(BF.i18n.t('attach.limitExceeded'), false);
+        return true;
     }
 
     // After a reload, picks up the bytes BF.pendingFiles kept for the send. Entries whose every unfinished
@@ -240,7 +255,10 @@
                     if (oldEl.isConnected) {
                         var oldRect = oldEl.getBoundingClientRect && oldEl.getBoundingClientRect();
                         var areaRect = messagesArea.getBoundingClientRect && messagesArea.getBoundingClientRect();
-                        var preserveAbove = oldRect && areaRect && oldRect.bottom <= areaRect.top &&
+                        var preserveAbove =
+                            oldRect &&
+                            areaRect &&
+                            oldRect.bottom <= areaRect.top &&
                             messagesArea.scrollHeight - messagesArea.scrollTop - messagesArea.clientHeight > 32;
                         var oldHeight = preserveAbove ? oldRect.height : 0;
                         BF.feed.replaceElement(oldEl, newEl);
@@ -362,7 +380,13 @@
                 var isImage = upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE;
                 var isVideo = upload.uploadType === VIDEO_UPLOAD_TYPE;
                 return {
-                    type: isImage ? (upload.uploadType === GIF_UPLOAD_TYPE ? 'GIF' : 'IMAGE') : isVideo ? 'VIDEO' : 'DOCUMENT',
+                    type: isImage
+                        ? upload.uploadType === GIF_UPLOAD_TYPE
+                            ? 'GIF'
+                            : 'IMAGE'
+                        : isVideo
+                          ? 'VIDEO'
+                          : 'DOCUMENT',
                     fileId: upload.resultFileId || '',
                     fileName: upload.name,
                     attachmentSize: upload.size,
@@ -379,7 +403,9 @@
                 sentAt: stored.createdAt || Date.now(),
                 type: GENERIC_MESSAGE_TYPE,
                 isPending: true,
-                pendingState: uploads.some(function (upload) { return !isUploadComplete(upload); })
+                pendingState: uploads.some(function (upload) {
+                    return !isUploadComplete(upload);
+                })
                     ? 'waiting-file'
                     : stored.state === 'failed' || stored.state === 'unknown'
                       ? stored.state
@@ -414,7 +440,7 @@
             })
         );
         pendingUploads.forEach(function (entry) {
-            if (hasUploadWithoutFile(entry)) loadStoredFiles(entry);
+            if (!exceedsAttachmentLimit(entry) && hasUploadWithoutFile(entry)) loadStoredFiles(entry);
         });
     }
 
@@ -485,15 +511,21 @@
                 resolve(size);
             }
             function onMetadata() {
-                finish(video.videoWidth > 0 && video.videoHeight > 0
-                    ? { width: video.videoWidth, height: video.videoHeight }
-                    : null);
+                finish(
+                    video.videoWidth > 0 && video.videoHeight > 0
+                        ? { width: video.videoWidth, height: video.videoHeight }
+                        : null
+                );
             }
-            function onError() { finish(null); }
+            function onError() {
+                finish(null);
+            }
             video.preload = 'metadata';
             video.addEventListener('loadedmetadata', onMetadata);
             video.addEventListener('error', onError);
-            timer = setTimeout(function () { finish(null); }, MEDIA_PROBE_TIMEOUT_MS);
+            timer = setTimeout(function () {
+                finish(null);
+            }, MEDIA_PROBE_TIMEOUT_MS);
             video.src = previewUrl;
             if (video.load) video.load();
         });
@@ -503,9 +535,10 @@
         return Promise.all(
             entry.localMessage.content.attachments.map(function (attachment, index) {
                 if (!attachment.localPreviewUrl || !files[index]) return null;
-                var probe = attachment.type === 'VIDEO'
-                    ? probeVideoSize(attachment.localPreviewUrl)
-                    : probeImageSize(files[index], attachment.localPreviewUrl);
+                var probe =
+                    attachment.type === 'VIDEO'
+                        ? probeVideoSize(attachment.localPreviewUrl)
+                        : probeImageSize(files[index], attachment.localPreviewUrl);
                 return probe.then(function (size) {
                     if (!size) return;
                     attachment.imageWidth = size.width;
@@ -535,13 +568,20 @@
         });
         var localAttachments = uploads.map(function (upload) {
             var file = files[upload.index];
-            var isImage = !asDocuments && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE);
+            var isImage =
+                !asDocuments && (upload.uploadType === IMAGE_UPLOAD_TYPE || upload.uploadType === GIF_UPLOAD_TYPE);
             var isVideo = !asDocuments && upload.uploadType === VIDEO_UPLOAD_TYPE;
             var isMedia = isImage || isVideo;
             var previewUrl = isMedia ? URL.createObjectURL(file) : '';
             if (previewUrl) previewUrls.push(previewUrl);
             return {
-                type: isImage ? (upload.uploadType === GIF_UPLOAD_TYPE ? 'GIF' : 'IMAGE') : isVideo ? 'VIDEO' : 'DOCUMENT',
+                type: isImage
+                    ? upload.uploadType === GIF_UPLOAD_TYPE
+                        ? 'GIF'
+                        : 'IMAGE'
+                    : isVideo
+                      ? 'VIDEO'
+                      : 'DOCUMENT',
                 fileId: '',
                 fileName: upload.name,
                 attachmentSize: upload.size,
@@ -697,6 +737,7 @@
     }
 
     function runPendingSend(entry, retry) {
+        if (warnAttachmentLimit(entry)) return Promise.resolve();
         sendBtn.disabled = true;
         return entry.uploads.length ? uploadPendingFiles(entry, retry) : dispatchPendingSend(entry);
     }
@@ -713,6 +754,7 @@
     function retryPendingSend(localId) {
         var entry = pendingUploads.get(localId);
         if (!entry || entry.settled || entry.retrying) return;
+        if (warnAttachmentLimit(entry)) return;
         if (entry.storedFilesLoad) {
             entry.retrying = true;
             entry.storedFilesLoad.then(function () {
@@ -884,8 +926,7 @@
             if (retryEntry && !retryEntry.settled) {
                 var incomplete = retryEntry.uploads.filter(function (upload) {
                     return (
-                    !isUploadComplete(upload) &&
-                        !(retryEntry.runtimeFiles && retryEntry.runtimeFiles[upload.index])
+                        !isUploadComplete(upload) && !(retryEntry.runtimeFiles && retryEntry.runtimeFiles[upload.index])
                     );
                 });
                 var matches =

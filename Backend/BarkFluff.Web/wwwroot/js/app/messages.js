@@ -9,6 +9,39 @@
     window.BF = window.BF || {};
 
     var u = function () { return BF.utils; };
+    var singleMediaResizeBound = false;
+
+    function singleMediaWidth(naturalWidth, ratio) {
+        var viewportWidth = window.innerWidth || 464;
+        var maxWidth = Math.min(400, Math.max(1, viewportWidth - 64));
+        var width = Math.min(naturalWidth > 0 ? naturalWidth : maxWidth, maxWidth);
+        if (ratio < 1) width = Math.min(width, maxWidth * 0.7);
+        return width;
+    }
+
+    function updateSingleMediaGridSize(grid) {
+        var ratio = Number(grid.dataset.mediaRatio) || 4 / 3;
+        var naturalWidth = Number(grid.dataset.mediaNaturalWidth) || 0;
+        var width = singleMediaWidth(naturalWidth, ratio);
+        grid.style.width = width + 'px';
+        var renderedWidth = grid.offsetWidth || (grid.getBoundingClientRect ? grid.getBoundingClientRect().width : 0);
+        if (renderedWidth > 0) width = Math.min(width, renderedWidth);
+        var height = Math.max(120, Math.min(width / ratio, width + 100));
+        grid.style.width = width + 'px';
+        grid.style.height = height + 'px';
+        grid.style.aspectRatio = width + ' / ' + height;
+    }
+
+    function bindSingleMediaResize() {
+        if (singleMediaResizeBound || !window.addEventListener) return;
+        singleMediaResizeBound = true;
+        window.addEventListener('resize', function () {
+            if (!document.querySelectorAll) return;
+            Array.prototype.forEach.call(document.querySelectorAll('.attach-media-grid.layout-single'), function (grid) {
+                updateSingleMediaGridSize(grid);
+            });
+        });
+    }
 
     function normalizeProgress(percent) {
         return Math.max(0, Math.min(100, Number(percent) || 0));
@@ -208,9 +241,9 @@
                 kind: widePair ? 'two-stack' : 'two-side',
                 ratios: ratios,
                 columns: widePair ? 1 : 2,
-                rowCount: 2,
+                rowCount: widePair ? 2 : 1,
                 height: widePair ? 300 : 200,
-                positions: [{ column: 1, row: 1 }, { column: widePair ? 1 : 2, row: 2 }]
+                positions: [{ column: 1, row: 1 }, { column: widePair ? 1 : 2, row: widePair ? 2 : 1 }]
             };
         }
         if (count === 3) {
@@ -223,7 +256,7 @@
                 height: 280,
                 positions: portraitFirst
                     ? [{ column: 1, row: 1, rowSpan: 2 }, { column: 2, row: 1 }, { column: 2, row: 2 }]
-                    : [{ column: 1, row: 1 }, { column: 2, row: 1 }, { column: 1, row: 2, columnSpan: 2 }]
+                    : [{ column: 1, row: 1, columnSpan: 2 }, { column: 1, row: 2 }, { column: 2, row: 2 }]
             };
         }
         var wideFirst = ratios[0] > 1.2;
@@ -312,20 +345,10 @@
         if (layout.kind === 'single') {
             var attachment = media[0];
             var ratio = layout.ratios[0];
-            var viewportWidth = window.innerWidth || 464;
-            var maxWidth = Math.min(400, Math.max(1, viewportWidth - 64));
-            var naturalWidth = Number(attachment.imageWidth) || 0;
-            var width = Math.min(naturalWidth > 0 ? naturalWidth : maxWidth, maxWidth);
-            if (ratio < 1) width = Math.min(width, maxWidth * 0.7);
-            var height = width / ratio;
-            var maxHeight = Math.max(120, width + 100);
-            if (height > maxHeight) {
-                height = maxHeight;
-                width = Math.min(width, height * ratio);
-            }
-            grid.style.width = width + 'px';
-            grid.style.height = 'auto';
-            grid.style.aspectRatio = width + ' / ' + Math.max(120, height);
+            grid.dataset.mediaRatio = ratio;
+            grid.dataset.mediaNaturalWidth = Number(attachment.imageWidth) || 0;
+            bindSingleMediaResize();
+            updateSingleMediaGridSize(grid);
             grid.appendChild(renderMediaTile(attachment, 0, onMediaClick));
         } else if (layout.kind === 'rows') {
             layout.rows.forEach(function (indices) {
@@ -351,6 +374,9 @@
             });
         }
         container.appendChild(grid);
+        if (layout.kind === 'single' && window.requestAnimationFrame) {
+            window.requestAnimationFrame(function () { updateSingleMediaGridSize(grid); });
+        }
     }
 
     // Картинка, которая ещё грузится, прячется и плавно появляется над фоном контейнера. Готовая картинка
@@ -646,6 +672,7 @@
                 + (mediaOnly ? ' media-only' : '')
                 + (videoWithText ? ' video-with-text' : '')
                 + (docsOnly ? ' docs-only' : '');
+            if (mediaOnly) group.classList.add('has-media-only');
 
             if (replyTo) renderReplyQuote(replyTo, bubble, opts && opts.onReplyClick);
             for (var fi = 0; fi < forwards.length; fi++) {
