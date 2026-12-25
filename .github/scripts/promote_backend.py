@@ -1,4 +1,4 @@
-"""Copy tested backend images nightly -> dev -> master without rebuilding them.
+"""Publish nightly OCI archives or copy tested backend images nightly -> dev -> master without rebuilding them.
 
 For every service the upstream `latest` image is copied by digest when it differs from the
 target `latest`. The copy is allowed only if the image was built from a commit contained in the
@@ -6,7 +6,6 @@ current branch and the service sources did not change after that commit; otherwi
 image does not match this branch and the service fails instead of shipping the wrong binary.
 """
 import base64
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -130,17 +129,26 @@ def compute_version(image, user, password):
         os.unlink(path)
 
 
-def copy_image(source, tags, attempts=6, delay=15):
-    command = ['docker', 'buildx', 'imagetools', 'create']
-    for tag in tags:
-        command += ['-t', tag]
+def transfer(*args, attempts=6, delay=15):
     for attempt in range(1, attempts + 1):
-        if subprocess.run([*command, source]).returncode == 0:
+        if subprocess.run(['regctl', 'image', *args]).returncode == 0:
             return
         if attempt < attempts:
             print(f'Попытка {attempt}/{attempts} не удалась, повтор через {delay} с...', file=sys.stderr)
             time.sleep(delay)
-    raise PromotionError(f'не удалось скопировать образ после {attempts} попыток')
+    raise PromotionError(f'не удалось отправить образ после {attempts} попыток')
+
+
+def publish(service, registry_host, directory):
+    archive = directory / (service['name'] + '.tar')
+    if not archive.is_file():
+        raise PromotionError(f'нет архива {archive.name}')
+    repository = f"{registry_host}/{service['image']}-nightly"
+    version = service['version']
+    tagged = f'{repository}:{version}'
+    transfer('import', tagged, str(archive))
+    transfer('copy', tagged, f'{repository}:latest')
+    return 'promoted', version
 
 
 def promote(service, registry, user, password):
@@ -153,50 +161,80 @@ def promote(service, registry, user, password):
         return 'unchanged', outputs['version']
     revision = registry.labels(source_repository, source_digest).get(REVISION_LABEL, '')
     check_revision(revision, service['sources'])
-    copy_image(source, tags)
+    for tag in tags:
+        transfer('copy', source, tag)
     return 'promoted', outputs['version']
 
 
+def versions():
+    services = json.loads(os.environ['BACKEND'])
+    for service in services:
+        if os.environ.get('MODE') == 'benchmark':
+            service['version'] = '0.0.0'
+        else:
+            service['version'] = compute_version(service['image'], os.environ['REGISTRY_USERNAME'],
+                                                 os.environ['REGISTRY_PASSWORD'])['version']
+    with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+        output.write('backend=' + json.dumps(services, separators=(',', ':')) + '\n')
+
+
 def main():
-    user, password = os.environ['REGISTRY_USERNAME'], os.environ['REGISTRY_PASSWORD']
+    benchmark = os.environ.get('MODE') == 'benchmark'
+    host = 'localhost:5000' if benchmark else REGISTRY
     results = Path(os.environ['RESULTS_DIR'])
     results.mkdir(parents=True, exist_ok=True)
-    registry = Registry(user, password)
-    for attempt in range(1, 7):
-        login = subprocess.run(['docker', 'login', REGISTRY, '-u', user, '--password-stdin'],
-                               input=password, text=True)
-        if login.returncode == 0:
-            break
-        if attempt == 6:
-            print('::error::Не удалось войти в реестр после 6 попыток')
-            (results / 'promote-login.txt').write_text('failure|🔁 Перенос образов|вход в реестр не удался\n',
-                                                       encoding='utf-8')
-            return 1
-        time.sleep(15)
+    # The registry sits behind a Cloudflare tunnel. Serialize layers as well as images.
+    subprocess.run(['regctl', 'registry', 'set', host, '--req-concurrent', '1', '--skip-check',
+                    *(['--tls', 'disabled'] if benchmark else [])], check=True)
+    user, password = os.environ.get('REGISTRY_USERNAME'), os.environ.get('REGISTRY_PASSWORD')
+    if not benchmark:
+        for attempt in range(1, 7):
+            login = subprocess.run(['regctl', 'registry', 'login', host, '-u', user, '--pass-stdin'],
+                                   input=password, text=True)
+            if login.returncode == 0:
+                break
+            if attempt == 6:
+                print('::error::Не удалось войти в реестр после 6 попыток')
+                return 1
+            time.sleep(15)
+    archives = os.environ.get('BACKEND')
+    if archives:
+        services = json.loads(archives)
+        directory = Path(os.environ['ARCHIVES_DIR'])
+    else:
+        if benchmark or os.environ['GITHUB_REF_NAME'] not in ('dev', 'master'):
+            raise PromotionError('не задан список образов')
+        services = SERVICES
+        registry = Registry(user, password)
     failed = False
     summary = []
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        # Submit all copies first, then report in catalog order.
-        jobs = [(service, pool.submit(promote, service, registry, user, password)) for service in SERVICES]
-        for service, future in jobs:
-            name = service['name']
-            try:
-                status, version = future.result()
-                line = f'{"⏭" if status == "unchanged" else "✅"} {name} {version}'
-                if status == 'promoted':
-                    (results / f'promote-{name}.txt').write_text(f'success|🐳 {name}|{version}\n', encoding='utf-8')
-            except (PromotionError, OSError, KeyError, ValueError) as error:
-                failed = True
-                line = f'❌ {name}: {error}'
-                print(f'::error title={name}::{error}')
-                (results / f'promote-{name}.txt').write_text(f'failure|🐳 {name}|{error}\n', encoding='utf-8')
-            print(line)
-            summary.append(line)
+    for service in services:
+        name = service['name']
+        print(f'::group::{name}')
+        try:
+            if archives:
+                status, version = publish(service, host, directory)
+            else:
+                status, version = promote(service, registry, user, password)
+            line = f'{"⏭" if status == "unchanged" else "✅"} {name} {version}'
+            if status == 'promoted':
+                (results / f'publish-{name}.txt').write_text(f'success|🐳 {name}|{version}\n', encoding='utf-8')
+        except (PromotionError, OSError, KeyError, ValueError) as error:
+            failed = True
+            line = f'❌ {name}: {error}'
+            print(f'::error title={name}::{error}')
+            (results / f'publish-{name}.txt').write_text(f'failure|🐳 {name}|{error}\n', encoding='utf-8')
+        print(line)
+        summary.append(line)
+        print('::endgroup::')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
-            output.write('\n'.join(['### Перенос образов', '', *[f'- {line}' for line in summary]]) + '\n')
+            output.write('\n'.join(['### Публикация образов', '', *[f'- {line}' for line in summary]]) + '\n')
     return 1 if failed else 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    if sys.argv[1:] == ['versions']:
+        versions()
+    else:
+        sys.exit(main())

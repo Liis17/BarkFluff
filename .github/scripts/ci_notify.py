@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ICONS = {'success': '✅', 'failure': '❌', 'cancelled': '⛔', 'skipped': '⏭'}
-BUILD_JOBS = {'backend': '🐳 Backend-образы', 'promote': '🔁 Перенос backend-образов', 'android': '📱 Android',
+BUILD_JOBS = {'versions': 'Версии образов', 'backend': '🐳 Backend-образы', 'publish': '📤 Публикация backend-образов', 'android': '📱 Android',
               'macos': '🍎 macOS', 'winui': '🪟 WinUI', 'builder': '🧰 Builder'}
 SUITES = (('guard', 'Ветка-источник'), ('backend', 'Backend тесты'), ('clients', 'Клиенты'),
           ('scripts', 'Скрипты CI'), ('frontend', 'Frontend'), ('builder', 'Builder'), ('status', 'Статус ноды'))

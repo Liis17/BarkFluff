@@ -14,7 +14,7 @@ LEGAL_DOCS = ('Backend/Barkfluff.WebServer/html/legal/TERMS_OF_SERVICE.*.md',
 # Image inputs outside the .csproj graph: SDK pin, Docker context and the Lognara agent layer.
 BACKEND_COMMON = ('global.json', '.dockerignore', 'Docker/Lognara/**')
 # Files that change how images are built or published, not what they contain.
-BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/push-docker-image.sh')
+BACKEND_TOOLING = ('.github/actions/docker-version/**', '.github/scripts/promote_backend.py')
 # MSBuild items whose Include is not a file path.
 NON_FILE_ITEMS = ('PackageReference', 'FrameworkReference', 'Using', 'InternalsVisibleTo', 'PackageVersion')
 
