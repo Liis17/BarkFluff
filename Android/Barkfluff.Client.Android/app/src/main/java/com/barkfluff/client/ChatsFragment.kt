@@ -575,7 +575,7 @@ class ChatsFragment : Fragment() {
     }
 
     private fun setupChatList() {
-        chatListActions = ChatListActions(requireContext(), childFragmentManager, viewLifecycleOwner, viewModel)
+        chatListActions = ChatListActions(requireContext(), childFragmentManager, viewLifecycleOwner, viewModel, ::onChatClicked)
         skeletonAdapter = ChatSkeletonAdapter()
         chatPagesAdapter = object : RecyclerView.Adapter<ChatPageHolder>() {
             init {
@@ -626,6 +626,7 @@ class ChatsFragment : Fragment() {
         onSecretAccept = viewModel::acceptSecretInvite,
         onSecretReject = viewModel::rejectSecretInvite,
         onSecretCancel = ::confirmCancelSecretInvite,
+        onChatPreview = { chat -> chatListActions.showPreview(chat) },
     ).apply {
         currentUserId = globalParam.userId
     }

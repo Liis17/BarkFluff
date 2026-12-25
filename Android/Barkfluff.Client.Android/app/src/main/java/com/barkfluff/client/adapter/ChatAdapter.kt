@@ -5,11 +5,14 @@ import com.barkfluff.client.utils.isSavedMessages
 import com.barkfluff.client.utils.showSavedMessagesAvatar
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -22,6 +25,7 @@ import com.barkfluff.client.databinding.ItemChatBinding
 import com.barkfluff.client.domain.model.ChatSummary
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.chatlist.canPreviewChat
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.utils.MarkdownRenderer
 import java.text.SimpleDateFormat
@@ -50,6 +54,8 @@ class ChatAdapter(
     private val onSecretAccept: (SecretChatListRow) -> Unit = {},
     private val onSecretReject: (SecretChatListRow) -> Unit = {},
     private val onSecretCancel: (SecretChatListRow) -> Unit = {},
+    /** Удержание аватара; null — предпросмотра нет, вся строка по удержанию вызывает [onChatLongClick]. */
+    private val onChatPreview: ((ChatSummary) -> Unit)? = null,
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
@@ -139,8 +145,46 @@ class ChatAdapter(
         private val binding: ItemChatBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        /** Палец лёг на аватар и ещё не отпущен. */
+        private var avatarPressed = false
+        private var previewActionId = View.NO_ID
+
+        init {
+            // Слушатель на самом аватаре забрал бы у строки тап и ripple, поэтому строка только запоминает касание.
+            binding.root.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> avatarPressed = isInsideAvatar(event)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> avatarPressed = false
+                }
+                false
+            }
+        }
+
+        private fun isInsideAvatar(event: MotionEvent): Boolean {
+            val bounds = Rect(0, 0, binding.avatarContainer.width, binding.avatarContainer.height)
+            binding.root.offsetDescendantRectToMyCoords(binding.avatarContainer, bounds)
+            return bounds.contains(event.x.toInt(), event.y.toInt())
+        }
+
+        /** Для TalkBack предпросмотр — отдельное действие строки: удержание у него открывает меню. */
+        private fun bindPreviewAction(chat: ChatSummary?) {
+            if (previewActionId != View.NO_ID) ViewCompat.removeAccessibilityAction(binding.root, previewActionId)
+            previewActionId = View.NO_ID
+            if (chat == null || onChatPreview == null || !canPreviewChat(chat)) {
+                avatarPressed = false
+                return
+            }
+            previewActionId = ViewCompat.addAccessibilityAction(
+                binding.root, binding.root.context.getString(R.string.chat_preview_action),
+            ) { _, _ ->
+                onChatPreview(chat)
+                true
+            }
+        }
+
         fun bind(item: ChatDisplayItem) {
             val secret = item.secret
+            bindPreviewAction(item.chatData.takeIf { secret == null })
             if (secret != null) {
                 bindSecret(item, secret)
                 return
@@ -273,7 +317,13 @@ class ChatAdapter(
                 onChatClick(chat)
             }
             binding.root.setOnLongClickListener {
-                onChatLongClick(chat)
+                if (avatarPressed && onChatPreview != null && canPreviewChat(chat)) {
+                    // Палец ещё на экране: без запрета его движение начало бы свайп, прокрутку или листание папок.
+                    binding.root.parent?.requestDisallowInterceptTouchEvent(true)
+                    onChatPreview(chat)
+                } else {
+                    onChatLongClick(chat)
+                }
                 true
             }
         }

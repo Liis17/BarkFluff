@@ -1686,6 +1686,9 @@
     <string name="chat_action_unarchive">Из архива</string>
     <string name="chat_action_delete">Удалить чат</string>
     <string name="chat_action_leave">Покинуть группу</string>
+    <string name="chat_preview_action">Предпросмотр</string>
+    <string name="chat_preview_open">Открыть чат</string>
+    <string name="chat_preview_empty">Нет сохранённых сообщений</string>
     <string name="chat_delete_title">Удалить чат?</string>
     <string name="chat_delete_message">Чат исчезнет из вашего списка.</string>
     <string name="chat_delete_for_both">Удалить также для %1$s</string>
