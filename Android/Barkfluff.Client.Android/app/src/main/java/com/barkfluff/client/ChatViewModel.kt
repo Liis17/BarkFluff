@@ -48,6 +48,8 @@ import com.barkfluff.client.history.MessageHistoryHub
 import com.barkfluff.client.history.MessageHistoryUnsupportedException
 import com.barkfluff.client.send.OutgoingMessageQueue
 import com.barkfluff.client.send.OutgoingMessageSnapshot
+import com.barkfluff.client.send.MediaDimensions
+import com.barkfluff.client.send.applyKnownOutgoingMediaDimensions
 import com.barkfluff.client.send.AttachmentSpec
 import com.barkfluff.client.send.SendJob
 import com.barkfluff.client.notifications.isPushPreview
@@ -497,6 +499,7 @@ class ChatViewModel @Inject constructor(
     private var observedOutgoingOperationIds = emptySet<String>()
     private val clearedDraftOperations = mutableSetOf<String>()
     private var latestOutgoingSnapshots: List<OutgoingMessageSnapshot> = emptyList()
+    private val rememberedOutgoingMediaDimensions = mutableMapOf<String, MediaDimensions>()
 
     // Закреплённые сообщения
     private val pinnedById = mutableMapOf<Long, Shared.PinnedMessageInfo>()
@@ -2088,6 +2091,13 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             outgoingMessageQueue.observeChat(chatId).collect { snapshots ->
                 latestOutgoingSnapshots = snapshots
+                snapshots.asSequence()
+                    .flatMap { it.attachments.asSequence() }
+                    .filter { !it.fileId.isNullOrBlank() && it.imageWidth > 0 && it.imageHeight > 0 }
+                    .forEach { attachment ->
+                        rememberedOutgoingMediaDimensions[attachment.fileId!!] =
+                            MediaDimensions(attachment.imageWidth, attachment.imageHeight)
+                    }
                 val active = snapshots.filter {
                     it.state != OutgoingMessageState.STAGING &&
                         it.state != OutgoingMessageState.CANCEL_REQUESTED &&
@@ -2099,7 +2109,14 @@ class ChatViewModel @Inject constructor(
                     .map { it.operationId }
                     .toSet()
                 val retainedIds = activeIds + sentIdsAwaitingEcho
-                val current = _uiState.value.items.toMutableList()
+                val current = _uiState.value.items.map { item ->
+                    if (item.attachments.isEmpty()) item else item.copy(
+                        attachments = applyKnownOutgoingMediaDimensions(
+                            item.attachments,
+                            rememberedOutgoingMediaDimensions,
+                        ),
+                    )
+                }.toMutableList()
                 current.removeAll { item ->
                     item.type == MessageType.MESSAGE && item.outgoingState != null &&
                         item.localId != null && item.localId in observedOutgoingOperationIds &&
@@ -2239,7 +2256,10 @@ class ChatViewModel @Inject constructor(
             senderUuid = msg.senderUuid,
             text = msg.content?.text ?: "",
             timestamp = msg.sentAt.seconds * 1000,
-            attachments = msg.content?.attachmentsList ?: emptyList(),
+            attachments = applyKnownOutgoingMediaDimensions(
+                msg.content?.attachmentsList ?: emptyList(),
+                rememberedOutgoingMediaDimensions,
+            ),
             readStatus = if (!isSystem && isLocalSender(msg.senderId, currentUserId)) {
                 if (msg.readByList.any { it != currentUserId }) ReadStatus.READ else ReadStatus.SENT
             } else {
@@ -2411,7 +2431,10 @@ class ChatViewModel @Inject constructor(
         val old = currentList[index]
         val updated = old.copy(
             text = msg.content?.text ?: "",
-            attachments = msg.content?.attachmentsList ?: emptyList(),
+            attachments = applyKnownOutgoingMediaDimensions(
+                msg.content?.attachmentsList ?: emptyList(),
+                rememberedOutgoingMediaDimensions,
+            ),
             isEdited = msg.isEdited
         )
         currentList[index] = updated

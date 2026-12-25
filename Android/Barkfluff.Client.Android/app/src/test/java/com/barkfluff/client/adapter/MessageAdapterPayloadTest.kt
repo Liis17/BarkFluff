@@ -5,6 +5,7 @@ import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +24,34 @@ class MessageAdapterPayloadTest {
         val diff = MessageAdapter.MessageDiffCallback()
 
         assertEquals(MessageAdapter.PAYLOAD_OUTGOING_PROGRESS, diff.getChangePayload(old, new))
+    }
+
+    @Test
+    fun `outgoing geometry changes require a full bind`() {
+        val old = optimistic()
+        val new = old.copy(
+            outgoingAttachments = listOf(old.outgoingAttachments.single().copy(imageWidth = 1080, imageHeight = 1920)),
+            uploadProgress = 10,
+        )
+
+        assertNull(MessageAdapter.MessageDiffCallback().getChangePayload(old, new))
+    }
+
+    @Test
+    fun `outgoing source and composition changes require a full bind`() {
+        val old = optimistic()
+        val sourceChanged = old.copy(
+            outgoingAttachments = listOf(old.outgoingAttachments.single().copy(previewPath = "/staged/new-preview.jpg")),
+            uploadProgress = 10,
+        )
+        val compositionChanged = old.copy(
+            outgoingAttachments = old.outgoingAttachments + old.outgoingAttachments.single().copy(index = 1),
+            uploadProgress = 10,
+        )
+
+        val diff = MessageAdapter.MessageDiffCallback()
+        assertNull(diff.getChangePayload(old, sourceChanged))
+        assertNull(diff.getChangePayload(old, compositionChanged))
     }
 
     @Test
