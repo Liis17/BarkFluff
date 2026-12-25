@@ -38,6 +38,7 @@ Parent: [[Clients/Android]]
 | di/AppModule.kt | Hilt wiring для transport, gateways, cache и фоновых сервисов |
 | ChatViewModel.kt, ChatStateModules.kt | State/effect/intent и reducers обычного чата |
 | chat | RegularChatSession, PrivateChatTimeline, PrivateHistoryPagination, MessageNavigator и timeline coordination |
+| chat/MessageTextSelection.kt, chat/MessageTextSelectionController.kt, view/MessageTextView.kt | Диапазон в блоке Markdown, восстановление при прокрутке, системное выделение и копирование |
 | adapter | MessageRowProjector, MessageAdapter, GroupMemberPickerAdapter, SelectedGroupMemberAdapter и UI lists |
 | cache | SQLCipher Room v15, статус peer и federation identity, UserBadgeRepository, exact read journal, `protected_chat_drafts`, migrations 6→7→8→9→10→11→12→13→14→15 (состояние чата в списке, `folderIconKey`, `muted` и `mutedUntil`), outbox records и выборочная очистка (ClearCacheOptions, clearHistoryCache/clearSecretHistory/clearOutgoingKeepReads, compact); история по чанкам: `RoomMessageHistoryStore`, `MessageHistoryCacheEntities` ([[Clients/Android-ChunkHistory]]) |
 | history (core) | Чистая логика истории по чанкам: типы, разбор страниц, движок, координатор, gRPC-адаптер `GrpcMessageHistoryRemote`, окно `HistoryWindow` и `ChatHistoryTimeline<T>`, вид слотов `HistorySlotKinds.kt` (обычный и приватный), прочтения `HistoryReadStates` (только обычный чат), превью ответов `HistoryReplyPreviews`, маршрутизация realtime `HistoryRealtimeRoute` |
