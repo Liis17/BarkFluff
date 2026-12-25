@@ -885,7 +885,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Проверка SDK из global.json
+        id: sdk
+        shell: pwsh
+        run: |
+          $version = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          $installed = dotnet --list-sdks | Where-Object { $_.StartsWith("$version ") }
+          if ($installed) { 'installed=true' >> $env:GITHUB_OUTPUT }
       - name: Настройка .NET SDK
+        if: steps.sdk.outputs.installed != 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
@@ -897,7 +905,15 @@ jobs:
           key: nuget-win-publish-${{ hashFiles('Windows/**/*.csproj', 'Shared/**/*.csproj', 'Tests/**/*.csproj', '**/*.props', 'global.json') }}
           restore-keys: nuget-win-publish-
 
+      - name: Кэш DLL Signal shim (x64)
+        id: shim
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: Windows/BarkFluff.SignalShim/target/x86_64-pc-windows-msvc/release/barkfluff_signal_shim.dll
+          key: signal-dll-x64-${{ hashFiles('Windows/BarkFluff.SignalShim/**', 'Shared/BarkFluff.Proto/BarkFluff.Proto.csproj') }}
+
       - name: Кэш Cargo для Signal shim
+        if: steps.shim.outputs.cache-hit != 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
@@ -907,6 +923,7 @@ jobs:
           key: ${{ runner.os }}-signal-x64-${{ hashFiles('Windows/BarkFluff.SignalShim/Cargo.lock', 'Windows/BarkFluff.SignalShim/rust-toolchain.toml') }}
 
       - name: Сборка Signal shim (x64)
+        if: steps.shim.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./Windows/BarkFluff.SignalShim/build.ps1
 
