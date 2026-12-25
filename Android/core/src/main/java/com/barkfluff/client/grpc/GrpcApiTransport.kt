@@ -1139,6 +1139,7 @@ open class GrpcApiTransport(context: Context) {
             val builder = MessagesApiOuterClass.SearchMessagesRequest.newBuilder()
                 .setQuery(query.text)
                 .setPageSize(query.pageSize)
+                .setChatId(query.chatId)
                 .setAttachmentPresence(when (query.attachmentPresence) {
                     SearchAttachmentPresence.Any -> MessagesApiOuterClass.MessageSearchAttachmentPresence.MESSAGE_SEARCH_ATTACHMENT_PRESENCE_ANY
                     SearchAttachmentPresence.With -> MessagesApiOuterClass.MessageSearchAttachmentPresence.MESSAGE_SEARCH_ATTACHMENT_PRESENCE_WITH
@@ -1156,19 +1157,7 @@ open class GrpcApiTransport(context: Context) {
                     .setSentAt(Timestamp.newBuilder().setSeconds(cursor.sentAtSeconds).setNanos(cursor.sentAtNanos)).build()
             }
             val response = client.searchMessages(builder.build())
-            Result.success(MessageSearchPage(
-                hits = response.hitsList.map { hit ->
-                    MessageSearchHit(
-                        hit.messageId, hit.chatId, hit.chatTitle, hit.isGroupChat, hit.chatPictureFileId, hit.otherUserId,
-                        MessageSearchAuthor(hit.author.userId, hit.author.userUuid, hit.author.displayName),
-                        hit.sentAt.seconds * 1000L + hit.sentAt.nanos / 1_000_000,
-                        hit.text, hit.attachmentTypesList.toSet(),
-                    )
-                },
-                nextCursor = if (response.hasNextCursor()) response.nextCursor.let {
-                    MessageSearchCursor(it.sentAt.seconds, it.sentAt.nanos, it.messageId)
-                } else null,
-            ))
+            response.toMessageSearchPage(query.chatId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
