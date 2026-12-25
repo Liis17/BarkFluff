@@ -13,9 +13,14 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.barkfluff.client.R
+import com.barkfluff.client.adapter.AttachmentLoader
+import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.domain.gateway.FileMediaGateway
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.calls.CallEventsService
 import com.barkfluff.client.voice.VoicePlaybackSpeed
 import com.google.common.util.concurrent.ListenableFuture
@@ -23,16 +28,19 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AudioTrack(
     val fileId: String,
@@ -43,7 +51,13 @@ data class AudioTrack(
     val isVoice: Boolean = true,
     val isGroupChat: Boolean = false,
     val otherUserId: Long = 0L,
-)
+    /** Строка чата, в которой стоит трек. У пересланного [messageId] указывает на оригинал. */
+    val rowId: Long = 0L,
+    /** Номер голосового внутри строки. */
+    val rowIndex: Int = 0,
+) {
+    val voiceKey: Any get() = Triple(rowId, rowIndex, fileId)
+}
 
 data class PlaybackState(
     val track: AudioTrack? = null,
@@ -60,6 +74,7 @@ class AudioPlayback @Inject constructor(
     @ApplicationContext private val context: Context,
     private val calls: CallEventsService,
     cache: ChatCacheRepository,
+    private val fileMedia: FileMediaGateway,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow(PlaybackState(speed = VoicePlaybackSpeed.read(context)))
@@ -69,6 +84,10 @@ class AudioPlayback @Inject constructor(
     private var progressJob: Job? = null
     private var playRequest = 0L
     private var selection: Pair<AudioTrack, File>? = null
+    private val queue = VoiceQueue()
+    private var preloadJob: Job? = null
+    /** Загрузчик привязан к медиасессии, в которой создан, поэтому у каждой очереди он свой. */
+    internal var queueLoader: () -> AttachmentLoader = { FileMediaAttachmentLoader(fileMedia) }
     private var recordingActive = false
     val playbackAllowed: Boolean get() = !recordingActive && calls.currentCall.value?.isTerminal != false
 
@@ -100,10 +119,21 @@ class AudioPlayback @Inject constructor(
         speedPreferences.registerOnSharedPreferenceChangeListener(speedListener)
         scope.launch { calls.currentCall.collect { if (it != null && !it.isTerminal) pause() } }
         scope.launch { cache.clearedEvents.collect { stop() } }
+        scope.launch {
+            cache.removedMessages.collect { if (it.scope == accountScope) onMessagesRemoved(it.chatId, it.messageIds) }
+        }
     }
 
-    fun play(track: AudioTrack, file: File) {
+    /** [voices] — все голосовые чата по порядку: после [track] сами включаются следующие за ним. */
+    fun play(track: AudioTrack, file: File, voices: List<AudioTrack> = emptyList()) {
         if (!playbackAllowed) return
+        preloadJob?.cancel()
+        queue.start(track, voices)
+        start(track, file)
+        preloadQueue()
+    }
+
+    private fun start(track: AudioTrack, file: File) {
         if (!file.isFile) {
             stop()
             mutableState.value = PlaybackState(track = track, speed = VoicePlaybackSpeed.read(context), hasError = true)
@@ -114,27 +144,131 @@ class AudioPlayback @Inject constructor(
         val request = ++playRequest
         withController { player ->
             if (request != playRequest) return@withController
-            val extras = Bundle().apply {
-                putString("chat_id", track.chatId)
-                putString("chat_title", track.chatTitle)
-                putString("sender_name", track.senderName)
-                putLong("message_id", track.messageId)
-                putBoolean("is_voice", track.isVoice)
-                putBoolean("is_group_chat", track.isGroupChat)
-                putLong("other_user_id", track.otherUserId)
-            }
-            val title = track.senderName.ifBlank {
-                context.getString(if (track.isVoice) R.string.voice_playback_title else R.string.attachment_file)
-            }
-            player.setMediaItem(MediaItem.Builder()
-                .setMediaId(track.fileId)
-                .setUri(Uri.fromFile(file))
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(track.chatTitle).setExtras(extras).build())
-                .build())
+            player.setMediaItem(mediaItem(track, file))
             applySpeed(player)
             player.prepare()
             player.play()
+            syncQueue(player)
         }
+    }
+
+    private fun mediaItem(track: AudioTrack, file: File): MediaItem {
+        val extras = Bundle().apply {
+            putString("chat_id", track.chatId)
+            putString("chat_title", track.chatTitle)
+            putString("sender_name", track.senderName)
+            putLong("message_id", track.messageId)
+            putBoolean("is_voice", track.isVoice)
+            putBoolean("is_group_chat", track.isGroupChat)
+            putLong("other_user_id", track.otherUserId)
+            putLong("row_id", track.rowId)
+            putInt("row_index", track.rowIndex)
+        }
+        val title = track.senderName.ifBlank {
+            context.getString(if (track.isVoice) R.string.voice_playback_title else R.string.attachment_file)
+        }
+        return MediaItem.Builder()
+            .setMediaId(track.fileId)
+            .setUri(Uri.fromFile(file))
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(track.chatTitle).setExtras(extras).build())
+            .build()
+    }
+
+    /** Список открытого чата изменился; [voices] вызывается, только если очередь принадлежит этому чату. */
+    fun updateQueue(chatId: String, voices: () -> List<AudioTrack>) {
+        if (queue.current?.chatId != chatId) return
+        queue.update(voices())
+        controller?.let(::syncQueue)
+        preloadQueue()
+    }
+
+    /** Файл удаляют из кеша: текущий трек останавливается, ожидающее голосовое пропускается. */
+    fun removeFile(fileId: String) {
+        if (state.value.track?.fileId == fileId) stop()
+        else if (queue.removeFile(fileId)) onQueueReduced()
+    }
+
+    /** [messageIds] == null означает, что скрыт весь чат. */
+    internal fun onMessagesRemoved(chatId: String, messageIds: Set<Long>?) {
+        val track = state.value.track ?: return
+        if (!track.chatId.equals(chatId, ignoreCase = true)) return
+        val rowId = if (track.rowId > 0L) track.rowId else track.messageId
+        if (messageIds == null || rowId in messageIds) stop()
+        else if (queue.removeRows(messageIds)) onQueueReduced()
+    }
+
+    private fun onQueueReduced() {
+        // Загрузка могла относиться к убранному голосовому: начинаем заново с актуальной очереди.
+        preloadJob?.cancel()
+        controller?.let(::syncQueue)
+        preloadQueue()
+    }
+
+    private fun preloadQueue() {
+        if (preloadJob?.isActive == true || queue.nextToLoad() == null) return
+        val loader = queueLoader()
+        val session = MediaSessionGate.capture(FileCache.currentScopeId())
+        preloadJob = scope.launch {
+            while (true) {
+                val next = queue.nextToLoad() ?: break
+                val file = loadQueued(loader, next.fileId)
+                // Сессия закрыта: очередь завершит stop() при смене аккаунта, голосовые не считаются недоступными.
+                if (session != null && !MediaSessionGate.isCurrent(session)) return@launch
+                if (file != null) queue.loaded(next, file) else queue.skip(next)
+                controller?.let(::syncQueue)
+            }
+        }
+    }
+
+    private suspend fun loadQueued(loader: AttachmentLoader, fileId: String): File? = withContext(Dispatchers.IO) {
+        try {
+            loader.cached(fileId) ?: loader.download(fileId)
+        } catch (_: CancellationException) {
+            // Кеш прерывает загрузку и сам, например при удалении файла. Это отказ, а не отмена очереди.
+            ensureActive()
+            null
+        }
+    }
+
+    /**
+     * Держит в плейлисте текущее голосовое и загруженные следующие. Они должны попасть туда до конца текущего:
+     * после STATE_ENDED сервис выходит из foreground, и продолжить из фона система может не дать.
+     */
+    private fun syncQueue(player: MediaController) {
+        val currentItem = player.currentMediaItem ?: return
+        if (queue.current == null || currentItem.toTrack().voiceKey != queue.current?.voiceKey) return
+        if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+        val ready = queue.ready()
+        val queued = (1 until player.mediaItemCount).map { player.getMediaItemAt(it).toTrack().voiceKey }
+        val kept = queued.zip(ready).takeWhile { (key, next) -> key == next.first.voiceKey }.size
+        if (kept < queued.size) player.removeMediaItems(kept + 1, player.mediaItemCount)
+        if (kept < ready.size) player.addMediaItems(ready.drop(kept).map { (track, file) -> mediaItem(track, file) })
+        continueQueue(player)
+    }
+
+    /** Продолжает очередь, если плеер остановился раньше, чем следующее голосовое попало в плейлист, или на битом файле. */
+    private fun continueQueue(player: MediaController) {
+        val ended = player.playbackState == Player.STATE_ENDED
+        if (ended && !queue.hasPending) {
+            // Очередь доиграла: голосовое, пришедшее позже, само не включится.
+            queue.clear()
+            return
+        }
+        // Ошибку голосового, которое выбрал сам пользователь, показываем, а не пропускаем.
+        val failed = player.playerError != null && (queue.hasAdvanced || player.currentPosition > 0L)
+        if (!ended && !failed) return
+        if (!player.playWhenReady || !playbackAllowed || !player.hasNextMediaItem()) return
+        player.seekToNextMediaItem()
+        if (failed) player.prepare()
+    }
+
+    private fun onPlayerEvents(player: MediaController) {
+        val track = player.currentMediaItem?.toTrack() ?: return
+        queue.advanceTo(track)?.let { file ->
+            selection = track to file
+            preloadQueue()
+        }
+        syncQueue(player)
     }
 
     fun pause() {
@@ -147,11 +281,19 @@ class AudioPlayback @Inject constructor(
         if (!playbackAllowed) return
         val player = controller
         if (player == null || player.currentMediaItem == null) {
-            selection?.let { (track, file) -> play(track, file) }
+            selection?.let { (track, file) -> start(track, file) }
             return
         }
         if (player.playerError != null) player.prepare()
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+        if (player.playbackState == Player.STATE_ENDED) {
+            if (queue.hasPending) {
+                // play() начал бы текущее голосовое заново, а очередь ждёт следующее.
+                player.playWhenReady = true
+                syncQueue(player)
+                return
+            }
+            player.seekTo(0L)
+        }
         applySpeed(player)
         player.play()
     }
@@ -189,6 +331,8 @@ class AudioPlayback @Inject constructor(
 
     fun stop() {
         selection = null
+        preloadJob?.cancel()
+        queue.clear()
         playRequest++
         controller?.run { stop(); clearMediaItems() }
         progressJob?.cancel()
@@ -204,6 +348,8 @@ class AudioPlayback @Inject constructor(
                 if (controller === disconnectedController) {
                     controller = null
                     connection = null
+                    preloadJob?.cancel()
+                    queue.clear()
                     progressJob?.cancel()
                     mutableState.value = PlaybackState(speed = VoicePlaybackSpeed.read(context))
                 }
@@ -215,6 +361,7 @@ class AudioPlayback @Inject constructor(
                     controller = player
                     player.addListener(object : Player.Listener {
                         override fun onEvents(player: Player, events: Player.Events) {
+                            controller?.let(::onPlayerEvents)
                             snapshot()
                             progressJob?.cancel()
                             if (player.isPlaying) progressJob = scope.launch {
@@ -239,21 +386,26 @@ class AudioPlayback @Inject constructor(
 
     private fun snapshot() {
         val player = controller ?: return
-        val item = player.currentMediaItem
-        val extras = item?.mediaMetadata?.extras
         mutableState.value = PlaybackState(
-            track = item?.let { AudioTrack(it.mediaId,
-                extras?.getString("chat_id").orEmpty(), extras?.getString("chat_title").orEmpty(),
-                extras?.getString("sender_name").orEmpty(), extras?.getLong("message_id") ?: 0L,
-                extras?.getBoolean("is_voice") ?: false,
-                extras?.getBoolean("is_group_chat") ?: false,
-                extras?.getLong("other_user_id") ?: 0L,
-            ) },
+            track = player.currentMediaItem?.toTrack(),
             isPlaying = player.isPlaying,
             positionMillis = player.currentPosition.coerceAtLeast(0L),
             durationMillis = player.duration.coerceAtLeast(0L),
             speed = VoicePlaybackSpeed.read(context),
             hasError = player.playerError != null,
+        )
+    }
+
+    private fun MediaItem.toTrack(): AudioTrack {
+        val extras = mediaMetadata.extras
+        return AudioTrack(mediaId,
+            extras?.getString("chat_id").orEmpty(), extras?.getString("chat_title").orEmpty(),
+            extras?.getString("sender_name").orEmpty(), extras?.getLong("message_id") ?: 0L,
+            extras?.getBoolean("is_voice") ?: false,
+            extras?.getBoolean("is_group_chat") ?: false,
+            extras?.getLong("other_user_id") ?: 0L,
+            extras?.getLong("row_id") ?: 0L,
+            extras?.getInt("row_index") ?: 0,
         )
     }
 }

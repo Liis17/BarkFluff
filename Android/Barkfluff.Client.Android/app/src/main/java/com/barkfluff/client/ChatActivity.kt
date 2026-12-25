@@ -977,6 +977,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        audioPlayback.updateQueue(chatId) { messageAdapter.voiceTracks(this@ChatActivity) }
                         pendingIncoming = decision.pendingIncoming(
                             messageAdapter.currentList, oldTail, currentUserId, pendingIncoming.keys,
                             state.timeline.scrollAnchorRevision != committedScrollAnchorRevision,
@@ -1839,6 +1840,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             isGroupChat = isGroupChat,
             attachmentLoader = attachmentLoader,
             autoDownloadViews = AttachmentAutoDownloadViews(attachmentLoader, this, autoDownloadSettings, autoDownloadNetwork),
+            queueVoices = true,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
             eventSink = object : MessageRowEventSink {

@@ -77,6 +77,8 @@ class MessageAdapter(
     private val eventSink: MessageRowEventSink? = null,
     private val autoDownloadViews: AttachmentAutoDownloadViews? = null,
     private val allowOfflineActions: Boolean = true,
+    /** После голосового включать следующие голосовые списка. */
+    private val queueVoices: Boolean = false,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     private val audioPlaybackController = AudioPlaybackController(playback)
@@ -92,9 +94,8 @@ class MessageAdapter(
 
     /** Удаляет аудио из кеша; [row] — видимая строка вложения, её сразу переводим в состояние «не скачано». */
     fun removeCachedAudio(fileId: String, isVoice: Boolean, row: View?) {
-        if (audioPlaybackController.isActiveFile(fileId)) audioPlaybackController.stop()
-        attachmentLoader.deleteCached(fileId)
         audioPlaybackController.remove(fileId)
+        attachmentLoader.deleteCached(fileId)
         val binding = row?.let(ItemAttachmentAudioBinding::bind) ?: return
         binding.downloadButton.visibility = View.VISIBLE
         binding.downloadButton.isEnabled = true
@@ -632,7 +633,7 @@ class MessageAdapter(
             bindRowClick(binding.root, binding.messageCard, binding.stickerContainer, bubbleClickListener)
 
             // Цитата reply (выше текста) и forward (ниже текста) — выбираем какую показать
-            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo, binding.root)
+            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo, binding.root, item.messageId)
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — он рендерится через quote)
             val displayedAttachments = item.attachments.filter {
@@ -888,6 +889,7 @@ class MessageAdapter(
                 item.attachments,
                 item.replyTo,
                 binding.root,
+                item.messageId,
             )
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — рендерится через quote)
@@ -1023,6 +1025,7 @@ class MessageAdapter(
         attachments: List<Shared.MessageAttachment>,
         replyTo: Shared.ReplyInfo?,
         messageRow: View,
+        rowId: Long,
     ) {
         if (replyTo != null) {
             renderReply(replyBinding, replyTo)
@@ -1048,7 +1051,7 @@ class MessageAdapter(
         val maxMediaWidthPx = (calcMediaWidthPx(messageRow) * 0.85f).toInt()
         for (data in forwarded) {
             val quote = ViewMessageQuoteBinding.inflate(inflater, forwardContainer, false)
-            renderForward(quote, data, maxMediaWidthPx)
+            renderForward(quote, data, maxMediaWidthPx, rowId)
             forwardContainer.addView(quote.root)
         }
         forwardContainer.visibility = View.VISIBLE
@@ -1107,6 +1110,7 @@ class MessageAdapter(
         quote: ViewMessageQuoteBinding,
         data: Shared.ForwardedMessageAttachment,
         maxMediaWidthPx: Int,
+        rowId: Long,
     ) {
         quote.quoteContainer.visibility = View.VISIBLE
         quote.replyView.visibility = View.GONE
@@ -1124,7 +1128,8 @@ class MessageAdapter(
                 nestedAtts,
                 maxMediaWidthPx,
                 isSentByMe = false,
-                sourceMessageId = data.originalMessageId
+                sourceMessageId = data.originalMessageId,
+                rowId = rowId,
             )
             quote.forwardAttachmentsContainer.visibility = View.VISIBLE
         } else {
@@ -1259,7 +1264,8 @@ class MessageAdapter(
         allowOfflineActions: Boolean = this.allowOfflineActions,
         mediaCorners: FloatArray = ZERO_CORNERS,
         roundMediaTop: Boolean = false,
-        roundMediaBottom: Boolean = false
+        roundMediaBottom: Boolean = false,
+        rowId: Long? = sourceMessageId,
     ) {
         container.removeAllViews()
 
@@ -1328,7 +1334,7 @@ class MessageAdapter(
 
         // Audio rows
         for (audio in audios) {
-            val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId)
+            val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId)
             wrapper.addView(audioView)
         }
 
@@ -1857,7 +1863,7 @@ class MessageAdapter(
 
     // ─── Audio Row ────────────────────────────────────────────────────────────
 
-    private fun inflateAudioRow(container: ViewGroup, attachment: Shared.MessageAttachment, isSentByMe: Boolean = false, sourceMessageId: Long? = null): View {
+    private fun inflateAudioRow(container: ViewGroup, attachment: Shared.MessageAttachment, isSentByMe: Boolean = false, sourceMessageId: Long? = null, rowId: Long? = null): View {
         val binding = ItemAttachmentAudioBinding.inflate(
             LayoutInflater.from(container.context), container, false
         )
@@ -2051,21 +2057,20 @@ class MessageAdapter(
             if (audioPlaybackController.isActiveFile(fileId)) {
                 if (audioPlaybackController.isPlaying()) audioPlaybackController.pause() else audioPlaybackController.resume()
             } else {
-                val source = currentList.firstOrNull { it.messageId == sourceMessageId }
-                val sender = if (isSentByMe) context.getString(R.string.voice_sender_you) else
-                    source?.let { item ->
-                        eventSink?.senderInfo(item.senderId)?.first?.takeIf(String::isNotBlank)
-                            ?: item.senderName?.takeIf(String::isNotBlank)
-                            ?: playbackChatTitle.takeIf { !isGroupChat && it.isNotBlank() }
-                            ?: context.getString(R.string.group_member_id, item.senderId)
-                    }.orEmpty()
-                audioPlaybackController.play(AudioTrack(fileId, playbackChatId, playbackChatTitle,
-                    sender, sourceMessageId ?: 0L, isVoice, isGroupChat, playbackOtherUserId), file)
+                val voices = if (queueVoices && isVoice) voiceTracks(context) else emptyList()
+                val track = voices.firstOrNull { it.rowId == rowId && it.fileId == fileId }
+                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId ?: 0L)
+                audioPlaybackController.play(track, file, voices)
             }
         }
         viewOperations.launch(binding.playPauseButton) {
             playback.state.collect { state ->
                 val active = state.track?.fileId == fileId
+                // Очередь могла загрузить файл сама: строка о нём ещё не знает.
+                if (active && !binding.playPauseButton.isEnabled) attachmentLoader.cached(fileId)?.let { file ->
+                    updateUiForCached(audioRenderer.duration(file))
+                    loadVoiceWaveform(fileId, file, binding)
+                }
                 updateAudioPlaybackUI(binding, active && state.isPlaying)
                 if (active && state.durationMillis > 0L) {
                     val progress = (state.positionMillis.toFloat() / state.durationMillis).coerceIn(0f, 1f)
@@ -2116,6 +2121,44 @@ class MessageAdapter(
 
         return binding.root
     }
+
+    /** Все голосовые списка в порядке показа: внутри строки сначала её вложения, затем пересланные сообщения. */
+    fun voiceTracks(context: Context): List<AudioTrack> = currentList
+        .filter { it.type == MessageType.MESSAGE && it.messageId > 0L && it.outgoingState == null }
+        .flatMap { item ->
+            val own = item.attachments.filter { it.type == Shared.MessageAttachmentType.VOICE }
+                .map { audioTrack(context, it.fileId, true, item.isOwnMessage(currentUserId), item.messageId, item.messageId) }
+            val forwarded = item.attachments
+                .filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
+                .map { it.forwardedMessage }
+                .sortedBy { it.order }
+                .flatMap { data ->
+                    data.attachmentsList.filter { it.type == Shared.MessageAttachmentType.VOICE }
+                        .map { audioTrack(context, it.fileId, true, false, data.originalMessageId, item.messageId) }
+                }
+            (own + forwarded).mapIndexed { index, track -> track.copy(rowIndex = index) }
+        }
+
+    private fun audioTrack(
+        context: Context,
+        fileId: String,
+        isVoice: Boolean,
+        isSentByMe: Boolean,
+        sourceMessageId: Long?,
+        rowId: Long,
+    ): AudioTrack {
+        val source = currentList.firstOrNull { it.messageId == sourceMessageId }
+        val sender = if (isSentByMe) context.getString(R.string.voice_sender_you) else
+            source?.let { item ->
+                eventSink?.senderInfo(item.senderId)?.first?.takeIf(String::isNotBlank)
+                    ?: item.senderName?.takeIf(String::isNotBlank)
+                    ?: playbackChatTitle.takeIf { !isGroupChat && it.isNotBlank() }
+                    ?: context.getString(R.string.group_member_id, item.senderId)
+            }.orEmpty()
+        return AudioTrack(fileId, playbackChatId, playbackChatTitle,
+            sender, sourceMessageId ?: 0L, isVoice, isGroupChat, playbackOtherUserId, rowId)
+    }
+
     private fun loadVoiceWaveform(
         fileId: String,
         file: File,

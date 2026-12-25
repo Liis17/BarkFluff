@@ -68,6 +68,9 @@ data class CacheScope(val id: String) {
     }
 }
 
+/** Удалённые сообщения чата; [messageIds] == null означает, что скрыт весь чат. */
+data class RemovedMessages(val scope: CacheScope, val chatId: String, val messageIds: Set<Long>?)
+
 data class MessageSearchMutation(val scope: CacheScope, val revision: Long)
 
 data class CachedChatDisplay(
@@ -1184,6 +1187,13 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     private val _clearedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val clearedEvents = _clearedEvents.asSharedFlow()
 
+    private val _removedMessages = MutableSharedFlow<RemovedMessages>(extraBufferCapacity = 64)
+    /** Подтверждённые удаления сообщений и скрытия чатов, в том числе найденные при синхронизации. */
+    val removedMessages = _removedMessages.asSharedFlow()
+
+    suspend fun notifyMessagesRemoved(scope: CacheScope, chatId: String, messageIds: Set<Long>?) =
+        _removedMessages.emit(RemovedMessages(scope, chatId, messageIds))
+
     /** Постоянная история по чанкам для аккаунта [scope]; записи внутри Room разделены по scope. */
     fun messageHistoryStore(scope: CacheScope): MessageHistoryStore =
         RoomMessageHistoryStore(scope.id) { database() }
@@ -1528,6 +1538,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         protectedDraftMutex.withLock {
             withContext(NonCancellable + Dispatchers.IO) {
                 if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+                notifyMessagesRemoved(scope, chatId, messageIds = null)
                 val db = database()
                 val invalidatedKeys = db.withTransaction {
                     if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction emptySet()
@@ -2520,6 +2531,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     suspend fun markChatSearchHidden(scope: CacheScope, chatId: String) = withContext(Dispatchers.IO) {
         if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+        notifyMessagesRemoved(scope, chatId, messageIds = null)
         val db = database()
         db.withTransaction {
             if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
@@ -2776,6 +2788,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     suspend fun deleteMessage(scope: CacheScope, chatId: String, messageId: Long) =
         withContext(Dispatchers.IO) {
             if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext
+            notifyMessagesRemoved(scope, chatId, setOf(messageId))
             val db = database()
             db.withTransaction {
                 if (CacheScope.from(GlobalParam(appContext)) != scope) return@withTransaction
