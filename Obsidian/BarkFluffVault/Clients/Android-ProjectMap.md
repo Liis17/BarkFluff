@@ -52,7 +52,7 @@ ComposerAttachmentStore сохраняет preview-файлы и metadata. ChatD
 
 Для ограниченного peer ChatDisplayResolver и Room сохраняют статус аккаунта; UI показывает локализованное имя и заглушку аватара. В direct-чате отключены отправка, вложения, голосовые и звонок, история остаётся доступной. UserUnavailable считается постоянной ошибкой outbox.
 
-Основные исходники: app/ChatActivity.kt, app/ChatViewModel.kt, app/ChatStateModules.kt, app/OutgoingMessagesActivity.kt, app/chat/RegularChatSession.kt, app/adapter/MessageRowProjector.kt, app/adapter/MessageAdapter.kt, app/drafts/ChatDraftRepository.kt, app/drafts/ComposerAttachmentStore.kt, app/send/OutgoingMessageQueue.kt, app/send/OutgoingMessagesAdapter.kt, app/send/OutgoingMessageWorker.kt, app/cache/ChatCacheRepository.kt.
+Основные исходники: app/ChatActivity.kt, app/ChatViewModel.kt, app/ChatStateModules.kt, app/OutgoingMessagesActivity.kt, app/chat/RegularChatSession.kt, app/adapter/MessageRowProjector.kt, app/adapter/MessageAdapter.kt, app/MediaViewerActivity.kt, app/viewer/MediaGallery.kt, app/viewer/MediaPagerAdapter.kt, app/viewer/GalleryFileSource.kt, app/drafts/ChatDraftRepository.kt, app/drafts/ComposerAttachmentStore.kt, app/send/OutgoingMessageQueue.kt, app/send/OutgoingMessagesAdapter.kt, app/send/OutgoingMessageWorker.kt, app/cache/ChatCacheRepository.kt.
 
 ### Список чатов, папки и архив
 
