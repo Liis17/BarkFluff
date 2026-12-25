@@ -31,7 +31,8 @@ class MessageTextView @JvmOverloads constructor(
     private var restore: ((Boolean) -> Unit)? = null
     private var starting = false
     private val checkSelection = Runnable {
-        if (isAttachedToWindow && !starting && !hasSelection()) stopSelection()
+        val state = session ?: return@Runnable
+        if (!starting && !state.survivesViewChange(isAttachedToWindow, hasSelection())) stopSelection()
     }
 
     internal fun content(): String {

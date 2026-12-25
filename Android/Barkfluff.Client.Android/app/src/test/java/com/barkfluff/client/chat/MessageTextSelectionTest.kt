@@ -1,6 +1,7 @@
 package com.barkfluff.client.chat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,6 +34,23 @@ class MessageTextSelectionTest {
         assertEquals(0..4, clampedTextRange(-1, 7, 5))
         assertTrue(clampedTextRange(5, 7, 5).isEmpty())
         assertTrue(clampedTextRange(0, 2, 0).isEmpty())
+    }
+
+    @Test
+    fun onlyAnAttachedCollapsedSelectionEndsTheSession() {
+        val state = MessageTextSelectionState(1, "текст", 0, "текст", 1)
+        assertTrue(state.survivesViewChange(attached = false, hasSelection = false))
+        assertTrue(state.survivesViewChange(attached = false, hasSelection = true))
+        assertTrue(state.survivesViewChange(attached = true, hasSelection = true))
+        assertFalse(state.survivesViewChange(attached = true, hasSelection = false))
+    }
+
+    @Test
+    fun deletionOrSourceEditInvalidatesEvenTheSameRenderedText() {
+        val state = MessageTextSelectionState(1, "**текст**", 0, "текст", 1)
+        assertTrue(state.matchesMessage("**текст**"))
+        assertFalse(state.matchesMessage("текст"))
+        assertFalse(state.matchesMessage(null))
     }
 
     @Test

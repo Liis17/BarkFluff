@@ -1,10 +1,16 @@
 package com.barkfluff.client.chat
 
+import android.app.Dialog
+import android.graphics.Point
 import android.os.SystemClock
+import android.text.Selection
+import android.text.Spannable
+import android.text.Spanned
+import android.text.style.URLSpan
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.core.view.descendants
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,7 +19,11 @@ import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.R
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.MessageRowEventSink
+import com.barkfluff.client.view.MessageTextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,41 +32,238 @@ class MessageTextSelectionInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var recycler: RecyclerView
     private lateinit var adapter: MessageAdapter
+    private lateinit var host: ActivityScenario<MessageScrollHostActivity>
+    private val controller = MessageTextSelectionController()
     private var clicks = 0
 
     @Test
     fun plainTextBesideLinkOpensRowMenu() = withMessages {
-        tap(textView(), 2)
+        tap(0, 2)
         idle()
         assertEquals(1, clicks)
     }
 
-    private fun withMessages(test: () -> Unit) {
+    @Test
+    fun selectionBlocksLinksAndRestoresTouchAndFocusFlags() = withMessages {
+        lateinit var movement: android.text.method.MovementMethod
+        var focus = 0
+        var links = 0
+        main {
+            val view = textView()
+            movement = checkNotNull(view.movementMethod)
+            focus = view.focusable
+            val text = view.text as Spannable
+            val original = text.getSpans(0, text.length, URLSpan::class.java).single()
+            text.setSpan(object : URLSpan(original.url) {
+                override fun onClick(widget: View) { links++ }
+            }, text.getSpanStart(original), text.getSpanEnd(original), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.removeSpan(original)
+        }
+        select(2)
+        assertEquals("Привет", controller.current()?.text)
+        tap(0, 9)
+        await { !controller.isActive }
+        main {
+            val view = textView()
+            assertFalse(view.isTextSelectable)
+            assertFalse(view.isClickable)
+            assertFalse(view.isLongClickable)
+            assertFalse(view.isFocusableInTouchMode)
+            assertEquals(focus, view.focusable)
+            assertSame(movement, view.movementMethod)
+            assertEquals(0, links)
+        }
+        tap(0, 9)
+        assertEquals(1, links)
+        tap(0, 2)
+        idle()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun outsideTapConsumesRowClickAndBackRestoresNormalMode() = withMessages {
+        select(1)
+        tap(1, 2)
+        idle()
+        assertFalse(controller.isActive)
+        assertEquals(0, clicks)
+        select(1)
+        main { (recycler.context as MessageScrollHostActivity).onBackPressedDispatcher.onBackPressed() }
+        assertFalse(controller.isActive)
+        assertFalse(textView().isTextSelectable)
+    }
+
+    @Test
+    fun selectAllClampsTimeAndCopiesOnlySemanticStyles() = withMessages(
+        "**Жирный** *курсив* ~~нет~~\n`код` [сайт](https://example.org)",
+    ) {
+        main { adapter.searchQuery = "код" }
+        idle()
+        select(null)
+        main {
+            val view = textView()
+            val plain = "Жирный курсив нет\nкод сайт"
+            assertTrue(view.length() > plain.length)
+            Selection.setSelection(view.text as Spannable, 0, view.length())
+            assertEquals(plain.length, view.selectionEnd)
+            // Проверяем тот же ClipData, не меняя системный буфер обмена устройства.
+            val item = view.selectionClip().getItemAt(0)
+            assertEquals(plain, item.text.toString())
+            val html = checkNotNull(item.htmlText)
+            for (tag in listOf("<b>", "<i>", "line-through", "<tt>", "href=\"https://example.org\"", "<br>")) {
+                assertTrue(html, html.contains(tag))
+            }
+            assertFalse(html.contains("color"))
+            assertFalse(html.contains("font-size"))
+            assertFalse(html.contains("65532"))
+            Selection.setSelection(view.text as Spannable, 0, 6)
+            assertEquals("Жирный", view.selectionClip().getItemAt(0).text.toString())
+        }
+    }
+
+    @Test
+    fun restoresRangeAfterSearchPayloadFullBindAndWindowFocusLoss() = withMessages {
+        select(2)
+        main {
+            Selection.setSelection(textView().text as Spannable, 1, 5)
+            adapter.searchQuery = "Прив"
+        }
+        awaitRange(1, 5)
+        main { adapter.notifyItemChanged(0) }
+        awaitRange(1, 5)
+        lateinit var dialog: Dialog
+        main { dialog = Dialog(recycler.context).apply { show() } }
+        await { !recycler.hasWindowFocus() }
+        main { dialog.dismiss() }
+        await { recycler.hasWindowFocus() }
+        awaitRange(1, 5)
+        assertEquals("риве", controller.current()?.text)
+    }
+
+    @Test
+    fun cachedHolderRestoresWithoutRebindingAndRecycledHolderIsInert() = withMessages {
+        main { recycler.setItemViewCacheSize(100) }
+        val original = textView()
+        select(1)
+        main {
+            Selection.setSelection(original.text as Spannable, 2, 5)
+            recycler.scrollToPosition(80)
+        }
+        await { !original.isAttachedToWindow }
+        assertFalse(original.isTextSelectable)
+        assertEquals("иве", controller.current()?.text)
+        main { recycler.scrollToPosition(0) }
+        awaitRange(2, 5)
+        assertSame(original, textView())
+        main {
+            recycler.setItemViewCacheSize(0)
+            recycler.scrollToPosition(90)
+        }
+        await { recycler.findViewHolderForAdapterPosition(0) == null }
+        main {
+            for (i in 0 until recycler.childCount) {
+                assertFalse(recycler.getChildAt(i).findViewById<MessageTextView>(R.id.messageTextView).isTextSelectable)
+            }
+            recycler.scrollToPosition(0)
+        }
+        awaitRange(2, 5)
+    }
+
+    @Test
+    fun tableCellIsOneBlockAndAnEditCancelsSelection() = withMessages(
+        "| Один | Два |\n| --- | --- |\n| Три | Четыре |",
+    ) {
+        main {
+            val row = recycler.findViewHolderForAdapterPosition(0)!!.itemView
+            val cell = (row as android.view.ViewGroup).descendants.filterIsInstance<MessageTextView>()
+                .first { it.text.toString() == "Четыре" }
+            val target = checkNotNull(controller.target(row, adapter.currentList.first(), point(cell, 1)))
+            controller.start(target, row)
+        }
+        await { controller.current()?.text == "Четыре" }
+        main {
+            assertEquals(3, controller.current()?.blockIndex)
+            controller.onMessagesChanged(listOf(adapter.currentList.first().copy(text = "Другой текст")))
+            assertFalse(controller.isActive)
+        }
+    }
+
+    @Test
+    fun selectingLongBlockKeepsViewport() = withMessages("строка\n".repeat(150)) {
+        main { recycler.scrollBy(0, recycler.height) }
+        val top = recycler.getChildAt(0).top
+        assertTrue(top < 0)
+        select(null)
+        idle()
+        assertEquals(top, recycler.getChildAt(0).top)
+    }
+
+    private fun select(offset: Int?) {
+        main {
+            val row = recycler.findViewHolderForAdapterPosition(0)!!.itemView
+            val target = checkNotNull(controller.target(row, adapter.currentList.first(), offset?.let { point(textView(), it) }))
+            controller.start(target, row)
+        }
+        await { textView().hasSelection() }
+    }
+
+    private fun awaitRange(start: Int, end: Int) {
+        idle()
+        await {
+            val view = recycler.findViewHolderForAdapterPosition(0)?.itemView
+                ?.findViewById<MessageTextView>(R.id.messageTextView)
+            view?.selectionStart == start && view.selectionEnd == end
+        }
+    }
+
+    private fun main(block: () -> Unit) { host.onActivity { block() } }
+
+    private fun await(condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        do {
+            idle()
+            var ready = false
+            main { ready = condition() }
+            if (ready) return
+            SystemClock.sleep(16)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Условие не выполнено, выделение ${controller.current()}")
+    }
+
+    private fun withMessages(first: String = "Привет [сайт](https://example.org)", test: () -> Unit) {
         ActivityScenario.launch(MessageScrollHostActivity::class.java).use { scenario ->
+            host = scenario
             scenario.onActivity { activity ->
                 adapter = MessageAdapter(
                     playback = (activity.application as BarkFluffApplication).audioPlayback,
                     currentUserId = 7L,
                     isGroupChat = false,
                     eventSink = object : MessageRowEventSink {
+                        override fun onMessageTextAttached(item: MessageItem, row: View) {
+                            controller.onRowAttached(item, row)
+                        }
+
                         override fun onMessageActionRequested(bubble: View, item: MessageItem) {
                             clicks++
                         }
                     },
                 )
                 recycler = RecyclerView(activity).apply {
-                    layoutManager = LinearLayoutManager(activity)
+                    layoutManager = MessageLayoutManager(activity)
+                    itemAnimator = null
+                    addOnItemTouchListener(controller)
                     adapter = this@MessageTextSelectionInstrumentedTest.adapter
                 }
+                activity.onBackPressedDispatcher.addCallback(activity, controller.backCallback)
                 activity.hostContent.addView(recycler)
                 adapter.submitList((1L..100L).map { id ->
                     MessageItem(
                         messageId = id, senderId = 3L, timestamp = id, attachments = emptyList(),
-                        text = "Привет [сайт](https://example.org)",
+                        text = if (id == 1L) first else "Сообщение $id",
                     )
                 })
             }
-            idle()
+            await { recycler.hasWindowFocus() && recycler.findViewHolderForAdapterPosition(0)?.itemView?.isLaidOut == true }
             test()
         }
     }
@@ -64,16 +271,23 @@ class MessageTextSelectionInstrumentedTest {
     private fun idle() = instrumentation.waitForIdleSync()
 
     private fun textView(position: Int = 0) = recycler.findViewHolderForAdapterPosition(position)!!
-        .itemView.findViewById<TextView>(R.id.messageTextView)
+        .itemView.findViewById<MessageTextView>(R.id.messageTextView)
 
-    private fun tap(view: TextView, offset: Int) = instrumentation.runOnMainSync {
-        val origin = IntArray(2).also(recycler::getLocationOnScreen)
+    private fun point(view: TextView, offset: Int): Point {
         val location = IntArray(2).also(view::getLocationOnScreen)
-        val x = location[0] - origin[0] + view.totalPaddingLeft + view.layout.getPrimaryHorizontal(offset)
-        val y = location[1] - origin[1] + view.totalPaddingTop + view.layout.getLineBottom(0) / 2f
+        val x = location[0] + view.totalPaddingLeft + view.layout.getPrimaryHorizontal(offset)
+        val y = location[1] + view.totalPaddingTop + view.layout.getLineBottom(0) / 2f
+        return Point(x.toInt(), y.toInt())
+    }
+
+    private fun tap(position: Int, offset: Int) = main {
+        val view = textView(position)
+        val origin = IntArray(2).also(recycler::getLocationOnScreen)
+        val point = point(view, offset)
         val now = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(now, now, action, x, y, 0)
+            val event = MotionEvent.obtain(now, now, action, point.x.toFloat(), point.y.toFloat(), 0)
+            event.offsetLocation(-origin[0].toFloat(), -origin[1].toFloat())
             recycler.dispatchTouchEvent(event)
             event.recycle()
         }

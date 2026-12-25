@@ -38,6 +38,11 @@ internal class MessageTextSelectionState(
     var range = initialTextRange(block, offset)
         private set
 
+    // Решение принимаем после завершения события: при detach схлопывание временно.
+    fun survivesViewChange(attached: Boolean, hasSelection: Boolean) = !attached || hasSelection
+
+    fun matchesMessage(currentText: String?) = source == currentText
+
     fun update(start: Int, end: Int) {
         val next = clampedTextRange(start, end, block.length)
         if (!next.isEmpty()) range = next

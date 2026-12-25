@@ -45,12 +45,13 @@ internal class MessageTextSelectionController : RecyclerView.SimpleOnItemTouchLi
     fun onRowAttached(item: MessageItem, row: View) {
         val selected = state ?: return
         if (item.messageId != selected.messageId || !row.isAttachedToWindow) return
-        if (selected.source != item.text) clear() else attach(row, selected)
+        if (!selected.matchesMessage(item.text)) clear() else attach(row, selected)
     }
 
     fun onMessagesChanged(items: List<MessageItem>) {
         val selected = state ?: return
-        if (items.none { it.messageId == selected.messageId && it.text == selected.source }) clear()
+        val source = items.firstOrNull { it.messageId == selected.messageId }?.text
+        if (!selected.matchesMessage(source)) clear()
     }
 
     private fun attach(row: View, selected: MessageTextSelectionState) {
