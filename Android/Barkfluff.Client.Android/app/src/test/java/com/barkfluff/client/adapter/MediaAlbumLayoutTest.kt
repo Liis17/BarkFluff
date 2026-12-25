@@ -168,6 +168,33 @@ class MediaAlbumLayoutTest {
     }
 
     @Test
+    fun `three narrow portrait side layout is height bounded`() {
+        val plan = layout(List(3) { MediaAspect(1, 20) })
+
+        assertSideLayout(plan)
+        assertTrue(plan.cells.filter { it.index > 0 }.all { it.height >= 56 })
+    }
+
+    @Test
+    fun `four narrow portrait side layout is height bounded`() {
+        val plan = layout(List(4) { MediaAspect(1, 20) })
+
+        assertSideLayout(plan)
+        assertTrue(plan.cells.filter { it.index > 0 }.all { it.height >= 56 })
+    }
+
+    @Test
+    fun `mixed side layouts preserve minimum right tile height when space allows`() {
+        val three = layout(listOf(MediaAspect(1, 20), MediaAspect(2, 1), MediaAspect(2, 1)))
+        val four = layout(listOf(MediaAspect(1, 20), MediaAspect(2, 1), MediaAspect(2, 1), MediaAspect(2, 1)))
+
+        assertSideLayout(three)
+        assertSideLayout(four)
+        assertTrue(three.cells.filter { it.index > 0 }.all { it.height >= 56 })
+        assertTrue(four.cells.filter { it.index > 0 }.all { it.height >= 56 })
+    }
+
+    @Test
     fun `zero and extreme dimensions use finite rectangles`() {
         val plan = layout(
             listOf(
@@ -229,5 +256,12 @@ class MediaAlbumLayoutTest {
                 assertTrue("cells ${first.index} and ${second.index} intersect", !intersects)
             }
         }
+    }
+
+    private fun assertSideLayout(plan: MediaAlbumPlan) {
+        assertTrue(plan.height <= plan.width * 3 / 2 + 1)
+        assertEquals(plan.height, plan.cells.single { it.index == 0 }.height)
+        assertEquals(plan.height, plan.cells.filter { it.index > 0 }.maxOf { it.bottom })
+        assertValid(plan, 317)
     }
 }

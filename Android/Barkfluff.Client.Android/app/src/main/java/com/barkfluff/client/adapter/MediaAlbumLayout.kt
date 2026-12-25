@@ -106,9 +106,11 @@ internal object MediaAlbumLayout {
             val leftHeight = leftWidth / ratios[0]
             val rightNatural = listOf(rightWidth / ratios[1], rightWidth / ratios[2])
             val rightHeight = rightNatural.sum() + rowGap
-            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt().coerceAtLeast(rowGap + 2)
+            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt()
+                .coerceAtMost(sideLayoutHeightLimit(width, rowGap, 2))
+                .coerceAtLeast(rowGap + 2)
             val rightAvailableHeight = (totalHeight - rowGap).coerceAtLeast(2)
-            val rightHeights = splitHeights(rightAvailableHeight, rightNatural)
+            val rightHeights = splitHeights(rightAvailableHeight, rightNatural, minTile)
             listOf(
                 MediaCellRect(0, 0, 0, leftWidth, totalHeight),
                 MediaCellRect(1, leftWidth + rowGap, 0, rightWidth, rightHeights[0]),
@@ -141,8 +143,10 @@ internal object MediaAlbumLayout {
             val leftHeight = leftWidth / ratios[0]
             val rightNatural = ratios.drop(1).map { rightWidth / it }
             val rightHeight = rightNatural.sum() + rowGap * 2
-            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt().coerceAtLeast(rowGap * 2 + 3)
-            val rightHeights = splitHeights((totalHeight - rowGap * 2).coerceAtLeast(3), rightNatural)
+            val totalHeight = maxOf(leftHeight, rightHeight).roundToInt()
+                .coerceAtMost(sideLayoutHeightLimit(width, rowGap, 3))
+                .coerceAtLeast(rowGap * 2 + 3)
+            val rightHeights = splitHeights((totalHeight - rowGap * 2).coerceAtLeast(3), rightNatural, minTile)
             val rightX = leftWidth + rowGap
             val rects = buildList {
                 add(MediaCellRect(0, 0, 0, leftWidth, totalHeight))
@@ -262,11 +266,16 @@ internal object MediaAlbumLayout {
         return natural.roundToInt().coerceIn(minimum, maxOf(minimum, tileWidth * 2))
     }
 
-    private fun splitHeights(total: Int, desired: List<Float>): List<Int> {
+    private fun sideLayoutHeightLimit(width: Int, rowGap: Int, rightRowCount: Int): Int =
+        maxOf((width * 1.5f).roundToInt(), rowGap * (rightRowCount - 1) + rightRowCount)
+
+    private fun splitHeights(total: Int, desired: List<Float>, minTile: Int): List<Int> {
         if (desired.isEmpty()) return emptyList()
         val available = total.coerceAtLeast(desired.size)
+        val minEach = minOf(minTile.coerceAtLeast(1), available / desired.size)
+        val distributable = available - minEach * desired.size
         val sum = desired.sum().coerceAtLeast(1f)
-        val base = desired.map { (available * it / sum).roundToInt().coerceAtLeast(1) }.toMutableList()
+        val base = desired.map { minEach + (distributable * it / sum).roundToInt() }.toMutableList()
         var difference = available - base.sum()
         while (difference != 0) {
             val index = if (difference > 0) base.indices.maxBy { desired[it] } else base.indices.maxBy { base[it] }
