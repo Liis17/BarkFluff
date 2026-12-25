@@ -167,6 +167,36 @@ public class RemoteDockerServiceTests : IDisposable
         Assert.Equal("barkfluff-admin", ssh.LastServer?.Username);
     }
 
+    [Fact]
+    public async Task Discovery_DeduplicatesContainersAndRejectsPathsOutsideProject()
+    {
+        using var db = new RemoteDockerDbContext(_dbPath);
+        var ssh = new FakeSshClient { DiscoveryOutput = """
+            ["node","/srv/node","/srv/node/base.yml,/srv/node/conf/extra.yaml"]
+            ["node","/srv/node","/srv/node/base.yml,/srv/node/conf/extra.yaml"]
+            ["other","/srv/node","/srv/node2/base.yml"]
+            ["unsafe","/srv/node","/srv/node/../base.yml"]
+            ["broken","",""]
+            """ };
+        var service = CreateService(db, ssh);
+        var project = Assert.Single(await service.DiscoverProjectsAsync(Request(), default));
+        Assert.Equal("node", project.ProjectName);
+        Assert.Equal(new[] { "base.yml", "conf/extra.yaml" }, project.ComposeFiles);
+        Assert.Empty(service.GetServers());
+        Assert.Equal(Request().HostKeyFingerprint, ssh.LastServer!.HostKeyFingerprint);
+    }
+
+    [Fact]
+    public async Task Discovery_RequiresConfirmedKeyBeforeSsh()
+    {
+        using var db = new RemoteDockerDbContext(_dbPath);
+        var ssh = new FakeSshClient();
+        var request = Request();
+        request.HostKeyFingerprint = "";
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService(db, ssh).DiscoverProjectsAsync(request, default));
+        Assert.Empty(ssh.Commands);
+    }
+
     public void Dispose()
     {
         if (File.Exists(_dbPath)) File.Delete(_dbPath);
@@ -209,6 +239,7 @@ public class RemoteDockerServiceTests : IDisposable
 
     private sealed class FakeSshClient : IRemoteSshClient
     {
+        public string DiscoveryOutput { get; init; } = "";
         public bool ConnectionWasTested { get; private set; }
         public List<string> Commands { get; } = [];
         public bool ShellWasOpened { get; private set; }
@@ -225,6 +256,8 @@ public class RemoteDockerServiceTests : IDisposable
         {
             LastServer = server;
             Commands.Add(command);
+            if (command.StartsWith("docker ps -a ", StringComparison.Ordinal))
+                return Task.FromResult(new RemoteSshCommandResult(DiscoveryOutput, "", 0));
             var output = command.Contains("__BARKFLUFF_COMPOSE_PS__", StringComparison.Ordinal)
                 ? "files\npostgres\n__BARKFLUFF_COMPOSE_PS__\n" +
                   "{\"Service\":\"files\",\"State\":\"running\",\"Status\":\"Up 2 minutes\",\"Image\":\"files:test\"}\n" +
