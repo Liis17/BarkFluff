@@ -1627,6 +1627,9 @@
     <string name="chat_action_unarchive">取消归档</string>
     <string name="chat_action_delete">删除聊天</string>
     <string name="chat_action_leave">退出群组</string>
+    <string name="chat_preview_action">预览</string>
+    <string name="chat_preview_open">打开聊天</string>
+    <string name="chat_preview_empty">没有已保存的消息</string>
     <string name="chat_delete_title">删除聊天吗？</string>
     <string name="chat_delete_message">聊天将从你的列表中移除。</string>
     <string name="chat_delete_for_both">同时为 %1$s 删除</string>

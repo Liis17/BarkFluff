@@ -1641,6 +1641,9 @@
     <string name="chat_action_unarchive">Desarchivar</string>
     <string name="chat_action_delete">Eliminar chat</string>
     <string name="chat_action_leave">Salir del grupo</string>
+    <string name="chat_preview_action">Vista previa</string>
+    <string name="chat_preview_open">Abrir chat</string>
+    <string name="chat_preview_empty">No hay mensajes guardados</string>
     <string name="chat_delete_title">¿Eliminar chat?</string>
     <string name="chat_delete_message">El chat se quitará de tu lista.</string>
     <string name="chat_delete_for_both">Eliminar también para %1$s</string>

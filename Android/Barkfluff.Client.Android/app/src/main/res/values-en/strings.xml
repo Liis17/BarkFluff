@@ -1637,6 +1637,9 @@
     <string name="chat_action_unarchive">Unarchive</string>
     <string name="chat_action_delete">Delete chat</string>
     <string name="chat_action_leave">Leave group</string>
+    <string name="chat_preview_action">Preview</string>
+    <string name="chat_preview_open">Open chat</string>
+    <string name="chat_preview_empty">No saved messages</string>
     <string name="chat_delete_title">Delete chat?</string>
     <string name="chat_delete_message">The chat will be removed from your list.</string>
     <string name="chat_delete_for_both">Also delete for %1$s</string>
