@@ -55,6 +55,7 @@ Linux Qt отменён. WPF V2 и legacy WPF устарели: актуальн
 | Защищённые вложения приватных чатов (`Docs/private-chat-attachments.md`) | — | — | — | — | — |
 | Секретные чаты, E2E (2026-05) | ✓ | — | ✓ | — | — |
 | Поиск сообщений: `SearchMessages` (2026-09) | ✓ | ✓ | ✓ | — | — |
+| Поиск внутри чата: `SearchMessages.chat_id` (2026-12) | ✓ | — | — | — | — |
 | Поиск чатов: `SearchChats` (2026-12-04) | — только по кэшу | ✓ | — | — | — |
 | Недавние профили: `AddRecentProfile` (2026-12-03) | ✓ | — | — | — | — |
 | Управление группой: `AddUser`, `KickUser`, `UpdateGroupChat` | ✓ | ✓ | — нет даже `CreateGroupChat` | ◐ создание и `KickUser` | ◐ создание и `KickUser` |
