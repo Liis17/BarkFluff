@@ -335,8 +335,8 @@ class ChatRepository(
     /**
      * Получает URL для скачивания файла.
      */
-    suspend fun getFileDownloadUrl(fileId: String): Result<String> {
-        return transport.getFileDownloadUrl(fileId)
+    suspend fun getFileDownloadUrl(fileId: String, originServer: String = ""): Result<String> {
+        return transport.getFileDownloadUrl(fileId, originServer)
     }
 
     /**
@@ -638,18 +638,21 @@ class ChatRepository(
 
     /**
      * Скачивает файл по fileId в кэш. Возвращает File или null при ошибке.
+     * @param originServer нода-владелец файла, пусто для файла своей ноды
      * @param onProgress коллбек с прогрессом 0..100
      */
     suspend fun downloadFile(
         fileId: String,
+        originServer: String = "",
         onProgress: (Int) -> Unit = {}
     ): java.io.File? = withContext(Dispatchers.IO) {
+        val cacheKey = com.barkfluff.client.utils.FileCache.cacheKey(fileId, originServer)
         val cacheScope = com.barkfluff.client.utils.FileCache.currentScopeId()
-        val writeToken = com.barkfluff.client.utils.FileCache.captureWriteToken(fileId, cacheScope)
+        val writeToken = com.barkfluff.client.utils.FileCache.captureWriteToken(cacheKey, cacheScope)
             ?: return@withContext null
-        com.barkfluff.client.utils.FileCache.getFile(fileId, cacheScope)?.let { return@withContext it }
+        com.barkfluff.client.utils.FileCache.getFile(cacheKey, cacheScope)?.let { return@withContext it }
         try {
-            val downloadUrl = getFileDownloadUrl(fileId).getOrNull()
+            val downloadUrl = getFileDownloadUrl(fileId, originServer).getOrNull()
                 ?: return@withContext null
 
             val connection = mediaTransport.openConnection(downloadUrl)
@@ -667,7 +670,7 @@ class ChatRepository(
                     connection.connect()
                     connection.inputStream.use { input ->
                         com.barkfluff.client.utils.FileCache.saveAuto(
-                            fileId = fileId,
+                            fileId = cacheKey,
                             stream = input,
                             maxBytes = Long.MAX_VALUE,
                             contentLength = connection.contentLengthLong,

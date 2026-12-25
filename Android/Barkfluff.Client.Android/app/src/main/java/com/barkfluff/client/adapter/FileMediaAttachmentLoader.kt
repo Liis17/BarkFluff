@@ -21,7 +21,7 @@ class FileMediaAttachmentLoader(
 
     override suspend fun download(fileId: String, onProgress: (Int) -> Unit): File? {
         if (!scopeIsCurrent()) return null
-        return mediaGateway.download(fileId, onProgress)?.takeIf { scopeIsCurrent() }
+        return mediaGateway.download(fileId, onProgress = onProgress)?.takeIf { scopeIsCurrent() }
     }
 
     override suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit): File? {

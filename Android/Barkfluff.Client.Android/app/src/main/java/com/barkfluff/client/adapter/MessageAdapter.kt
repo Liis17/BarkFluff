@@ -1667,6 +1667,7 @@ class MessageAdapter(
         thumbnail.setImageDrawable(null)
 
         val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
+        val federatedVideo = attachment.isFederatedVideo()
         videoOverlay.visibility = if (isVideo) View.VISIBLE else View.GONE
         playIcon.visibility = View.GONE
 
@@ -1674,7 +1675,7 @@ class MessageAdapter(
         val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
         progress.setOnClickListener { autoDownloadViews?.cancelDownload(cellView) }
         // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
-        val seeded = ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
+        val seeded = if (federatedVideo) null else ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
         if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.bg_media_placeholder)
         downloadIcon.visibility = if (seeded != null) View.GONE else View.VISIBLE
         cellView.contentDescription = thumbnail.context.getString(R.string.cd_download_file)
@@ -1713,7 +1714,7 @@ class MessageAdapter(
             }
         }
         if (autoDownloadViews != null) autoDownloadViews.bind(cellView, attachment, render)
-        else attachmentLoader.cached(attachment.fileId)?.let { render(AttachmentDownloadState.Cached(it)) }
+        else if (!federatedVideo) attachmentLoader.cached(attachment.fileId)?.let { render(AttachmentDownloadState.Cached(it)) }
 
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
         if (isVideo) {
@@ -1722,7 +1723,8 @@ class MessageAdapter(
                     MessageAttachmentAction.OpenVideo(
                         fileId = attachment.fileId,
                         fileName = attachment.fileName.ifBlank { "video" },
-                        openFile = attachmentLoader.openable(attachment.fileId),
+                        openFile = if (federatedVideo) null else attachmentLoader.openable(attachment.fileId),
+                        originServer = attachment.originServer,
                     )
                 )
             }

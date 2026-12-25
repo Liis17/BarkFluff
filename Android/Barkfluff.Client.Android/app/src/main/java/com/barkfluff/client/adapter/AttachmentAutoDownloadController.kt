@@ -21,6 +21,10 @@ sealed interface AttachmentDownloadState {
     data object Failed : AttachmentDownloadState
 }
 
+/** Chat cells look files up by bare ID, which for a remote video may match an unrelated local file. */
+internal fun Shared.MessageAttachment.isFederatedVideo(): Boolean =
+    type == Shared.MessageAttachmentType.VIDEO && originServer.isNotBlank()
+
 /** One controller per adapter: visible consumers share downloads and two transfer slots. */
 class AttachmentAutoDownloadController(
     private val loader: AttachmentLoader,
@@ -119,6 +123,10 @@ class AttachmentAutoDownloadController(
     private fun tryStart(binding: Binding) {
         binding.lookup?.cancel()
         if (!active || !binding.visible) return
+        if (binding.attachment.isFederatedVideo()) {
+            binding.emit(AttachmentDownloadState.Waiting)
+            return
+        }
         val id = binding.attachment.fileId
         binding.lookup = scope.launch {
             val file = readCache(id)
@@ -206,6 +214,7 @@ class AttachmentAutoDownloadController(
 
     private fun notify(fileId: String, state: AttachmentDownloadState) {
         bindings.filter { it.attachment.fileId == fileId && it.visible }.forEach {
+            if (it.attachment.isFederatedVideo()) return@forEach
             if (state is AttachmentDownloadState.Cached) it.lookup?.cancel()
             if (!it.stopped || state is AttachmentDownloadState.Cached) it.emit(state)
         }

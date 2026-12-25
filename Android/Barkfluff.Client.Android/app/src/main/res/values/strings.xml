@@ -1310,10 +1310,8 @@
     </plurals>
     <string name="media_counter">%1$d / %2$d</string>
     <string name="media_load_failed">Ошибка загрузки</string>
-    <string name="media_download_interrupted">Загрузка прервалась. Откройте файл ещё раз, чтобы начать заново.</string>
     <string name="media_time_position">%1$s / %2$s</string>
     <string name="file_remove_from_cache">Удалить из кеша</string>
-    <string name="file_not_in_cache">Файл не найден в кеше</string>
     <string name="offline_media_title">Сохранено офлайн</string>
     <string name="offline_media_usage">Занято: %1$s из %2$s</string>
     <string name="offline_media_saves_paused">Лимит ниже занятого объёма. Новые сохранения приостановлены: %1$s из %2$s</string>

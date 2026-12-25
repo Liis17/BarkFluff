@@ -356,7 +356,8 @@ class GroupInfoActivity : AppCompatActivity() {
                         this,
                         att.fileId,
                         att.fileName.ifBlank { getString(R.string.attachment_video) },
-                        com.barkfluff.client.utils.AttachmentOpenFile.capture(att.fileId),
+                        com.barkfluff.client.utils.AttachmentOpenFile.capture(FileCache.cacheKey(att.fileId, att.originServer)),
+                        att.originServer,
                     )
                 )
             }
