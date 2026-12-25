@@ -344,6 +344,7 @@
 
   const previewServer = {
     id: '8e67d02a-6d47-45fb-bcc8-d9ed963004da', name: 'Preview server', host: 'node.example.test', port: 22,
+    hostKeyFingerprint: 'SHA256:' + 'A'.repeat(43),
     username: 'barkfluff-admin', projectName: 'barkfluff', projectDirectory: '/srv/barkfluff',
     composeFiles: ['docker-compose.yml', 'docker-compose.lognara.yml'], canConnect: true,
     blockedReason: null, isPasswordConfigured: true
@@ -434,6 +435,8 @@
     // ---- Services ----
     if (match(url, '/api/services')) return json(fix.servicesList());
     if (match(url, '/api/seq/services/status')) return json(fix.servicesStatus());
+    if (match(url, '/api/remote/servers/key') && method === 'POST') return json({ fingerprint:previewServer.hostKeyFingerprint });
+    if (match(url, '/api/remote/servers/projects') && method === 'POST') return json([previewServer]);
     if (match(url, '/api/remote/servers') && method === 'GET') return json([previewServer]);
     if (match(url, '/api/remote/servers') && method === 'POST') return json(previewServer, 201);
     if (match(url, '/api/remote/servers/:serverId') && method === 'PUT') return json(previewServer);

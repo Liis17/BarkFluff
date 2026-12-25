@@ -81,6 +81,14 @@ class MessageAdapter(
     private val queueVoices: Boolean = false,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
+    /** Запрос поиска по чату, совпадения с которым подсвечены в пузырях. */
+    var searchQuery: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_SEARCH)
+        }
+
     private val audioPlaybackController = AudioPlaybackController(playback)
     private val viewOperations = ViewBoundOperationController()
     private val contentRenderer = MessageContentRenderer()
@@ -270,6 +278,8 @@ class MessageAdapter(
         const val PAYLOAD_OUTGOING_PROGRESS = 1 shl 0
         /** Selection state changed; only the indicator, row tint and inbound content offset are rebound. */
         const val PAYLOAD_SELECTION = 1 shl 1
+        /** Search query changed; only match spans over the rendered text are replaced. */
+        const val PAYLOAD_SEARCH = 1 shl 2
 
         internal data class MergedPayload(val flags: Int, val senderInfoChanged: Boolean)
 
@@ -277,7 +287,7 @@ class MessageAdapter(
             if (payloads.isEmpty()) return null
             var flags = 0
             var senderInfoChanged = false
-            val knownFlags = PAYLOAD_OUTGOING_PROGRESS or PAYLOAD_SELECTION
+            val knownFlags = PAYLOAD_OUTGOING_PROGRESS or PAYLOAD_SELECTION or PAYLOAD_SEARCH
             payloads.forEach { payload ->
                 when (payload) {
                     PAYLOAD_SENDER_INFO -> senderInfoChanged = true
@@ -417,6 +427,17 @@ class MessageAdapter(
             is SystemMessageViewHolder -> holder.bind(item)
             is FooterViewHolder -> { /* спейсер, биндинг не нужен */ }
         }
+        if (searchQuery.isNotBlank()) bindSearchMatches(holder)
+    }
+
+    private fun bindSearchMatches(holder: RecyclerView.ViewHolder) {
+        val container = holder.itemView.findViewById<ViewGroup>(R.id.messageMarkdownContainer) ?: return
+        MessageSearchHighlighter.apply(
+            container,
+            searchQuery,
+            background = resolveThemeColor(container.context, com.google.android.material.R.attr.colorTertiaryContainer),
+            foreground = resolveThemeColor(container.context, com.google.android.material.R.attr.colorOnTertiaryContainer),
+        )
     }
 
     override fun onBindViewHolder(
@@ -448,6 +469,7 @@ class MessageAdapter(
                 is ReceivedMessageViewHolder -> holder.bindSelection(item)
             }
         }
+        if (mergedPayload.flags and PAYLOAD_SEARCH != 0) bindSearchMatches(holder)
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {

@@ -259,6 +259,16 @@
 
     </LinearLayout>
 
+    <include
+        android:id="@+id/chatSearchTop"
+        layout="@layout/view_chat_search_top"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- ═══════════════════════════════════════════
          ПАНЕЛЬ РЕЖИМА ВЫДЕЛЕНИЯ — вместо chatHeaderBar, пока активно
          множественное выделение сообщений. Изначально скрыта.
@@ -887,6 +897,16 @@
         app:layout_constraintBottom_toBottomOf="@id/inputRowBottom"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
+
+    <include
+        android:id="@+id/chatSearchBottom"
+        layout="@layout/view_chat_search_bottom"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Вспомогательный невидимый View, задаёт нижнюю границу панели ввода -->
     <View

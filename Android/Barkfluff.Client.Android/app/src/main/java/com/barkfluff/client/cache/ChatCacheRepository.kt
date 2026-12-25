@@ -746,6 +746,40 @@ data class CachedSecretMessage(
     val plaintext: String,
     val sentAtMillis: Long
 )
+
+/** Общие условия локального поиска по обычным чатам: выборка и подсчёт не должны расходиться. */
+private const val REGULAR_MESSAGE_SEARCH_MATCH = """
+        INNER JOIN cached_chats AS c ON c.scopeId = m.scopeId AND c.chatId = m.chatId
+        WHERE m.scopeId = :scopeId AND c.chatTypeNumber = 0
+          AND m.hasContent = 1 AND m.contentTypeNumber != 2 AND m.isPushPreview = 0
+          AND m.searchText IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM cached_chat_search_visibility AS v
+            WHERE v.scopeId = m.scopeId AND v.chatId = m.chatId AND v.isPrivateChat = 0 AND (
+              v.isHidden = 1 OR (v.visibleAfterSeconds IS NOT NULL AND (
+                m.sentAtSeconds < v.visibleAfterSeconds OR
+                (m.sentAtSeconds = v.visibleAfterSeconds AND (
+                  (v.hasPreciseNanos = 1 AND (
+                    m.sentAtNanos < v.visibleAfterNanos OR
+                    (m.sentAtNanos = v.visibleAfterNanos AND m.messageId < v.visibleAfterMessageId)
+                  )) OR
+                  (v.hasPreciseNanos = 0 AND m.messageId != v.visibleAfterMessageId)
+                ))
+              ))
+            )
+          )
+          AND (:chatId = '' OR m.chatId = :chatId)
+          AND (:needle = '' OR instr(m.searchText, :needle) > 0)
+          AND (:authorId IS NULL OR m.senderId = :authorId)
+          AND (:authorUuid = '' OR m.senderUuid = :authorUuid)
+          AND (:sentFromMillis IS NULL OR m.sentAtMillis >= :sentFromMillis)
+          AND (:sentBeforeMillis IS NULL OR m.sentAtMillis < :sentBeforeMillis)
+          AND (:attachmentPresence = 0
+            OR (:attachmentPresence = 1 AND (m.attachmentTypeMask & 254) != 0)
+            OR (:attachmentPresence = 2 AND (m.attachmentTypeMask & 254) = 0))
+          AND (:attachmentTypesMask = 0 OR (m.attachmentTypeMask & :attachmentTypesMask) != 0)
+"""
+
 @Dao
 interface ChatCacheDao {
     @Query("SELECT * FROM chat_cache_meta WHERE scopeId = :scopeId")
@@ -911,36 +945,7 @@ interface ChatCacheDao {
     @Query("SELECT * FROM cached_messages WHERE scopeId = :scopeId AND chatId = :chatId ORDER BY messageId DESC LIMIT 1")
     suspend fun lastCachedMessage(scopeId: String, chatId: String): CachedMessageEntity?
 
-    @Query("""
-        SELECT m.* FROM cached_messages AS m
-        INNER JOIN cached_chats AS c ON c.scopeId = m.scopeId AND c.chatId = m.chatId
-        WHERE m.scopeId = :scopeId AND c.chatTypeNumber = 0
-          AND m.hasContent = 1 AND m.contentTypeNumber != 2 AND m.isPushPreview = 0
-          AND m.searchText IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM cached_chat_search_visibility AS v
-            WHERE v.scopeId = m.scopeId AND v.chatId = m.chatId AND v.isPrivateChat = 0 AND (
-              v.isHidden = 1 OR (v.visibleAfterSeconds IS NOT NULL AND (
-                m.sentAtSeconds < v.visibleAfterSeconds OR
-                (m.sentAtSeconds = v.visibleAfterSeconds AND (
-                  (v.hasPreciseNanos = 1 AND (
-                    m.sentAtNanos < v.visibleAfterNanos OR
-                    (m.sentAtNanos = v.visibleAfterNanos AND m.messageId < v.visibleAfterMessageId)
-                  )) OR
-                  (v.hasPreciseNanos = 0 AND m.messageId != v.visibleAfterMessageId)
-                ))
-              ))
-            )
-          )
-          AND (:needle = '' OR instr(m.searchText, :needle) > 0)
-          AND (:authorId IS NULL OR m.senderId = :authorId)
-          AND (:authorUuid = '' OR m.senderUuid = :authorUuid)
-          AND (:sentFromMillis IS NULL OR m.sentAtMillis >= :sentFromMillis)
-          AND (:sentBeforeMillis IS NULL OR m.sentAtMillis < :sentBeforeMillis)
-          AND (:attachmentPresence = 0
-            OR (:attachmentPresence = 1 AND (m.attachmentTypeMask & 254) != 0)
-            OR (:attachmentPresence = 2 AND (m.attachmentTypeMask & 254) = 0))
-          AND (:attachmentTypesMask = 0 OR (m.attachmentTypeMask & :attachmentTypesMask) != 0)
+    @Query("SELECT m.* FROM cached_messages AS m " + REGULAR_MESSAGE_SEARCH_MATCH + """
           AND (:cursorSeconds IS NULL OR m.sentAtSeconds < :cursorSeconds
             OR (m.sentAtSeconds = :cursorSeconds AND (m.sentAtNanos < :cursorNanos
               OR (m.sentAtNanos = :cursorNanos AND (m.messageId < :cursorMessageId
@@ -950,6 +955,7 @@ interface ChatCacheDao {
     """)
     suspend fun searchRegularMessages(
         scopeId: String,
+        chatId: String,
         needle: String,
         authorId: Long?,
         authorUuid: String,
@@ -964,6 +970,19 @@ interface ChatCacheDao {
         cursorIsPrivate: Boolean,
         limit: Int,
     ): List<CachedMessageEntity>
+
+    @Query("SELECT COUNT(*) FROM cached_messages AS m " + REGULAR_MESSAGE_SEARCH_MATCH)
+    suspend fun countRegularMessages(
+        scopeId: String,
+        chatId: String,
+        needle: String,
+        authorId: Long?,
+        authorUuid: String,
+        sentFromMillis: Long?,
+        sentBeforeMillis: Long?,
+        attachmentPresence: Int,
+        attachmentTypesMask: Int,
+    ): Int
 
     @Query("SELECT * FROM cached_message_search_progress WHERE scopeId = :scopeId")
     suspend fun searchProgress(scopeId: String): CachedMessageSearchProgressEntity?
@@ -2044,6 +2063,31 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         return message.sentAt.nanos > nanos || (message.sentAt.nanos == nanos && message.id >= messageId)
     }
 
+    /** Число всех совпадений [query] без учёта курсора. */
+    suspend fun countRegularMessages(scope: CacheScope, query: MessageSearchQuery): Int = withContext(Dispatchers.IO) {
+        if (CacheScope.from(GlobalParam(appContext)) != scope) return@withContext 0
+        database().cacheDao().countRegularMessages(
+            scopeId = scope.id,
+            chatId = query.chatId,
+            needle = query.text.trim().foldMessageSearchCase(),
+            authorId = query.author?.userId?.takeIf { it > 0L },
+            authorUuid = query.author?.takeIf { it.userId <= 0L }?.userUuid.orEmpty(),
+            sentFromMillis = query.sentFromSeconds?.times(1000L),
+            sentBeforeMillis = query.sentBeforeSeconds?.times(1000L),
+            attachmentPresence = query.attachmentPresenceCode(),
+            attachmentTypesMask = query.attachmentTypesMask(),
+        )
+    }
+
+    private fun MessageSearchQuery.attachmentPresenceCode(): Int = when (attachmentPresence) {
+        SearchAttachmentPresence.Any -> 0
+        SearchAttachmentPresence.With -> 1
+        SearchAttachmentPresence.Without -> 2
+    }
+
+    private fun MessageSearchQuery.attachmentTypesMask(): Int =
+        attachmentTypes.fold(0) { mask, type -> mask or (1 shl type.number) }
+
     suspend fun searchRegularMessages(
         scope: CacheScope,
         query: MessageSearchQuery,
@@ -2054,17 +2098,14 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         val cursor = query.cursor
         val rows = dao.searchRegularMessages(
             scopeId = scope.id,
+            chatId = query.chatId,
             needle = query.text.trim().foldMessageSearchCase(),
             authorId = query.author?.userId?.takeIf { it > 0L },
             authorUuid = query.author?.takeIf { it.userId <= 0L }?.userUuid.orEmpty(),
             sentFromMillis = query.sentFromSeconds?.times(1000L),
             sentBeforeMillis = query.sentBeforeSeconds?.times(1000L),
-            attachmentPresence = when (query.attachmentPresence) {
-                SearchAttachmentPresence.Any -> 0
-                SearchAttachmentPresence.With -> 1
-                SearchAttachmentPresence.Without -> 2
-            },
-            attachmentTypesMask = query.attachmentTypes.fold(0) { mask, type -> mask or (1 shl type.number) },
+            attachmentPresence = query.attachmentPresenceCode(),
+            attachmentTypesMask = query.attachmentTypesMask(),
             cursorSeconds = cursor?.sentAtSeconds,
             cursorNanos = cursor?.sentAtNanos ?: 0,
             cursorMessageId = cursor?.messageId ?: 0L,

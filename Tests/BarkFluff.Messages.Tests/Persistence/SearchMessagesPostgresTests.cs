@@ -157,6 +157,50 @@ public class SearchMessagesPostgresTests
         page.NextCursor.MessageId.Should().Be(newer.Id);
     }
 
+    [SearchPostgresFact]
+    public async Task Search_InChatPagesOnlyThatChatAndCountsAllMatches()
+    {
+        await using var database = await SearchDatabase.Create();
+        var context = database.Context;
+        var chat = Chat(1);
+        var other = Chat(1);
+        var foreign = Chat(99);
+        context.Chats.AddRange(chat, other, foreign);
+        var time = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        var expected = new List<Message>();
+        for (var index = 0; index < 5; index++)
+        {
+            foreach (var target in new[] { chat, other, foreign })
+            {
+                var message = Message(target.Id, "Общее слово");
+                message.SentAt = time.AddMinutes(index / 2);
+                context.Messages.Add(message);
+                if (target == chat) expected.Add(message);
+            }
+            context.Messages.Add(Message(chat.Id, "мимо"));
+            await context.SaveChangesAsync();
+        }
+        var storage = new MessagesStorage(context, new ChatsStorage(context));
+        var filter = new MessageSearchFilter { Text = "СЛОВО", ChatId = chat.Id, PageSize = 2 };
+
+        var found = new List<Message>();
+        var next = filter;
+        while (true)
+        {
+            var page = await storage.SearchMessages(1, next);
+            found.AddRange(page.Take(2));
+            if (page.Count <= 2) break;
+            next = filter with { CursorSentAt = page[1].SentAt, CursorMessageId = page[1].Id };
+        }
+
+        found.Select(message => message.Id).Should().Equal(expected
+            .OrderByDescending(message => message.SentAt).ThenByDescending(message => message.Id)
+            .Select(message => message.Id));
+        (await storage.CountSearchMessages(1, next)).Should().Be(5);
+        (await storage.SearchMessages(1, filter with { ChatId = foreign.Id })).Should().BeEmpty();
+        (await storage.CountSearchMessages(1, filter with { ChatId = foreign.Id })).Should().Be(0);
+    }
+
     private static Message Message(Guid chatId, string text, bool deleted = false, bool system = false) => new()
     {
         ChatId = chatId,

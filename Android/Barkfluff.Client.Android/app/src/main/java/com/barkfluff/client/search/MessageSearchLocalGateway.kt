@@ -87,10 +87,16 @@ class RoomMessageSearchLocalGateway @Inject constructor(
             val messageRevision = cache.messageSearchRevision(scope)
             cache.backfillSearchIndex(scope, INDEX_BATCH_SIZE)
             val isIndexing = cache.hasUnindexedSearchMessages(scope)
-            val cached = cache.readChatList(scope)
+            // Поиск внутри чата идёт только по обычным чатам: приватные не обходим и не расшифровываем.
+            val cached = if (query.chatId.isEmpty()) cache.readChatList(scope) else null
             val pageSize = query.pageSize.coerceIn(1, MAX_PAGE_SIZE)
             val candidateLimit = pageSize + 1
             val regularHits = cache.searchRegularMessages(scope, query, candidateLimit)
+            val totalCount = when {
+                query.chatId.isEmpty() || query.cursor != null -> null
+                regularHits.size <= pageSize -> regularHits.size
+                else -> cache.countRegularMessages(scope, query)
+            }
             if (currentScope() != scope) return@withContext emptyResult()
 
             val global = GlobalParam(context)
@@ -171,7 +177,7 @@ class RoomMessageSearchLocalGateway @Inject constructor(
             val nextCursor = if (ordered.size > pageSize) hits.lastOrNull()?.let {
                 MessageSearchCursor(it.sentAtSeconds, it.sentAtNanos, it.messageId, it.chatId, it.isPrivateChat)
             } else null
-            LocalMessageSearchResult(MessageSearchPage(hits, nextCursor), isIndexing, privateKeyEpochs, messageRevision)
+            LocalMessageSearchResult(MessageSearchPage(hits, nextCursor, totalCount), isIndexing, privateKeyEpochs, messageRevision)
         }
 
     override fun isCurrent(scope: CacheScope, result: LocalMessageSearchResult): Boolean =

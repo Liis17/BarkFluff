@@ -87,6 +87,52 @@ public class RemoteDockerService
         return action is not null && action.ServerId == serverId && _db.QuickActions.Delete(actionId);
     }
 
+    public static Task<string> ReadHostKeyAsync(SaveRemoteServerRequest request, CancellationToken cancellationToken)
+    {
+        ValidateAddress(request);
+        return SshNetRemoteSshClient.ReadHostKeyAsync(new RemoteServer
+        {
+            Host = request.Host.Trim(), Port = request.Port, Username = request.Username.Trim()
+        }, cancellationToken);
+    }
+
+    public async Task<List<DiscoveredProject>> DiscoverProjectsAsync(SaveRemoteServerRequest request,
+        CancellationToken cancellationToken)
+    {
+        ValidateConnection(request, passwordRequired: true);
+        const string command = """
+            docker ps -a --filter label=com.docker.compose.project --format '[{{json (.Label "com.docker.compose.project")}},{{json (.Label "com.docker.compose.project.working_dir")}},{{json (.Label "com.docker.compose.project.config_files")}}]'
+            """;
+        var server = new RemoteServer
+        {
+            Host = request.Host.Trim(), Port = request.Port, Username = request.Username.Trim(),
+            Password = request.Password!, HostKeyFingerprint = request.HostKeyFingerprint.Trim()
+        };
+        var result = await _sshClient.RunAsync(server, command, cancellationToken);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("Не удалось получить список контейнеров. Проверьте доступ к Docker.");
+
+        var projects = new List<DiscoveredProject>();
+        foreach (var line in result.Stdout.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                     .Distinct(StringComparer.Ordinal))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<string[]>(line) is not [string name, string path, string config])
+                    continue;
+                var directory = path.TrimEnd('/');
+                var prefix = directory + "/";
+                var files = config.Split(',').Select(file =>
+                    file.StartsWith(prefix, StringComparison.Ordinal) ? file[prefix.Length..] : file).ToList();
+                ValidateProject(name, directory, files);
+                projects.Add(new(name, directory, files));
+            }
+            catch (JsonException) { continue; }
+            catch (ArgumentException) { continue; }
+        }
+        return projects;
+    }
+
     public async Task<RemoteServerDto> CreateServerAsync(SaveRemoteServerRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -348,7 +394,7 @@ public class RemoteDockerService
         ComposeFiles = request.ComposeFiles.Select(x => x.Trim()).ToList()
     };
 
-    private static void ValidateServerRequest(SaveRemoteServerRequest request, bool passwordRequired)
+    private static void ValidateAddress(SaveRemoteServerRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Host) ||
             string.IsNullOrWhiteSpace(request.Username))
@@ -357,17 +403,32 @@ public class RemoteDockerService
             throw new ArgumentException("Для SSH используйте отдельного ограниченного пользователя, не root");
         if (request.Port is < 1 or > 65535)
             throw new ArgumentException("SSH-порт должен быть от 1 до 65535");
+    }
+
+    private static void ValidateConnection(SaveRemoteServerRequest request, bool passwordRequired)
+    {
+        ValidateAddress(request);
         if (!FingerprintPattern.IsMatch(request.HostKeyFingerprint?.Trim() ?? ""))
             throw new ArgumentException("Укажите SHA256-отпечаток ключа SSH-сервера");
         if (passwordRequired && string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("SSH-пароль обязателен");
-        if (!ProjectNamePattern.IsMatch(request.ProjectName?.Trim() ?? string.Empty))
+    }
+
+    private static void ValidateServerRequest(SaveRemoteServerRequest request, bool passwordRequired)
+    {
+        ValidateConnection(request, passwordRequired);
+        ValidateProject(request.ProjectName, request.ProjectDirectory, request.ComposeFiles);
+    }
+
+    private static void ValidateProject(string name, string directory, List<string> files)
+    {
+        if (!ProjectNamePattern.IsMatch(name?.Trim() ?? string.Empty))
             throw new ArgumentException("Имя Compose-проекта должно содержать строчные буквы, цифры, дефисы или подчёркивания");
-        if (!IsSafeProjectDirectory(request.ProjectDirectory))
+        if (!IsSafeProjectDirectory(directory))
             throw new ArgumentException("Укажите абсолютный каталог Compose-проекта на Linux-сервере");
-        if (request.ComposeFiles is null || request.ComposeFiles.Count is < 1 or > 8 ||
-            request.ComposeFiles.Any(x => !IsSafeComposeFile(x)) ||
-            request.ComposeFiles.Distinct(StringComparer.Ordinal).Count() != request.ComposeFiles.Count)
+        if (files is null || files.Count is < 1 or > 8 ||
+            files.Any(x => !IsSafeComposeFile(x)) ||
+            files.Distinct(StringComparer.Ordinal).Count() != files.Count)
             throw new ArgumentException("Укажите от 1 до 8 уникальных Compose-файлов относительно каталога проекта");
     }
 

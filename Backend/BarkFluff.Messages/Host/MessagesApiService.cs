@@ -106,6 +106,13 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
                 authorUuid = uuid;
                 break;
         }
+        Guid? chatId = null;
+        if (request.ChatId.Length > 0)
+        {
+            if (!Guid.TryParse(request.ChatId, out var parsedChatId) || parsedChatId == Guid.Empty)
+                throw InvalidSearch("Invalid chat ID");
+            chatId = parsedChatId;
+        }
         DateTime? sentFrom;
         DateTime? sentBefore;
         DateTime? cursorSentAt;
@@ -139,7 +146,7 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
             throw InvalidSearch("Specify text or a filter");
         var filter = new MessageSearchFilter
         {
-            Text = text, AuthorUserId = authorId, AuthorUserUuid = authorUuid,
+            Text = text, ChatId = chatId, AuthorUserId = authorId, AuthorUserUuid = authorUuid,
             SentFrom = sentFrom, SentBefore = sentBefore, HasAttachments = hasAttachments, AttachmentTypes = types,
             CursorSentAt = cursorSentAt, CursorMessageId = request.Cursor?.MessageId ?? 0L,
             PageSize = request.PageSize == 0 ? 30 : Math.Min(request.PageSize, 50),
