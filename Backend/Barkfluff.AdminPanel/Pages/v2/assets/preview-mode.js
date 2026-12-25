@@ -145,7 +145,7 @@
           { deviceId: rs(), customName: 'iPhone 15 Pro', originalName: 'iPhone', operationSystem: 'iOS 17.4', appName: 'BarkFluff', location: 'Moscow, Russia', createdAt: hoursAgo(48), expirationAt: hoursAgo(-720) },
           { deviceId: rs(), customName: 'MacBook Pro', originalName: 'MacBook', operationSystem: 'macOS 14.3', appName: 'BarkFluff Desktop', location: 'Saint Petersburg', createdAt: hoursAgo(120), expirationAt: hoursAgo(-720) }
         ],
-        twoFactor: { authenticatorEnabled: idx % 3 === 0, emailEnabled: idx % 2 === 0 },
+        twoFactor: { authenticatorEnabled: idx % 3 === 0, emailEnabled: idx % 2 === 0, telegramEnabled: idx % 4 === 0 },
         storage: {
           totalUsedStorage: rnd(800, 3500) * 1024 * 1024,
           storageLimit: 5 * 1024 * 1024 * 1024,
