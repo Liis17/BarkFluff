@@ -45,7 +45,10 @@ internal class ChatPreviewHistory(
     private suspend fun cachedSlots(chat: HistoryChatKey, store: MessageHistoryStore): List<Shared.Message>? =
         ChatHistoryTimeline(chat, store, OfflineSync, offlineLookup, RegularHistorySlots).cached()?.messages
 
-    /** Чанки не хранят превью ответа: оно собирается из сохранённого оригинала. */
+    /**
+     * Чанки не хранят превью ответа: оно собирается из сохранённого оригинала. Встроенное превью полнее,
+     * но могло устареть: если оригинал с тех пор удалён, его текст не показывается.
+     */
     private suspend fun withReplyPreviews(
         chat: HistoryChatKey,
         store: MessageHistoryStore,
@@ -53,8 +56,10 @@ internal class ChatPreviewHistory(
     ): List<Shared.Message> {
         val previews = HistoryReplyPreviews(chat, store, offlineLookup)
         return messages.map { message ->
-            if (message.replyToMessageId <= 0L || message.hasReplyTo()) return@map message
-            previews.resolve(message.replyToMessageId)?.let { message.toBuilder().setReplyTo(it).build() } ?: message
+            val originalId = message.replyToMessageId.takeIf { it > 0L } ?: message.replyTo.messageId
+            val local = previews.resolve(originalId)
+            if (local == null || message.hasReplyTo() && !local.isDeleted) message
+            else message.toBuilder().setReplyTo(local).build()
         }
     }
 
@@ -86,13 +91,14 @@ internal fun mergePreviewMessages(
     slots: List<Shared.Message>,
     saved: List<Shared.Message>,
 ): List<Shared.Message> {
-    // Сравниваются ID, а не время: у сообщения из push время получения по часам устройства.
+    // Новизну и лимит определяет ID, а не время: у сообщения из push время получения по часам устройства.
     val tailId = slots.maxOfOrNull { it.id }
     val newer = saved.filter { tailId == null || it.id > tailId }
     return (slots + newer)
         .filterNot { it.isDeleted }
-        .sortedWith(messageChronologicalOrder)
+        .sortedBy { it.id }
         .takeLast(CHAT_PREVIEW_LIMIT)
+        .sortedWith(messageChronologicalOrder)
 }
 
 /** Строки предпросмотра. Прочтений в чанках нет, поэтому статус своих сообщений не показывается. */

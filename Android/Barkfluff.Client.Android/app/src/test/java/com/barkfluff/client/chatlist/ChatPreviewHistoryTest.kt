@@ -60,6 +60,16 @@ class ChatPreviewHistoryTest {
     }
 
     @Test
+    fun `new push message with a late device clock is not pushed out by the limit`() {
+        val store = FakeStore((1L..30L).map { message(it) })
+
+        val result = load(store, listOf(message(31, seconds = 1)))!!
+
+        assertEquals((2L..31L).toSet(), result.map { it.id }.toSet())
+        assertEquals(31L, result.first().id)
+    }
+
+    @Test
     fun `nothing is returned without an account or after it changes during reading`() {
         assertNull(runBlocking { ChatPreviewHistory({ null }, { null }, { _, _, _ -> listOf(message(1)) }).load(CHAT) })
 
@@ -93,6 +103,22 @@ class ChatPreviewHistoryTest {
         assertEquals("оригинал", result.getValue(3).replyTo.textPreview)
         assertTrue(result.getValue(4).replyTo.isDeleted)
         assertFalse(result.getValue(5).hasReplyTo())
+    }
+
+    @Test
+    fun `embedded quote is kept unless its original is deleted locally`() {
+        fun embedded(id: Long, original: Long) = message(id, replyTo = original).toBuilder()
+            .setReplyTo(Shared.ReplyInfo.newBuilder().setMessageId(original).setSenderName("Аня").setTextPreview("текст"))
+            .build()
+        val store = FakeStore(listOf(message(1), message(2, deleted = true)))
+
+        val result = load(store, listOf(embedded(3, 1), embedded(4, 2), embedded(5, 99)))!!.associateBy { it.id }
+
+        assertEquals("Аня", result.getValue(3).replyTo.senderName)
+        assertTrue(result.getValue(4).replyTo.isDeleted)
+        assertEquals("", result.getValue(4).replyTo.textPreview)
+        assertEquals("", result.getValue(4).replyTo.senderName)
+        assertEquals("текст", result.getValue(5).replyTo.textPreview)
     }
 
     @Test
