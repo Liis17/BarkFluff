@@ -56,6 +56,44 @@ class VoiceTranscriptionTest {
         }
     }
 
+    @Test fun verificationIsReusedOnlyUntilRemovalOrProcessRestart() {
+        val files = listOf(folder.newFile().apply { writeText("abc") })
+        val cache = WhisperVerification()
+        cache.remember(files)
+        assertTrue(cache.matches(files) { error("Reread after installation") })
+        cache.clear()
+        assertFalse(cache.matches(files) { false })
+        assertTrue(cache.matches(files) { true })
+        assertTrue(cache.matches(files) { error("Reread unchanged model") })
+        assertFalse(WhisperVerification().matches(files) { false })
+    }
+
+    @Test fun verificationInvalidatesTheWholeModelOnPathSizeOrTimestampChange() {
+        val cache = WhisperVerification()
+        val encoder = folder.newFile().apply { writeText("abc") }
+        val decoder = folder.newFile().apply { writeText("def") }
+        val files = listOf(encoder, decoder)
+        val originalTime = decoder.lastModified()
+        cache.remember(files)
+        val other = folder.newFile().apply { writeText("def") }
+        assertTrue(other.setLastModified(originalTime))
+        assertFalse(cache.matches(listOf(encoder, other)) { false })
+        assertFalse(cache.matches(files) { false })
+
+        cache.remember(files)
+        decoder.writeText("longer")
+        assertTrue(decoder.setLastModified(originalTime))
+        assertFalse(cache.matches(files) { false })
+
+        cache.remember(files)
+        assertTrue(decoder.setLastModified(originalTime + 10_000))
+        assertFalse(cache.matches(files) { false })
+
+        cache.remember(files)
+        assertTrue(encoder.delete())
+        assertFalse(cache.matches(files) { false })
+    }
+
     @Test fun removalIsIdempotentAndKeepsUnrelatedFiles() = runBlocking {
         val model = WhisperModel(folder.root)
         val unrelated = folder.newFile()

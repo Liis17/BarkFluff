@@ -15,10 +15,12 @@ import okio.ByteString.Companion.toByteString
 internal class WhisperModel(parent: File) {
     private val directory = File(parent, "whisper-tiny-65176e2")
     private val staging = File(parent, "whisper-tiny.part")
+    private val paths = files.map { File(directory, it.name) }
     val installed: Boolean get() = directory.isDirectory
 
     suspend fun remove() = lock.withLock {
         runInterruptible(Dispatchers.IO) {
+            verification.clear()
             check(directory.deleteRecursively() && staging.deleteRecursively())
         }
     }
@@ -35,9 +37,10 @@ internal class WhisperModel(parent: File) {
     internal fun prepare(allowDownload: Boolean, fetch: (String) -> InputStream = ::download): Boolean {
         check(staging.deleteRecursively())
         if (directory.exists()) {
-            if (files.all { it.matches(File(directory, it.name)) }) return true
+            if (verification.matches(paths) { files.all { it.matches(File(directory, it.name)) } }) return true
             check(directory.deleteRecursively())
         }
+        verification.clear()
         if (!allowDownload) return false
         check(staging.mkdir())
         try {
@@ -46,6 +49,7 @@ internal class WhisperModel(parent: File) {
                 fetch(part.name).use { part.install(it, target) }
             }
             check(staging.renameTo(directory))
+            verification.remember(paths)
             return true
         } finally {
             staging.deleteRecursively()
@@ -65,6 +69,7 @@ internal class WhisperModel(parent: File) {
     companion object {
         // One native model at a time. Deletion waits for the current native call to finish.
         private val lock = Mutex()
+        private val verification = WhisperVerification()
         private val client by lazy { OkHttpClient.Builder().followSslRedirects(false).build() }
         private const val BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c"
         const val ENCODER = "tiny-encoder.int8.onnx"
@@ -75,6 +80,27 @@ internal class WhisperModel(parent: File) {
             WhisperPart(DECODER, 89_855_401, "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925"),
             WhisperPart(TOKENS, 816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
         )
+    }
+}
+
+/** Shared under WhisperModel's mutex. Never persist verification across process restarts. */
+internal class WhisperVerification {
+    private data class Stamp(val path: String, val size: Long, val modified: Long)
+    private var verified: List<Stamp>? = null
+
+    private fun stamps(paths: List<File>) = paths.map { Stamp(it.absolutePath, it.length(), it.lastModified()) }
+
+    fun clear() { verified = null }
+
+    fun remember(paths: List<File>) { verified = stamps(paths) }
+
+    fun matches(paths: List<File>, verify: () -> Boolean): Boolean {
+        val current = stamps(paths)
+        if (current == verified) return true
+        clear()
+        if (!verify()) return false
+        verified = current
+        return true
     }
 }
 
