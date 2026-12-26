@@ -13,6 +13,8 @@ object AccountRestrictionErrorCodes {
 
 object MessageErrorCodes {
     const val MESSAGE_NOT_FOUND = "C0EEF1D9-BE99-4645-9EBD-95FF36A2BF45"
+    /** ReplyQuoteNotValidException: цитата пустая, слишком длинная или без ответа. */
+    const val REPLY_QUOTE_NOT_VALID = "5B7E1C94-3A2D-4F68-8C01-D9E4A6F27B35"
 }
 
 object SecretChatErrorCodes {

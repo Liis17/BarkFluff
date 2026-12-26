@@ -1,9 +1,11 @@
 package com.barkfluff.client.cache
 
 import barkfluff.shared.Shared
+import com.barkfluff.client.notifications.asPushPreview
 import com.google.protobuf.ByteString
 import com.google.protobuf.Timestamp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +39,36 @@ class CachedMessageMutationMergeTest {
         assertEquals("newer", mergeCachedMessageVersions(existing, olderEdit).content.text)
         assertEquals("new edit", mergeCachedMessageVersions(existing, newerEdit).content.text)
     }
+
+    @Test
+    fun serverCopyWithoutQuoteRemovesItEvenFromAnEditedReply() {
+        val quoted = quotedReply(10).toBuilder().setIsEdited(true).setEditedAt(timestamp(30, 7)).build()
+        val erased = quoted.toBuilder().clearReplyQuote().build()
+        val older = quotedReply(10).toBuilder().clearReplyQuote().build()
+
+        assertFalse(mergeCachedMessageVersions(quoted, erased).hasReplyQuote())
+        assertFalse(mergeCachedMessageVersions(quoted, older).hasReplyQuote())
+        assertTrue(mergeCachedMessageVersions(quoted, quoted).hasReplyQuote())
+        assertTrue(mergeCachedMessageVersions(quoted, erased.asPushPreview()).hasReplyQuote())
+    }
+
+    @Test
+    fun deletedOriginalLeavesNeitherQuoteNorPreview() {
+        val erased = quotedReply(10).withDeletedOriginal()
+
+        assertFalse(erased.hasReplyQuote())
+        assertEquals(5L, erased.replyToMessageId)
+        assertEquals(5L, erased.replyTo.messageId)
+        assertTrue(erased.replyTo.isDeleted)
+        assertEquals("", erased.replyTo.textPreview)
+        assertEquals("message", erased.content.text)
+    }
+
+    private fun quotedReply(id: Long) = regularMessage(id, "message").toBuilder()
+        .setReplyToMessageId(5)
+        .setReplyTo(Shared.ReplyInfo.newBuilder().setMessageId(5).setTextPreview("original"))
+        .setReplyQuote(Shared.ReplyQuote.newBuilder().setText("orig").setOffset(0))
+        .build()
 
     @Test
     fun stalePrivateNewMessageKeepsEditedCiphertext() {

@@ -124,10 +124,11 @@ class OutgoingMessageQueue(
     private val tokenCoordinator: TokenCoordinator,
     private val composerAttachmentStore: ComposerAttachmentStore? = null,
     private val sendMessageCall: suspend (
-        String, String, List<String>, Long, String, Map<String, ByteString>,
-    ) -> Result<barkfluff.shared.Shared.Message> = { chatId, text, fileIds, replyToMessageId, operationId, waveforms ->
+        String, String, List<String>, Long, String, barkfluff.shared.Shared.ReplyQuote?, Map<String, ByteString>,
+    ) -> Result<barkfluff.shared.Shared.Message> = { chatId, text, fileIds, replyToMessageId, operationId, replyQuote, waveforms ->
         chatRepository.sendMessage(
-            chatId, text, fileIds, replyToMessageId, clientOperationId = operationId, voiceWaveforms = waveforms,
+            chatId, text, fileIds, replyToMessageId, clientOperationId = operationId,
+            replyQuote = replyQuote, voiceWaveforms = waveforms,
         )
     },
     private val markChatReadRangeCall: suspend (String, Long) -> Result<Boolean> =
@@ -286,9 +287,15 @@ class OutgoingMessageQueue(
      * True when the outbox already owns this exact draft, in any state up to SENT. Restoring it into
      * the composer would show the same text twice and allow a duplicate send.
      */
-    suspend fun hasDraftHandoff(chatId: String, generation: Long, text: String, replyToMessageId: Long): Boolean {
+    suspend fun hasDraftHandoff(
+        chatId: String,
+        generation: Long,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: barkfluff.shared.Shared.ReplyQuote?,
+    ): Boolean {
         val scope = currentScopeOrNull() ?: return false
-        return cache.hasOutgoingDraftHandoff(scope, chatId, generation, text, replyToMessageId)
+        return cache.hasOutgoingDraftHandoff(scope, chatId, generation, text, replyToMessageId, replyQuote)
     }
 
     suspend fun retry(operationId: OperationId, expectedScopeId: String? = null) {
@@ -725,7 +732,8 @@ class OutgoingMessageQueue(
             leaseExpiresAtMillis = 0,
             serverMessageId = 0,
             serverMessagePayload = null,
-            attachments = emptyList()
+            attachments = emptyList(),
+            replyQuote = request.replyQuote,
         )
         cache.saveOutgoing(scope, staging)
         val directory = operationDirectory(scope, operationId).apply { mkdirs() }
@@ -891,6 +899,7 @@ class OutgoingMessageQueue(
                 fileIds,
                 record.replyToMessageId,
                 record.operationId,
+                record.replyQuote,
                 record.voiceWaveforms(),
             ).getOrElse { throw it }
             if (cancellationRequests.containsKey(record.operationId) || currentScopeOrNull() != scope) return

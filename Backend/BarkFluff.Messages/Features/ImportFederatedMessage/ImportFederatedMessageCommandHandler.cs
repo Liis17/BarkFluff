@@ -1,7 +1,9 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Federation;
+using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
+using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Messages;
@@ -124,6 +126,7 @@ public class ImportFederatedMessageCommandHandler : IRequestHandler<ImportFedera
         // импортирован (дыра, дотянется catch-up 2.6), сохраняем сообщение БЕЗ цитаты: потерять
         // оформление лучше, чем задержать само сообщение до бесконечного RETRY.
         long? replyToMessageId = null;
+        ReplyQuote? replyQuote = null;
         if (!string.IsNullOrEmpty(r.ReplyToFederatedMessageId))
         {
             if (!Guid.TryParse(r.ReplyToFederatedMessageId, out var replyToFederatedId))
@@ -131,6 +134,7 @@ public class ImportFederatedMessageCommandHandler : IRequestHandler<ImportFedera
 
             var replyTarget = await _messagesStorage.GetByFederatedIdAsync(chatId, replyToFederatedId);
             replyToMessageId = replyTarget?.Id;
+            replyQuote = ResolveReplyQuote(r.ReplyQuote.ToDomain(), replyTarget);
 
             if (replyTarget is null)
             {
@@ -153,6 +157,8 @@ public class ImportFederatedMessageCommandHandler : IRequestHandler<ImportFedera
             Type = MessageContentType.Generic,
             ReadBy = new List<long>(),
             ReplyToMessageId = replyToMessageId,
+            ReplyQuoteText = replyQuote?.Text,
+            ReplyQuoteOffset = replyQuote?.Offset,
             Content = new MessageContent
             {
                 Text = r.Text,
@@ -212,5 +218,16 @@ public class ImportFederatedMessageCommandHandler : IRequestHandler<ImportFedera
             federatedId, chatId, senderUuid);
 
         return new ImportFederatedMessageResponse { MessageId = message.Id };
+    }
+
+    // Недостоверная цитата отбрасывается молча: оформление не должно мешать доставке сообщения.
+    // Правка оригинала могла прийти раньше ответа, поэтому у изменённого оригинала несовпадение допустимо.
+    private static ReplyQuote? ResolveReplyQuote(ReplyQuote? quote, Message? original)
+    {
+        if (quote is null || original is null || original.IsDeleted || !ReplyQuoteMatcher.IsValid(quote))
+            return null;
+
+        return ReplyQuoteMatcher.Match(original.Content?.Text, quote)
+            ?? (original.IsEdited ? quote with { Offset = Math.Max(0, quote.Offset) } : null);
     }
 }

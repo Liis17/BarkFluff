@@ -47,6 +47,7 @@ public static class OutgoingMessageMapping
             FileIds = fileIds,
             VoiceWaveforms = waveforms,
             ReplyToMessageId = replyToMessageId,
+            ReplyQuote = message.ReplyQuote.ToDomain(),
             ForwardedMessageIds = forwardedMessageIds ?? (legacyForwardId.HasValue ? [legacyForwardId.Value] : null)
         };
     }

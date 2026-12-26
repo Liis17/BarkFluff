@@ -46,7 +46,12 @@ import kotlinx.coroutines.flow.Flow
 /** Remote portion of the durable composer journal. Attachments never cross this boundary. */
 interface ChatDraftGateway {
     suspend fun get(chatId: String): Result<com.barkfluff.client.domain.model.ChatDraftData?>
-    suspend fun upsert(chatId: String, text: String, replyToMessageId: Long): Result<com.barkfluff.client.domain.model.ChatDraftData>
+    suspend fun upsert(
+        chatId: String,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote?,
+    ): Result<com.barkfluff.client.domain.model.ChatDraftData>
     suspend fun delete(chatId: String, expectedRevision: String): Result<Boolean>
 }
 
@@ -231,6 +236,7 @@ interface MessageGateway {
         replyToMessageId: Long = 0L,
         forwardedMessageIds: List<Long> = emptyList(),
         clientOperationId: String? = null,
+        replyQuote: Shared.ReplyQuote? = null,
     ): Result<Shared.Message>
 
     suspend fun sendFirstFederatedMessage(

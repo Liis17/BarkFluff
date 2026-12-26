@@ -837,7 +837,7 @@ class ChatCacheRepositoryClearTest {
             var serverDraft: ChatDraftData? = null
             val remote = object : ChatDraftGateway {
                 override suspend fun get(chatId: String) = Result.success(serverDraft)
-                override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long): Result<ChatDraftData> {
+                override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long, replyQuote: barkfluff.shared.Shared.ReplyQuote?): Result<ChatDraftData> {
                     started.complete(Unit)
                     release.await()
                     return Result.success(ChatDraftData(text, replyToMessageId, "first-revision", 1).also { serverDraft = it })
@@ -849,12 +849,12 @@ class ChatCacheRepositoryClearTest {
                 }
             }
             val drafts = ChatDraftRepository(context, cache, remote)
-            val draft = drafts.edit("chat", "unsynced", 0)!!
+            val draft = drafts.edit("chat", "unsynced", 0, null)!!
             val flush = async {
                 if (afterSent) drafts.clearAfterSent("chat", draft.generation) else drafts.flushAll()
             }
             started.await()
-            if (editWhileSync) drafts.edit("chat", "newer unsynced", 0)
+            if (editWhileSync) drafts.edit("chat", "newer unsynced", 0, null)
             val wipe = async(start = CoroutineStart.UNDISPATCHED) { drafts.wipeAll(scope) }
             // Before the fix wipe completes immediately, although upsert has not returned.
             assertFalse("Wipe must wait for the in-flight upsert", wipe.isCompleted)
@@ -875,7 +875,7 @@ class ChatCacheRepositoryClearTest {
             val release = CompletableDeferred<Unit>()
             val remote = object : ChatDraftGateway {
                 override suspend fun get(chatId: String): Result<ChatDraftData?> = Result.success(null)
-                override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long): Result<ChatDraftData> =
+                override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long, replyQuote: barkfluff.shared.Shared.ReplyQuote?): Result<ChatDraftData> =
                     error("Unexpected upsert")
                 override suspend fun delete(chatId: String, expectedRevision: String): Result<Boolean> {
                     started.complete(Unit)
@@ -887,7 +887,7 @@ class ChatCacheRepositoryClearTest {
             val drafts = ChatDraftRepository(context, cache, remote)
             val wipe = async { drafts.wipeAll(scope) }
             started.await()
-            val newer = drafts.edit("chat", "new edit", 0)!!
+            val newer = drafts.edit("chat", "new edit", 0, null)!!
             release.complete(Unit)
             wipe.await()
 
@@ -942,6 +942,52 @@ class ChatCacheRepositoryClearTest {
                 )
             )
         )
+    }
+
+    private fun quotedReply(id: Long, originalId: Long) = serverMessage(id).toBuilder()
+        .setReplyToMessageId(originalId)
+        .setReplyQuote(barkfluff.shared.Shared.ReplyQuote.newBuilder().setText("message").setOffset(0))
+        .build()
+
+    @Test
+    fun deletingTheOriginalErasesItsQuotesOnlyInRepliesToIt() = runBlocking {
+        cache.saveMessages(scope, "chat", listOf(serverMessage(1), serverMessage(2), quotedReply(3, 1), quotedReply(4, 2)))
+        assertTrue(cache.latestMessages(scope, "chat", 10).single { it.id == 3L }.hasReplyQuote())
+
+        cache.deleteMessage(scope, "chat", 1)
+
+        val messages = cache.latestMessages(scope, "chat", 10).associateBy { it.id }
+        assertFalse(messages.getValue(3).hasReplyQuote())
+        assertTrue(messages.getValue(3).replyTo.isDeleted)
+        assertEquals("message-3", messages.getValue(3).content.text)
+        assertTrue(messages.getValue(4).hasReplyQuote())
+    }
+
+    @Test
+    fun lateEventCannotBringTheQuoteOfADeletedOriginalBack() = runBlocking {
+        cache.deleteMessage(scope, "chat", 1)
+
+        val realtime = cache.saveRealtimeMessage(scope, "chat", quotedReply(3, 1))!!
+        cache.saveMessageIfAbsent(scope, "chat", quotedReply(4, 1))
+
+        assertFalse(realtime.hasReplyQuote())
+        assertFalse(cache.withoutDeletedQuote(scope, "chat", quotedReply(5, 1)).hasReplyQuote())
+        assertTrue(cache.withoutDeletedQuote(scope, "chat", quotedReply(5, 2)).hasReplyQuote())
+        val saved = cache.latestMessages(scope, "chat", 10)
+        assertEquals(setOf(3L, 4L), saved.map { it.id }.toSet())
+        assertTrue(saved.none { it.hasReplyQuote() })
+    }
+
+    @Test
+    fun draftKeepsItsQuoteInTheDatabase() = runBlocking {
+        val quote = barkfluff.shared.Shared.ReplyQuote.newBuilder().setText("цитата").setOffset(3).build()
+        val quoted = draft("quoted").copy(replyToMessageId = 42L, replyQuote = quote)
+        cache.saveChatDraft(scope, quoted)
+        cache.saveChatDraft(scope, draft("plain"))
+
+        val drafts = cache.readChatDrafts(scope).associateBy { it.chatId }
+        assertEquals(quoted, drafts.getValue("quoted"))
+        assertEquals(null, drafts.getValue("plain").replyQuote)
     }
 
     private fun chat(chatId: String) = ChatSummary(
@@ -1021,7 +1067,7 @@ class ChatCacheRepositoryClearTest {
 
         override suspend fun get(chatId: String): Result<ChatDraftData?> = Result.success(null)
 
-        override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long): Result<ChatDraftData> =
+        override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long, replyQuote: barkfluff.shared.Shared.ReplyQuote?): Result<ChatDraftData> =
             error("Unexpected draft upsert")
 
         override suspend fun delete(chatId: String, expectedRevision: String): Result<Boolean> {

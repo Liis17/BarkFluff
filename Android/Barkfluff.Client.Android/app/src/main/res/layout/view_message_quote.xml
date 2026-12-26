@@ -9,7 +9,7 @@
     android:visibility="gone"
     tools:visibility="visible">
 
-    <!-- Reply (компактно: цветная полоска + автор + 1 строка превью на закруглённом фоне) -->
+    <!-- Reply (компактно: цветная полоска + автор + 1 строка превью или до 3 строк цитаты на закруглённом фоне) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/replyView"
         android:layout_width="wrap_content"

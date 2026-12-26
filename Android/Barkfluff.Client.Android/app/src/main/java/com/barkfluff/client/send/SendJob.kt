@@ -4,6 +4,7 @@ import android.net.Uri
 import com.barkfluff.client.editor.EditedVideoSpec
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import barkfluff.files.FilesApiOuterClass.UploadFileType
+import barkfluff.shared.Shared
 import com.google.protobuf.ByteString
 import java.io.File
 
@@ -62,7 +63,9 @@ data class SendJob(
     val existingFileIds: List<String> = emptyList(),
     /** Generation of the draft represented by this send; cleared only after its ACK. */
     val draftGeneration: Long? = null,
-    val notificationReply: NotificationReplyMetadata? = null
+    val notificationReply: NotificationReplyMetadata? = null,
+    /** Фрагмент сообщения [replyId]; попадает в каждое сообщение, куда попадает ответ. */
+    val replyQuote: Shared.ReplyQuote? = null,
 )
 
 data class NotificationReplyMetadata(

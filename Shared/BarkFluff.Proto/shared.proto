@@ -46,6 +46,16 @@ message Message {
   int64 history_revision = 15; // Content revision, independent of read receipts
   bool is_deleted = 16; // Tombstone; content is absent
   int64 reply_to_message_id = 17; // Stable reference; chunk history never embeds a live preview
+  ReplyQuote reply_quote = 18; // Процитированный фрагмент оригинала; только вместе с reply_to_message_id. Пусто => ответ на сообщение целиком
+}
+
+// Фрагмент исходного (markdown) текста оригинала на момент ответа. В отличие от ReplyInfo это снапшот:
+// правка оригинала его не меняет, удаление оригинала стирает.
+message ReplyQuote {
+
+  string text = 1; // Процитированный отрезок исходного текста, до 1024 единиц UTF-16
+
+  int32 offset = 2; // Начало отрезка в исходном тексте оригинала, в единицах UTF-16
 }
 
 // Превью цитируемого сообщения для reply. В отличие от ForwardedMessageAttachment это НЕ снапшот:

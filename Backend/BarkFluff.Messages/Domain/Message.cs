@@ -45,8 +45,25 @@ public class Message
     /// </summary>
     public long? ReplyToMessageId { get; set; }
 
+    /// <summary>
+    /// Процитированный отрезок исходного текста оригинала. В отличие от превью это снапшот: правка
+    /// оригинала его не меняет, удаление оригинала стирает (см. MessagesContext.SaveChangesAsync).
+    /// </summary>
+    public string? ReplyQuoteText { get; set; }
+
+    /// <summary>Начало отрезка в тексте оригинала, в единицах UTF-16.</summary>
+    public int? ReplyQuoteOffset { get; set; }
+
+    public void ClearReplyQuote()
+    {
+        ReplyQuoteText = null;
+        ReplyQuoteOffset = null;
+    }
+
     public void ClearContent()
     {
+        ClearReplyQuote();
+
         if (Content is null)
         {
             return;

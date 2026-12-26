@@ -115,12 +115,25 @@ class OutgoingMessageDaoTest {
         assertEquals(0, draftHandoffs("chat-a", 3, "hello", replyToMessageId = 42))
         assertEquals(0, draftHandoffs("chat-b", 3, "hello"))
         assertEquals(0, draftHandoffs("chat-a", 5, "bye"))
+        dao.upsertMessage(message("quoted", "chat-a", 30).copy(
+            text = "quoted", draftGeneration = 6, replyQuoteText = "part", replyQuoteOffset = 2,
+        ))
+        assertEquals(1, draftHandoffs("chat-a", 6, "quoted", quoteText = "part", quoteOffset = 2))
+        assertEquals(0, draftHandoffs("chat-a", 6, "quoted", quoteText = "part", quoteOffset = 3))
+        assertEquals(0, draftHandoffs("chat-a", 6, "quoted"))
     }
 
-    private suspend fun draftHandoffs(chatId: String, generation: Long, text: String, replyToMessageId: Long = 0) =
-        database.outgoingDao().draftHandoffs(
-            SCOPE, chatId, generation, text, replyToMessageId, OutgoingMessageState.CANCEL_REQUESTED.name
-        )
+    private suspend fun draftHandoffs(
+        chatId: String,
+        generation: Long,
+        text: String,
+        replyToMessageId: Long = 0,
+        quoteText: String? = null,
+        quoteOffset: Int? = null,
+    ) = database.outgoingDao().draftHandoffs(
+        SCOPE, chatId, generation, text, replyToMessageId, quoteText, quoteOffset,
+        OutgoingMessageState.CANCEL_REQUESTED.name,
+    )
 
     private fun message(operationId: String, chatId: String, createdAtMillis: Long) = OutgoingMessageEntity(
         scopeId = SCOPE,

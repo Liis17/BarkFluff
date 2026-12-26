@@ -689,6 +689,7 @@
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">回复</string>
+    <string name="msg_action_quote">引用</string>
     <string name="msg_action_copy_text">复制文本</string>
     <string name="msg_action_copy_image">复制图片</string>
     <string name="msg_action_save_image">保存图片</string>

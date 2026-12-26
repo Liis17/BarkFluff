@@ -84,6 +84,7 @@ class ForwardMessagesViewModelTest {
             replyToMessageId: Long,
             forwardedMessageIds: List<Long>,
             clientOperationId: String?,
+            replyQuote: Shared.ReplyQuote?,
         ): Result<Shared.Message> {
             sendCalls++
             return sendResult.await()

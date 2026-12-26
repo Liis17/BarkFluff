@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 17,
-    "identityHash": "9b8fc55278f0a60a1bdb6876c532c058",
+    "identityHash": "e67cc168a2361c850a94467ff3687508",
     "entities": [
       {
         "tableName": "notification_cards",
@@ -746,7 +746,7 @@
       },
       {
         "tableName": "cached_chat_drafts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `text` TEXT NOT NULL, `replyToMessageId` INTEGER NOT NULL, `revision` TEXT NOT NULL, `generation` INTEGER NOT NULL, `syncState` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `chatId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `text` TEXT NOT NULL, `replyToMessageId` INTEGER NOT NULL, `revision` TEXT NOT NULL, `generation` INTEGER NOT NULL, `syncState` INTEGER NOT NULL, `replyQuoteText` TEXT, `replyQuoteOffset` INTEGER, PRIMARY KEY(`scopeId`, `chatId`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -789,6 +789,16 @@
             "columnName": "syncState",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "replyQuoteText",
+            "columnName": "replyQuoteText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replyQuoteOffset",
+            "columnName": "replyQuoteOffset",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -873,7 +883,7 @@
       },
       {
         "tableName": "composer_attachments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `attachmentIndex` INTEGER NOT NULL, `path` TEXT NOT NULL, `kind` TEXT NOT NULL, `fileName` TEXT, `mimeType` TEXT, `generation` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL, `voiceWaveform` BLOB, PRIMARY KEY(`scopeId`, `chatId`, `attachmentIndex`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `attachmentIndex` INTEGER NOT NULL, `path` TEXT NOT NULL, `kind` TEXT NOT NULL, `fileName` TEXT, `mimeType` TEXT, `generation` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `chatId`, `attachmentIndex`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -926,11 +936,6 @@
             "columnName": "createdAtMillis",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "voiceWaveform",
-            "columnName": "voiceWaveform",
-            "affinity": "BLOB"
           }
         ],
         "primaryKey": {
@@ -1234,7 +1239,7 @@
       },
       {
         "tableName": "outgoing_messages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `batchId` TEXT, `chatId` TEXT NOT NULL, `chatTitle` TEXT NOT NULL, `text` TEXT NOT NULL, `replyToMessageId` INTEGER NOT NULL, `draftGeneration` INTEGER, `sendAsFile` INTEGER NOT NULL, `existingFileIds` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `attemptCount` INTEGER NOT NULL, `nextAttemptAtMillis` INTEGER NOT NULL, `lastFailureCategory` TEXT, `lastFailureDetail` TEXT, `leaseOwner` TEXT, `leaseExpiresAtMillis` INTEGER NOT NULL, `serverMessageId` INTEGER NOT NULL, `serverMessagePayload` BLOB, `notificationReadMessageId` INTEGER, PRIMARY KEY(`scopeId`, `operationId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `batchId` TEXT, `chatId` TEXT NOT NULL, `chatTitle` TEXT NOT NULL, `text` TEXT NOT NULL, `replyToMessageId` INTEGER NOT NULL, `draftGeneration` INTEGER, `sendAsFile` INTEGER NOT NULL, `existingFileIds` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `attemptCount` INTEGER NOT NULL, `nextAttemptAtMillis` INTEGER NOT NULL, `lastFailureCategory` TEXT, `lastFailureDetail` TEXT, `leaseOwner` TEXT, `leaseExpiresAtMillis` INTEGER NOT NULL, `serverMessageId` INTEGER NOT NULL, `serverMessagePayload` BLOB, `notificationReadMessageId` INTEGER, `replyQuoteText` TEXT, `replyQuoteOffset` INTEGER, PRIMARY KEY(`scopeId`, `operationId`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -1360,6 +1365,16 @@
             "fieldPath": "notificationReadMessageId",
             "columnName": "notificationReadMessageId",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "replyQuoteText",
+            "columnName": "replyQuoteText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replyQuoteOffset",
+            "columnName": "replyQuoteOffset",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1396,7 +1411,7 @@
       },
       {
         "tableName": "outgoing_attachments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `attachmentIndex` INTEGER NOT NULL, `kind` TEXT NOT NULL, `uploadFileTypeNumber` INTEGER NOT NULL, `sourcePath` TEXT NOT NULL, `preparedPath` TEXT, `previewPath` TEXT, `fileName` TEXT, `mimeType` TEXT, `uploadOperationId` TEXT NOT NULL, `reservedFileId` TEXT, `finalFileId` TEXT, `trimStartMs` INTEGER NOT NULL, `trimEndMs` INTEGER NOT NULL, `compressTo480p` INTEGER NOT NULL, `voiceWaveform` BLOB, PRIMARY KEY(`scopeId`, `operationId`, `attachmentIndex`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scopeId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `attachmentIndex` INTEGER NOT NULL, `kind` TEXT NOT NULL, `uploadFileTypeNumber` INTEGER NOT NULL, `sourcePath` TEXT NOT NULL, `preparedPath` TEXT, `previewPath` TEXT, `fileName` TEXT, `mimeType` TEXT, `uploadOperationId` TEXT NOT NULL, `reservedFileId` TEXT, `finalFileId` TEXT, `trimStartMs` INTEGER NOT NULL, `trimEndMs` INTEGER NOT NULL, `compressTo480p` INTEGER NOT NULL, PRIMARY KEY(`scopeId`, `operationId`, `attachmentIndex`))",
         "fields": [
           {
             "fieldPath": "scopeId",
@@ -1487,11 +1502,6 @@
             "columnName": "compressTo480p",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "voiceWaveform",
-            "columnName": "voiceWaveform",
-            "affinity": "BLOB"
           }
         ],
         "primaryKey": {
@@ -1850,7 +1860,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9b8fc55278f0a60a1bdb6876c532c058')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e67cc168a2361c850a94467ff3687508')"
     ]
   }
 }

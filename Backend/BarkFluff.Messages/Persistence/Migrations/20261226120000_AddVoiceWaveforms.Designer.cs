@@ -106,6 +106,13 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("ReplyQuoteOffset")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReplyQuoteText")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
                     b.Property<long?>("ReplyToMessageId")
                         .HasColumnType("bigint");
 
@@ -330,6 +337,7 @@ namespace BarkFluff.Messages.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<long>("HistoryRevision")
+                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.Property<bool>("IsDeleted")
@@ -348,6 +356,13 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.PrimitiveCollection<List<long>>("ReadBy")
                         .IsRequired()
                         .HasColumnType("bigint[]");
+
+                    b.Property<int?>("ReplyQuoteOffset")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReplyQuoteText")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
 
                     b.Property<long?>("ReplyToMessageId")
                         .HasColumnType("bigint");
@@ -372,6 +387,10 @@ namespace BarkFluff.Messages.Persistence.Migrations
                     b.HasIndex("ChatId", "FederatedId")
                         .IsUnique()
                         .HasFilter("\"FederatedId\" IS NOT NULL");
+
+                    b.HasIndex("ChatId", "ReplyToMessageId")
+                        .HasFilter("\"ReplyQuoteText\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("ChatId", "SentAt");
 

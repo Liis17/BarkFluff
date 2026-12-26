@@ -15,6 +15,8 @@ public class ChatDraftConfiguration : IEntityTypeConfiguration<ChatDraft>
             .HasMaxLength(4096)
             .IsRequired();
 
+        builder.Property(x => x.ReplyQuoteText).HasMaxLength(ReplyQuote.MaxLength);
+
         builder.Property(x => x.UpdatedAt)
             .HasColumnType("timestamp with time zone");
 

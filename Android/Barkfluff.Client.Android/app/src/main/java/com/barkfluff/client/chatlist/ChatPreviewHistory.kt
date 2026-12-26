@@ -123,6 +123,7 @@ internal fun chatPreviewRows(
             timestamp = message.sentAt.seconds * 1000,
             attachments = message.content.attachmentsList.map { it.withoutPreviewUrl() },
             replyTo = if (message.hasReplyTo()) message.replyTo else null,
+            replyQuote = if (message.hasReplyQuote()) message.replyQuote else null,
             type = if (message.type == Shared.MessageContentType.SYSTEM) MessageType.SYSTEM else MessageType.MESSAGE,
             isEdited = message.isEdited,
         )

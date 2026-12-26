@@ -31,7 +31,7 @@ class VoiceDraftHandoffTest {
         val store = ComposerAttachmentStore(app, app.chatCacheRepository)
         val source = File.createTempFile("voice-draft-test", ".ogg", app.cacheDir).apply { writeBytes(byteArrayOf(1, 2, 3)) }
         try {
-            val draft = requireNotNull(app.chatDraftRepository.edit("chat", "", 42L))
+            val draft = requireNotNull(app.chatDraftRepository.edit("chat", "", 42L, null))
             val waveform = ByteString.copyFrom(ByteArray(63) { 3 })
             store.stageFile(scope, "chat", source, draft.generation, "VOICE", "voice.ogg", "audio/ogg", waveform)
             source.delete()

@@ -23,7 +23,9 @@ class VoiceWaveformMigrationTest {
                 "sourcePath, uploadOperationId, finalFileId, trimStartMs, trimEndMs, compressTo480p) " +
                 "VALUES ('scope', 'operation', 0, 'VOICE', 1, 'sent.ogg', 'upload', 'final', 0, -1, 0)")
         }
-        helper.runMigrationsAndValidate(name, 17, true, ChatCacheRepository.MIGRATION_16_17).use { db ->
+        helper.runMigrationsAndValidate(
+            name, 18, true, ChatCacheRepository.MIGRATION_16_17, ChatCacheRepository.MIGRATION_17_18,
+        ).use { db ->
             db.query("SELECT path, generation, voiceWaveform FROM composer_attachments").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("draft.ogg", it.getString(0))
