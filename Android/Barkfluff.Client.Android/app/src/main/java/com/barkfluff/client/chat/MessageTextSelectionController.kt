@@ -136,6 +136,14 @@ internal class MessageTextSelectionController : RecyclerView.SimpleOnItemTouchLi
 
 /** Фокус Editor не должен прокручивать длинный пузырь к его началу. */
 internal class MessageLayoutManager(context: Context) : LinearLayoutManager(context) {
+    // View.onFocusChanged также напрямую запрашивает показ прямоугольника через родителей.
+    override fun requestChildRectangleOnScreen(
+        parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean,
+    ): Boolean {
+        if ((child.findFocus() as? MessageTextView)?.startingSelection == true) return false
+        return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+    }
+
     override fun onRequestChildFocus(
         parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?,
     ): Boolean = focused is MessageTextView || super.onRequestChildFocus(parent, state, child, focused)

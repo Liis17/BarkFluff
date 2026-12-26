@@ -29,10 +29,11 @@ class MessageTextView @JvmOverloads constructor(
 ) : MaterialTextView(context, attrs) {
     private var session: MessageTextSelectionState? = null
     private var restore: ((Boolean) -> Unit)? = null
-    private var starting = false
+    internal var startingSelection = false
+        private set
     private val checkSelection = Runnable {
         val state = session ?: return@Runnable
-        if (!starting && !state.survivesViewChange(isAttachedToWindow, hasSelection())) stopSelection()
+        if (!startingSelection && !state.survivesViewChange(isAttachedToWindow, hasSelection())) stopSelection()
     }
 
     internal fun content(): String {
@@ -50,6 +51,8 @@ class MessageTextView @JvmOverloads constructor(
         val touchFocus = isFocusableInTouchMode
         restore = { detached ->
             clearFocus()
+            // При временном detach Editor может сохранить выделение и transient state строки.
+            if (hasSelection()) Selection.setSelection(text as Spannable, selectionEnd)
             setTextIsSelectable(false)
             movementMethod = movement
             isClickable = clickable
@@ -58,7 +61,7 @@ class MessageTextView @JvmOverloads constructor(
             focusable = focus
             onStop(detached)
         }
-        starting = true
+        startingSelection = true
         setTextIsSelectable(true)
         session = state
         val token = restore
@@ -70,15 +73,18 @@ class MessageTextView @JvmOverloads constructor(
             }
             performAccessibilityAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
             doOnPreDraw {
-                if (restore === token) {
-                    starting = false
-                    post(checkSelection)
+                // TextView может зарегистрировать свой onPreDraw после нашего.
+                post {
+                    if (restore === token) {
+                        startingSelection = false
+                        checkSelection.run()
+                    }
                 }
             }
         }
     }
 
-    override fun bringPointIntoView(offset: Int): Boolean = !starting && super.bringPointIntoView(offset)
+    override fun bringPointIntoView(offset: Int): Boolean = !startingSelection && super.bringPointIntoView(offset)
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
@@ -90,7 +96,7 @@ class MessageTextView @JvmOverloads constructor(
         }
         if (hasSelection()) {
             state.update(selStart, selEnd)
-        } else if (!starting) {
+        } else if (!startingSelection) {
             // unFocus может схлопнуть диапазон раньше detach. Дожидаемся конца текущего события.
             removeCallbacks(checkSelection)
             post(checkSelection)
@@ -128,7 +134,7 @@ class MessageTextView @JvmOverloads constructor(
         val reset = restore ?: return
         restore = null
         session = null
-        starting = false
+        startingSelection = false
         removeCallbacks(checkSelection)
         reset(detached)
     }

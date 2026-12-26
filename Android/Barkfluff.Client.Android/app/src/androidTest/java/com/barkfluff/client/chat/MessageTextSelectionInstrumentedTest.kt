@@ -35,6 +35,7 @@ class MessageTextSelectionInstrumentedTest {
     private lateinit var host: ActivityScenario<MessageScrollHostActivity>
     private val controller = MessageTextSelectionController()
     private var clicks = 0
+    private var firstRowAttachments = 0
 
     @Test
     fun plainTextBesideLinkOpensRowMenu() = withMessages {
@@ -143,18 +144,26 @@ class MessageTextSelectionInstrumentedTest {
     @Test
     fun cachedHolderRestoresWithoutRebindingAndRecycledHolderIsInert() = withMessages {
         main { recycler.setItemViewCacheSize(100) }
+        // Анимация contentColumn при bind временно делает строку непригодной для кеширования.
+        await { !recycler.getChildAt(0).hasTransientState() }
         val original = textView()
         select(1)
         main {
             Selection.setSelection(original.text as Spannable, 2, 5)
-            recycler.scrollToPosition(80)
+            // Потеря фокуса и detach происходят в одном событии. Плавный уход строки
+            // через край оставляет её в кеше, в отличие от полной перекладки по позиции.
+            original.clearFocus()
+            if (original.hasSelection()) Selection.setSelection(original.text as Spannable, original.selectionEnd)
+            recycler.scrollBy(0, original.height * 4)
         }
         await { !original.isAttachedToWindow }
         assertFalse(original.isTextSelectable)
         assertEquals("иве", controller.current()?.text)
-        main { recycler.scrollToPosition(0) }
+        val beforeReturn = firstRowAttachments
+        main { recycler.scrollBy(0, -recycler.height) }
         awaitRange(2, 5)
         assertSame(original, textView())
+        assertEquals("Строка должна вернуться без bind", beforeReturn + 1, firstRowAttachments)
         main {
             recycler.setItemViewCacheSize(0)
             recycler.scrollToPosition(90)
@@ -189,7 +198,7 @@ class MessageTextSelectionInstrumentedTest {
     }
 
     @Test
-    fun selectingLongBlockKeepsViewport() = withMessages("строка\n".repeat(150)) {
+    fun selectingLongBlockKeepsViewport() = withMessages(List(150) { "строка" }.joinToString("\n")) {
         main { recycler.scrollBy(0, recycler.height) }
         val top = recycler.getChildAt(0).top
         assertTrue(top < 0)
@@ -204,7 +213,7 @@ class MessageTextSelectionInstrumentedTest {
             val target = checkNotNull(controller.target(row, adapter.currentList.first(), offset?.let { point(textView(), it) }))
             controller.start(target, row)
         }
-        await { textView().hasSelection() }
+        await { textView().hasSelection() && !textView().startingSelection }
     }
 
     private fun awaitRange(start: Int, end: Int) {
@@ -240,6 +249,7 @@ class MessageTextSelectionInstrumentedTest {
                     isGroupChat = false,
                     eventSink = object : MessageRowEventSink {
                         override fun onMessageTextAttached(item: MessageItem, row: View) {
+                            if (item.messageId == 1L) firstRowAttachments++
                             controller.onRowAttached(item, row)
                         }
 
