@@ -30,6 +30,7 @@ class FileMediaAttachmentLoader(
     }
 
     override fun cached(fileId: String): File? = FileCache.getFile(fileId, scopeId)
+    override fun documentFile(fileId: String): File? = openable(fileId)?.file
     override fun openable(fileId: String): AttachmentOpenFile? =
         if (scopeIsCurrent()) AttachmentOpenFile.capture(fileId, scopeId) else null
     override fun hasCached(fileId: String): Boolean = FileCache.hasFile(fileId, scopeId)

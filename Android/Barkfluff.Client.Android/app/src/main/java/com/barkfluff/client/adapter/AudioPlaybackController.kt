@@ -10,9 +10,10 @@ class AudioPlaybackController(private val playback: AudioPlayback) {
 
     fun waveform(fileId: String): FloatArray? = waveforms[fileId]
     fun cacheWaveform(fileId: String, waveform: FloatArray) { waveforms[fileId] = waveform }
+    fun clearWaveform(fileId: String) { waveforms.remove(fileId) }
     fun remove(fileId: String) {
         playback.removeFile(fileId)
-        waveforms.remove(fileId)
+        clearWaveform(fileId)
     }
 
     fun isActiveFile(fileId: String): Boolean = playback.state.value.track?.fileId == fileId
