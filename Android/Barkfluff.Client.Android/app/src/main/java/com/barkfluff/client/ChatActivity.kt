@@ -563,8 +563,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         replacingChat = false
         val newChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         val regular = intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR
-        if (!newChatId.isNullOrBlank() && (newChatId != chatId || regular != isRegularChat ||
-                (regular && intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L) <= 0L))) {
+        val target = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L)
+        val replaceEntry = regular && (target <= 0L ||
+            (regularChatInitialized && viewModel.state.value.timeline.opening.awaitingNotification))
+        if (!newChatId.isNullOrBlank() && (newChatId != chatId || regular != isRegularChat || replaceEntry)) {
             // A new entry, even into the same chat, needs its own load, adapter and receipt gate.
             replacingChat = true
             hideChat()
@@ -572,12 +574,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             setIntent(intent)
             viewModelStore.clear()
             recreate()
-        } else if (newChatId == chatId && intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR) {
-            val target = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L)
-            if (target > 0L) {
-                setIntent(intent)
-                viewModel.dispatch(ChatIntent.NavigateToMessage(target))
-            }
+        } else if (newChatId == chatId && regular && target > 0L) {
+            setIntent(intent)
+            viewModel.dispatch(ChatIntent.NavigateToMessage(target))
         }
     }
 
@@ -2100,15 +2099,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
         if (!isRegularChat) return
-        val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
-        val messageIds = visibleMessageIdsWithinViewport(
-            viewModel.state.value.timeline.opening.canRead(navigationPending = false),
-            layoutManager.findFirstVisibleItemPosition(),
-            layoutManager.findLastVisibleItemPosition(),
-        ) { position ->
-            val child = layoutManager.findViewByPosition(position) ?: return@visibleMessageIdsWithinViewport null
-            if (!child.isShown || child.bottom <= recycler.paddingTop ||
-                child.top >= recycler.height - recycler.paddingBottom) return@visibleMessageIdsWithinViewport null
+        val messageIds = recycler.visibleChatMessageIds(viewModel.state.value.timeline.opening) { position ->
             messageAdapter.currentList.getOrNull(position)
                 ?.takeIf { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
                 ?.messageId
@@ -4886,6 +4877,21 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 }
 
+
+/** The caller checks window and RecyclerView visibility before inspecting individual rows. */
+internal fun RecyclerView.visibleChatMessageIds(opening: ChatOpening, messageIdAt: (Int) -> Long?): List<Long> {
+    val manager = layoutManager as? LinearLayoutManager ?: return emptyList()
+    return visibleMessageIdsWithinViewport(
+        opening.canRead(navigationPending = false),
+        manager.findFirstVisibleItemPosition(),
+        manager.findLastVisibleItemPosition(),
+    ) { position ->
+        val child = manager.findViewByPosition(position) ?: return@visibleMessageIdsWithinViewport null
+        if (child.visibility != View.VISIBLE || child.bottom <= paddingTop ||
+            child.top >= height - paddingBottom) return@visibleMessageIdsWithinViewport null
+        messageIdAt(position)
+    }
+}
 
 private fun chatScreenAvailable(context: Context, scope: CacheScope): Boolean =
     context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&

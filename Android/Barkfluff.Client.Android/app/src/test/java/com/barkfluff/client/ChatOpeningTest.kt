@@ -16,7 +16,7 @@ class ChatOpeningTest {
             unread.removeAll(ids.toSet())
         }
 
-        report(ChatOpening.Loading, 44)
+        report(ChatOpening.Loading(fromNotification = true), 44)
         val position = ChatOpening.Position(1L)
         report(position.afterLayout(targetVisible = false, confirmedEmpty = false, listCommitted = true), 44)
         report(position.afterLayout(targetVisible = true, confirmedEmpty = false, listCommitted = false), 44)
@@ -25,11 +25,23 @@ class ChatOpeningTest {
         assertEquals((8L..50L).toSet(), unread)
     }
 
+    @Test fun missingCachedAnchorsCannotBeAcknowledgedEvenOnReturnToLatest() {
+        val loading = ChatOpening.Loading(fromNotification = true)
+        val miss = loading.atTail(serverConfirmed = false)
+        assertTrue(miss.awaitingNotification)
+        assertFalse(miss.afterLayout(true, false, true).canRead(false))
+        assertFalse(miss.afterLayout(false, true, true).canRead(false))
+        // Returning from search or scrolling to the end is not a fresh history result.
+        assertEquals(miss, (miss as ChatOpening.Loading).atTail(serverConfirmed = false))
+        assertEquals(ChatOpening.Position(0L), miss.atTail(serverConfirmed = true))
+        assertEquals(ChatOpening.Position(0L), ChatOpening.Loading().atTail(serverConfirmed = false))
+    }
+
     @Test fun reentryAndPendingNavigationRequireTheirOwnLayout() {
         val opened = ChatOpening.Position(1L).afterLayout(true, false, true)
         assertTrue(opened.canRead(false))
         assertFalse(opened.canRead(true))
-        assertFalse(ChatOpening.Loading.afterLayout(true, false, true).canRead(false))
+        assertFalse(ChatOpening.Loading().afterLayout(true, false, true).canRead(false))
         assertFalse(ChatOpening.Denied.afterLayout(true, true, true).canRead(false))
         assertFalse(ChatOpening.Position(1L).afterLayout(false, true, true).canRead(false))
         assertTrue(ChatOpening.Position(0L).afterLayout(false, true, true).canRead(false))

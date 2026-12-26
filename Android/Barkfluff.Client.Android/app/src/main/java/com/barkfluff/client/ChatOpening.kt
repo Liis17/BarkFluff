@@ -2,12 +2,19 @@ package com.barkfluff.client
 
 /** A provisional cached list is renderable, but cannot acknowledge a notification or a read. */
 sealed interface ChatOpening {
-    data object Loading : ChatOpening
+    data class Loading(val fromNotification: Boolean = false) : ChatOpening {
+        // Neither a cache miss nor a user scroll proves the notification anchors are gone.
+        fun atTail(serverConfirmed: Boolean): ChatOpening =
+            if (fromNotification && !serverConfirmed) this else Position(0L)
+    }
+
     data object Denied : ChatOpening
     data object Positioned : ChatOpening
 
     /** Zero means the end of the list, including confirmed empty history. */
     data class Position(val messageId: Long) : ChatOpening
+
+    val awaitingNotification: Boolean get() = this is Loading && fromNotification
 
     fun canRead(navigationPending: Boolean): Boolean = this == Positioned && !navigationPending
 }
