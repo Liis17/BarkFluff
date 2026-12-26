@@ -1,5 +1,9 @@
 package com.barkfluff.client.audio
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.Player
@@ -12,6 +16,7 @@ import com.barkfluff.client.R
 @dagger.hilt.android.AndroidEntryPoint
 class VoicePlaybackService : MediaSessionService() {
     @javax.inject.Inject lateinit var playback: AudioPlayback
+    private var lyricJob: Job? = null
     private var session: MediaSession? = null
     private var earpiece: VoiceEarpieceController? = null
 
@@ -29,7 +34,18 @@ class VoicePlaybackService : MediaSessionService() {
                 // Transient focus loss must not unexpectedly restart spoken messages.
                 if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) player.pause()
             }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val item = player.currentMediaItem ?: return
+                if (item.mediaMetadata.extras?.getBoolean("is_voice") != false) return
+                lyricJob?.cancel()
+                lyricJob = CoroutineScope(Dispatchers.Main.immediate).launch {
+                    val lines = kotlinx.coroutines.withContext(Dispatchers.Default) { embeddedLyrics(tracks) }
+                    if (player.currentMediaItem == item) playback.lyrics.value = item.mediaId to lines
+                }
+            }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                lyricJob?.cancel()
+                playback.lyrics.value = null
                 val extras = mediaItem?.mediaMetadata?.extras ?: return
                 val intent = ChatActivity.voiceMessageIntent(this@VoicePlaybackService,
                     extras.getString("chat_id").orEmpty(), extras.getString("chat_title").orEmpty(), extras.getLong("message_id"),
@@ -50,6 +66,8 @@ class VoicePlaybackService : MediaSessionService() {
         session.takeIf { controllerInfo.packageName == packageName || controllerInfo.isTrusted }
 
     override fun onDestroy() {
+        lyricJob?.cancel()
+        playback.lyrics.value = null
         earpiece?.release()
         earpiece = null
         session?.run { player.release(); release() }

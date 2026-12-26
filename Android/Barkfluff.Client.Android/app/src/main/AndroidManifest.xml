@@ -321,7 +321,12 @@
             android:launchMode="singleTop" />
 
         <activity
+            android:name=".audio.AudioPlayerActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MediaViewerActivity"
+            android:supportsPictureInPicture="true"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid.Viewer"
             android:screenOrientation="unspecified" />

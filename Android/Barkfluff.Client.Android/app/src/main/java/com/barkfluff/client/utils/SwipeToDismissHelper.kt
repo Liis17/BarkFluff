@@ -20,6 +20,7 @@ import kotlin.math.abs
 class SwipeToDismissHelper(
     private val activity: Activity,
     private val binding: ActivityMediaViewerBinding,
+    private val onSwipeUp: () -> Boolean,
     private val onDismissed: () -> Unit
 ) {
 
@@ -110,7 +111,8 @@ class SwipeToDismissHelper(
                 if (isDragging) {
                     val deltaY = ev.rawY - startY
                     if (ev.actionMasked == MotionEvent.ACTION_UP && abs(deltaY) > screenHeight * RELEASE_THRESHOLD_FRACTION) {
-                        dismiss(if (deltaY > 0) 1f else -1f)
+                        if (deltaY < 0 && onSwipeUp()) translate(0f)
+                        else dismiss(if (deltaY > 0) 1f else -1f)
                     } else {
                         settle(0f)
                     }

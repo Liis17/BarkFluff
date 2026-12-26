@@ -62,7 +62,7 @@ internal fun ExoPlayer.setEarpieceRoute(earpiece: Boolean, restorePositionMs: Lo
 }
 
 /** Ведёт голосовое в разговорный динамик, пока телефон у уха. Создавать и вызывать на главном потоке. */
-internal class VoiceEarpieceController(context: Context, private val player: ExoPlayer) {
+internal class VoiceEarpieceController(private val context: Context, private val player: ExoPlayer) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val powerManager = context.getSystemService(PowerManager::class.java)
     private val sensorManager = context.getSystemService(SensorManager::class.java)
@@ -114,7 +114,12 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
 
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) = update()
-        override fun onStop(owner: LifecycleOwner) = update()
+        override fun onStop(owner: LifecycleOwner) {
+            update()
+            if (pauseVoiceInBackground(PlaybackPreferences(context).pauseVoice, conditions().voiceItem, active)) {
+                player.pause()
+            }
+        }
     }
 
     init {

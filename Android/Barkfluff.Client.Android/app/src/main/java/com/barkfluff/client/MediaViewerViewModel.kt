@@ -47,6 +47,12 @@ class MediaViewerViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
+    internal var subtitlePickerPage = -1
+    internal var subtitles = emptyList<com.barkfluff.client.audio.TimedLine>()
+    internal val mediaToken by lazy {
+        com.barkfluff.client.utils.MediaSessionGate.capture(com.barkfluff.client.utils.FileCache.currentScopeId())
+    }
+
     /** Поток нужен текущей странице или сохранениям, которые ждут полного файла. */
     private class HeldStream(val stream: GalleryVideoStream) { var waiting = 0 }
 

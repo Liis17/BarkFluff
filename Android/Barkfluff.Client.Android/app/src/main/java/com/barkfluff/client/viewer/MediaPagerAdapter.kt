@@ -42,6 +42,7 @@ class MediaPagerAdapter(
     private val items: List<MediaGalleryItem>,
     private val downloadUrl: suspend (String) -> String?,
     private val onPageAttached: (Int, PageHolder) -> Unit,
+    private val onVideoDoubleTap: (Boolean) -> Unit,
     private val onVideoTap: () -> Unit,
     private val onLoadRequested: (Int) -> Unit,
 ) : RecyclerView.Adapter<MediaPagerAdapter.PageHolder>() {
@@ -225,6 +226,18 @@ class MediaPagerAdapter(
 
         init {
             binding.root.setOnClickListener { onVideoTap() }
+            val detector = android.view.GestureDetector(itemView.context, object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: android.view.MotionEvent) = true
+                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                    if (playerView.player != null) binding.root.performClick()
+                    return true
+                }
+                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                    if (playerView.player != null) onVideoDoubleTap(e.x >= itemView.width / 2f)
+                    return true
+                }
+            })
+            binding.root.setOnTouchListener { _, event -> detector.onTouchEvent(event); true }
         }
 
         override fun bind(item: MediaGalleryItem) {
