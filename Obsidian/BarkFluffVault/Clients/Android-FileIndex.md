@@ -53,7 +53,7 @@ Parent: [[Clients/Android]]
 | notifications | FCM service, NotificationHelper, direct Activity notification actions, encrypted PendingNotificationActionStore/LockedNotificationSnapshotStore, receivers, realtime side effects |
 | calls | LiveKit engine, call screens, Telecom bridge, foreground service |
 | media | VideoStreamSource: потоковое видео для ExoPlayer поверх VideoStreamDownloader |
-| voice, audio | Voice capture, playback, waveform and MediaSession |
+| voice, audio | Voice capture, playback, waveform, MediaSession and proximity routing via VoiceEarpieceController / EarpieceGate |
 | share | ACTION_SEND receiver and confirmation |
 | widget | Pinned chats App Widget |
 | editor | Image drawing and video trimming screens |
