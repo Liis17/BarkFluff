@@ -542,7 +542,7 @@ class MediaViewerActivity : AppCompatActivity() {
             }
         })
 
-        binding.moreButton.setOnClickListener { showMoreMenu(it) }
+        M3ContextMenu.bindOverflow(binding.moreButton, ::showMoreMenu)
     }
 
     private fun toggleControls() {
@@ -578,7 +578,7 @@ class MediaViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMoreMenu(anchor: View) {
+    private fun showMoreMenu(anchor: View): M3ContextMenu? {
         val item = currentItem
         val items = buildList {
             if (item.messageId > 0L) add(M3ContextMenu.Item(
@@ -616,7 +616,7 @@ class MediaViewerActivity : AppCompatActivity() {
                 ))
             }
         }
-        M3ContextMenu.show(
+        return M3ContextMenu.show(
             anchor = anchor,
             items = items,
             alignEnd = true,

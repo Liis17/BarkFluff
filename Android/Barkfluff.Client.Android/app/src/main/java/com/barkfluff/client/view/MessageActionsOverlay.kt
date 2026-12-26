@@ -3,10 +3,9 @@ package com.barkfluff.client.view
 import android.graphics.Point
 import android.view.View
 import androidx.annotation.DrawableRes
-import androidx.constraintlayout.widget.ConstraintLayout
 
 /** Message-action adapter that keeps chat-specific selection and dismissal callbacks out of the menu. */
-class MessageActionsOverlay(@Suppress("unused") root: ConstraintLayout) {
+class MessageActionsOverlay(private val viewport: View) {
     data class Action(
         val id: Int,
         @DrawableRes val icon: Int,
@@ -16,7 +15,6 @@ class MessageActionsOverlay(@Suppress("unused") root: ConstraintLayout) {
     )
 
     private var menu: M3ContextMenu? = null
-    private var onDismissCallback: (() -> Unit)? = null
 
     val isShowing: Boolean
         get() = menu?.isShowing == true
@@ -31,7 +29,6 @@ class MessageActionsOverlay(@Suppress("unused") root: ConstraintLayout) {
         onAction: (Int) -> Unit,
     ) {
         dismiss(animate = false)
-        onDismissCallback = onDismiss
         menu = M3ContextMenu.show(
             anchor = bubble,
             items = actions.map { action ->
@@ -48,11 +45,10 @@ class MessageActionsOverlay(@Suppress("unused") root: ConstraintLayout) {
             alignEnd = alignEnd,
             onItemSelected = { onAction(it.id) },
             highlightView = bubble,
+            viewport = viewport,
             onDismiss = {
                 menu = null
-                val callback = onDismissCallback
-                onDismissCallback = null
-                callback?.invoke()
+                onDismiss?.invoke()
             },
         )
     }

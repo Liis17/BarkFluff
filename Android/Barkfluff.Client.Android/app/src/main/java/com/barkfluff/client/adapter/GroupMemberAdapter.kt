@@ -60,7 +60,7 @@ class GroupMemberAdapter(
             ) { item.avatarFileId?.let { fid -> getFileUrl(fid) } }
 
             binding.memberMenuButton.visibility = if (item.canRemove) View.VISIBLE else View.GONE
-            binding.memberMenuButton.setOnClickListener { anchor ->
+            M3ContextMenu.bindOverflow(binding.memberMenuButton) { anchor ->
                 M3ContextMenu.show(
                     anchor = anchor,
                     items = listOf(M3ContextMenu.Item(

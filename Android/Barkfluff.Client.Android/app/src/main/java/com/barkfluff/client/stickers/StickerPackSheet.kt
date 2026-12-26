@@ -86,7 +86,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         }
 
         binding.stickerPackClose.setOnClickListener { dismiss() }
-        binding.stickerPackMore.setOnClickListener { showMenu(it) }
+        M3ContextMenu.bindOverflow(binding.stickerPackMore, ::showMenu)
         binding.stickerPackAddButton.setOnClickListener { if (packAdded) dismiss() else addPack() }
         binding.stickerPackRetryButton.setOnClickListener { load() }
 
@@ -165,10 +165,10 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         binding.stickerPackMore.visibility = if (packAdded || shareLink(data) != null) View.VISIBLE else View.GONE
     }
 
-    private fun showMenu(anchor: View) {
-        val data = response ?: return
+    private fun showMenu(anchor: View): M3ContextMenu? {
+        val data = response ?: return null
         val link = shareLink(data)
-        M3ContextMenu.show(
+        return M3ContextMenu.show(
             anchor = anchor,
             items = buildList {
                 if (link != null) add(M3ContextMenu.Item(MENU_COPY_LINK, getString(R.string.sticker_copy_link), R.drawable.icon_link))

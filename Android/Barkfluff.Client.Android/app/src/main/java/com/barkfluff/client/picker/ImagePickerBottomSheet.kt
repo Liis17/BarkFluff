@@ -308,7 +308,7 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun setupButtons() {
-        binding.menuButton.setOnClickListener { showOptionsMenu() }
+        M3ContextMenu.bindOverflow(binding.menuButton, ::showOptionsMenu)
         binding.sendButton.setOnClickListener { sendSelected() }
         binding.requestPermissionButton.setOnClickListener { requestPermissions() }
     }
@@ -654,9 +654,9 @@ class ImagePickerBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun showOptionsMenu() {
-        M3ContextMenu.show(
-            anchor = binding.menuButton,
+    private fun showOptionsMenu(anchor: View): M3ContextMenu? {
+        return M3ContextMenu.show(
+            anchor = anchor,
             items = listOf(
                 M3ContextMenu.Item(
                     id = R.id.action_send_as_file,

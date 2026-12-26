@@ -640,7 +640,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         chatOpenTracePending = intent.getBooleanExtra(PerfTrace.EXTRA_CHAT_OPEN, false)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        messageActionsOverlay = MessageActionsOverlay(binding.chatRootLayout)
+        messageActionsOverlay = MessageActionsOverlay(binding.messagesRecyclerView)
 
         globalParam = GlobalParam(this)
         isFederatedFirstMessage = intent.getBooleanExtra(EXTRA_FEDERATED_FIRST_MESSAGE, false)
@@ -1601,7 +1601,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
 
         // Кнопка меню (три точки) — контекстное меню чата
-        binding.btnMore.setOnClickListener { showChatMenu(it) }
+        M3ContextMenu.bindOverflow(binding.btnMore, ::showChatMenu)
 
         binding.btnAudioCall.applySpringPress()
         binding.btnAudioCall.setOnClickListener { startCall(video = false) }
@@ -3812,13 +3812,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val target = if (hasText) textSelection.target(bubble, item, touchPoint) else null
         val isPinned = viewModel.isMessagePinned(item.messageId)
 
-        // Частые действия — иконками на панели под списком, остальные — списком.
+        // Частые действия — иконками на панели над списком, остальные — списком.
         val barActions = buildList {
             add(MessageActionsOverlay.Action(MessageActionId.REPLY, R.drawable.icon_reply, getString(R.string.msg_action_reply)))
             if (hasText) {
-                if (target != null) {
-                    add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_copy_plain, getString(R.string.select_message_text)))
-                }
                 add(MessageActionsOverlay.Action(MessageActionId.COPY_TEXT, R.drawable.icon_copy_plain, getString(R.string.msg_action_copy_text)))
             }
             if (imageAtts.size == 1) {
@@ -3830,6 +3827,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             add(MessageActionsOverlay.Action(MessageActionId.PROPERTIES, R.drawable.icon_properties, getString(R.string.msg_action_properties)))
         }
         val actions = buildList {
+            if (target != null) {
+                add(MessageActionsOverlay.Action(MessageActionId.SELECT_TEXT, R.drawable.icon_select, getString(R.string.select_message_text)))
+            }
             if (hasText) {
                 add(MessageActionsOverlay.Action(MessageActionId.COPY_MARKDOWN, R.drawable.icon_copy_markdown, getString(R.string.msg_action_copy_markdown)))
             }
@@ -3887,7 +3887,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onDismiss = {
                 menuClosed = true
                 if (selectAfterDismiss) startTextSelection()
-                // Закрытие анимированное (~180мс) — за это время действие могло уже включить
+                // Пока закрывается меню, действие могло уже включить
                 // режим выделения (SELECT), который сам управляет backCallback. Не перетираем.
                 if (!viewModel.state.value.selection.isActive) {
                     backCallback.isEnabled = binding.stickerPreviewOverlay.visibility == View.VISIBLE ||
@@ -4588,7 +4588,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }.show()
     }
 
-    private fun showChatMenu(anchor: View) {
+    private fun showChatMenu(anchor: View): M3ContextMenu? {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
             if (!voiceRecording.state.value.isActive) {
@@ -4612,7 +4612,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
             }
         }
-        M3ContextMenu.show(
+        return M3ContextMenu.show(
             anchor = anchor,
             items = items,
             alignEnd = true,

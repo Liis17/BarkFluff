@@ -508,11 +508,11 @@ class UserProfileActivity : AppCompatActivity() {
 
         isChatMuted = chatId in globalParam.mutedChatIds
         binding.moreButton.visibility = View.VISIBLE
-        binding.moreButton.setOnClickListener { showProfileMenu(it) }
+        M3ContextMenu.bindOverflow(binding.moreButton, ::showProfileMenu)
     }
 
     /** Меню «три точки»: уведомления чата и фон чата. */
-    private fun showProfileMenu(anchor: View) {
+    private fun showProfileMenu(anchor: View): M3ContextMenu? {
         val items = buildList {
             add(
                 M3ContextMenu.Item(
@@ -535,7 +535,7 @@ class UserProfileActivity : AppCompatActivity() {
                 }
             }
         }
-        M3ContextMenu.show(
+        return M3ContextMenu.show(
             anchor = anchor,
             items = items,
             alignEnd = true,

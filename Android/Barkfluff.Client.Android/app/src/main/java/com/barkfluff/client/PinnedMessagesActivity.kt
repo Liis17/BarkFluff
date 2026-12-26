@@ -97,7 +97,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     private fun setupToolbar() {
         binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.pinnedMore.setOnClickListener { anchor ->
+        M3ContextMenu.bindOverflow(binding.pinnedMore) { anchor ->
             M3ContextMenu.show(
                 anchor = anchor,
                 items = listOf(
@@ -298,6 +298,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
             ),
             alignEnd = isLocalSender(item.senderId, currentUserId),
             highlightView = bubble,
+            viewport = binding.pinnedRecyclerView,
             onItemSelected = { action ->
                 when (action.id) {
                     R.string.pinned_go_to_message -> openInChat(item.messageId)
