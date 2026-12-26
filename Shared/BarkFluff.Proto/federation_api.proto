@@ -89,6 +89,7 @@ message FederatedFileRef {
   string preview_file_id = 6;
   int32 image_width = 7;
   int32 image_height = 8;
+  bytes voice_waveform = 9;
 }
 
 // ---------- События ----------
