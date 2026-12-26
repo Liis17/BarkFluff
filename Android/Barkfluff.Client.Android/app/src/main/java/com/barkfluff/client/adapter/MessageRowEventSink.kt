@@ -2,6 +2,7 @@ package com.barkfluff.client.adapter
 
 import java.io.File
 import android.view.View
+import android.widget.ImageView
 import barkfluff.shared.Shared
 import com.barkfluff.client.utils.AttachmentOpenFile
 import com.barkfluff.client.viewer.MediaCellAnchor
@@ -30,6 +31,7 @@ sealed interface MessageAttachmentAction {
     data class OpenMedia(
         val clicked: MediaGalleryItem,
         val anchor: MediaCellAnchor,
+        val thumbnail: ImageView,
     ) : MessageAttachmentAction
 
     data class OpenDocument(
