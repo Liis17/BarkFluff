@@ -883,6 +883,13 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
      */
     private fun observeViewModel() {
         lifecycleScope.launch {
+            chatCacheRepository.removedMessages.collect { removed ->
+                if (removed.scope == federatedScope && removed.chatId.equals(chatId, ignoreCase = true)) {
+                    textSelection.onMessagesRemoved(removed.messageIds)
+                }
+            }
+        }
+        lifecycleScope.launch {
             var previousItems: List<MessageItem> = emptyList()
             var previousState: ChatUiState? = null
             var previousTitle: String? = null

@@ -257,6 +257,38 @@ class MessageTextSelectionInstrumentedTest {
     }
 
     @Test
+    fun rangeSurvivesWindowEvictionUntilEditOrConfirmedDeletion() = withMessages {
+        val first = adapter.currentList.first()
+        val otherWindow = (2L..201L).map { first.copy(messageId = it, text = "Сообщение $it") }
+        fun showWindow(items: List<MessageItem>) {
+            main {
+                controller.onMessagesChanged(items)
+                adapter.submitList(items)
+            }
+            await { adapter.currentList.first().messageId == items.first().messageId && !recycler.hasPendingAdapterUpdates() }
+        }
+        select(1)
+        main { Selection.setSelection(textView().text as Spannable, 1, 4) }
+        showWindow(otherWindow)
+        main { controller.onMessagesRemoved(setOf(2L)) }
+        assertEquals("рив", controller.current()?.text)
+        showWindow(listOf(first))
+        awaitRange(1, 4)
+        showWindow(otherWindow)
+        showWindow(listOf(first.copy(text = "Изменено")))
+        assertFalse(controller.isActive)
+        select(1)
+        showWindow(otherWindow)
+        main { controller.onMessagesRemoved(setOf(first.messageId)) }
+        assertFalse(controller.isActive)
+        showWindow(listOf(first))
+        assertFalse(textView().isTextSelectable)
+        select(1)
+        main { controller.onMessagesRemoved(null) }
+        assertFalse(controller.isActive)
+    }
+
+    @Test
     fun tableCellIsOneBlockAndAnEditCancelsSelection() = withMessages(
         "| Один | Два |\n| --- | --- |\n| Три | Четыре слова |",
     ) {

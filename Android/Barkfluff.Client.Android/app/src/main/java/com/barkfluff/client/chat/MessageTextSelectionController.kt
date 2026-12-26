@@ -50,8 +50,14 @@ internal class MessageTextSelectionController : RecyclerView.SimpleOnItemTouchLi
 
     fun onMessagesChanged(items: List<MessageItem>) {
         val selected = state ?: return
-        val source = items.firstOrNull { it.messageId == selected.messageId }?.text
-        if (!selected.matchesMessage(source)) clear()
+        // Строка может временно покинуть окно истории при прокрутке.
+        val item = items.firstOrNull { it.messageId == selected.messageId } ?: return
+        if (!selected.matchesMessage(item.text)) clear()
+    }
+
+    fun onMessagesRemoved(messageIds: Set<Long>?) {
+        val selected = state ?: return
+        if (messageIds == null || selected.messageId in messageIds) clear()
     }
 
     private fun attach(row: View, selected: MessageTextSelectionState) {
