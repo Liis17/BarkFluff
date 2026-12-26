@@ -701,6 +701,7 @@
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Reply</string>
+    <string name="msg_action_quote">Quote</string>
     <string name="msg_action_copy_text">Copy text</string>
     <string name="msg_action_copy_image">Copy image</string>
     <string name="msg_action_save_image">Save image</string>

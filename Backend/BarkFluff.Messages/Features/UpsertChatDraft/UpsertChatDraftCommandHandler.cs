@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Exceptions.Messages;
@@ -35,6 +36,7 @@ public class UpsertChatDraftCommandHandler : IRequestHandler<UpsertChatDraftComm
     {
         if (request.Text.Length > MaxTextLength)
             throw new MessageTextTooLongException();
+        Shared.ReplyQuoteMatcher.EnsureValid(request.ReplyQuote, request.ReplyToMessageId);
 
         var chat = await _chatsStorage.GetChat(request.ChatId, cancellationToken) ?? throw new ChatNotFoundException();
         if (chat.Type != ChatType.Regular)
@@ -42,18 +44,24 @@ public class UpsertChatDraftCommandHandler : IRequestHandler<UpsertChatDraftComm
         if (!await _chatsStorage.CheckAccessToChat(request.ChatId, _userContext.UserId, cancellationToken))
             throw new NoAccessToChatException();
 
+        ReplyQuote? replyQuote = null;
         if (request.ReplyToMessageId.HasValue)
-            await Shared.ReplyTargetValidator.ValidateAsync(
+        {
+            var target = await Shared.ReplyTargetValidator.ValidateAsync(
                 _messagesStorage,
                 request.ChatId,
                 request.ReplyToMessageId.Value,
                 cancellationToken);
+            if (request.ReplyQuote is not null)
+                replyQuote = Shared.ReplyQuoteMatcher.Match(target.Content?.Text, request.ReplyQuote);
+        }
 
         var draft = await _chatDraftsStorage.UpsertAsync(
             request.ChatId,
             _userContext.UserId,
             request.Text,
             request.ReplyToMessageId,
+            replyQuote,
             cancellationToken);
 
         return new UpsertChatDraftResponse
@@ -62,6 +70,7 @@ public class UpsertChatDraftCommandHandler : IRequestHandler<UpsertChatDraftComm
             {
                 Text = draft.Text,
                 ReplyToMessageId = draft.ReplyToMessageId ?? 0,
+                ReplyQuote = ReplyQuoteMapping.ToGrpc(draft.ReplyQuoteText, draft.ReplyQuoteOffset),
                 Revision = draft.Revision.ToString(),
                 UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(draft.UpdatedAt, DateTimeKind.Utc))
             }

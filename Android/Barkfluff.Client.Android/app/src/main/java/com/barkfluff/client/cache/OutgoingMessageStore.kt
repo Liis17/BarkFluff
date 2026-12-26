@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import barkfluff.shared.Shared
 import kotlinx.coroutines.flow.Flow
 
 /** Persistent lifecycle of one logical regular-chat send operation. */
@@ -70,7 +71,9 @@ data class OutgoingMessageEntity(
     val leaseExpiresAtMillis: Long,
     val serverMessageId: Long,
     val serverMessagePayload: ByteArray?,
-    val notificationReadMessageId: Long? = null
+    val notificationReadMessageId: Long? = null,
+    val replyQuoteText: String? = null,
+    val replyQuoteOffset: Int? = null,
 )
 
 @Entity(
@@ -136,7 +139,8 @@ data class OutgoingMessageRecord(
     val serverMessageId: Long,
     val serverMessagePayload: ByteArray?,
     val attachments: List<OutgoingAttachmentRecord>,
-    val notificationReadMessageId: Long? = null
+    val notificationReadMessageId: Long? = null,
+    val replyQuote: Shared.ReplyQuote? = null,
 )
 
 /** Compact row for the scope-wide outgoing screen; it intentionally excludes local file paths. */
@@ -350,7 +354,7 @@ interface OutgoingMessageDao {
 
     /**
      * Unlike [activeHandoffs] this also counts SENT rows (kept for a day), so it needs the text and
-     * reply to pin the exact draft: journal generations restart from 1 once an entry is removed.
+     * reply (with its quote) to pin the exact draft: journal generations restart from 1 once an entry is removed.
      */
     @Query("""
         SELECT COUNT(*) FROM outgoing_messages
@@ -359,6 +363,8 @@ interface OutgoingMessageDao {
           AND draftGeneration = :generation
           AND text = :text
           AND replyToMessageId = :replyToMessageId
+          AND replyQuoteText IS :replyQuoteText
+          AND replyQuoteOffset IS :replyQuoteOffset
           AND state != :cancelledState
     """)
     suspend fun draftHandoffs(
@@ -367,6 +373,8 @@ interface OutgoingMessageDao {
         generation: Long,
         text: String,
         replyToMessageId: Long,
+        replyQuoteText: String?,
+        replyQuoteOffset: Int?,
         cancelledState: String,
     ): Int
 

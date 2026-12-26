@@ -34,6 +34,28 @@ import android.widget.TableRow
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import coil.request.ImageRequest
+import com.barkfluff.client.utils.MarkdownSyntax.BOLD_STARS
+import com.barkfluff.client.utils.MarkdownSyntax.BOLD_UNDERS
+import com.barkfluff.client.utils.MarkdownSyntax.CODE_INLINE
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_HEADING
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_IMAGE
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_IMAGE_LINK
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_LINK
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_PARAGRAPH_CLOSE
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_PARAGRAPH_OPEN
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_STRONG
+import com.barkfluff.client.utils.MarkdownSyntax.HTML_SUB
+import com.barkfluff.client.utils.MarkdownSyntax.ITALIC_STAR
+import com.barkfluff.client.utils.MarkdownSyntax.ITALIC_UNDER
+import com.barkfluff.client.utils.MarkdownSyntax.LINK
+import com.barkfluff.client.utils.MarkdownSyntax.ORDERED
+import com.barkfluff.client.utils.MarkdownSyntax.STRIKE
+import com.barkfluff.client.utils.MarkdownSyntax.TABLE_DELIMITER_CELL
+import com.barkfluff.client.utils.MarkdownSyntax.UNORDERED
+import com.barkfluff.client.utils.MarkdownSyntax.headingLevel
+import com.barkfluff.client.utils.MarkdownSyntax.htmlAttributes
+import com.barkfluff.client.utils.MarkdownSyntax.isHr
+import com.barkfluff.client.utils.MarkdownSyntax.isSafeHtmlImageUrl
 import com.barkfluff.client.view.MessageTextView
 
 /**
@@ -51,36 +73,6 @@ import com.barkfluff.client.view.MessageTextView
 object MarkdownRenderer {
 
     private const val FLAG = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-
-    private val HEADING = Regex("^(#{1,6})\\s+")
-    private val ORDERED = Regex("^\\s*(\\d+)\\.\\s+(.*)")
-    private val UNORDERED = Regex("^\\s*[-*+]\\s+(.*)")
-    private val CODE_INLINE = Regex("`([^`\\n]+)`")
-    private val BOLD_STARS = Regex("\\*\\*([^*]+?)\\*\\*")
-    private val BOLD_UNDERS = Regex("(?<!\\w)__([^_]+?)__(?!\\w)")
-    private val STRIKE = Regex("~~([^~]+?)~~")
-    private val ITALIC_STAR = Regex("\\*([^*]+?)\\*")
-    private val ITALIC_UNDER = Regex("(?<!\\w)_([^_]+?)_(?!\\w)")
-    private val LINK = Regex("\\[([^\\]]+)\\]\\(([^)\\s]+)\\)")
-    private val TABLE_DELIMITER_CELL = Regex("^:?-+:?$")
-    private val HTML_PARAGRAPH_OPEN = Regex(
-        """^\s*<p(?:\s+align\s*=\s*(?:\"(left|center|right)\"|'(left|center|right)'|(left|center|right)))?\s*>\s*$""",
-        RegexOption.IGNORE_CASE
-    )
-    private val HTML_PARAGRAPH_CLOSE = Regex("^\\s*</p>\\s*$", RegexOption.IGNORE_CASE)
-    private val HTML_HEADING = Regex(
-        """^\s*<h([1-6])(?:\s+align\s*=\s*(?:\"(left|center|right)\"|'(left|center|right)'|(left|center|right)))?\s*>(.*?)</h([1-6])>\s*$""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-    )
-    private val HTML_IMAGE = Regex("""^\s*<img\s+([^>]+?)/?>\s*$""", RegexOption.IGNORE_CASE)
-    private val HTML_IMAGE_LINK = Regex(
-        """^\s*<a\s+([^>]+)>\s*(<img\s+[^>]+/?>)\s*</a>\s*$""",
-        RegexOption.IGNORE_CASE
-    )
-    private val HTML_ATTRIBUTE = Regex("""([a-z][a-z0-9-]*)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'=<>`]+))""", RegexOption.IGNORE_CASE)
-    private val HTML_STRONG = Regex("""<strong>(.*?)</strong>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val HTML_SUB = Regex("""<sub>(.*?)</sub>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val HTML_LINK = Regex("""<a\s+([^>]*)>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     private val density = Resources.getSystem().displayMetrics.density
     private fun dp(v: Float) = (v * density).toInt()
@@ -162,6 +154,9 @@ object MarkdownRenderer {
             .replace(Regex("\\s+"), " ")
             .trim()
     }
+
+    /** Видимый текст цитаты: без разметки, стилей и ссылок, с переносами строк. */
+    fun quoteText(source: String): String = buildSpanned(source, 0).toString().ifBlank { source }
 
     private fun buildSpanned(source: String, baseColor: Int): SpannableStringBuilder {
         val out = SpannableStringBuilder()
@@ -616,12 +611,6 @@ object MarkdownRenderer {
         )
     }
 
-    private fun htmlAttributes(raw: String): Map<String, String> = buildMap {
-        HTML_ATTRIBUTE.findAll(raw).forEach { match ->
-            put(match.groupValues[1].lowercase(), match.groupValues.drop(2).firstOrNull { it.isNotEmpty() }.orEmpty())
-        }
-    }
-
     private fun htmlGravity(value: String?): Int? = when (value?.lowercase()) {
         "center" -> Gravity.CENTER_HORIZONTAL
         "right" -> Gravity.END
@@ -630,9 +619,6 @@ object MarkdownRenderer {
 
     private fun isSafeHtmlUrl(url: String): Boolean =
         Regex("^(https?://|mailto:)", RegexOption.IGNORE_CASE).containsMatchIn(url.trim())
-
-    private fun isSafeHtmlImageUrl(url: String): Boolean =
-        Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url.trim())
 
     /** Линкует email целиком и «голые» URL, не затирая уже проставленные markdown-ссылки. */
     private fun linkifyBareUrls(sb: SpannableStringBuilder) {
@@ -660,16 +646,6 @@ object MarkdownRenderer {
 
     private fun normalizeUrl(url: String) =
         if (url.contains("://") || url.startsWith("mailto:")) url else "http://$url"
-
-    private fun isHr(line: String): Boolean {
-        val t = line.trim()
-        return t.length >= 3 && (t.all { it == '-' } || t.all { it == '*' } || t.all { it == '_' })
-    }
-
-    private fun headingLevel(line: String): Int {
-        val m = HEADING.find(line) ?: return 0
-        return m.groupValues[1].length
-    }
 
     private fun headingScale(level: Int) = when (level) {
         1 -> 1.5f

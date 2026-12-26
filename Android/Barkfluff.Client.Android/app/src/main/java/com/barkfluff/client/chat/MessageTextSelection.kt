@@ -1,5 +1,7 @@
 package com.barkfluff.client.chat
 
+import barkfluff.shared.Shared
+import com.barkfluff.client.utils.MarkdownSourceMap
 import java.text.BreakIterator
 
 /**
@@ -49,4 +51,9 @@ internal class MessageTextSelectionState(
     }
 
     fun current() = MessageTextSelection(messageId, blockIndex, range.first, range.last + 1, block.substring(range))
+
+    private val sourceMap by lazy(LazyThreadSafetyMode.NONE) { MarkdownSourceMap(source) }
+
+    /** Выделенный фрагмент исходного текста или null, если его нельзя процитировать. */
+    fun quote(): Shared.ReplyQuote? = sourceMap.quote(blockIndex, range.first, range.last + 1, block)
 }

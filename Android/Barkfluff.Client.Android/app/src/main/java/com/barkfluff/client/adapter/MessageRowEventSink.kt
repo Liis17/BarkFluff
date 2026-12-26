@@ -12,7 +12,7 @@ import com.barkfluff.client.viewer.MediaGalleryItem
 interface MessageRowEventSink {
     fun onMessageTextAttached(item: MessageItem, row: View) {}
     fun onMessageActionRequested(bubble: View, item: MessageItem) {}
-    fun onReplyQuoteClick(originalMessageId: Long) {}
+    fun onReplyQuoteClick(originalMessageId: Long, quote: Shared.ReplyQuote?) {}
     fun onSelectionToggle(messageId: Long) {}
     fun isSelectionActive(): Boolean = false
     fun onCancelOutgoing(operationId: String) {}

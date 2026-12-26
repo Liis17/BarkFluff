@@ -1,6 +1,7 @@
 package com.barkfluff.client.domain.model
 
 import barkfluff.messages.MessagesApiOuterClass
+import barkfluff.shared.Shared
 import barkfluff.users.UsersApiOuterClass
 
 /**
@@ -18,6 +19,7 @@ data class ChatDraftData(
     val replyToMessageId: Long,
     val revision: String,
     val updatedAtMillis: Long,
+    val replyQuote: Shared.ReplyQuote? = null,
 )
 
 data class SessionData(

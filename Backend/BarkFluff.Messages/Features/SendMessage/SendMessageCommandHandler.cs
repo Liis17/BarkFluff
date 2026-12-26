@@ -139,6 +139,8 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             throw new MessageTextTooLongException();
         }
 
+        ReplyQuoteMatcher.EnsureValid(request.Message.ReplyQuote, request.Message.ReplyToMessageId);
+
         if (request.Message.FileIds is { } fileIds && fileIds.Count > MaxAttachmentsPerMessage)
         {
             _logger.LogWarning(
@@ -187,7 +189,9 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             ClientOperationId = request.ClientOperationId,
             SentAt = DateTime.UtcNow,
             Type = MessageContentType.Generic,
-            ReplyToMessageId = request.Message.ReplyToMessageId
+            ReplyToMessageId = request.Message.ReplyToMessageId,
+            ReplyQuoteText = preparedContent.ReplyQuote?.Text,
+            ReplyQuoteOffset = preparedContent.ReplyQuote?.Offset
         };
 
         if (isFederated)

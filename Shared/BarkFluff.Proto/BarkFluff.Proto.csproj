@@ -25,6 +25,7 @@
     -->
     <ItemGroup>
       <Protobuf Include="federation_api.proto" GrpcServices="Server" />
+      <Protobuf Include="shared.proto" GrpcServices="None" />
       <Protobuf Include="federation_internal_api.proto" GrpcServices="Server" />
     </ItemGroup>
 

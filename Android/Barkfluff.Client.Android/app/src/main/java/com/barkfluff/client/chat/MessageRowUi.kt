@@ -2,6 +2,7 @@ package com.barkfluff.client.chat
 
 import barkfluff.shared.Shared
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.barkfluff.client.history.HistoryReplyPreviews
 import com.barkfluff.client.send.OutgoingAttachmentUi
 
 /** Immutable row contract shared by regular, pinned and E2E timelines. */
@@ -18,6 +19,7 @@ data class MessageRowUi(
     val timestamp: Long,
     val attachments: List<Shared.MessageAttachment>,
     val replyTo: Shared.ReplyInfo? = null,
+    val replyQuote: Shared.ReplyQuote? = null,
     val readStatus: ReadStatus = ReadStatus.NONE,
     val type: MessageType = MessageType.MESSAGE,
     val dateText: String = "",
@@ -63,6 +65,12 @@ data class MessageRowUi(
             type = MessageType.FOOTER,
         )
     }
+}
+
+/** Ответ на удалённое сообщение теряет цитату и превью оригинала. */
+internal fun MessageRowUi.withDeletedOriginals(messageIds: Set<Long>): MessageRowUi {
+    val originalId = replyTo?.messageId?.takeIf { it in messageIds } ?: return this
+    return copy(replyTo = HistoryReplyPreviews.unavailableReply(originalId), replyQuote = null)
 }
 
 fun MessageRowUi.isOwnMessage(currentUserId: Long): Boolean =

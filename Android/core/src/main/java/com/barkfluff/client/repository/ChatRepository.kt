@@ -114,7 +114,8 @@ class ChatRepository(
         fileIds: List<String> = emptyList(),
         replyToMessageId: Long = 0L,
         forwardedMessageIds: List<Long> = emptyList(),
-        clientOperationId: String? = null
+        clientOperationId: String? = null,
+        replyQuote: Shared.ReplyQuote? = null,
     ): Result<Shared.Message> = withContext(Dispatchers.IO) {
         try {
             if (transport.messagesClient == null) {
@@ -126,6 +127,7 @@ class ChatRepository(
                 .addAllFilesIds(fileIds)
                 .setReplyToMessageId(replyToMessageId)
                 .addAllForwardedMessageIds(forwardedMessageIds)
+                .apply { replyQuote?.let(::setReplyQuote) }
                 .build()
 
             Log.d(TAG, "sendMessage: chatId=$chatId, textLength=${text.length}, fileIds=$fileIds, replyToMessageId=$replyToMessageId, forwardedMessageIds=$forwardedMessageIds")
@@ -290,7 +292,12 @@ class ChatRepository(
         }
     }
 
-    suspend fun upsertChatDraft(chatId: String, text: String, replyToMessageId: Long): Result<ChatDraft> =
+    suspend fun upsertChatDraft(
+        chatId: String,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote?,
+    ): Result<ChatDraft> =
         withContext(Dispatchers.IO) {
             try {
                 val client = transport.messagesClient
@@ -300,6 +307,7 @@ class ChatRepository(
                         .setChatId(chatId)
                         .setText(text)
                         .setReplyToMessageId(replyToMessageId)
+                        .apply { replyQuote?.let(::setReplyQuote) }
                         .build()
                 )
                 Result.success(response.draft.toChatDraft())
@@ -764,14 +772,16 @@ class ChatRepository(
         val text: String,
         val replyToMessageId: Long,
         val revision: String,
-        val updatedAtMillis: Long
+        val updatedAtMillis: Long,
+        val replyQuote: Shared.ReplyQuote?,
     )
 
     private fun MessagesApiOuterClass.ChatDraftInfo.toChatDraft() = ChatDraft(
         text = text,
         replyToMessageId = replyToMessageId,
         revision = revision,
-        updatedAtMillis = if (hasUpdatedAt()) updatedAt.seconds * 1000 else 0L
+        updatedAtMillis = if (hasUpdatedAt()) updatedAt.seconds * 1000 else 0L,
+        replyQuote = if (hasReplyQuote()) replyQuote else null,
     )
 
     data class UploadUrlResult(

@@ -3,6 +3,7 @@ syntax = "proto3";
 option csharp_namespace = "BarkFluff.Proto.Federation";
 
 import "google/protobuf/timestamp.proto";
+import "shared.proto";
 
 package barkfluff.federation;
 
@@ -141,6 +142,9 @@ message NewMessagePayload {
   // Пересылка едет снапшотом целиком: оригинал может лежать в чате, которого у ноды-получателя
   // нет вовсе, поэтому ссылкой на него сослаться нельзя.
   repeated FederatedForward forwards = 8;
+
+  // Процитированный фрагмент оригинала; только вместе с reply_to_federated_message_id.
+  barkfluff.shared.ReplyQuote reply_quote = 9;
 }
 
 // Снапшот одного пересланного сообщения. original_message_id намеренно НЕ передаётся:

@@ -30,7 +30,7 @@ class VoiceDraftHandoffTest {
         val store = ComposerAttachmentStore(app, app.chatCacheRepository)
         val source = File.createTempFile("voice-draft-test", ".ogg", app.cacheDir).apply { writeBytes(byteArrayOf(1, 2, 3)) }
         try {
-            val draft = requireNotNull(app.chatDraftRepository.edit("chat", "", 42L))
+            val draft = requireNotNull(app.chatDraftRepository.edit("chat", "", 42L, null))
             val staged = store.stageFile(scope, "chat", source, draft.generation, "VOICE", "voice.ogg", "audio/ogg")
             source.delete()
             val job = SendJob("chat", "Chat", "", listOf(AttachmentSpec.StagedFile(

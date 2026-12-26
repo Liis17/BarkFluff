@@ -110,6 +110,7 @@ public class NewMessageFederationConsumer : IConsumer<NewMessageEvent>
                 // Ответ уезжает межнодовым uuid; пусто, если сообщение не ответ или оригинал
                 // не федеративный.
                 ReplyToFederatedMessageId = msg.ReplyToFederatedMessageId?.ToString() ?? string.Empty,
+                ReplyQuote = msg.ReplyToFederatedMessageId.HasValue ? wireMessage?.ReplyQuote : null,
                 // Пересылка — снапшотом из того же wireMessage, второго источника не нужно.
                 Forwards = { FederatedForwardMapper.FromWireMessage(wireMessage, origin) },
             });

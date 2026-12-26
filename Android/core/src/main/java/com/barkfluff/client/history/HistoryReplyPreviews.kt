@@ -101,7 +101,7 @@ class HistoryReplyPreviews(
         const val REPLY_PREVIEW_CHARS = 200
 
         /** Оригинал удалён или недоступен: показываем только факт, без текста и автора. */
-        internal fun unavailableReply(messageId: Long): Shared.ReplyInfo =
+        fun unavailableReply(messageId: Long): Shared.ReplyInfo =
             Shared.ReplyInfo.newBuilder().setMessageId(messageId).setIsDeleted(true).build()
     }
 }

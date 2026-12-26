@@ -11,4 +11,6 @@ public class UpsertChatDraftCommand : IRequest<UpsertChatDraftResponse>
     public string Text { get; set; } = string.Empty;
 
     public long? ReplyToMessageId { get; set; }
+
+    public Domain.ReplyQuote? ReplyQuote { get; set; }
 }

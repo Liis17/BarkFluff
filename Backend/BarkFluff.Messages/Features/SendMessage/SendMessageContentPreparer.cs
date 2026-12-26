@@ -31,7 +31,7 @@ internal sealed class SendMessageContentPreparer(
         long senderId,
         CancellationToken cancellationToken)
     {
-        await ValidateReplyAsync(outgoingMessage, chatId, cancellationToken);
+        var replyQuote = await ValidateReplyAsync(outgoingMessage, chatId, cancellationToken);
 
         var (attachments, filesInfoMap) = await PrepareAttachmentsAsync(
             outgoingMessage,
@@ -44,10 +44,10 @@ internal sealed class SendMessageContentPreparer(
             filesInfoMap,
             cancellationToken);
 
-        return new PreparedSendMessageContent(attachments, filesInfoMap, forwardedMessageCount);
+        return new PreparedSendMessageContent(attachments, filesInfoMap, forwardedMessageCount, replyQuote);
     }
 
-    private async Task ValidateReplyAsync(
+    private async Task<ReplyQuote?> ValidateReplyAsync(
         OutgoingMessage outgoingMessage,
         Guid chatId,
         CancellationToken cancellationToken)
@@ -57,7 +57,7 @@ internal sealed class SendMessageContentPreparer(
         // быть создан выше), иначе reply в новый чат сравнивался бы с пустым chatId.
         if (outgoingMessage.ReplyToMessageId is { } replyToMessageId)
         {
-            await Features.Shared.ReplyTargetValidator.ValidateAsync(
+            var target = await Features.Shared.ReplyTargetValidator.ValidateAsync(
                 messagesStorage,
                 chatId,
                 replyToMessageId,
@@ -67,7 +67,12 @@ internal sealed class SendMessageContentPreparer(
                 "Сообщение является ответом на {ReplyToMessageId} в чате {ChatId}",
                 replyToMessageId,
                 chatId);
+
+            if (outgoingMessage.ReplyQuote is { } quote)
+                return Features.Shared.ReplyQuoteMatcher.Match(target.Content?.Text, quote);
         }
+
+        return null;
     }
 
     private async Task<(List<MessageAttachment> Attachments, Dictionary<string, UploadFileInfo> FilesInfoMap)>
@@ -298,4 +303,5 @@ internal sealed class SendMessageContentPreparer(
 internal sealed record PreparedSendMessageContent(
     List<MessageAttachment> Attachments,
     Dictionary<string, UploadFileInfo> FilesInfoMap,
-    int ForwardedMessageCount);
+    int ForwardedMessageCount,
+    ReplyQuote? ReplyQuote);

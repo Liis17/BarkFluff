@@ -3,6 +3,11 @@ package com.barkfluff.client.view
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Bundle
 import android.text.Html
 import android.text.Selection
@@ -16,8 +21,10 @@ import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.URLSpan
 import android.util.AttributeSet
+import android.view.ActionMode
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.withTranslation
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
 import com.barkfluff.client.adapter.MessageAdapter.InlineTimeSpacerSpan
@@ -62,14 +69,64 @@ class MessageTextView @JvmOverloads constructor(
         return if (spacer == null) value.toString() else value.substring(0, value.getSpanStart(spacer) - 1)
     }
 
-    internal fun startSelection(state: MessageTextSelectionState, onStop: (detached: Boolean) -> Unit) {
+    private val highlightPaint = Paint()
+    private val highlightPath = Path()
+    private var highlightRange: IntRange? = null
+
+    /** Рисуется под текстом: span остался бы в копиях, которые делают поиск и отступ времени. */
+    internal fun highlight(range: IntRange, color: Int) {
+        highlightRange = range
+        highlightPaint.color = color
+        invalidate()
+    }
+
+    internal fun clearHighlight() {
+        highlightRange = null
+        invalidate()
+    }
+
+    /** Докручивает список и таблицу, если фрагмент оказался за краем экрана. */
+    internal fun reveal(range: IntRange) {
+        val layout = layout ?: return
+        if (range.last >= text.length) return
+        val bounds = RectF()
+        layout.getSelectionPath(range.first, range.last + 1, highlightPath)
+        highlightPath.computeBounds(bounds, true)
+        bounds.offset(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+        requestRectangleOnScreen(Rect().also(bounds::roundOut), true)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val range = highlightRange
+        val layout = layout
+        if (range != null && layout != null) {
+            layout.getSelectionPath(range.first, range.last + 1, highlightPath)
+            canvas.withTranslation(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat()) {
+                drawPath(highlightPath, highlightPaint)
+            }
+        }
+        super.onDraw(canvas)
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        highlightRange = null
+    }
+
+    internal fun startSelection(
+        state: MessageTextSelectionState,
+        menu: ActionMode.Callback?,
+        onStop: (detached: Boolean) -> Unit,
+    ) {
         stopSelection()
         val movement = movementMethod
         val clickable = isClickable
         val longClickable = isLongClickable
         val focus = focusable
         val touchFocus = isFocusableInTouchMode
+        if (menu != null) customSelectionActionModeCallback = menu
         restore = { detached ->
+            if (menu != null) customSelectionActionModeCallback = null
             clearFocus()
             // При временном detach Editor может сохранить выделение и transient state строки.
             if (hasSelection()) Selection.setSelection(text as Spannable, selectionEnd)
@@ -169,6 +226,7 @@ class MessageTextView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopSelection(detached = true)
+        clearHighlight()
         super.onDetachedFromWindow()
     }
 }

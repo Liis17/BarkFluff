@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.withTransaction
+import com.barkfluff.client.history.HistoryReplyPreviews
 import com.barkfluff.client.history.MessageHistoryStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
@@ -173,7 +174,8 @@ data class CachedChatDraft(
     val replyToMessageId: Long,
     val revision: String,
     val generation: Long,
-    val syncState: Int
+    val syncState: Int,
+    val replyQuote: Shared.ReplyQuote? = null,
 )
 
 enum class ProtectedChatDraftKind(val value: Int) { PRIVATE(1), SECRET(2) }
@@ -355,7 +357,9 @@ data class CachedChatDraftEntity(
     val replyToMessageId: Long,
     val revision: String,
     val generation: Long,
-    val syncState: Int
+    val syncState: Int,
+    val replyQuoteText: String? = null,
+    val replyQuoteOffset: Int? = null,
 )
 
 @Entity(
@@ -524,8 +528,21 @@ internal fun mergeCachedMessageVersions(
     return base.toBuilder()
         .clearReadBy()
         .addAllReadBy((existing.readByList + incoming.readByList).distinct())
+        .apply {
+            // Сервер снимает цитату вместе с оригиналом, не меняя времени правки самого ответа.
+            if (!useIncoming && !incoming.hasReplyQuote() && !incoming.isPushPreview()) clearReplyQuote()
+        }
         .build()
 }
+
+private fun replyQuoteOf(text: String?, offset: Int?): Shared.ReplyQuote? =
+    text?.let { Shared.ReplyQuote.newBuilder().setText(it).setOffset(offset ?: 0).build() }
+
+/** Ответ на удалённое сообщение: ни цитаты, ни превью оригинала. */
+internal fun Shared.Message.withDeletedOriginal(): Shared.Message = toBuilder()
+    .clearReplyQuote()
+    .setReplyTo(HistoryReplyPreviews.unavailableReply(replyToMessageId))
+    .build()
 
 internal fun mergeCachedMessageVersionsWithKnownEdit(
     existing: Shared.Message?,
@@ -1084,6 +1101,13 @@ interface ChatCacheDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessageIfAbsent(message: CachedMessageEntity): Long
 
+    /**
+     * Ответы, в payload которых может быть цитата: X'9201' — тег поля reply_quote (18) в protobuf.
+     * Совпадение бывает случайным, поэтому строки нужно разобрать. Ответ всегда новее оригинала.
+     */
+    @Query("SELECT * FROM cached_messages WHERE scopeId = :scopeId AND chatId = :chatId AND messageId > :originalId AND instr(payload, X'9201') > 0")
+    suspend fun messagesWithReplyQuote(scopeId: String, chatId: String, originalId: Long): List<CachedMessageEntity>
+
     @Query("DELETE FROM cached_messages WHERE scopeId = :scopeId AND chatId = :chatId AND messageId = :messageId")
     suspend fun deleteMessage(scopeId: String, chatId: String, messageId: Long)
 
@@ -1225,7 +1249,7 @@ interface NotificationDao {
         CachedHistoryChunkEntity::class,
         CachedHistorySlotEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -1732,13 +1756,15 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
 
     suspend fun readChatDrafts(scope: CacheScope): List<CachedChatDraft> = withContext(Dispatchers.IO) {
         database().cacheDao().drafts(scope.id).map {
-            CachedChatDraft(it.chatId, it.text, it.replyToMessageId, it.revision, it.generation, it.syncState)
+            CachedChatDraft(it.chatId, it.text, it.replyToMessageId, it.revision, it.generation, it.syncState,
+                replyQuoteOf(it.replyQuoteText, it.replyQuoteOffset))
         }
     }
 
     suspend fun saveChatDraft(scope: CacheScope, draft: CachedChatDraft) = withContext(Dispatchers.IO) {
         database().cacheDao().upsertDraft(
-            CachedChatDraftEntity(scope.id, draft.chatId, draft.text, draft.replyToMessageId, draft.revision, draft.generation, draft.syncState)
+            CachedChatDraftEntity(scope.id, draft.chatId, draft.text, draft.replyToMessageId, draft.revision, draft.generation, draft.syncState,
+                draft.replyQuote?.text, draft.replyQuote?.offset)
         )
     }
 
@@ -2391,7 +2417,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             val incoming = messages.filter { it.id > 0L }
             if (incoming.isEmpty()) return@withTransaction emptyList()
             val messageIds = incoming.map { it.id }.distinct()
-            val tombstones = dao.messageTombstones(scope.id, chatId, false, messageIds).toHashSet()
+            val quotedIds = incoming.filter { it.hasReplyQuote() }.map { it.replyToMessageId }
+            val tombstones = dao.messageTombstones(scope.id, chatId, false, (messageIds + quotedIds).distinct()).toHashSet()
             val existing = dao.messagesByIds(scope.id, chatId, messageIds)
                 .mapNotNull { row -> parseMessage(row.payload)?.let { row.messageId to it } }
                 .toMap()
@@ -2401,8 +2428,10 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 .toMutableMap()
             val versionsToPersist = linkedMapOf<Long, CachedMessageEditVersionEntity>()
             val accepted = mutableListOf<Shared.Message>()
-            incoming.forEach { message ->
-                if (message.id in tombstones) return@forEach
+            incoming.forEach { received ->
+                if (received.id in tombstones) return@forEach
+                val quotesDeleted = received.hasReplyQuote() && received.replyToMessageId in tombstones
+                val message = if (quotesDeleted) received.withDeletedOriginal() else received
                 if (message.senderId != currentUserId && currentUserId in message.readByList) {
                     pendingReadDao.acknowledge(scope.id, message.id, System.currentTimeMillis())
                 }
@@ -2456,13 +2485,20 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 if (mergeCachedMessageVersionsWithKnownEdit(null, message, knownEdit) == null) {
                     return@withTransaction
                 }
-                val insertedId = dao.insertMessageIfAbsent(message.toCachedMessageEntity(scope.id, chatId))
+                val insertedId = dao.insertMessageIfAbsent(
+                    withoutDeletedQuote(dao, scope.id, chatId, message).toCachedMessageEntity(scope.id, chatId)
+                )
                 if (insertedId != -1L) message.toEditVersion(scope.id, chatId, false)?.let { observed ->
                     dao.upsertMessageEditVersions(listOf(newerCachedMessageEditVersion(knownEdit, observed)!!))
                 }
             }
             invalidateMessageSearch(scope)
         }
+
+    /** Событие с цитатой может прийти после удаления оригинала: удаление помнит только кеш. */
+    suspend fun withoutDeletedQuote(scope: CacheScope, chatId: String, message: Shared.Message): Shared.Message =
+        if (!message.hasReplyQuote()) message
+        else withContext(Dispatchers.IO) { withoutDeletedQuote(database().cacheDao(), scope.id, chatId, message) }
 
     suspend fun saveRealtimeMessage(scope: CacheScope, chatId: String, message: Shared.Message): Shared.Message? =
         saveMessages(scope, chatId, listOf(message), realtimeWitness = true).firstOrNull()
@@ -2896,6 +2932,11 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     CachedMessageMutationTombstoneEntity(scope.id, chatId, false, messageId)
                 )
                 dao.deleteMessage(scope.id, chatId, messageId)
+                val replies = dao.messagesWithReplyQuote(scope.id, chatId, messageId).mapNotNull { row ->
+                    parseMessage(row.payload)?.takeIf { it.hasReplyQuote() && it.replyToMessageId == messageId }
+                        ?.let { row.withPayload(it.withDeletedOriginal()) }
+                }
+                if (replies.isNotEmpty()) dao.upsertMessages(replies)
                 val visibility = dao.searchVisibility(scope.id, chatId, isPrivateChat = false)
                 if (visibility != null && !visibility.isHidden && visibility.visibleAfterMessageId == messageId) {
                     val seconds = visibility.visibleAfterSeconds
@@ -3002,6 +3043,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             ) {
                 return@withTransaction false
             }
+            // Удаление оригинала могло прийти раньше ответа сервера на отправку.
+            val message = withoutDeletedQuote(db.cacheDao(), scope.id, current.chatId, sent)
             val completed = outgoingDao.markSentIfLeaseCurrent(
                 scopeId = scope.id,
                 operationId = operationId,
@@ -3009,12 +3052,12 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 sentState = OutgoingMessageState.SENT.name,
                 leaseOwner = leaseOwner,
                 leaseExpiresAtMillis = leaseExpiresAtMillis,
-                serverMessageId = sent.id,
-                serverMessagePayload = sent.toByteArray(),
+                serverMessageId = message.id,
+                serverMessagePayload = message.toByteArray(),
             )
             if (completed != 1) return@withTransaction false
             db.cacheDao().upsertMessages(listOf(
-                sent.toCachedMessageEntity(scope.id, current.chatId),
+                message.toCachedMessageEntity(scope.id, current.chatId),
             ))
             true
         }
@@ -3216,6 +3259,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         generation: Long,
         text: String,
         replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote?,
     ): Boolean = withContext(Dispatchers.IO) {
         generation > 0L && database().outgoingDao().draftHandoffs(
             scopeId = scope.id,
@@ -3223,6 +3267,8 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             generation = generation,
             text = text,
             replyToMessageId = replyToMessageId,
+            replyQuoteText = replyQuote?.text,
+            replyQuoteOffset = replyQuote?.offset,
             cancelledState = OutgoingMessageState.CANCEL_REQUESTED.name,
         ) > 0
     }
@@ -3443,6 +3489,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
                 MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+                MIGRATION_16_17,
             )
             .build()
     }
@@ -3512,6 +3559,16 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     private fun List<CachedMessageEntity>.toMessages(): List<Shared.Message> =
         mapNotNull { parseMessage(it.payload) }.sortedBy { it.sentAt.seconds }
 
+    private suspend fun withoutDeletedQuote(
+        dao: ChatCacheDao,
+        scopeId: String,
+        chatId: String,
+        message: Shared.Message,
+    ): Shared.Message =
+        if (message.hasReplyQuote() && dao.hasMessageTombstone(scopeId, chatId, false, message.replyToMessageId)) {
+            message.withDeletedOriginal()
+        } else message
+
     private fun parseMessage(payload: ByteArray): Shared.Message? =
         runCatching { Shared.Message.parseFrom(payload) }.getOrNull()
 
@@ -3576,7 +3633,9 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         leaseExpiresAtMillis = leaseExpiresAtMillis,
         serverMessageId = serverMessageId,
         serverMessagePayload = serverMessagePayload,
-        notificationReadMessageId = notificationReadMessageId
+        notificationReadMessageId = notificationReadMessageId,
+        replyQuoteText = replyQuote?.text,
+        replyQuoteOffset = replyQuote?.offset,
     )
 
     private fun OutgoingAttachmentRecord.toEntity(scopeId: String, operationId: String) = OutgoingAttachmentEntity(
@@ -3622,6 +3681,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         serverMessageId = serverMessageId,
         serverMessagePayload = serverMessagePayload,
         notificationReadMessageId = notificationReadMessageId,
+        replyQuote = replyQuoteOf(replyQuoteText, replyQuoteOffset),
         attachments = attachments.map { attachment ->
             OutgoingAttachmentRecord(
                 attachmentIndex = attachment.attachmentIndex,
@@ -3943,6 +4003,16 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinnedAt INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE cached_chats ADD COLUMN markedUnread INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE cached_chat_folders ADD COLUMN folderIconKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** Цитата фрагмента в черновике ответа и в очереди отправки. */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in listOf("cached_chat_drafts", "outgoing_messages")) {
+                    db.execSQL("ALTER TABLE $table ADD COLUMN replyQuoteText TEXT")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN replyQuoteOffset INTEGER")
+                }
             }
         }
 

@@ -62,4 +62,19 @@ class MessageTextSelectionTest {
         state.update(-1, -1)
         assertEquals(MessageTextSelection(42, 1, 3, 6, "нет"), state.current())
     }
+
+    @Test
+    fun quoteReturnsTheSourceFragmentOfTheSelection() {
+        val state = MessageTextSelectionState(1, "до **жирный** после", 0, "до жирный после", 4)
+        assertEquals("жирный", state.quote()?.text)
+        assertEquals(5, state.quote()?.offset)
+        state.update(0, 5)
+        assertEquals("до **жирный**", state.quote()?.text)
+        assertEquals(0, state.quote()?.offset)
+    }
+
+    @Test
+    fun quoteIsUnavailableWhenTheRenderedBlockDiffersFromTheSource() {
+        assertEquals(null, MessageTextSelectionState(1, "один", 0, "другой", 0).quote())
+    }
 }

@@ -2,6 +2,7 @@ package com.barkfluff.client.drafts
 
 import android.content.Context
 import android.util.Log
+import barkfluff.shared.Shared
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.CachedChatDraft
 import com.barkfluff.client.cache.ChatCacheRepository
@@ -88,7 +89,8 @@ class ChatDraftRepository internal constructor(
                 replyToMessageId = remoteDraft.replyToMessageId,
                 revision = remoteDraft.revision,
                 generation = 1L,
-                syncState = ChatDraftSyncState.SYNCED
+                syncState = ChatDraftSyncState.SYNCED,
+                replyQuote = remoteDraft.replyQuote,
             )
             entries[chatId] = restored
             persist(scope, chatId, restored)
@@ -97,10 +99,15 @@ class ChatDraftRepository internal constructor(
         }
     }
 
-    suspend fun edit(chatId: String, text: String, replyToMessageId: Long): LocalChatDraft? = mutex.withLock {
+    suspend fun edit(
+        chatId: String,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote?,
+    ): LocalChatDraft? = mutex.withLock {
         val scope = ensureLoaded() ?: return@withLock null
         val current = entries[chatId]
-        val edited = ChatDraftJournal.edit(current, text, replyToMessageId)
+        val edited = ChatDraftJournal.edit(current, text, replyToMessageId, replyQuote)
         val next = if (edited.syncState == ChatDraftSyncState.DELETE_PENDING) {
             edited.copy(text = current?.text.orEmpty())
         } else edited
@@ -121,7 +128,7 @@ class ChatDraftRepository internal constructor(
         when (snapshot.syncState) {
             ChatDraftSyncState.SYNCED -> Unit
             ChatDraftSyncState.DIRTY -> {
-                val saved = remote.upsert(chatId, snapshot.text, snapshot.replyToMessageId).getOrNull()
+                val saved = remote.upsert(chatId, snapshot.text, snapshot.replyToMessageId, snapshot.replyQuote).getOrNull()
                     ?: return
                 mutex.withLock {
                     val current = entries[chatId] ?: return@withLock
@@ -186,6 +193,7 @@ class ChatDraftRepository internal constructor(
                 revision = latest.revision,
                 generation = tombstone.generation + 1,
                 syncState = ChatDraftSyncState.SYNCED,
+                replyQuote = latest.replyQuote,
             )
             entries[chatId] = preserved
             persist(scope, chatId, preserved)
@@ -258,7 +266,7 @@ class ChatDraftRepository internal constructor(
         } ?: return
         val (scope, sent) = pending
         val synced = if (sent.syncState == ChatDraftSyncState.DIRTY) {
-            val saved = remote.upsert(chatId, sent.text, sent.replyToMessageId).getOrNull() ?: return
+            val saved = remote.upsert(chatId, sent.text, sent.replyToMessageId, sent.replyQuote).getOrNull() ?: return
             ChatDraftJournal.markSynced(sent, sent.generation, saved.revision)
         } else sent
         mutex.withLock {
@@ -290,13 +298,15 @@ class ChatDraftRepository internal constructor(
 
     private suspend fun persist(scope: CacheScope, chatId: String, draft: LocalChatDraft) {
         cache.saveChatDraft(scope, CachedChatDraft(
-            chatId, draft.text, draft.replyToMessageId, draft.revision, draft.generation, draft.syncState.ordinal
+            chatId, draft.text, draft.replyToMessageId, draft.revision, draft.generation, draft.syncState.ordinal,
+            draft.replyQuote,
         ))
     }
 
     private fun CachedChatDraft.toLocal() = LocalChatDraft(
         text, replyToMessageId, revision, generation,
-        ChatDraftSyncState.entries.getOrElse(syncState) { ChatDraftSyncState.DIRTY }
+        ChatDraftSyncState.entries.getOrElse(syncState) { ChatDraftSyncState.DIRTY },
+        replyQuote,
     )
 
     private fun publish() {

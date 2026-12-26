@@ -603,6 +603,25 @@ public class DeliverEventsTests
     }
 
     [Fact]
+    public async Task DeliverEvents_NewMessage_PassesReplyQuote()
+    {
+        var (context, service, messagesMock) = CreateWithMessagesMock();
+        SetupMessagesImport(messagesMock, new ImportFederatedMessageResponse());
+        var key = await SeedOriginKeyAsync(context);
+        var evt = SignedNewMessage(key);
+        evt.NewMessage.ReplyToFederatedMessageId = Guid.NewGuid().ToString();
+        evt.NewMessage.ReplyQuote = new BarkFluff.Proto.Shared.ReplyQuote { Text = "quoted", Offset = 3 };
+        EventSigner.Sign(evt, key);
+
+        var result = await DeliverOneAsync(service, evt);
+
+        result.Status.Should().Be(EventStatus.Ok);
+        messagesMock.Verify(c => c.ImportFederatedMessageAsync(
+            It.Is<ImportFederatedMessageRequest>(r => r.ReplyQuote.Equals(evt.NewMessage.ReplyQuote)),
+            null, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task DeliverEvents_UnknownPayloadType_Rejected()
     {
         var (context, service) = Create();

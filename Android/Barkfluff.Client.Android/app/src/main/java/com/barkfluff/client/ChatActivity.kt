@@ -49,6 +49,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnDetach
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.Lifecycle
@@ -75,6 +76,8 @@ import com.barkfluff.client.chat.MessageLayoutManager
 import com.barkfluff.client.chat.MessageTextSelectionController
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chat.isOwnMessage
+import com.barkfluff.client.chat.messageTextBlocks
+import com.barkfluff.client.adapter.REPLY_QUOTE_MAX_LINES
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.drafts.FederatedFirstMessageDraftRepository
@@ -128,6 +131,7 @@ import com.barkfluff.client.stickers.StickerPanelTabs
 import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.notifications.NotificationCoordinator
 import com.barkfluff.client.utils.MarkdownRenderer
+import com.barkfluff.client.utils.MarkdownSourceMap
 import com.barkfluff.client.utils.MessageItemAnimator
 import com.barkfluff.client.utils.MessageTimeSpacingDecoration
 import com.barkfluff.client.utils.OnlineTimeFormatter
@@ -136,6 +140,7 @@ import com.barkfluff.client.utils.accountRestrictionRpcMessage
 import com.barkfluff.client.utils.exitToLoginIfAccountRestricted
 import com.barkfluff.client.utils.applySpringPress
 import com.barkfluff.client.view.MessageActionsOverlay
+import com.barkfluff.client.view.MessageTextView
 import com.barkfluff.client.view.M3ContextMenu
 import com.google.android.material.color.MaterialColors
 import com.yalantis.ucrop.UCrop
@@ -286,7 +291,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     // Индикатор набора текста ("печатает...") — подписка и heartbeat принадлежат ViewModel.
     private var suppressTypingInput = false
     private var renderedTypingUserIds: Set<Long> = emptySet()
-    private val textSelection = MessageTextSelectionController()
+    private val textSelection = MessageTextSelectionController(canQuote = ::canQuote) { messageId, quote ->
+        viewModel.state.value.items.firstOrNull { it.messageId == messageId }?.let { setPendingReply(it, quote) }
+    }
     private var selectionGestureController: MessageSelectionTouchController? = null
     /** Где палец последний раз коснулся списка сообщений — меню действий открывается над этой точкой. */
     private var lastMessageTouch: android.graphics.Point? = null
@@ -1200,12 +1207,13 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         } else {
             val author = reply.senderName?.takeIf { it.isNotBlank() }
                 ?: if (isLocalSender(reply.senderId, currentUserId)) getString(R.string.current_user) else getString(R.string.message_placeholder)
-            val preview = if (reply.text.isNotBlank()) {
-                reply.text
-            } else {
-                buildAttachmentSummary(reply.attachments)
+            val preview = when {
+                reply.quote != null -> MarkdownRenderer.quoteText(reply.quote.text)
+                reply.text.isNotBlank() -> reply.text
+                else -> buildAttachmentSummary(reply.attachments)
             }
             binding.replyPreviewAuthorText.text = getString(R.string.reply_to_author, author)
+            binding.replyPreviewContentText.maxLines = if (reply.quote == null) 1 else REPLY_QUOTE_MAX_LINES
             binding.replyPreviewContentText.text = preview
             binding.replyPreviewBar.visibility = View.VISIBLE
         }
@@ -1965,8 +1973,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     showMessageActionMenu(bubble, item)
                 }
 
-                override fun onReplyQuoteClick(originalMessageId: Long) {
-                    scrollToAndHighlightMessage(originalMessageId)
+                override fun onReplyQuoteClick(
+                    originalMessageId: Long,
+                    quote: barkfluff.shared.Shared.ReplyQuote?,
+                ) {
+                    scrollToAndHighlightMessage(originalMessageId, quote)
                 }
 
                 override fun onSelectionToggle(messageId: Long) {
@@ -3224,7 +3235,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             attachments = attachments,
             replyId = viewModel.state.value.pendingReply?.messageId ?: 0L,
             sendSeparately = result.sendSeparately,
-            sendAsFile = result.sendAsFile
+            sendAsFile = result.sendAsFile,
+            replyQuote = viewModel.state.value.pendingReply?.quote,
         )))
         com.barkfluff.client.editor.MediaEditCache.clearAll()
         com.barkfluff.client.editor.VideoEditCache.clearAll()
@@ -3412,10 +3424,18 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     // ─── Reply / Forward UX ────────────────────────────────────────────────────
 
-    private fun setPendingReply(item: MessageItem) {
-        if (voiceRecording.state.value.isActive || viewModel.state.value.composer.isVoiceStaging || viewModel.state.value.composer.isSending) return
+    private fun isReplyBlocked(): Boolean {
+        val composer = viewModel.state.value.composer
+        return voiceRecording.state.value.isActive || composer.isVoiceStaging || composer.isSending
+    }
+
+    private fun canQuote(): Boolean =
+        !isReplyBlocked() && (isGroupChat || peerAccountStatus == AccountStatus.ACTIVE)
+
+    private fun setPendingReply(item: MessageItem, quote: barkfluff.shared.Shared.ReplyQuote? = null) {
+        if (isReplyBlocked()) return
         closeChatSearch(restorePosition = false)
-        viewModel.dispatch(ChatIntent.SetReply(item))
+        viewModel.dispatch(ChatIntent.SetReply(item, quote))
         binding.messageEditText.requestFocus()
         scheduleDraftSave()
     }
@@ -3504,10 +3524,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     /**
-     * Скролл к сообщению с указанным ID и кратковременная подсветка bubble.
+     * Скролл к сообщению с указанным ID и кратковременная подсветка [quote] или всего bubble.
      * Если сообщение не загружено в адаптер — показываем Toast.
      */
-    private fun scrollToAndHighlightMessage(messageId: Long) {
+    private fun scrollToAndHighlightMessage(messageId: Long, quote: barkfluff.shared.Shared.ReplyQuote? = null) {
         if (messageId <= 0L) return
         val lm = binding.messagesRecyclerView.layoutManager as? LinearLayoutManager ?: return
         val rows = messageAdapter.currentList
@@ -3526,10 +3546,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 if (index >= 0) lm.scrollToPositionWithOffset(index, offset) else scrollToMessageId(id)
             }
         }
-        scrollToMessageId(messageId)
+        scrollToMessageId(messageId, quote)
     }
 
-    private fun highlightMessageAt(position: Int) {
+    private fun highlightMessageAt(position: Int, quote: barkfluff.shared.Shared.ReplyQuote?) {
         val rv = binding.messagesRecyclerView
         val holder = rv.findViewHolderForAdapterPosition(position)
         val bubble = holder?.itemView?.findViewById<View>(R.id.messageCard) ?: holder?.itemView ?: return
@@ -3544,19 +3564,44 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         // Прежняя вспышка возвращает пузырю исходный foreground, поэтому завершаем её до чтения.
         messageFlashAnimator?.cancel()
         val originalForeground = bubble.foreground
+        val fragment = quote?.let { findQuote(bubble, messageAdapter.currentList[position].text, it) }
+        val fragmentText = fragment?.first?.content()
         val animator = ValueAnimator.ofArgb(startColor, endColor).apply {
             duration = 1500
             addUpdateListener { va ->
-                bubble.foreground = android.graphics.drawable.ColorDrawable(va.animatedValue as Int)
+                val color = va.animatedValue as Int
+                if (fragment != null) {
+                    // Перепривязка без отсоединения строки может сменить текст посреди вспышки.
+                    if (fragment.first.content() == fragmentText) fragment.first.highlight(fragment.second, color)
+                } else {
+                    bubble.foreground = android.graphics.drawable.ColorDrawable(color)
+                }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    fragment?.first?.clearHighlight()
                     bubble.foreground = originalForeground
                 }
             })
         }
         messageFlashAnimator = animator
         animator.start()
+        // Переиспользованная строка не должна донести подсветку до другого сообщения.
+        bubble.doOnDetach { animator.cancel() }
+        if (fragment != null) bubble.post { if (fragment.first.isAttachedToWindow) fragment.first.reveal(fragment.second) }
+    }
+
+    /** Место цитаты в пузыре; null, если текст изменился и подсветить можно только всё сообщение. */
+    private fun findQuote(
+        bubble: View,
+        source: String,
+        quote: barkfluff.shared.Shared.ReplyQuote,
+    ): Pair<MessageTextView, IntRange>? {
+        val map = MarkdownSourceMap(source)
+        val range = map.locate(quote) ?: return null
+        val view = messageTextBlocks(bubble).elementAtOrNull(range.blockIndex) ?: return null
+        if (view.content() != map.blockTexts[range.blockIndex]) return null
+        return view to (range.start until range.end)
     }
 
     /** Идентификаторы пунктов оверлея действий — только для маршрутизации внутри showMessageActionMenu. */
@@ -4557,7 +4602,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private val mediaViewerLauncher = AppLockGate.registerActivityResult(this,
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        MediaViewerActivity.messageIdFrom(result)?.let(::scrollToMessageId)
+        MediaViewerActivity.messageIdFrom(result)?.let { scrollToMessageId(it) }
     }
 
     private fun updatePinnedBar(pinnedCount: Int, pinnedPreview: String) {
@@ -4574,8 +4619,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.pinnedPreview.text = if (pinnedPreview.isBlank()) getString(R.string.attachment_preview) else pinnedPreview
     }
 
-    private fun scrollToMessageId(messageId: Long) {
-        viewModel.dispatch(ChatIntent.NavigateToMessage(messageId))
+    private fun scrollToMessageId(messageId: Long, quote: barkfluff.shared.Shared.ReplyQuote? = null) {
+        viewModel.dispatch(ChatIntent.NavigateToMessage(messageId, quote = quote))
     }
 
     /** Returns true while navigation owns scrolling, including a pending adapter diff. */
@@ -4590,7 +4635,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             if (version != committedItemsVersion || committedItemsVersion != submittedItemsVersion || viewModel.state.value.timeline.target != target) return@doOnNextLayout
             val position = messageAdapter.currentList.indexOfFirst { it.type == MessageType.MESSAGE && it.messageId == target.messageId }
             if (position >= 0) {
-                if (target.offsetPx == null) highlightMessageAt(position)
+                if (target.offsetPx == null) highlightMessageAt(position, target.quote)
                 viewModel.dispatch(ChatIntent.MessageNavigationHandled(target.requestId))
                 scheduleVisibilityCheck()
                 intent.removeExtra(EXTRA_TARGET_MESSAGE_ID)

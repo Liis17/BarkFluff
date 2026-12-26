@@ -7,6 +7,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+internal const val REPLY_QUOTE_MAX_LINES = 3
+
 /**
  * Owns the content-only part of a message row. It has no knowledge of row state, navigation or
  * storage, so it can be reused by sent/received/quote renderers and exercised independently.
@@ -21,6 +23,8 @@ class MessageContentRenderer {
     }
 
     fun plainText(text: String): String = MarkdownRenderer.strip(text)
+
+    fun quoteText(source: String): String = MarkdownRenderer.quoteText(source)
 
     fun formatTime(timestampMillis: Long): String {
         if (timestampMillis <= 0L) return ""

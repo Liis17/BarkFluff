@@ -22,6 +22,7 @@
         <!-- fedping — консолька вне BarkFluff.sln (docs/rearch/phase-1/step-1.3-xfed-signing.md);
              .proto подключается напрямую по относительному пути, без ProjectReference на Federation. -->
         <Protobuf Include="../../../Shared/BarkFluff.Proto/federation_api.proto" GrpcServices="Client" />
+        <Protobuf Include="../../../Shared/BarkFluff.Proto/shared.proto" GrpcServices="None" />
     </ItemGroup>
 
 </Project>

@@ -113,6 +113,7 @@
 | `PrivateChatInviteNotFoundException` | `7B19D8C2-1E2F-4F90-9F13-DCE8CC1A7F22` |
 | `RemoteProfileRejectedException` | `B8FAD4E7-6AB1-4FBA-F17E-80D3CA0EB08` |
 | `RemoteUserNotResolvedException` | `A7E9C3D6-5FA0-4FAF-E06D-7FC2B9D6A07` |
+| `ReplyQuoteNotValidException` | `5B7E1C94-3A2D-4F68-8C01-D9E4A6F27B35` |
 | `SecretInviteNotFoundException` | `B12F7A45-3D8E-4B27-AE33-1C5E0F4F2A8E` |
 | `SourceForSendMessageNotSetException` | `2E70077F-D3C6-41A4-9D4D-49A0004CD54D` |
 | `TimestampInFutureException` | `E1A8B514-3C4E-4F2B-9A1D-7C5E2B8F1A01` |
