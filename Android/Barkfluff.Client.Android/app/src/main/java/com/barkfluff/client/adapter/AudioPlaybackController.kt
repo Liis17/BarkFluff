@@ -11,15 +11,15 @@ class AudioPlaybackController(private val playback: AudioPlayback) {
     fun waveform(fileId: String): FloatArray? = waveforms[fileId]
     fun cacheWaveform(fileId: String, waveform: FloatArray) { waveforms[fileId] = waveform }
     fun remove(fileId: String) {
+        playback.removeFile(fileId)
         waveforms.remove(fileId)
     }
 
     fun isActiveFile(fileId: String): Boolean = playback.state.value.track?.fileId == fileId
     fun isPlaying(): Boolean = playback.state.value.isPlaying
-    fun play(track: AudioTrack, file: File) = playback.play(track, file)
+    fun play(track: AudioTrack, file: File, voices: List<AudioTrack>) = playback.play(track, file, voices)
     fun pause() = playback.pause()
-    fun resume() = playback.resume()
-    fun stop() = playback.stop()
+    fun resume(queuedVoice: Boolean) = if (queuedVoice) playback.resume() else playback.resumeSingle()
     fun seekTo(positionMs: Int) = playback.seekTo(positionMs.toLong())
     fun beginScrub() = playback.beginScrub()
     fun endScrub() = playback.endScrub()
