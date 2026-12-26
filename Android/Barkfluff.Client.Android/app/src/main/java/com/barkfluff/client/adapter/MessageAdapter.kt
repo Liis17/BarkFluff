@@ -1055,10 +1055,7 @@ class MessageAdapter(
             hideQuote(replyBinding)
         }
 
-        val forwarded = attachments
-            .filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-            .map { it.forwardedMessage }
-            .sortedBy { it.order }
+        val forwarded = attachments.forwardsWithVoiceOffsets()
 
         forwardContainer.removeAllViews()
 
@@ -1071,9 +1068,9 @@ class MessageAdapter(
         // иначе часть пересланного просто не будет показана.
         val inflater = LayoutInflater.from(forwardContainer.context)
         val maxMediaWidthPx = (calcMediaWidthPx(messageRow) * 0.85f).toInt()
-        for (data in forwarded) {
+        for ((data, voiceOffset) in forwarded) {
             val quote = ViewMessageQuoteBinding.inflate(inflater, forwardContainer, false)
-            renderForward(quote, data, maxMediaWidthPx, rowId)
+            renderForward(quote, data, maxMediaWidthPx, rowId, voiceOffset)
             forwardContainer.addView(quote.root)
         }
         forwardContainer.visibility = View.VISIBLE
@@ -1133,6 +1130,7 @@ class MessageAdapter(
         data: Shared.ForwardedMessageAttachment,
         maxMediaWidthPx: Int,
         rowId: Long,
+        voiceOffset: Int,
     ) {
         quote.quoteContainer.visibility = View.VISIBLE
         quote.replyView.visibility = View.GONE
@@ -1152,6 +1150,7 @@ class MessageAdapter(
                 isSentByMe = false,
                 sourceMessageId = data.originalMessageId,
                 rowId = rowId,
+                voiceOffset = voiceOffset,
             )
             quote.forwardAttachmentsContainer.visibility = View.VISIBLE
         } else {
@@ -1288,6 +1287,7 @@ class MessageAdapter(
         roundMediaTop: Boolean = false,
         roundMediaBottom: Boolean = false,
         rowId: Long? = sourceMessageId,
+        voiceOffset: Int = 0,
     ) {
         container.removeAllViews()
 
@@ -1355,8 +1355,10 @@ class MessageAdapter(
         }
 
         // Audio rows
+        var voiceIndex = voiceOffset
         for (audio in audios) {
-            val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId)
+            val rowIndex = if (queueVoices && audio.type == Shared.MessageAttachmentType.VOICE) voiceIndex++ else 0
+            val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId ?: 0L, rowIndex)
             wrapper.addView(audioView)
         }
 
@@ -1887,13 +1889,24 @@ class MessageAdapter(
 
     // ─── Audio Row ────────────────────────────────────────────────────────────
 
-    private fun inflateAudioRow(container: ViewGroup, attachment: Shared.MessageAttachment, isSentByMe: Boolean = false, sourceMessageId: Long? = null, rowId: Long? = null): View {
+    private fun inflateAudioRow(
+        container: ViewGroup,
+        attachment: Shared.MessageAttachment,
+        isSentByMe: Boolean,
+        sourceMessageId: Long?,
+        rowId: Long,
+        rowIndex: Int,
+    ): View {
         val binding = ItemAttachmentAudioBinding.inflate(
             LayoutInflater.from(container.context), container, false
         )
         val context = container.context
         val fileId = attachment.fileId
         val isVoice = attachment.type == Shared.MessageAttachmentType.VOICE
+        val queuedVoice = queueVoices && isVoice
+        fun matches(track: AudioTrack? = playback.state.value.track) =
+            track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, queuedVoice)
+
         val fileName = attachment.fileName.ifBlank { if (isVoice) "voice.ogg" else "audio" }
 
         binding.root.tag = fileId
@@ -2037,7 +2050,7 @@ class MessageAdapter(
             val durationMs = audioRenderer.duration(cachedFile)
             updateUiForCached(durationMs)
             loadVoiceWaveform(fileId, cachedFile, binding)
-            if (audioPlaybackController.isActiveFile(fileId)) {
+            if (matches()) {
                 updateAudioPlaybackUI(binding, audioPlaybackController.isPlaying())
                 val duration = audioPlaybackController.duration()
                 if (duration > 0) {
@@ -2078,20 +2091,20 @@ class MessageAdapter(
 
         binding.playPauseButton.setOnClickListener {
             val file = attachmentLoader.cached(fileId) ?: return@setOnClickListener
-            if (audioPlaybackController.isActiveFile(fileId)) {
+            if (matches()) {
                 if (audioPlaybackController.isPlaying()) audioPlaybackController.pause() else audioPlaybackController.resume()
             } else {
-                val voices = if (queueVoices && isVoice) voiceTracks(context) else emptyList()
-                val track = voices.firstOrNull { it.rowId == rowId && it.fileId == fileId }
-                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId ?: 0L)
+                val voices = if (queuedVoice) voiceTracks(context) else emptyList()
+                val track = voices.firstOrNull { matches(it) }
+                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId, rowIndex)
                 audioPlaybackController.play(track, file, voices)
             }
         }
         viewOperations.launch(binding.playPauseButton) {
             playback.state.collect { state ->
-                val active = state.track?.fileId == fileId
-                // Очередь могла загрузить файл сама: строка о нём ещё не знает.
-                if (active && !binding.playPauseButton.isEnabled) attachmentLoader.cached(fileId)?.let { file ->
+                val active = matches(state.track)
+                // Загруженный очередью файл доступен во всех копиях, прогресс только у выбранной.
+                if (!binding.playPauseButton.isEnabled && state.track?.fileId == fileId) attachmentLoader.cached(fileId)?.let { file ->
                     updateUiForCached(audioRenderer.duration(file))
                     loadVoiceWaveform(fileId, file, binding)
                 }
@@ -2106,6 +2119,7 @@ class MessageAdapter(
                         formatAudioTime(state.positionMillis), formatAudioTime(state.durationMillis))
                 } else if (!active) {
                     binding.voiceWaveform.setProgress(0f)
+                    if (queuedVoice) binding.voiceWaveform.contentDescription = null
                     binding.audioSeekBar.progress = 0
                     binding.durationText.text = formatAudioTime(cachedDurationMillis)
                 }
@@ -2114,7 +2128,7 @@ class MessageAdapter(
 
         binding.audioSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser && audioPlaybackController.isActiveFile(fileId)) {
+                if (fromUser && matches()) {
                     val duration = audioPlaybackController.duration()
                     if (duration > 0) {
                         audioPlaybackController.seekTo((progress.toLong() * duration / 1000L).toInt())
@@ -2122,24 +2136,27 @@ class MessageAdapter(
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar) {
-                if (audioPlaybackController.isActiveFile(fileId)) audioPlaybackController.beginScrub()
+                if (matches()) audioPlaybackController.beginScrub()
             }
             override fun onStopTrackingTouch(seekBar: SeekBar) {
-                if (audioPlaybackController.isActiveFile(fileId)) audioPlaybackController.endScrub()
+                if (matches()) audioPlaybackController.endScrub()
             }
         })
 
         binding.voiceWaveform.onScrubChanged = { started ->
-            if (audioPlaybackController.isActiveFile(fileId)) {
+            if (matches()) {
                 if (started) audioPlaybackController.beginScrub() else audioPlaybackController.endScrub()
             }
         }
         binding.voiceWaveform.onSeekRequested = { progress ->
-            if (audioPlaybackController.isActiveFile(fileId)) {
+            if (matches()) {
                 val duration = audioPlaybackController.duration()
                 if (duration > 0) {
                     audioPlaybackController.seekTo((progress * duration).toInt())
                 }
+            } else if (queuedVoice) {
+                // VoiceWaveformView сдвигает индикатор до вызова onSeekRequested.
+                binding.voiceWaveform.setProgress(0f)
             }
         }
 
@@ -2151,16 +2168,16 @@ class MessageAdapter(
         .filter { it.type == MessageType.MESSAGE && it.messageId > 0L && it.outgoingState == null }
         .flatMap { item ->
             val own = item.attachments.filter { it.type == Shared.MessageAttachmentType.VOICE }
-                .map { audioTrack(context, it.fileId, true, item.isOwnMessage(currentUserId), item.messageId, item.messageId) }
-            val forwarded = item.attachments
-                .filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-                .map { it.forwardedMessage }
-                .sortedBy { it.order }
-                .flatMap { data ->
-                    data.attachmentsList.filter { it.type == Shared.MessageAttachmentType.VOICE }
-                        .map { audioTrack(context, it.fileId, true, false, data.originalMessageId, item.messageId) }
+                .mapIndexed { index, voice ->
+                    audioTrack(context, voice.fileId, true, item.isOwnMessage(currentUserId), item.messageId, item.messageId, index)
                 }
-            (own + forwarded).mapIndexed { index, track -> track.copy(rowIndex = index) }
+            val forwarded = item.attachments.forwardsWithVoiceOffsets().flatMap { (data, offset) ->
+                data.attachmentsList.filter { it.type == Shared.MessageAttachmentType.VOICE }
+                    .mapIndexed { index, voice ->
+                        audioTrack(context, voice.fileId, true, false, data.originalMessageId, item.messageId, offset + index)
+                    }
+            }
+            own + forwarded
         }
 
     private fun audioTrack(
@@ -2170,6 +2187,7 @@ class MessageAdapter(
         isSentByMe: Boolean,
         sourceMessageId: Long?,
         rowId: Long,
+        rowIndex: Int,
     ): AudioTrack {
         val source = currentList.firstOrNull { it.messageId == sourceMessageId }
         val sender = if (isSentByMe) context.getString(R.string.voice_sender_you) else
@@ -2180,7 +2198,7 @@ class MessageAdapter(
                     ?: context.getString(R.string.group_member_id, item.senderId)
             }.orEmpty()
         return AudioTrack(fileId, playbackChatId, playbackChatTitle,
-            sender, sourceMessageId ?: 0L, isVoice, isGroupChat, playbackOtherUserId, rowId)
+            sender, sourceMessageId ?: 0L, isVoice, isGroupChat, playbackOtherUserId, rowId, rowIndex)
     }
 
     private fun loadVoiceWaveform(
@@ -2570,6 +2588,29 @@ class MessageAdapter(
                 before.imageWidth == after.imageWidth &&
                 before.imageHeight == after.imageHeight
         }
+    }
+}
+
+internal fun AudioTrack?.matchesAudioRow(
+    fileId: String,
+    chatId: String,
+    rowId: Long,
+    rowIndex: Int,
+    queuedVoice: Boolean,
+): Boolean = this != null && this.fileId == fileId &&
+    (!queuedVoice || (isVoice && this.chatId == chatId && this.rowId == rowId && this.rowIndex == rowIndex))
+
+/** Сначала идут голосовые самой строки, затем голосовые пересылок в порядке показа. */
+internal fun List<Shared.MessageAttachment>.forwardsWithVoiceOffsets(): List<Pair<Shared.ForwardedMessageAttachment, Int>> {
+    val forwards = filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
+        .map { it.forwardedMessage }
+        .sortedBy { it.order }
+    if (forwards.isEmpty()) return emptyList()
+    var offset = count { it.type == Shared.MessageAttachmentType.VOICE }
+    return forwards.map { data ->
+        val start = offset
+        offset += data.attachmentsList.count { it.type == Shared.MessageAttachmentType.VOICE }
+        data to start
     }
 }
 
