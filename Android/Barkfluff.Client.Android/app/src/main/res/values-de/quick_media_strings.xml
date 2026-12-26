@@ -1,0 +1,6 @@
+<resources>
+    <string name="quick_media_hint">Zum Bild ziehen und zum Senden loslassen</string>
+    <string name="quick_media_no_photos">Keine Fotos verfügbar. Zum Auswählen auf die Büroklammer tippen.</string>
+    <string name="quick_media_no_stickers">Keine kürzlich verwendeten Sticker. Zum Auswählen auf die Sticker-Taste tippen.</string>
+    <string name="quick_media_busy">Zum schnellen Senden muss der Entwurf leer sein</string>
+</resources>

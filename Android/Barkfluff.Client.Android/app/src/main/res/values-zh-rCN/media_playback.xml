@@ -1,0 +1,24 @@
+<resources>
+    <string name="media_player_open">打开播放器，%1$s</string>
+    <string name="media_collapse">收起播放器</string>
+    <string name="media_speed_title">速度</string>
+    <string name="media_pitch_title">音调</string>
+    <string name="media_speed">速度 %1$s</string>
+    <string name="media_pitch">音调 %1$s</string>
+    <string name="media_reset">重置</string>
+    <string name="media_rewind">−10 秒</string>
+    <string name="media_forward">+10 秒</string>
+    <string name="media_playback_settings">播放设置</string>
+    <string name="media_pause_video">在后台暂停视频</string>
+    <string name="media_pause_voice">在后台暂停语音消息</string>
+    <string name="media_seek_off">关闭</string>
+    <string name="media_seconds">%1$d 秒</string>
+    <string name="media_seek_title">快进和快退</string>
+    <string name="media_double_tap">双击快进或快退 · %1$s</string>
+    <string name="media_frame">复制当前帧</string>
+    <string name="media_subtitles">打开 SRT 或 VTT 字幕</string>
+    <string name="media_subtitles_off">关闭字幕</string>
+    <string name="media_subtitles_error">无法读取 UTF-8 字幕（最大 2 MB）</string>
+    <string name="media_pip">画中画</string>
+    <string name="media_pip_error">画中画不可用</string>
+</resources>

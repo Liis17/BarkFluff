@@ -1,0 +1,30 @@
+<resources>
+    <string name="appearance_avatar">Avatarform · %1$s</string>
+    <string name="appearance_tails">Spitzen an Sprechblasen</string>
+    <string name="appearance_replies">Farbige Antworten</string>
+    <string name="appearance_group">Avatare in Gruppen</string>
+    <string name="appearance_compact">Kompakte Chats und Nachrichten</string>
+    <string name="appearance_seconds">Sekunden in Nachrichtenzeiten anzeigen</string>
+    <string name="appearance_menu">Reihenfolge der Tabs</string>
+    <string name="appearance_icons">Andere Symbole für Chats und Profil</string>
+    <string name="appearance_colors">Chatfarben</string>
+    <string name="appearance_transfer">Darstellung übertragen</string>
+    <string name="appearance_hint">Kopiere diesen Code oder füge einen anderen ein. Er enthält Nachrichtenstil, Stickergröße, Ordnerstil und Hauptmenü. Hintergründe und Farben einzelner Chats bleiben unverändert.</string>
+    <string name="appearance_invalid">Code prüfen</string>
+    <string name="appearance_reset">Darstellung zurücksetzen</string>
+    <string name="appearance_confirm">Nachrichtenstil, Stickergröße, Ordnerstil und Hauptmenü zurücksetzen? Hintergründe und Farben einzelner Chats bleiben unverändert.</string>
+    <string name="appearance_apply">Anwenden</string>
+    <string name="appearance_name">Anna</string>
+    <string name="appearance_reply">Anna · Hallo! Wie geht es dir?</string>
+    <string-array name="appearance_shapes">
+        <item>Kreis</item>
+        <item>Abgerundetes Quadrat</item>
+        <item>Quadrat</item>
+    </string-array>
+    <string-array name="appearance_palettes">
+        <item>Standard</item>
+        <item>Ozean</item>
+        <item>Wald</item>
+        <item>Beeren</item>
+    </string-array>
+</resources>

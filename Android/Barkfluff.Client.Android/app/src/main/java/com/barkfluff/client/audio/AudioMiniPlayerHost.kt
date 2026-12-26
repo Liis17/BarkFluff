@@ -39,6 +39,7 @@ class AudioMiniPlayerHost(private val playback: AudioPlayback) : Application.Act
 
     override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
         // Сторонние экраны (UCrop и т.п.) имеют свою тему без Material3-атрибутов плеера — не трогаем их.
+        if (activity is AudioPlayerActivity) return
         if (!activity.javaClass.name.startsWith(OWN_PACKAGE)) return
         val layoutSlot = activity.findViewById<ViewGroup>(R.id.audioMiniPlayerSlot)
         if (layoutSlot != null) {
@@ -74,6 +75,11 @@ class AudioMiniPlayerHost(private val playback: AudioPlayback) : Application.Act
             }
         }
         hosts[activity] = Host(activity, Panel(binding.root, binding, column))
+        if (activity is com.barkfluff.client.MediaViewerActivity) {
+            activity.addOnPictureInPictureModeChangedListener {
+                hosts[activity]?.refresh()
+            }
+        }
         ViewCompat.requestApplyInsets(column)
     }
 
@@ -135,6 +141,7 @@ class AudioMiniPlayerHost(private val playback: AudioPlayback) : Application.Act
             subscription = scope.launch { playback.state.collect(::render) }
         }
 
+        fun refresh() = render(playback.state.value)
         fun stop() { subscription?.cancel(); subscription = null }
         fun release() { scope.cancel() }
 
@@ -145,18 +152,22 @@ class AudioMiniPlayerHost(private val playback: AudioPlayback) : Application.Act
             binding.miniClose.setOnClickListener { playback.stop() }
             binding.miniSpeed.setOnClickListener { playback.cycleSpeed() }
             binding.miniSource.setOnClickListener {
-                val track = playback.state.value.track ?: return@setOnClickListener
+                activity.startActivity(android.content.Intent(activity, AudioPlayerActivity::class.java))
+            }
+            binding.miniSource.setOnLongClickListener {
+                val track = playback.state.value.track ?: return@setOnLongClickListener false
                 if (track.chatId.isNotBlank() && track.messageId > 0L) {
                     activity.startActivity(ChatActivity.voiceMessageIntent(activity, track.chatId, track.chatTitle, track.messageId,
                         track.isGroupChat, track.otherUserId))
-                }
+                    true
+                } else false
             }
         }
 
         private fun render(state: PlaybackState) {
             val target = slot?.takeIf { it.active } ?: top
             for (panel in listOfNotNull(top, slot)) {
-                val visibility = if (state.track != null && panel === target) View.VISIBLE else View.GONE
+                val visibility = if (state.track != null && panel === target && !activity.isInPictureInPictureMode) View.VISIBLE else View.GONE
                 if (panel.container.visibility != visibility) {
                     panel.container.visibility = visibility
                     panel.insetsTarget?.let(ViewCompat::requestApplyInsets)
@@ -164,8 +175,8 @@ class AudioMiniPlayerHost(private val playback: AudioPlayback) : Application.Act
             }
             val track = state.track ?: return
             val binding = target?.binding ?: return
-            binding.miniSender.text = track.senderName.ifBlank { activity.getString(R.string.voice_playback_title) }
-            binding.miniSource.isEnabled = track.chatId.isNotBlank() && track.messageId > 0L
+            binding.miniSender.text = track.senderName.ifBlank { activity.getString(if (track.isVoice) R.string.voice_playback_title else R.string.attachment_file) }
+            binding.miniSource.contentDescription = activity.getString(R.string.media_player_open, binding.miniSender.text)
             binding.miniPosition.text = if (state.hasError) activity.getString(R.string.voice_player_error) else
                 activity.getString(R.string.audio_position, time(state.positionMillis), time(state.durationMillis))
             binding.miniPlay.setImageResource(if (state.isPlaying) R.drawable.icon_pause else R.drawable.icon_play)

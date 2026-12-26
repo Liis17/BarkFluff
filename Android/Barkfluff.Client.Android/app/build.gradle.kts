@@ -334,6 +334,7 @@ dependencies {
     implementation("io.coil-kt:coil-video:2.7.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
 
     // Image viewer: pinch-to-zoom + swipe between images
     implementation("com.github.chrisbanes:PhotoView:2.3.0")

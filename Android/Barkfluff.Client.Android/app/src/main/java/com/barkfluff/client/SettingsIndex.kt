@@ -95,6 +95,7 @@ internal object SettingsIndex {
         item("sticker_pack_tabs", R.string.sticker_tabs_title, R.id.stickerTabsToggle, R.string.personalization_stickers)
         item("chat_background", R.string.personalization_chat_background, R.id.backgroundsRecyclerView, R.string.search_tags_wallpaper)
         item("add_background", R.string.personalization_add_background, R.id.buttonAddBackground, R.string.search_tags_wallpaper)
+        screen("message_gestures", R.string.message_gestures_title, MessageGesturesActivity::class.java)
         screen("widgets", R.string.widget_settings_title, WidgetsSettingsActivity::class.java)
         screen("chat_folders", R.string.profile_item_chat_folders, ChatFoldersSettingsActivity::class.java)
         item("new_folder", R.string.chat_folders_new_folder, R.id.createFolderFab)
@@ -158,7 +159,8 @@ internal fun Setting.tags(context: Context): String {
         R.string.profile_item_account, R.string.profile_item_security, R.string.profile_item_privacy,
         R.string.profile_item_badges, R.string.profile_item_devices, R.string.app_lock_settings_title ->
             R.string.profile_section_account
-        R.string.profile_item_personalization, R.string.profile_item_chat_folders, R.string.widget_settings_title ->
+        R.string.profile_item_personalization, R.string.profile_item_chat_folders, R.string.widget_settings_title,
+        R.string.message_gestures_title ->
             R.string.profile_section_appearance
         R.string.profile_item_about, R.string.profile_item_testing -> R.string.profile_section_about
         else -> R.string.profile_section_application

@@ -87,6 +87,17 @@ class AudioPlayback @Inject constructor(
     private var controller: MediaController? = null
     private var progressJob: Job? = null
     private var playRequest = 0L
+    internal val lyrics = MutableStateFlow<Pair<String, List<TimedLine>>?>(null)
+    internal fun selectedFile(track: AudioTrack): File? = selection?.takeIf { it.first == track }?.second
+    private var musicSpeed = 1f
+    private var musicPitch = 1f
+    internal fun musicParameters() = musicSpeed to musicPitch
+    internal fun adjustMusic(speed: Float, pitch: Float) {
+        musicSpeed = speed.coerceIn(0.5f, 2f)
+        musicPitch = pitch.coerceIn(0.5f, 2f)
+        controller?.let(::applySpeed)
+    }
+
     private var selection: Pair<AudioTrack, File>? = null
     private val queue = VoiceQueue()
     private var preloadJob: Job? = null
@@ -361,6 +372,7 @@ class AudioPlayback @Inject constructor(
     }
 
     fun stop() {
+        lyrics.value = null
         selection = null
         preloadJob?.cancel()
         queue.clear()
@@ -412,7 +424,8 @@ class AudioPlayback @Inject constructor(
 
     private fun applySpeed(player: MediaController) {
         val voice = player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("is_voice") == true
-        player.playbackParameters = PlaybackParameters(if (voice) VoicePlaybackSpeed.read(context) else 1f, 1f)
+        player.playbackParameters = if (voice) PlaybackParameters(VoicePlaybackSpeed.read(context), 1f)
+            else PlaybackParameters(musicSpeed, musicPitch)
     }
 
     private fun snapshot() {

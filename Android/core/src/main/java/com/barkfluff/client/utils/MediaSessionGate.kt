@@ -3,6 +3,8 @@ package com.barkfluff.client.utils
 import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 /** Token for work that must stop when the authenticated media session is closed or replaced. */
 class MediaSessionToken internal constructor(
@@ -16,11 +18,16 @@ class MediaSessionActivationAttempt internal constructor(internal val generation
 internal class ScopedMediaSessionGate(
     restoredScopeId: String? = null,
     closedUntilAuthentication: Boolean = false,
+    private val generations: MutableStateFlow<Long> = MutableStateFlow(0L),
     private val persistState: (String?, Boolean) -> Unit = { _, _ -> },
 ) {
     private var activeScopeId: String? = restoredScopeId.takeUnless { closedUntilAuthentication }
     private var requiresAuthentication = closedUntilAuthentication
-    private var generation = 0L
+    private val generation get() = generations.value
+
+    suspend fun awaitInvalidation(token: MediaSessionToken) {
+        if (isCurrent(token)) generations.first { it != token.generation }
+    }
 
     @Synchronized
     fun activate(scopeId: String): MediaSessionToken {
@@ -35,7 +42,7 @@ internal class ScopedMediaSessionGate(
         if (attempt.generation != generation) return null
         requiresAuthentication = false
         activeScopeId = scopeId
-        generation += 1L
+        generations.value++
         persistState(scopeId, false)
         return MediaSessionToken(scopeId, generation)
     }
@@ -44,7 +51,7 @@ internal class ScopedMediaSessionGate(
         require(scopeId.isNotBlank())
         if (activeScopeId == scopeId) return MediaSessionToken(scopeId, generation)
         activeScopeId = scopeId
-        generation += 1L
+        generations.value++
         persistState(scopeId, requiresAuthentication)
         return MediaSessionToken(scopeId, generation)
     }
@@ -63,7 +70,7 @@ internal class ScopedMediaSessionGate(
         if (activeScopeId != null && activeScopeId != scopeId) return false
         activeScopeId = null
         requiresAuthentication = true
-        generation += 1L
+        generations.value++
         persistState(null, true)
         return true
     }
@@ -90,7 +97,8 @@ object MediaSessionGate {
     private val lock = Any()
     @Volatile private var scopeProvider: () -> String? = { null }
     private var preferences: SharedPreferences? = null
-    private var gate = ScopedMediaSessionGate()
+    private val generations = MutableStateFlow(0L)
+    private var gate = ScopedMediaSessionGate(generations = generations)
 
     fun initialize(context: Context, currentScope: () -> String?) {
         val appContext = context.applicationContext
@@ -107,6 +115,7 @@ object MediaSessionGate {
             gate = ScopedMediaSessionGate(
                 restoredScopeId = restoredScope,
                 closedUntilAuthentication = closedUntilAuthentication,
+                generations = generations,
                 persistState = { activeScope, closed ->
                     val editor = requireNotNull(preferences).edit()
                     if (activeScope == null) editor.remove(ACTIVE_SCOPE_KEY)
@@ -115,6 +124,7 @@ object MediaSessionGate {
                     editor.commit()
                 },
             )
+            generations.value++
         }
     }
 
@@ -157,6 +167,15 @@ object MediaSessionGate {
     }
 
     fun isOpen(scopeId: String?): Boolean = capture(scopeId) != null
+
+    /** Returns immediately for stale work. Cancellation removes the suspended collector. */
+    suspend fun awaitInvalidation(token: MediaSessionToken) {
+        val session = synchronized(lock) {
+            if (currentScope() != token.scopeId) return
+            gate
+        }
+        session.awaitInvalidation(token)
+    }
 
     fun scopeKey(scopeId: String): String = scopeHash(scopeId)
 

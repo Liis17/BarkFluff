@@ -325,6 +325,8 @@ class ChatsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        val appearance = AppearanceStore(requireContext()).style
+        pageAdapters.values.forEach { it.refreshAppearance(appearance) }
         // Перерендерить сегмент папок с актуальным стилем вкладок
         if (_binding != null && ::foldersAdapter.isInitialized && viewModel.uiState.value.folders.isNotEmpty()) {
             if (!skeletonShown) renderChatPages(viewModel.uiState.value)

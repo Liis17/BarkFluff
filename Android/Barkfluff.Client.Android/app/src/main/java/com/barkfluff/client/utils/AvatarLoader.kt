@@ -14,6 +14,7 @@ import coil.request.ImageRequest
 import coil.size.Size
 import coil.transform.CircleCropTransformation
 import com.barkfluff.client.R
+import com.barkfluff.client.AvatarShape
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.security.TlsCallFactory
 import dagger.hilt.EntryPoint
@@ -363,7 +364,7 @@ object AvatarLoader {
         val imageCacheKey = "$cacheKey:$url"
         val requestBuilder = ImageRequest.Builder(imageView.context)
             .data(url)
-            .memoryCacheKey(imageCacheKey)
+            .memoryCacheKey(if (circleCrop) imageCacheKey else "$imageCacheKey:uncropped")
             .diskCacheKey(imageCacheKey)
             .crossfade(200)
 
@@ -414,9 +415,16 @@ object AvatarLoader {
         val color = getColorForId(userId)
         Log.d("AvatarLoader", "showPlaceholderInternal: displayName=$displayName, userId=$userId, color=0x${Integer.toHexString(color)}, text=${getInitials(displayName)}")
         
-        // Создаем oval drawable с нужным цветом
+        val avatar = placeholderView.getTag(R.id.appearance_avatar_shape) as? AvatarShape
         val bg = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            if (avatar == null || avatar == AvatarShape.CIRCLE) {
+                shape = GradientDrawable.OVAL
+            } else {
+                shape = GradientDrawable.RECTANGLE
+                val height = placeholderView.layoutParams.height.takeIf { it > 0 }
+                    ?: (placeholderView.parent as? View)?.layoutParams?.height ?: 0
+                cornerRadius = height * avatar.fraction
+            }
             setColor(color)
             // Устанавливаем размер 1x1 чтобы drawable масштабировался правильно
             setSize(1, 1)

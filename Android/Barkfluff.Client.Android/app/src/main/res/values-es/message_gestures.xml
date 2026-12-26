@@ -1,0 +1,13 @@
+<resources>
+    <string name="message_gestures_title">Gestos de mensajes</string>
+    <string name="message_gestures_swipe">Deslizar a la izquierda</string>
+    <string name="message_gestures_help">Suelta para ejecutar la primera acción disponible. Sin levantar el dedo, desliza hacia arriba o abajo para elegir. Vuelve a la derecha para cancelar. Desmarca todo para desactivar el gesto.</string>
+    <string name="message_gestures_double">Doble toque</string>
+    <string name="message_gestures_incoming">Recibidos</string>
+    <string name="message_gestures_own">Mis mensajes</string>
+    <string name="message_gestures_off">Desactivado</string>
+    <string name="message_gestures_up">Subir %1$s</string>
+    <string name="message_gestures_down">Bajar %1$s</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
+</resources>

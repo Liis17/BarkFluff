@@ -317,6 +317,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private val pendingStickerUris = mutableListOf<Uri>()
     private val pendingDocumentUris = mutableListOf<Uri>()
     private var pendingAttachmentsAwaitingOutbox = false
+    private var quickMediaPicker: QuickMediaPicker? = null
     private val pendingCropQueue = ArrayDeque<Uri>()
 
     // Голосовые сообщения
@@ -440,6 +441,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_SECRET_CHAT = 3
         private const val CHAT_MENU_DATE = 4
         private const val CHAT_MENU_SEARCH = 5
+        private const val CHAT_MENU_COLORS = 6
         private const val AUTHORS_TIMEOUT_MS = 3_000L
 
         internal fun canReuseChatEntry(current: Intent, incoming: Intent, scope: String?): Boolean {
@@ -1118,6 +1120,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     renderSelectionState(previousState?.selection, state.selection, animate = previousState != null)
                 }
                 if (previousState?.pendingReply != state.pendingReply) {
+                    quickMediaPicker?.cancel()
                     renderPendingReply(state.pendingReply)
                 }
                 if (previousState?.pendingEdit != state.pendingEdit) {
@@ -1296,6 +1299,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             isGroupChat = false,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            appearance = currentAppearance(),
             allowOfflineActions = false,
         )
         messageAdapter = e2eAdapter
@@ -1698,6 +1702,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         get() = !isGroupChat && intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR && otherUserId > 0 && otherUserId == currentUserId
 
     private fun loadChatAvatar() {
+        val shape = AppearanceStore(this).style.avatar
+        shape.bind(binding.chatAvatar, binding.chatAvatarPlaceholder)
         if (isSavedMessages) {
             com.barkfluff.client.utils.showSavedMessagesAvatar(binding.chatAvatar, binding.chatAvatarPlaceholder)
             return
@@ -1712,6 +1718,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 fileId = fileId,
                 displayName = chatTitle,
                 userId = chatId.hashCode().toLong(),
+                circleCrop = shape == AvatarShape.CIRCLE,
                 size = 80
             ) {
                 fileMediaGateway.downloadUrl(fileId).getOrNull()
@@ -1970,13 +1977,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             inlineTextSelection = true,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            appearance = currentAppearance(),
             eventSink = object : MessageRowEventSink {
                 override fun onMessageTextAttached(item: MessageItem, row: View) {
                     textSelection.onRowAttached(item, row)
                 }
 
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
-                    showMessageActionMenu(bubble, item)
+                    handleMessageTap(bubble, item)
                 }
 
                 override fun onReplyQuoteClick(
@@ -2032,15 +2040,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
             )
 
-            // Свайп влево по сообщению — триггер reply
-            val swipeCallback = com.barkfluff.client.adapter.ReplySwipeCallback(
-                this@ChatActivity, isTextSelectionActive = { textSelection.isActive },
-            ) { position ->
-                val item = messageAdapter.getMessageAt(position) ?: return@ReplySwipeCallback
-                setPendingReply(item)
-            }
-            addOnItemTouchListener(com.barkfluff.client.adapter.ReplySwipeTableTouchGate(swipeCallback))
-            androidx.recyclerview.widget.ItemTouchHelper(swipeCallback).attachToRecyclerView(this)
+            messageSwipe = com.barkfluff.client.adapter.ReplySwipeCallback(
+                this,
+                actionsFor = { item ->
+                    if (gesturesBlocked()) emptyList()
+                    else gestures.swipeActions(item, currentUserId, canEditByGesture())
+                },
+                execute = ::performMessageGesture,
+            ).also { addOnItemTouchListener(it) }
 
             // Обработчик скролла для пагинации и кнопки "вниз"
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -2547,6 +2554,21 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.stickerButton.setOnClickListener {
             showStickerPicker()
         }
+        quickMediaPicker = QuickMediaPicker(
+            host = findViewById(android.R.id.content),
+            scope = lifecycleScope,
+            userId = currentUserId,
+            canSend = ::canSendQuickMedia,
+            stickerUrl = { fileMediaGateway.downloadUrl(it).getOrNull() },
+            send = { item ->
+                val job = item.job(chatId, chatTitle, viewModel.state.value.pendingReply)
+                viewModel.dispatch(ChatIntent.SendMedia(job))
+                if (item is QuickMedia.Sticker) StickerCache.addRecentSticker(currentUserId, item.info.id)
+            },
+        ).apply {
+            bind(binding.attachButton, photos = true)
+            bind(binding.stickerButton, photos = false)
+        }
 
         // При клике на поле ввода — закрыть стикер-панель и показать клавиатуру
         binding.messageEditText.setOnClickListener {
@@ -2889,6 +2911,16 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (source != null) viewModel.dispatch(ChatIntent.StageVoice(File(source), sendImmediately = true))
         else viewModel.dispatch(ChatIntent.Send(binding.messageEditText.text?.toString().orEmpty()))
     }
+
+    private fun canUseComposerGesture(): Boolean =
+        isRegularChat && regularChatInitialized && !replacingChat && !isFinishing &&
+            currentUserId == globalParam.userId && canQuote() && binding.messageEditText.isEnabled &&
+            binding.messageEditText.text.isNullOrEmpty() && !pendingAttachmentsAwaitingOutbox &&
+            !hasPendingAttachments() && pendingCropQueue.isEmpty()
+
+    private fun canSendQuickMedia(): Boolean =
+        !isChatSearchOpen && !viewModel.state.value.selection.isActive &&
+            canUseComposerGesture() && viewModel.state.value.composer.allowsQuickMedia()
 
     private fun pickImages() {
         if (!isGroupChat && peerAccountStatus != AccountStatus.ACTIVE) return
@@ -3335,6 +3367,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.attachmentSummaryRow.visibility = if (voicePath == null) View.VISIBLE else View.GONE
         binding.attachButton.isEnabled = voicePath == null && !composer.isVoiceStaging && !composer.isSending
         binding.stickerButton.isEnabled = binding.attachButton.isEnabled
+        if (!binding.attachButton.isEnabled) quickMediaPicker?.cancel()
         val paths = if (voicePath == null) composer.attachmentPaths else emptyList()
         val tiles = binding.attachmentTiles
         if (tiles.tag != paths) {
@@ -3615,6 +3648,82 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         return view to (range.start until range.end)
     }
 
+    private var gestures = MessageGestures()
+    private var messageSwipe: com.barkfluff.client.adapter.ReplySwipeCallback? = null
+    private var pendingMenu: Runnable? = null
+    private var previousTap: MessageTap? = null
+
+    private fun gesturesBlocked() = textSelection.isActive || viewModel.state.value.selection.isActive ||
+        messageActionsOverlay.isShowing || supportFragmentManager.isStateSaved
+
+    private fun canEditByGesture(): Boolean =
+        canUseComposerGesture() && viewModel.state.value.composer.allowsGestureEdit() &&
+            !messageActionRequiresNetwork((application as BarkFluffApplication).networkAvailability.value)
+
+    private fun performMessageGesture(item: MessageItem, action: MessageGesture) {
+        if (gesturesBlocked() || !action.available(item, currentUserId)) return
+        when (action) {
+            MessageGesture.REPLY -> setPendingReply(item)
+            MessageGesture.COPY -> copyMessageText(item)
+            MessageGesture.EDIT -> if (canEditByGesture()) setPendingEdit(item)
+            MessageGesture.FORWARD -> forwardMessage(item)
+        }
+    }
+
+    private fun forwardMessage(item: MessageItem) {
+        // Если сообщение само является пересланным — пересылаем оригиналы, а не snapshot.
+        // Пересланных может быть несколько, поэтому берём все, а не первый: иначе
+        // пересылка пачки потеряла бы всё, кроме одного сообщения.
+        val sourceIds = item.attachments
+            .filter { it.type == barkfluff.shared.Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
+            .sortedBy { it.forwardedMessage.order }
+            .map { it.forwardedMessage.originalMessageId }
+            .filter { it > 0 }
+            .ifEmpty { listOf(item.messageId) }
+        com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
+            .newInstance(sourceIds.toLongArray())
+            .show(supportFragmentManager, "forward_picker")
+    }
+
+    private fun cancelPendingMenu() {
+        pendingMenu?.let { binding.messagesRecyclerView.removeCallbacks(it) }
+        pendingMenu = null
+    }
+
+    private fun handleMessageTap(bubble: View, item: MessageItem) {
+        cancelPendingMenu()
+        val previous = previousTap
+        previousTap = null
+        val action = gestures.doubleTap(item, currentUserId, canEditByGesture())
+        val point = messageTouchPoint(bubble)
+        if (action == null || point == null || gesturesBlocked() ||
+            getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        ) {
+            showMessageActionMenu(bubble, item)
+            return
+        }
+        val recycler = binding.messagesRecyclerView
+        fun current(): MessageItem? {
+            val row = recycler.findContainingItemView(bubble) ?: return null
+            return messageAdapter.getMessageAt(recycler.getChildAdapterPosition(row))
+                ?.takeIf { it.messageId == item.messageId }
+        }
+        val tap = MessageTap(item.messageId, point.x, point.y, android.os.SystemClock.uptimeMillis())
+        val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
+        if (previous != null && tap.matches(previous, timeout, ViewConfiguration.get(this).scaledDoubleTapSlop)) {
+            current()?.let { performMessageGesture(it, action) }
+            return
+        }
+        previousTap = tap
+        pendingMenu = Runnable {
+            pendingMenu = null
+            previousTap = null
+            if (!gesturesBlocked() && recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+                current()?.let { showMessageActionMenu(bubble, it) }
+            }
+        }.also { recycler.postDelayed(it, timeout) }
+    }
+
     /** Идентификаторы пунктов оверлея действий — только для маршрутизации внутри showMessageActionMenu. */
     private object MessageActionId {
         const val REPLY = 1
@@ -3818,20 +3927,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
                 MessageActionId.EDIT -> setPendingEdit(item)
                 MessageActionId.DELETE -> confirmAndDelete(item)
-                MessageActionId.FORWARD -> {
-                    // Если сообщение само является пересланным — пересылаем оригиналы, а не snapshot.
-                    // Пересланных может быть несколько, поэтому берём все, а не первый: иначе
-                    // пересылка пачки потеряла бы всё, кроме одного сообщения.
-                    val sourceIds = item.attachments
-                        .filter { it.type == barkfluff.shared.Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-                        .sortedBy { it.forwardedMessage.order }
-                        .map { it.forwardedMessage.originalMessageId }
-                        .filter { it > 0 }
-                        .ifEmpty { listOf(item.messageId) }
-                    com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
-                        .newInstance(sourceIds.toLongArray())
-                        .show(supportFragmentManager, "forward_picker")
-                }
+                MessageActionId.FORWARD -> forwardMessage(item)
                 MessageActionId.PIN -> viewModel.dispatch(ChatIntent.TogglePin(item))
                 MessageActionId.PROPERTIES -> showMessageProperties(item)
                 MessageActionId.SELECT -> enterSelectionMode(item)
@@ -4084,6 +4180,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (textSelection.isActive) return false
+                    if (pendingMenu == null) previousTap = null
+                    cancelPendingMenu()
                     lastMessageTouch = android.graphics.Point(event.rawX.toInt(), event.rawY.toInt())
                     startTracking(event)
                     return capturedSelectionTap
@@ -4472,6 +4570,24 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         picker.show(supportFragmentManager, "historyDates")
     }
 
+    private fun currentAppearance(): ChatAppearance {
+        val store = AppearanceStore(this)
+        return if (isRegularChat) store.forChat(CacheScope.from(globalParam)?.id, chatId) else store.style
+    }
+
+    private fun chooseChatColors() {
+        val scope = CacheScope.from(globalParam)?.id ?: return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.appearance_colors)
+            .setSingleChoiceItems(R.array.appearance_palettes, messageAdapter.appearance.palette.ordinal) { dialog, index ->
+                val palette = ChatPalette.entries[index]
+                AppearanceStore(this).setPalette(scope, chatId, palette)
+                messageAdapter.appearance = messageAdapter.appearance.copy(palette = palette)
+                messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)
+                dialog.dismiss()
+            }.show()
+    }
+
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
@@ -4483,6 +4599,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
             ))
+            if (isRegularChat && chatId.isNotBlank() && CacheScope.from(globalParam) != null) {
+                add(M3ContextMenu.Item(CHAT_MENU_COLORS, getString(R.string.appearance_colors), R.drawable.icon_personalization))
+            }
             if (messageAdapter.currentList.any { it.type == MessageType.DATE_SEPARATOR }) {
                 add(M3ContextMenu.Item(CHAT_MENU_DATE, getString(R.string.chat_history_dates), R.drawable.icon_history))
             }
@@ -4500,6 +4619,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onItemSelected = { item ->
                 when (item.id) {
                     CHAT_MENU_SEARCH -> openChatSearch()
+                    CHAT_MENU_COLORS -> chooseChatColors()
                     CHAT_MENU_MUTE -> toggleChatMute()
                     CHAT_MENU_DATE -> showHistoryDates()
                     CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
@@ -4850,12 +4970,17 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
         if (isFederatedFirstMessage) return
+        gestures = MessageGestures.load(this)
         setupChatBackground()
         refreshChatBackgroundSettings()
         if (::messageAdapter.isInitialized) {
             val radius = globalParam.chatMessageCornerRadius
             val stickerSize = globalParam.chatStickerSizeDp
-            if (messageAdapter.messageCornerRadiusDp != radius || messageAdapter.stickerSizeDp != stickerSize) {
+            val style = currentAppearance()
+            if (!messageAdapter.appearance.sameMessageStyle(style) || messageAdapter.messageCornerRadiusDp != radius ||
+                messageAdapter.stickerSizeDp != stickerSize) {
+                if (isRegularChat && messageAdapter.appearance.avatar != style.avatar) loadChatAvatar()
+                messageAdapter.appearance = style
                 messageAdapter.messageCornerRadiusDp = radius
                 messageAdapter.stickerSizeDp = stickerSize
                 messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)
@@ -4886,10 +5011,15 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) quickMediaPicker?.cancel()
         if (hasFocus) scheduleVisibilityCheck() else hideChat()
     }
 
     override fun onPause() {
+        quickMediaPicker?.cancel()
+        messageSwipe?.cancel()
+        cancelPendingMenu()
+        previousTap = null
         hideChat()
         super.onPause()
     }

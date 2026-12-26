@@ -19,8 +19,8 @@ sealed class AttachmentSpec {
         val bytes: ByteArray
     ) : AttachmentSpec()
 
-    /** Картинка из галереи без правок — будет сжата ImageCompressor'ом. */
-    data class RawImage(val uri: Uri) : AttachmentSpec()
+    /** Галерея и системное меню отправляют WebP как стикер, быстрый выбор явно отправляет фото. */
+    data class RawImage(val uri: Uri, val webpAsPhoto: Boolean = false) : AttachmentSpec()
 
     /** Видео с возможным трим/компресс. */
     data class Video(val spec: EditedVideoSpec) : AttachmentSpec()

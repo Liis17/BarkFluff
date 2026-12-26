@@ -10,7 +10,6 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -24,8 +23,8 @@ import com.barkfluff.client.R
 import com.barkfluff.client.adapter.AttachmentPreviewAdapter
 import com.barkfluff.client.adapter.CallbackAttachmentLoader
 import com.barkfluff.client.adapter.MessageAdapter
+import com.barkfluff.client.MessageGesture
 import com.barkfluff.client.adapter.ReplySwipeCallback
-import com.barkfluff.client.adapter.ReplySwipeTableTouchGate
 import com.barkfluff.client.adapter.ViewBoundOperationController
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.chat.MessageItem
@@ -355,6 +354,7 @@ class VoiceWaveformUiTest {
                 lateinit var recycler: RecyclerView
                 lateinit var messages: MessageAdapter
                 lateinit var reply: ReplySwipeCallback
+                val performed = mutableListOf<MessageGesture>()
                 val layout = CountDownLatch(1)
                 scenario.onActivity { activity ->
                     messages = MessageAdapter(app.audioPlayback, currentUserId = 7, isGroupChat = false, queueVoices = true,
@@ -375,9 +375,10 @@ class VoiceWaveformUiTest {
                         adapter = messages
                         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout.countDown() }
                     }
-                    reply = ReplySwipeCallback(activity) { error("reply on wave") }
-                    recycler.addOnItemTouchListener(ReplySwipeTableTouchGate(reply))
-                    ItemTouchHelper(reply).attachToRecyclerView(recycler)
+                    reply = ReplySwipeCallback(recycler, {
+                        listOf(MessageGesture.REPLY, MessageGesture.FORWARD)
+                    }) { _, action -> performed.add(action) }
+                    recycler.addOnItemTouchListener(reply)
                     messages.submitList(rows)
                     activity.hostContent.addView(recycler)
                 }
@@ -417,7 +418,21 @@ class VoiceWaveformUiTest {
                         assertEquals(0, downloads.get())
                         recycler.touch(MotionEvent.ACTION_DOWN, rect.left - 10f, y)
                         assertFalse(reply.isReplySwipeBlocked)
-                        recycler.touch(MotionEvent.ACTION_CANCEL, rect.left - 10f, y)
+                        val dp = recycler.resources.displayMetrics.density
+                        val start = rect.left - 10f
+                        val end = start - 72f * dp
+                        recycler.touch(MotionEvent.ACTION_MOVE, end, y)
+                        assertTrue(performed.isEmpty())
+                        recycler.touch(MotionEvent.ACTION_CANCEL, end, y)
+                        assertTrue(performed.isEmpty())
+                        assertEquals(0f, view(0).translationX, 0f)
+                        recycler.touch(MotionEvent.ACTION_DOWN, start, y)
+                        recycler.touch(MotionEvent.ACTION_MOVE, end, y)
+                        recycler.touch(MotionEvent.ACTION_MOVE, end, y + 48f * dp)
+                        assertTrue(performed.isEmpty())
+                        recycler.touch(MotionEvent.ACTION_UP, end, y + 48f * dp)
+                        assertEquals(listOf(MessageGesture.FORWARD), performed)
+                        assertEquals(0f, view(0).translationX, 0f)
                         view(0).findViewById<View>(R.id.downloadButton).performClick()
                         assertEquals(1, downloads.get())
                         assertFalse(wave.isEnabled)

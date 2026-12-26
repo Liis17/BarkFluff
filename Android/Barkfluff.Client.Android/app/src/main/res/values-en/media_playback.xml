@@ -1,0 +1,24 @@
+<resources>
+    <string name="media_player_open">Open player, %1$s</string>
+    <string name="media_collapse">Collapse player</string>
+    <string name="media_speed_title">Speed</string>
+    <string name="media_pitch_title">Pitch</string>
+    <string name="media_speed">Speed %1$s</string>
+    <string name="media_pitch">Pitch %1$s</string>
+    <string name="media_reset">Reset</string>
+    <string name="media_rewind">−10 s</string>
+    <string name="media_forward">+10 s</string>
+    <string name="media_playback_settings">Playback settings</string>
+    <string name="media_pause_video">Pause video in background</string>
+    <string name="media_pause_voice">Pause voice messages in background</string>
+    <string name="media_seek_off">Off</string>
+    <string name="media_seconds">%1$d s</string>
+    <string name="media_seek_title">Seek</string>
+    <string name="media_double_tap">Double-tap seek · %1$s</string>
+    <string name="media_frame">Copy frame</string>
+    <string name="media_subtitles">Open SRT or VTT subtitles</string>
+    <string name="media_subtitles_off">Turn off subtitles</string>
+    <string name="media_subtitles_error">Cannot read UTF-8 subtitles (up to 2 MB)</string>
+    <string name="media_pip">Picture in picture</string>
+    <string name="media_pip_error">Picture in picture unavailable</string>
+</resources>

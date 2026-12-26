@@ -2,6 +2,19 @@ package com.barkfluff.client
 
 import com.barkfluff.client.security.AppLockGate
 
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.view.TextureView
+import android.view.WindowManager
+import androidx.activity.result.contract.ActivityResultContracts
+import com.barkfluff.client.audio.PlaybackPreferences
+import com.barkfluff.client.audio.TimedLine
+import com.barkfluff.client.audio.atPosition
+import com.barkfluff.client.audio.videoSeekTarget
+import com.barkfluff.client.audio.pauseVideoOnLeave
+import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.viewer.readSubtitles
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -73,6 +86,22 @@ class MediaViewerActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     private val viewModel: MediaViewerViewModel by viewModels()
     private var player: ExoPlayer? = null
+    private val preferences by lazy { PlaybackPreferences(this) }
+    private var subtitles: List<TimedLine>
+        get() = viewModel.subtitles
+        set(value) { viewModel.subtitles = value }
+    private var subtitleJob: Job? = null
+    private var caption: android.widget.TextView? = null
+    private var pickerPage: Int
+        get() = viewModel.subtitlePickerPage
+        set(value) { viewModel.subtitlePickerPage = value }
+    private var enteringPip = false
+    private var copying = false
+    private val subtitlePicker = AppLockGate.registerActivityResult(this, ActivityResultContracts.OpenDocument()) { uri ->
+        val page = pickerPage
+        pickerPage = NO_PAGE
+        if (uri != null && uri.scheme == "content" && page != NO_PAGE && page == settledPage) loadSubtitles(uri)
+    }
     private var progressUpdateJob: Job? = null
 
     private var items: List<MediaGalleryItem> = emptyList()
@@ -97,6 +126,10 @@ class MediaViewerActivity : AppCompatActivity() {
         private const val ACTION_REMOVE_OFFLINE = 3
         private const val ACTION_GO_TO_MESSAGE = 4
         private const val ACTION_SAVE_TO_DOWNLOADS = 5
+        private const val ACTION_FRAME = 6
+        private const val ACTION_SUBTITLES = 7
+        private const val ACTION_SETTINGS = 8
+        private const val ACTION_PIP = 9
         private const val RESULT_MESSAGE_ID = "media_viewer_message_id"
         private const val STATE_PAGE = "media_viewer_page"
         private const val STATE_POSITION = "media_viewer_position"
@@ -159,7 +192,18 @@ class MediaViewerActivity : AppCompatActivity() {
             controlsVisible = state.getBoolean(STATE_CONTROLS_VISIBLE, true)
         }
 
-        swipeHelper = SwipeToDismissHelper(this, binding) { finish() }
+        val token = viewModel.mediaToken
+        if (token == null || !MediaSessionGate.isCurrent(token)) {
+            closeRevokedViewer()
+            return
+        }
+        // PiP can remain visible below RESUMED. Observe until destruction, also across onStop.
+        lifecycleScope.launch(Dispatchers.Main) {
+            MediaSessionGate.awaitInvalidation(token)
+            closeRevokedViewer()
+        }
+        swipeHelper = SwipeToDismissHelper(this, binding, ::enterPip) { finish() }
+        binding.topBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         setupButtons()
         setupViewPager(startPage)
         if (state == null) intent.getFloatArrayExtra(EXTRA_CELL)?.let { cell ->
@@ -178,8 +222,8 @@ class MediaViewerActivity : AppCompatActivity() {
             }
         }
         lifecycleScope.launch {
-            // В фоне видео не запускается: готовый файл дождётся возврата на экран.
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // PiP после пересоздания окна видим, но остаётся в STARTED.
+            repeatOnLifecycle(if (isInPictureInPictureMode) Lifecycle.State.STARTED else Lifecycle.State.RESUMED) {
                 viewModel.loadState.collect { renderCurrentPage() }
             }
         }
@@ -199,7 +243,7 @@ class MediaViewerActivity : AppCompatActivity() {
             outState.putLong(STATE_POSITION, current?.currentPosition ?: restore?.position ?: 0L)
             outState.putBoolean(
                 STATE_PLAY,
-                if (current != null) isChangingConfigurations && playingBeforePause else restore?.play ?: true,
+                if (current != null) isChangingConfigurations && (playingBeforePause || current.playWhenReady) else restore?.play ?: true,
             )
             outState.putBoolean(STATE_CONTROLS_VISIBLE, controlsVisible)
         }
@@ -221,6 +265,14 @@ class MediaViewerActivity : AppCompatActivity() {
             // Во время первого layout RecyclerView ещё не находит holder по позиции.
             onPageAttached = { page, holder -> if (page == settledPage) renderCurrentPage(holder) },
             onVideoTap = ::toggleControls,
+            onVideoDoubleTap = { forward ->
+                val seconds = preferences.seekSeconds
+                player?.takeIf { seconds > 0 && it.duration > 0 }?.let {
+                    it.seekTo(videoSeekTarget(it.currentPosition, it.duration, seconds, forward))
+                    updatePlaybackProgress()
+                    showControls()
+                }
+            },
             onLoadRequested = { page ->
                 if (page == settledPage) {
                     viewModel.load(items[page])
@@ -258,6 +310,8 @@ class MediaViewerActivity : AppCompatActivity() {
     private fun leavePage() {
         if (settledPage == NO_PAGE) return
         (holderAt(settledPage) as? MediaPagerAdapter.ImageHolder)?.leavePage()
+        clearSubtitles()
+        pickerPage = NO_PAGE
         releasePlayer()
         settledPage = NO_PAGE
         restore = null
@@ -308,7 +362,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     private fun updateControlsCard() {
-        val visible = player != null && controlsVisible
+        val visible = player != null && controlsVisible && !isInPictureInPictureMode && !enteringPip
         binding.controlsCard.animate().cancel()
         binding.controlsCard.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         binding.controlsCard.alpha = 1f
@@ -318,7 +372,8 @@ class MediaViewerActivity : AppCompatActivity() {
     // ── Видео ─────────────────────────────────────────────────────────────────
 
     private fun showVideo(holder: MediaPagerAdapter.VideoHolder, setSource: (ExoPlayer, Long) -> Unit) {
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (isFinishing || !MediaSessionGate.isCurrent(viewModel.mediaToken)) return
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val exo = player ?: createPlayer(setSource).also { player = it }
         if (holder.playerView.player !== exo) {
             holder.showPreview(true)
@@ -388,9 +443,19 @@ class MediaViewerActivity : AppCompatActivity() {
             }
     }
 
+    private fun closeRevokedViewer() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        binding.root.visibility = View.INVISIBLE
+        player?.pause()
+        leavePage()
+        finish()
+    }
+
     private fun releasePlayer() {
         val current = player ?: return
         player = null
+        (caption?.parent as? android.view.ViewGroup)?.removeView(caption)
+        caption = null
         progressUpdateJob?.cancel()
         isSeeking = false
         (holderAt(settledPage) as? MediaPagerAdapter.VideoHolder)?.let {
@@ -428,6 +493,7 @@ class MediaViewerActivity : AppCompatActivity() {
 
     private fun updatePlaybackProgress() {
         val currentPlayer = player ?: return
+        if (subtitles.isNotEmpty()) updateCaption(currentPlayer.currentPosition)
         val duration = currentPlayer.duration.takeIf { it > 0 } ?: return
         val position = currentPlayer.currentPosition
         binding.videoSeekBar.progress = (position * 1000L / duration).toInt()
@@ -521,6 +587,14 @@ class MediaViewerActivity : AppCompatActivity() {
                 icon = R.drawable.icon_messages,
             ))
             if (item.kind == MediaKind.VIDEO) {
+                if (player != null) {
+                    if (canExport()) add(M3ContextMenu.Item(ACTION_FRAME, getString(R.string.media_frame), R.drawable.icon_copy_plain))
+                    add(M3ContextMenu.Item(ACTION_SUBTITLES, getString(
+                        if (subtitles.isEmpty()) R.string.media_subtitles else R.string.media_subtitles_off
+                    ), R.drawable.icon_messages))
+                    if (canPip()) add(M3ContextMenu.Item(ACTION_PIP, getString(R.string.media_pip), R.drawable.icon_play))
+                }
+                add(M3ContextMenu.Item(ACTION_SETTINGS, getString(R.string.media_playback_settings), R.drawable.icon_tune))
                 val failure = viewModel.loadState.value as? MediaViewerLoadState.Failed
                 if (failure?.key == item.cacheKey) add(M3ContextMenu.Item(
                     id = ACTION_SAVE_TO_DOWNLOADS,
@@ -548,6 +622,21 @@ class MediaViewerActivity : AppCompatActivity() {
             alignEnd = true,
             onItemSelected = { selected ->
                 when (selected.id) {
+                    ACTION_SETTINGS -> { preferences.show(this); true }
+                    ACTION_FRAME -> { copyFrame(); true }
+                    ACTION_PIP -> enterPip()
+                    ACTION_SUBTITLES -> {
+                        if (subtitles.isNotEmpty()) clearSubtitles() else {
+                            pickerPage = settledPage
+                            try {
+                                subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream"))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                pickerPage = NO_PAGE
+                                Toast.makeText(this, R.string.media_subtitles_error, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        true
+                    }
                     ACTION_GO_TO_MESSAGE -> { goToMessage(item); true }
                     ACTION_REMOVE_CACHE -> { deleteFromCache(item); true }
                     ACTION_SAVE_TO_DOWNLOADS -> { saveToDownloads(item); true }
@@ -715,11 +804,125 @@ class MediaViewerActivity : AppCompatActivity() {
         return "%d:%02d".format(min, sec)
     }
 
+    private fun canExport() = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0 &&
+        !AppLockGate.isContentLocked(this) && !AppLockGate.shouldHideMessageText(this) &&
+        viewModel.mediaToken?.let(MediaSessionGate::isCurrent) == true
+
+    private fun canPip() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
+        AppLockGate.settings(this)?.second?.enabled != true && canExport()
+
+    private fun enterPip(): Boolean {
+        val exo = player ?: return false
+        if (!canPip()) return false
+        val size = exo.videoSize
+        val params = PictureInPictureParams.Builder()
+        if (size.height > 0 && size.width.toFloat() / size.height in 0.42f..2.38f) {
+            params.setAspectRatio(android.util.Rational(size.width, size.height))
+        }
+        enteringPip = true
+        binding.topBar.visibility = View.GONE
+        updateControlsCard()
+        if (!runCatching { enterPictureInPictureMode(params.build()) }.getOrDefault(false)) {
+            enteringPip = false
+            binding.topBar.visibility = View.VISIBLE
+            updateControlsCard()
+            Toast.makeText(this, R.string.media_pip_error, Toast.LENGTH_SHORT).show()
+        }
+        return true
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        enteringPip = false
+        if (!this::binding.isInitialized) return
+        binding.topBar.visibility = if (inPip) View.GONE else View.VISIBLE
+        updateControlsCard()
+    }
+
+    private fun copyFrame() {
+        val token = viewModel.mediaToken ?: return
+        val exo = player ?: return
+        if (copying || !canExport()) return
+        val holder = holderAt(settledPage) as? MediaPagerAdapter.VideoHolder ?: return
+        val texture = holder.playerView.videoSurfaceView as? TextureView ?: return
+        copying = true
+        lifecycleScope.launch {
+            try {
+                check(exo.playbackState == Player.STATE_READY && texture.isAvailable)
+                val scale = minOf(1f, 1920f / maxOf(texture.width, texture.height))
+                val frame = checkNotNull(texture.getBitmap((texture.width * scale).toInt(), (texture.height * scale).toInt()))
+                val copy = OfflineMediaShareFile.videoFrame(this@MediaViewerActivity, frame, token)
+                if (player !== exo || !canExport() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                OfflineMediaShareFile.withCurrent(this@MediaViewerActivity, copy) { uri ->
+                    val clip = ClipData(ClipDescription("BarkFluff", arrayOf("image/png")), ClipData.Item(uri))
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    Toast.makeText(this@MediaViewerActivity, R.string.message_image_copied, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(this@MediaViewerActivity, R.string.message_copy_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                copying = false
+            }
+        }
+    }
+
+    private fun loadSubtitles(uri: Uri) {
+        clearSubtitles()
+        subtitleJob = lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openInputStream(uri)?.use(::readSubtitles) }.getOrNull()
+            }
+            if (result.isNullOrEmpty()) {
+                Toast.makeText(this@MediaViewerActivity, R.string.media_subtitles_error, Toast.LENGTH_SHORT).show()
+            } else {
+                subtitles = result
+                player?.let { updateCaption(it.currentPosition) }
+            }
+        }
+    }
+
+    private fun clearSubtitles() {
+        subtitleJob?.cancel()
+        subtitles = emptyList()
+        caption?.visibility = View.GONE
+    }
+
+    private fun updateCaption(position: Long) {
+        val holder = holderAt(settledPage) as? MediaPagerAdapter.VideoHolder ?: return
+        val overlay = holder.playerView.overlayFrameLayout ?: return
+        val label = caption ?: android.widget.TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0xAA000000.toInt())
+            gravity = android.view.Gravity.CENTER
+            textSize = 18f
+            maxLines = 4
+            overlay.addView(this, android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = (overlay.height * 0.16f).toInt()
+            })
+            caption = this
+        }
+        val line = subtitles.atPosition(position)
+        if (label.text != line) label.text = line
+        label.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     override fun onPause() {
         super.onPause()
         if (AppLockGate.isDeferredCreate(this)) return
         playingBeforePause = player?.playWhenReady == true
-        player?.pause()
+        if (pauseVideoOnLeave(preferences.pauseVideo, AppLockGate.settings(this)?.second?.enabled == true,
+                enteringPip || isInPictureInPictureMode)) player?.pause()
+    }
+
+    override fun onStop() {
+        if (isInPictureInPictureMode || isFinishing || preferences.pauseVideo) player?.pause()
+        super.onStop()
     }
 
     override fun onDestroy() {

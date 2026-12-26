@@ -84,7 +84,7 @@ class AudioPlaybackTest {
                 playback.play(AudioTrack("group-voice", "voice-source-group", "Group", "Sender", 77L, isGroupChat = true), file)
             }
             await { playback.state.value.isPlaying && playback.state.value.track?.isGroupChat == true }
-            scenario.onActivity { it.findViewById<View>(R.id.miniSource).performClick() }
+            scenario.onActivity { it.findViewById<View>(R.id.miniSource).performLongClick() }
             source = monitor.waitForActivityWithTimeout(10_000L) as? ChatActivity
             assertNotNull("The mini-player must open its source", source)
             instrumentation.runOnMainSync {

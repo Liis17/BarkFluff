@@ -1,0 +1,13 @@
+<resources>
+    <string name="message_gestures_title">Жесты сообщений</string>
+    <string name="message_gestures_swipe">Свайп влево</string>
+    <string name="message_gestures_help">Первое доступное действие выполняется при отпускании. Удерживая палец, ведите вверх или вниз для выбора. Верните палец вправо для отмены. Снимите все отметки, чтобы отключить свайп.</string>
+    <string name="message_gestures_double">Двойное нажатие</string>
+    <string name="message_gestures_incoming">Входящие</string>
+    <string name="message_gestures_own">Свои</string>
+    <string name="message_gestures_off">Отключено</string>
+    <string name="message_gestures_up">Поднять «%1$s»</string>
+    <string name="message_gestures_down">Опустить «%1$s»</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
+</resources>

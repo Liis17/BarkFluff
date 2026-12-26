@@ -1,0 +1,13 @@
+<resources>
+    <string name="message_gestures_title">Nachrichtengesten</string>
+    <string name="message_gestures_swipe">Nach links wischen</string>
+    <string name="message_gestures_help">Beim Loslassen wird die erste verfügbare Aktion ausgeführt. Zum Auswählen nach oben oder unten ziehen, zum Abbrechen nach rechts zurückziehen. Alle Häkchen entfernen, um die Geste zu deaktivieren.</string>
+    <string name="message_gestures_double">Doppeltippen</string>
+    <string name="message_gestures_incoming">Eingehende Nachrichten</string>
+    <string name="message_gestures_own">Meine Nachrichten</string>
+    <string name="message_gestures_off">Aus</string>
+    <string name="message_gestures_up">%1$s nach oben</string>
+    <string name="message_gestures_down">%1$s nach unten</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
+</resources>

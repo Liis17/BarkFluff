@@ -1,0 +1,24 @@
+<resources>
+    <string name="media_player_open">Player öffnen, %1$s</string>
+    <string name="media_collapse">Player minimieren</string>
+    <string name="media_speed_title">Geschwindigkeit</string>
+    <string name="media_pitch_title">Tonhöhe</string>
+    <string name="media_speed">Geschwindigkeit %1$s</string>
+    <string name="media_pitch">Tonhöhe %1$s</string>
+    <string name="media_reset">Zurücksetzen</string>
+    <string name="media_rewind">−10 s</string>
+    <string name="media_forward">+10 s</string>
+    <string name="media_playback_settings">Wiedergabeeinstellungen</string>
+    <string name="media_pause_video">Videos im Hintergrund pausieren</string>
+    <string name="media_pause_voice">Sprachnachrichten im Hintergrund pausieren</string>
+    <string name="media_seek_off">Aus</string>
+    <string name="media_seconds">%1$d s</string>
+    <string name="media_seek_title">Spulen</string>
+    <string name="media_double_tap">Doppeltippen zum Spulen · %1$s</string>
+    <string name="media_frame">Einzelbild kopieren</string>
+    <string name="media_subtitles">SRT- oder VTT-Untertitel öffnen</string>
+    <string name="media_subtitles_off">Untertitel ausschalten</string>
+    <string name="media_subtitles_error">UTF-8-Untertitel nicht lesbar (bis 2 MB)</string>
+    <string name="media_pip">Bild im Bild</string>
+    <string name="media_pip_error">Bild im Bild nicht verfügbar</string>
+</resources>

@@ -26,8 +26,8 @@ class MessageContentRenderer {
 
     fun quoteText(source: String): String = MarkdownRenderer.quoteText(source)
 
-    fun formatTime(timestampMillis: Long): String {
+    fun formatTime(timestampMillis: Long, pattern: String = "HH:mm"): String {
         if (timestampMillis <= 0L) return ""
-        return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestampMillis))
+        return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMillis))
     }
 }

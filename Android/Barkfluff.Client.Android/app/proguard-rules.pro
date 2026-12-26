@@ -180,3 +180,5 @@
 # -keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #    public *;
 # }
+# sherpa-onnx JNI reads Kotlin configuration fields and constructs results by name.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_transcribe">Transkribieren</string>
+    <string name="voice_hide">Einklappen</string>
+    <string name="voice_prompt">Whisper Tiny von Hugging Face herunterladen (104 MB)? Die Transkription erfolgt auf diesem Gerät. Audio und Text bleiben hier.</string>
+    <string name="voice_download">Modell herunterladen</string>
+    <string name="voice_downloading">Modell wird geladen…</string>
+    <string name="voice_working">Spracherkennung läuft…</string>
+    <string name="voice_missing">Lade zuerst die Sprachnachricht herunter.</string>
+    <string name="voice_failed">Vorgang fehlgeschlagen. Versuche es erneut.</string>
+    <string name="voice_empty">Keine Sprache erkannt.</string>
+    <string name="voice_delete">Modell löschen</string>
+    <string name="voice_confirm">Whisper Tiny vom Gerät löschen? Zur Transkription musst du das Modell erneut herunterladen.</string>
+    <string name="voice_deleting">Modell wird gelöscht…</string>
+    <string name="voice_removed">Modell gelöscht.</string>
+</resources>

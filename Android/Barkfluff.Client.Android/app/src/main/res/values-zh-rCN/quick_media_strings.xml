@@ -1,0 +1,6 @@
+<resources>
+    <string name="quick_media_hint">滑动至图片，松开发送</string>
+    <string name="quick_media_no_photos">没有可用的照片。点按回形针选择照片。</string>
+    <string name="quick_media_no_stickers">没有最近使用的贴纸。点按贴纸按钮选择贴纸。</string>
+    <string name="quick_media_busy">快速发送需要空白草稿</string>
+</resources>

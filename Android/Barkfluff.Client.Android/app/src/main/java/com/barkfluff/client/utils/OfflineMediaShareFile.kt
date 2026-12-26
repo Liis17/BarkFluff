@@ -83,13 +83,51 @@ object OfflineMediaShareFile {
         if (!source.isFile) throw IOException("Saved media file is unavailable")
         if (!isCopySizeAllowed(source.length())) throw IOException("Media is too large to create a temporary share copy")
 
+        createCopy(context, displayName, source.length(), sessionToken) { output ->
+            source.inputStream().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var copied = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    if (!MediaSessionGate.isCurrent(sessionToken)) {
+                        throw CancellationException("Media session ended while creating share copy")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count.toLong() > MAX_COPY_FILE_BYTES - copied) {
+                        throw IOException("Media is too large to create a temporary share copy")
+                    }
+                    output.write(buffer, 0, count)
+                    copied += count
+                }
+            }
+        }
+    }
+
+    internal suspend fun videoFrame(context: Context, frame: android.graphics.Bitmap, token: MediaSessionToken) =
+        withContext(Dispatchers.IO) {
+            createCopy(context, "frame.png", frame.byteCount.toLong(), token) { output ->
+                if (!frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) {
+                    throw IOException("Frame encoding failed")
+                }
+            }
+        }
+
+    private suspend fun createCopy(
+        context: Context,
+        displayName: String,
+        size: Long,
+        sessionToken: MediaSessionToken,
+        write: suspend (FileOutputStream) -> Unit,
+    ): OfflineMediaShareCopy {
+        val scopeId = sessionToken.scopeId
         val scopeKey = MediaSessionGate.scopeKey(scopeId)
         val scopeDirectory = File(File(context.applicationContext.cacheDir, SHARE_DIR), scopeKey)
         if (!scopeDirectory.exists() && !scopeDirectory.mkdirs()) {
             throw IOException("Could not create media share cache")
         }
         cleanup(scopeDirectory, onDelete = { revokeScopedFile(context, scopeKey, it) })
-        reserveSpace(scopeDirectory, source.length(), context, scopeKey)
+        reserveSpace(scopeDirectory, size, context, scopeKey)
 
         val extension = displayName.substringAfterLast('.', "")
             .takeIf { it.matches(Regex("[A-Za-z0-9]{1,10}")) }
@@ -100,25 +138,10 @@ object OfflineMediaShareFile {
                 activeTemporaries.add(it.canonicalPath)
             }
         }
-        try {
+        return try {
             FileOutputStream(temporary).use { output ->
-                source.inputStream().use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var copied = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        if (!MediaSessionGate.isCurrent(sessionToken)) {
-                            throw CancellationException("Media session ended while creating share copy")
-                        }
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count.toLong() > MAX_COPY_FILE_BYTES - copied) {
-                            throw IOException("Media is too large to create a temporary share copy")
-                        }
-                        output.write(buffer, 0, count)
-                        copied += count
-                    }
-                }
+                write(output)
+                currentCoroutineContext().ensureActive()
                 output.fd.sync()
             }
             val published = MediaSessionGate.withCurrent(sessionToken) {

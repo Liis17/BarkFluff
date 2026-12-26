@@ -1,0 +1,30 @@
+<resources>
+    <string name="appearance_avatar">Forma de los avatares · %1$s</string>
+    <string name="appearance_tails">Colas de las burbujas</string>
+    <string name="appearance_replies">Respuestas en color</string>
+    <string name="appearance_group">Avatares en grupos</string>
+    <string name="appearance_compact">Chats y mensajes compactos</string>
+    <string name="appearance_seconds">Mostrar segundos en los mensajes</string>
+    <string name="appearance_menu">Orden de las pestañas</string>
+    <string name="appearance_icons">Otros iconos de chats y perfil</string>
+    <string name="appearance_colors">Colores del chat</string>
+    <string name="appearance_transfer">Transferir apariencia</string>
+    <string name="appearance_hint">Copia este código o pega otro. Incluye el estilo de mensajes, el tamaño de los stickers, las carpetas y el menú principal. Los fondos y colores de cada chat se conservan.</string>
+    <string name="appearance_invalid">Revisa el código de apariencia</string>
+    <string name="appearance_reset">Restablecer apariencia</string>
+    <string name="appearance_confirm">¿Restablecer el estilo de mensajes, el tamaño de los stickers, las carpetas y el menú principal? Los fondos y colores de cada chat se conservarán.</string>
+    <string name="appearance_apply">Aplicar</string>
+    <string name="appearance_name">Ana</string>
+    <string name="appearance_reply">Ana · ¡Hola! ¿Cómo estás?</string>
+    <string-array name="appearance_shapes">
+        <item>Círculo</item>
+        <item>Cuadrado redondeado</item>
+        <item>Cuadrado</item>
+    </string-array>
+    <string-array name="appearance_palettes">
+        <item>Predeterminado</item>
+        <item>Océano</item>
+        <item>Bosque</item>
+        <item>Bayas</item>
+    </string-array>
+</resources>

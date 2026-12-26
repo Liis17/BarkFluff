@@ -1,0 +1,24 @@
+<resources>
+    <string name="media_player_open">Открыть плеер, %1$s</string>
+    <string name="media_collapse">Свернуть плеер</string>
+    <string name="media_speed_title">Скорость</string>
+    <string name="media_pitch_title">Высота тона</string>
+    <string name="media_speed">Скорость %1$s</string>
+    <string name="media_pitch">Высота тона %1$s</string>
+    <string name="media_reset">Сбросить</string>
+    <string name="media_rewind">−10 с</string>
+    <string name="media_forward">+10 с</string>
+    <string name="media_playback_settings">Воспроизведение</string>
+    <string name="media_pause_video">Приостанавливать видео в фоне</string>
+    <string name="media_pause_voice">Приостанавливать голосовые сообщения в фоне</string>
+    <string name="media_seek_off">Выкл.</string>
+    <string name="media_seconds">%1$d с</string>
+    <string name="media_seek_title">Перемотка</string>
+    <string name="media_double_tap">Перемотка двойным касанием · %1$s</string>
+    <string name="media_frame">Копировать кадр</string>
+    <string name="media_subtitles">Открыть субтитры SRT или VTT</string>
+    <string name="media_subtitles_off">Отключить субтитры</string>
+    <string name="media_subtitles_error">Не удалось прочитать субтитры UTF-8 (до 2 МБ)</string>
+    <string name="media_pip">Картинка в картинке</string>
+    <string name="media_pip_error">Режим недоступен</string>
+</resources>
