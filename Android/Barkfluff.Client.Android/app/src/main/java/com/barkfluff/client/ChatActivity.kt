@@ -317,6 +317,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private val pendingStickerUris = mutableListOf<Uri>()
     private val pendingDocumentUris = mutableListOf<Uri>()
     private var pendingAttachmentsAwaitingOutbox = false
+    private var quickMediaPicker: QuickMediaPicker? = null
     private val pendingCropQueue = ArrayDeque<Uri>()
 
     // Голосовые сообщения
@@ -1118,6 +1119,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                     renderSelectionState(previousState?.selection, state.selection, animate = previousState != null)
                 }
                 if (previousState?.pendingReply != state.pendingReply) {
+                    quickMediaPicker?.cancel()
                     renderPendingReply(state.pendingReply)
                 }
                 if (previousState?.pendingEdit != state.pendingEdit) {
@@ -2547,6 +2549,21 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.stickerButton.setOnClickListener {
             showStickerPicker()
         }
+        quickMediaPicker = QuickMediaPicker(
+            host = findViewById(android.R.id.content),
+            scope = lifecycleScope,
+            userId = currentUserId,
+            canSend = ::canSendQuickMedia,
+            stickerUrl = { fileMediaGateway.downloadUrl(it).getOrNull() },
+            send = { item ->
+                val job = item.job(chatId, chatTitle, viewModel.state.value.pendingReply)
+                viewModel.dispatch(ChatIntent.SendMedia(job))
+                if (item is QuickMedia.Sticker) StickerCache.addRecentSticker(currentUserId, item.info.id)
+            },
+        ).apply {
+            bind(binding.attachButton, photos = true)
+            bind(binding.stickerButton, photos = false)
+        }
 
         // При клике на поле ввода — закрыть стикер-панель и показать клавиатуру
         binding.messageEditText.setOnClickListener {
@@ -2888,6 +2905,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val source = composer.voiceSourcePath
         if (source != null) viewModel.dispatch(ChatIntent.StageVoice(File(source), sendImmediately = true))
         else viewModel.dispatch(ChatIntent.Send(binding.messageEditText.text?.toString().orEmpty()))
+    }
+
+    private fun canSendQuickMedia(): Boolean {
+        val state = viewModel.state.value
+        return regularChatInitialized && !replacingChat && currentUserId == globalParam.userId && canQuote() &&
+            !isChatSearchOpen && !state.selection.isActive && state.composer.allowsQuickMedia() &&
+            binding.messageEditText.text.isNullOrEmpty() && !pendingAttachmentsAwaitingOutbox &&
+            !hasPendingAttachments() && pendingCropQueue.isEmpty()
     }
 
     private fun pickImages() {
@@ -3335,6 +3360,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.attachmentSummaryRow.visibility = if (voicePath == null) View.VISIBLE else View.GONE
         binding.attachButton.isEnabled = voicePath == null && !composer.isVoiceStaging && !composer.isSending
         binding.stickerButton.isEnabled = binding.attachButton.isEnabled
+        if (!binding.attachButton.isEnabled) quickMediaPicker?.cancel()
         val paths = if (voicePath == null) composer.attachmentPaths else emptyList()
         val tiles = binding.attachmentTiles
         if (tiles.tag != paths) {
@@ -4886,10 +4912,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) quickMediaPicker?.cancel()
         if (hasFocus) scheduleVisibilityCheck() else hideChat()
     }
 
     override fun onPause() {
+        quickMediaPicker?.cancel()
         hideChat()
         super.onPause()
     }
