@@ -2417,6 +2417,40 @@ public class OutboxDispatcherTests
         return await context.Outbox.Where(row => row.ChatId == chatId).OrderBy(row => row.Id).ToListAsync();
     }
 
+    [Fact]
+    public async Task EnqueueMessageChange_RepeatedDeliveryCreatesOneRowPerDestination()
+    {
+        var (db, anchor) = await CreateRelationalTestDatabaseAsync();
+        await using var sqlite = anchor;
+        await using var context = TestHelpers.CreateContext(db);
+        await TestHelpers.EnsureActiveKeyAsync(context);
+        var id = Guid.NewGuid();
+        var chatId = Guid.NewGuid();
+
+        async Task Enqueue()
+        {
+            await using var other = TestHelpers.CreateContext(db);
+            var writer = new OutboxWriter(other, TestHelpers.CreateSigningKeyService(other),
+                TestHelpers.CreateConfiguration(), new MetricsCollector());
+            await writer.EnqueueMessageChangeAsync(new FederationEvent
+            {
+                EventId = id.ToString(),
+                OriginServer = TestHelpers.OwnServerName,
+                OriginTsMs = 123,
+                MessageDeleted = new MessageDeletedPayload { ChatId = chatId.ToString() }
+            }, chatId, ["a.test", "b.test"], default);
+        }
+        if (db.PostgresConnectionString != null)
+            await Task.WhenAll(Enqueue(), Enqueue());
+        else
+        {
+            await Enqueue();
+            await Enqueue();
+        }
+        (await context.Outbox.Where(row => row.EventId == id).Select(row => row.Destination).ToListAsync())
+            .Should().BeEquivalentTo("a.test", "b.test");
+    }
+
     private static async Task<(TestHelpers.TestDatabase Database, SqliteConnection? SqliteAnchor)> CreateRelationalTestDatabaseAsync()
     {
         var postgresConnectionString = Environment.GetEnvironmentVariable("BARKFLUFF_FEDERATION_TEST_POSTGRES");

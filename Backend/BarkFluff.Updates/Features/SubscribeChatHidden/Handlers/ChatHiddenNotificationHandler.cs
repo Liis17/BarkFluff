@@ -43,7 +43,10 @@ public class ChatHiddenNotificationHandler : INotificationHandler<ChatHiddenNoti
             target => target.Subscription.WriteAsync(new ChatHiddenEvent
             {
                 ChatId = notification.ChatId.ToString(),
-                ContentWiped = notification.ContentWiped
+                ContentWiped = notification.ContentWiped,
+                HiddenAt = notification.HiddenAt is { } hiddenAt
+                    ? Google.Protobuf.WellKnownTypes.Timestamp.FromDateTime(DateTime.SpecifyKind(hiddenAt, DateTimeKind.Utc))
+                    : null
             }, cancellationToken),
             target =>
             {

@@ -51,7 +51,7 @@ public class MessageEditedFederationConsumer : IConsumer<MessageEditedEvent>
 
         var evt = new FederationEvent
         {
-            EventId = Guid.NewGuid().ToString(),
+            EventId = (msg.EventId != Guid.Empty ? msg.EventId : context.MessageId ?? Guid.NewGuid()).ToString(),
             OriginServer = origin,
             OriginTsMs = ts,
         };
@@ -64,7 +64,7 @@ public class MessageEditedFederationConsumer : IConsumer<MessageEditedEvent>
             Attachments = { FederatedFileRefMapper.ToProto(msg.FederatedAttachments) },
         };
 
-        await _writer.EnqueueSignedAsync(evt, msg.ChatId, destinations, context.CancellationToken);
+        await _writer.EnqueueMessageChangeAsync(evt, msg.ChatId, destinations, context.CancellationToken);
         _metrics.Increment("federation_consumer_message_edited");
     }
 
