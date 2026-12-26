@@ -90,6 +90,27 @@ class VoiceQueueTest {
     }
 
     @Test
+    fun staleListAndLateLoadCannotRestoreRemovedRowsUntilRestart() {
+        val voices = (1L..4L).map(::voice)
+        queue.start(voices[0], voices)
+        load(voices[1])
+        queue.removeRows(setOf(2L, 3L))
+        load(voices[2])
+        queue.update(voices)
+
+        assertEquals(4L, queue.nextToLoad()?.rowId)
+        load(voices[3])
+        assertEquals(listOf(4L), readyRows())
+        assertNull(queue.advanceTo(voices[1]))
+        assertNull(queue.advanceTo(voices[2]))
+
+        queue.start(voices[0], voices)
+        assertEquals(2L, queue.nextToLoad()?.rowId)
+        load(voices[1])
+        assertEquals(3L, queue.nextToLoad()?.rowId)
+    }
+
+    @Test
     fun fileRemovedFromCacheIsNotLoadedAgain() {
         val voices = (1L..3L).map(::voice)
         queue.start(voices[0], voices)

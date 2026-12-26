@@ -44,6 +44,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal typealias VoiceKey = Triple<Long, Int, String>
+
 data class AudioTrack(
     val fileId: String,
     val chatId: String = "",
@@ -58,7 +60,7 @@ data class AudioTrack(
     /** Номер голосового внутри строки. */
     val rowIndex: Int = 0,
 ) {
-    val voiceKey: Any get() = Triple(rowId, rowIndex, fileId)
+    internal val voiceKey: VoiceKey get() = Triple(rowId, rowIndex, fileId)
 }
 
 data class PlaybackState(
@@ -292,6 +294,18 @@ class AudioPlayback @Inject constructor(
         playRequest++
         controller?.pause()
         snapshot()
+    }
+
+    /** Профиль и закреплённые сообщения продолжают текущий файл без очереди чата. */
+    fun resumeSingle() {
+        if (!playbackAllowed) return
+        preloadJob?.cancel()
+        queue.clear()
+        controller?.let { player ->
+            val next = player.currentMediaItemIndex + 1
+            if (next < player.mediaItemCount) player.removeMediaItems(next, player.mediaItemCount)
+        }
+        resume()
     }
 
     fun resume() {

@@ -2092,7 +2092,8 @@ class MessageAdapter(
         binding.playPauseButton.setOnClickListener {
             val file = attachmentLoader.cached(fileId) ?: return@setOnClickListener
             if (matches()) {
-                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause() else audioPlaybackController.resume()
+                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause()
+                else audioPlaybackController.resume(queuedVoice)
             } else {
                 val voices = if (queuedVoice) voiceTracks(context) else emptyList()
                 val track = voices.firstOrNull { matches(it) }
@@ -2164,21 +2165,26 @@ class MessageAdapter(
     }
 
     /** Все голосовые списка в порядке показа: внутри строки сначала её вложения, затем пересланные сообщения. */
-    fun voiceTracks(context: Context): List<AudioTrack> = currentList
-        .filter { it.type == MessageType.MESSAGE && it.messageId > 0L && it.outgoingState == null }
-        .flatMap { item ->
+    fun voiceTracks(context: Context): List<AudioTrack> {
+        val rows = currentList
+        // Для пересылок сохраняем первое совпадение, как при одиночном поиске оригинала.
+        val originals by lazy { rows.asReversed().associateBy { it.messageId } }
+        return rows.filter { it.type == MessageType.MESSAGE && it.messageId > 0L && it.outgoingState == null }.flatMap { item ->
             val own = item.attachments.filter { it.type == Shared.MessageAttachmentType.VOICE }
                 .mapIndexed { index, voice ->
-                    audioTrack(context, voice.fileId, true, item.isOwnMessage(currentUserId), item.messageId, item.messageId, index)
+                    audioTrack(context, voice.fileId, true, item.isOwnMessage(currentUserId),
+                        item.messageId, item.messageId, index, source = item)
                 }
             val forwarded = item.attachments.forwardsWithVoiceOffsets().flatMap { (data, offset) ->
                 data.attachmentsList.filter { it.type == Shared.MessageAttachmentType.VOICE }
                     .mapIndexed { index, voice ->
-                        audioTrack(context, voice.fileId, true, false, data.originalMessageId, item.messageId, offset + index)
+                        audioTrack(context, voice.fileId, true, false, data.originalMessageId,
+                            item.messageId, offset + index, source = originals[data.originalMessageId])
                     }
             }
             own + forwarded
         }
+    }
 
     private fun audioTrack(
         context: Context,
@@ -2188,8 +2194,8 @@ class MessageAdapter(
         sourceMessageId: Long?,
         rowId: Long,
         rowIndex: Int,
+        source: MessageItem? = currentList.firstOrNull { it.messageId == sourceMessageId },
     ): AudioTrack {
-        val source = currentList.firstOrNull { it.messageId == sourceMessageId }
         val sender = if (isSentByMe) context.getString(R.string.voice_sender_you) else
             source?.let { item ->
                 eventSink?.senderInfo(item.senderId)?.first?.takeIf(String::isNotBlank)

@@ -231,6 +231,31 @@ class AudioPlaybackTest {
     }
 
     @Test
+    fun resumeSingleKeepsPositionAndDropsChatQueue() = withQueue { playback, app, voices, file, instrumentation ->
+        lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
+        instrumentation.runOnMainSync {
+            playback.play(voices[0], file, voices)
+            future = MediaController.Builder(app, SessionToken(app, ComponentName(app, VoicePlaybackService::class.java))).buildAsync()
+        }
+        val system = future.get(10L, TimeUnit.SECONDS)
+        try {
+            awaitMain { system.isPlaying && system.mediaItemCount == voices.size && playback.state.value.durationMillis > 0L }
+            instrumentation.runOnMainSync { playback.pause(); playback.seekTo(4_000L) }
+            awaitMain { !system.isPlaying && system.currentPosition >= 4_000L }
+
+            instrumentation.runOnMainSync { playback.resumeSingle() }
+            awaitMain { system.isPlaying && system.mediaItemCount == 1 }
+            instrumentation.runOnMainSync {
+                assertEquals(voices[0].fileId, system.currentMediaItem?.mediaId)
+                assertTrue(system.currentPosition >= 4_000L)
+                playback.updateQueue(voices[0].chatId) { error("Single playback must ignore chat updates") }
+            }
+        } finally {
+            instrumentation.runOnMainSync { system.release() }
+        }
+    }
+
+    @Test
     fun deletedVoiceLeavesTheQueueAndDeletedCurrentStopsPlayback() = withQueue { playback, _, voices, file, instrumentation ->
         fun remove(id: Long) = instrumentation.runOnMainSync { playback.onMessagesRemoved("queue-chat", setOf(id)) }
         instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }

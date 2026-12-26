@@ -13,8 +13,9 @@ class VoiceQueue {
     var hasAdvanced = false
         private set
     private var upcoming: List<AudioTrack> = emptyList()
-    private val files = mutableMapOf<Any, File>()
-    private val skipped = mutableSetOf<Any>()
+    private val files = mutableMapOf<VoiceKey, File>()
+    private val skipped = mutableSetOf<VoiceKey>()
+    private val removedRows = mutableSetOf<Long>()
 
     /** Осталось голосовое, которое уже загружено или ещё может загрузиться. */
     val hasPending: Boolean get() = pending().isNotEmpty()
@@ -33,6 +34,7 @@ class VoiceQueue {
         upcoming = emptyList()
         files.clear()
         skipped.clear()
+        removedRows.clear()
     }
 
     /**
@@ -43,7 +45,7 @@ class VoiceQueue {
     fun update(voices: List<AudioTrack>) {
         val index = voices.indexOfFirst { it.voiceKey == current?.voiceKey }
         if (index < 0) return
-        val following = voices.drop(index + 1)
+        val following = voices.subList(index + 1, voices.size).filterNot { it.rowId in removedRows }
         val last = following.lastOrNull()?.voiceKey
         val known = upcoming.indexOfFirst { it.voiceKey == last }
         val beyond = if (last == null || known >= 0) upcoming.drop(known + 1) else emptyList()
@@ -53,7 +55,9 @@ class VoiceQueue {
     /** Следующее голосовое, которое пора загрузить, в пределах [PRELOAD_COUNT] ближайших. */
     fun nextToLoad(): AudioTrack? = pending().take(PRELOAD_COUNT).firstOrNull { it.voiceKey !in files }
 
-    fun loaded(track: AudioTrack, file: File) { files[track.voiceKey] = file }
+    fun loaded(track: AudioTrack, file: File) {
+        if (track.rowId !in removedRows) files[track.voiceKey] = file
+    }
     fun skip(track: AudioTrack) { skipped += track.voiceKey }
 
     /** Голосовые для плейлиста. Незагруженное голосовое задерживает все после него, чтобы не нарушить порядок. */
@@ -75,6 +79,9 @@ class VoiceQueue {
 
     /** true, если в очереди были голосовые из [rowIds]. */
     fun removeRows(rowIds: Set<Long>): Boolean {
+        if (current == null) return false
+        // Запоздавший список чата может ещё содержать удалённые строки.
+        removedRows += rowIds
         val remaining = upcoming.filterNot { it.rowId in rowIds }
         return (remaining.size < upcoming.size).also { upcoming = remaining }
     }

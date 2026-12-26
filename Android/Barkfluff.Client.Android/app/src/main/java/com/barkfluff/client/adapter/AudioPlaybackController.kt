@@ -19,7 +19,7 @@ class AudioPlaybackController(private val playback: AudioPlayback) {
     fun isPlaying(): Boolean = playback.state.value.isPlaying
     fun play(track: AudioTrack, file: File, voices: List<AudioTrack>) = playback.play(track, file, voices)
     fun pause() = playback.pause()
-    fun resume() = playback.resume()
+    fun resume(queuedVoice: Boolean) = if (queuedVoice) playback.resume() else playback.resumeSingle()
     fun seekTo(positionMs: Int) = playback.seekTo(positionMs.toLong())
     fun beginScrub() = playback.beginScrub()
     fun endScrub() = playback.endScrub()

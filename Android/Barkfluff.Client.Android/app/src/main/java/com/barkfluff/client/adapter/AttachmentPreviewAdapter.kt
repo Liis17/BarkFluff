@@ -338,7 +338,7 @@ class AttachmentPreviewAdapter(
             binding.playButton.setOnClickListener {
                 val state = playback.state.value
                 if (state.track?.fileId == fileId) {
-                    if (state.isPlaying) playback.pause() else playback.resume()
+                    if (state.isPlaying) playback.pause() else playback.resumeSingle()
                     return@setOnClickListener
                 }
                 val download = downloadToCache ?: return@setOnClickListener
