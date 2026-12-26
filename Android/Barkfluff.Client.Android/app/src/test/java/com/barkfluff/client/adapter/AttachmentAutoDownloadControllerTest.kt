@@ -85,6 +85,158 @@ class AttachmentAutoDownloadControllerTest {
     }
 
     @Test
+    fun `external save stops the transfer and removal allows another attempt`() = runTest {
+        val downloads = Downloads()
+        val controller = AttachmentAutoDownloadController(downloads.loader, this)
+        controller.update(AutoDownloadSettings(), AutoDownloadNetwork.WIFI)
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        controller.bind(attachment(), states::add).setVisible(true)
+        runCurrent()
+        downloads.cache["photo"] = File("saved")
+        controller.refresh()
+        runCurrent()
+        assertEquals(listOf("photo"), downloads.cancelled)
+        assertEquals(AttachmentDownloadState.Cached(File("saved")), states.last())
+        downloads.cache.clear()
+        controller.refresh()
+        runCurrent()
+        downloads.complete("photo")
+        runCurrent()
+        downloads.cache.clear()
+        controller.refresh()
+        runCurrent()
+        assertEquals(3, downloads.requests.size)
+        assertTrue(states.last() is AttachmentDownloadState.Downloading)
+        controller.setActive(false)
+    }
+
+    @Test
+    fun `removal after cancellation restores waiting and only leaving the screen permits retry`() = runTest {
+        val downloads = Downloads()
+        val controller = AttachmentAutoDownloadController(downloads.loader, this)
+        controller.update(AutoDownloadSettings(), AutoDownloadNetwork.WIFI)
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        val binding = controller.bind(attachment(), states::add)
+        binding.setVisible(true)
+        runCurrent()
+        binding.cancelDownload()
+        runCurrent()
+        downloads.cache["photo"] = File("saved")
+        controller.refresh()
+        runCurrent()
+        assertTrue(states.last() is AttachmentDownloadState.Cached)
+        downloads.cache.clear()
+        controller.setActive(false)
+        controller.setActive(true)
+        runCurrent()
+        assertEquals(AttachmentDownloadState.Waiting, states.last())
+        assertEquals(1, downloads.requests.size)
+        binding.setVisible(false)
+        binding.setVisible(true)
+        runCurrent()
+        assertEquals(2, downloads.requests.size)
+        controller.setActive(false)
+    }
+
+    @Test
+    fun `targeted recheck reads only matching visible bindings including duplicates`() = runTest {
+        val reads = mutableListOf<String>()
+        val downloads = Downloads()
+        val controller = AttachmentAutoDownloadController(downloads.loader, this) {
+            reads.add(it.fileId)
+            downloads.cache[it.fileId]
+        }
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        val hidden = controller.bind(attachment(), states::add)
+        controller.bind(attachment(), states::add).apply { setVisible(true); close() }
+        repeat(2) { controller.bind(attachment(), states::add).setVisible(true) }
+        controller.bind(attachment("other")) {}.setVisible(true)
+        runCurrent()
+        assertEquals(3, reads.size)
+        reads.clear()
+        states.clear()
+        downloads.cache["photo"] = File("saved")
+        controller.recheck(setOf("photo", "missing"))
+        runCurrent()
+        assertEquals(listOf("photo", "photo"), reads)
+        assertEquals(List(2) { AttachmentDownloadState.Cached(File("saved")) }, states)
+        hidden.setVisible(true)
+        runCurrent()
+        assertEquals(3, states.size)
+        downloads.cache.clear()
+        controller.recheck(setOf("photo"))
+        runCurrent()
+        assertEquals(List(3) { AttachmentDownloadState.Waiting }, states.takeLast(3))
+    }
+
+    @Test
+    fun `late lookup and cancelled auto result cannot replace an offline file`() = runTest {
+        val stale = CompletableDeferred<File?>()
+        var reads = 0
+        val loader = CallbackAttachmentLoader(
+            urlProvider = { null }, downloadProvider = { _, _ -> null },
+            autoDownloadProvider = { _, _, _ ->
+                try { kotlinx.coroutines.awaitCancellation() } catch (_: CancellationException) { File("late") }
+            },
+        )
+        val controller = AttachmentAutoDownloadController(loader, this) {
+            when (++reads) {
+                1 -> null
+                2 -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { stale.await() }
+                else -> File("saved")
+            }
+        }
+        controller.update(AutoDownloadSettings(), AutoDownloadNetwork.WIFI)
+        controller.setActive(true)
+        val states = mutableListOf<AttachmentDownloadState>()
+        controller.bind(attachment(), states::add).setVisible(true)
+        runCurrent()
+        controller.recheck(setOf("photo"))
+        runCurrent()
+        controller.recheck(setOf("photo"))
+        runCurrent()
+        stale.complete(null)
+        runCurrent()
+        assertEquals(listOf(File("saved")), states.filterIsInstance<AttachmentDownloadState.Cached>().map { it.file })
+        assertTrue(states.last() is AttachmentDownloadState.Cached)
+    }
+
+    @Test
+    fun `manual oversize document remains openable only while its temporary copy is valid`() = runTest {
+        val temporary = File("oversize")
+        var available: File? = null
+        val loader = object : AttachmentLoader by EmptyAttachmentLoader {
+            override suspend fun download(fileId: String, onProgress: (Int) -> Unit): File =
+                temporary.also { available = it }
+
+            override fun documentFile(fileId: String) = available?.takeIf { fileId == "large" }
+        }
+        val controller = AttachmentAutoDownloadController(loader, this)
+        controller.setActive(true)
+        val document = attachment("large").toBuilder().setType(Shared.MessageAttachmentType.DOCUMENT).build()
+        val documents = mutableListOf<AttachmentDownloadState>()
+        val images = mutableListOf<AttachmentDownloadState>()
+        val binding = controller.bind(document, documents::add)
+        binding.setVisible(true)
+        controller.bind(attachment("large"), images::add).setVisible(true)
+        runCurrent()
+        binding.setManualDownloading(true)
+        assertEquals(temporary, loader.download("large"))
+        assertEquals(null, loader.cached("large"))
+        binding.setManualDownloading(false)
+        runCurrent()
+        assertEquals(AttachmentDownloadState.Cached(temporary), documents.last())
+        assertEquals(AttachmentDownloadState.Waiting, images.last())
+        available = null
+        controller.recheck(setOf("large"))
+        runCurrent()
+        assertEquals(AttachmentDownloadState.Waiting, documents.last())
+    }
+
+    @Test
     fun `gallery layout only checks visible files and never rescans siblings`() = runTest {
         val reads = mutableListOf<String>()
         val loader = CallbackAttachmentLoader(
@@ -279,6 +431,9 @@ class AttachmentAutoDownloadControllerTest {
         runCurrent()
         assertTrue(downloads.requests.isEmpty())
         downloads.cache["photo"] = File("photo")
+        controller.recheck(setOf("photo"))
+        runCurrent()
+        assertTrue(states.isEmpty())
         binding.setManualDownloading(false)
         runCurrent()
         assertEquals(AttachmentDownloadState.Cached(File("photo")), states.last())

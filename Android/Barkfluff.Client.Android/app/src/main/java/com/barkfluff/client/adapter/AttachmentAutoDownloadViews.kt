@@ -23,8 +23,8 @@ class AttachmentAutoDownloadViews(
     settings: AutoDownloadSettingsStore,
     network: AutoDownloadNetworkState,
 ) {
-    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope) { id ->
-        withContext(Dispatchers.IO) { loader.cached(id) }
+    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope) { attachment ->
+        withContext(Dispatchers.IO) { loader.fileForDisplay(attachment) }
     }
     private val bounds = Rect()
     private val views = mutableMapOf<View, AttachmentAutoDownloadController.Binding>()
@@ -55,10 +55,17 @@ class AttachmentAutoDownloadViews(
         }
     }
 
-    fun bind(view: View, attachment: Shared.MessageAttachment, onState: (AttachmentDownloadState) -> Unit) {
+    fun recheck(fileIds: Set<String>) = controller.recheck(fileIds)
+
+    fun bind(
+        view: View,
+        attachment: Shared.MessageAttachment,
+        replayOnLookup: Boolean = false,
+        onState: (AttachmentDownloadState) -> Unit,
+    ) {
         views.remove(view)?.close()
         view.removeOnAttachStateChangeListener(attachListener)
-        views[view] = controller.bind(attachment, onState)
+        views[view] = controller.bind(attachment, onState).also { it.replayOnLookup = replayOnLookup }
         view.addOnAttachStateChangeListener(attachListener)
         views[view]?.setVisible(isVisible(view))
     }
