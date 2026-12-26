@@ -3,101 +3,61 @@ package com.barkfluff.client.utils
 import android.content.Context
 import android.util.Log
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.NotificationOwner
+import com.barkfluff.client.data.PushRegistration
 import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Хелпер для работы с Firebase токеном.
- * Получает токен и отправляет его на сервер.
- */
 object FirebaseTokenHelper {
-
     private const val TAG = "FirebaseTokenHelper"
+    private val uploads = Mutex()
 
-    suspend fun getTokenAndSendToServer(context: Context, profileGateway: UserProfileGateway) {
-        sendTokenWith(context, profileGateway)
-    }
+    suspend fun getTokenAndSendToServer(context: Context, profileGateway: UserProfileGateway) =
+        register(context, profileGateway, signingIn = true)
 
-    private suspend fun sendTokenWith(context: Context, profileGateway: UserProfileGateway) {
+    suspend fun deleteAndRefreshTokenThenSend(context: Context, profileGateway: UserProfileGateway) =
+        register(context, profileGateway, signingIn = true, delete = true)
+
+    suspend fun refreshTokenAndSendToServer(context: Context, profileGateway: UserProfileGateway) =
+        register(context, profileGateway)
+
+    suspend fun onNewToken(context: Context, profileGateway: UserProfileGateway, token: String) =
+        register(context, profileGateway, receivedToken = token)
+
+    /** Serialize startup and token refresh. A late callback must not register a previous session. */
+    private suspend fun register(
+        context: Context,
+        gateway: UserProfileGateway,
+        signingIn: Boolean = false,
+        delete: Boolean = false,
+        receivedToken: String? = null,
+    ) {
+        val params = GlobalParam(context)
+        val owner = NotificationOwner.from(params) ?: return
         try {
-            val globalParam = GlobalParam(context)
-            var token = globalParam.firebaseToken
-            if (token.isBlank()) {
-                token = withContext(Dispatchers.IO) { FirebaseMessaging.getInstance().token.await() }
-                globalParam.firebaseToken = token
-            }
-            profileGateway.setFirebaseToken(token)
-        } catch (e: Exception) {
-            Log.e(TAG, "sendTokenWith: ошибка", e)
-        }
-    }
-
-    /**
-     * Удаляет текущий FCM-токен, получает новый и отправляет на сервер.
-     * Используется при свежем логине с LoginActivity — гарантирует отправку нового токена
-     * (а не унаследованного от предыдущего аккаунта).
-     */
-    suspend fun deleteAndRefreshTokenThenSend(context: Context, profileGateway: UserProfileGateway) {
-        try {
-            Log.d(TAG, "deleteAndRefreshTokenThenSend: удаляем старый токен")
             withContext(Dispatchers.IO) {
-                FirebaseMessaging.getInstance().deleteToken().await()
+                uploads.withLock {
+                    if (NotificationOwner.from(params) != owner) return@withLock
+                    val registration = PushRegistration.current(params, signingIn) ?: return@withLock
+                    if (delete) FirebaseMessaging.getInstance().deleteToken().await()
+                    val token = receivedToken ?: FirebaseMessaging.getInstance().token.await()
+                    if (token.isBlank() || !registration.isCurrent(params)) return@withLock
+                    params.firebaseToken = token
+                    val sent = withTimeoutOrNull(5_000) { gateway.setFirebaseToken(token, registration.id).isSuccess }
+                    if (sent != true) Log.w(TAG, "Firebase registration deferred until next startup")
+                }
             }
-
-            // После удаления Firebase автоматически сгенерирует новый токен,
-            // явно запрашиваем его и отправляем на сервер
-            Log.d(TAG, "deleteAndRefreshTokenThenSend: запрашиваем новый токен")
-            val token = withContext(Dispatchers.IO) {
-                FirebaseMessaging.getInstance().token.await()
-            }
-
-            val globalParam = GlobalParam(context)
-            globalParam.firebaseToken = token
-
-            Log.d(TAG, "deleteAndRefreshTokenThenSend: новый токен получен")
-            sendTokenToServer(profileGateway, token)
-        } catch (e: Exception) {
-            Log.e(TAG, "deleteAndRefreshTokenThenSend: ошибка", e)
-        }
-    }
-
-    /**
-     * Принудительно запрашивает новый токен у Firebase и отправляет на сервер.
-     * Используется при обновлении токена (onNewToken в сервисе).
-     */
-    suspend fun refreshTokenAndSendToServer(context: Context, profileGateway: UserProfileGateway) {
-        try {
-            Log.d(TAG, "refreshTokenAndSendToServer: запрашиваем новый токен")
-
-            val token = withContext(Dispatchers.IO) {
-                FirebaseMessaging.getInstance().token.await()
-            }
-
-            val globalParam = GlobalParam(context)
-            globalParam.firebaseToken = token
-
-            Log.d(TAG, "refreshTokenAndSendToServer: получен токен")
-
-            sendTokenToServer(profileGateway, token)
-
-        } catch (e: Exception) {
-            Log.e(TAG, "refreshTokenAndSendToServer: ошибка", e)
-        }
-    }
-
-    private suspend fun sendTokenToServer(profileGateway: UserProfileGateway, token: String) {
-        try {
-            val result = profileGateway.setFirebaseToken(token)
-            if (result.isSuccess) {
-                Log.i(TAG, "sendTokenToServer: токен успешно отправлен на сервер")
-            } else {
-                Log.e(TAG, "sendTokenToServer: ошибка: ${result.exceptionOrNull()?.message}")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "sendTokenToServer: исключение", e)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Firebase registration failed: ${error.javaClass.simpleName}")
         }
     }
 }

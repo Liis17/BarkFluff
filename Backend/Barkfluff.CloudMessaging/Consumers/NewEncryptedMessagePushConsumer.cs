@@ -27,11 +27,9 @@ public class NewEncryptedMessagePushConsumer(
                     UserIds = { recipients },
                     ChatId = @event.ChatId.ToString()
                 }, cancellationToken: context.CancellationToken);
-            var tokens = response.Tokens
+            var tokens = PushDevices.Unambiguous(response.Tokens)
                 .Where(token => token.PushPlatform != PushPlatform.Web && recipients.Contains(token.UserId))
-                .Select(token => token.FirebaseToken)
-                .Where(token => !string.IsNullOrEmpty(token))
-                .Distinct(StringComparer.Ordinal)
+                .DistinctBy(token => token.FirebaseToken)
                 .ToList();
             if (tokens.Count > 0)
                 await firebaseService.SendPrivateMessageBatchAsync(
@@ -39,7 +37,7 @@ public class NewEncryptedMessagePushConsumer(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Ошибка private message push. ChatId: {ChatId}", @event.ChatId);
+            logger.LogError("Ошибка private message push. ChatId={ChatId}, ErrorType={ErrorType}", @event.ChatId, ex.GetType().Name);
         }
     }
 }

@@ -76,17 +76,7 @@ public class IncomingCallPushConsumer : IConsumer<IncomingCallPushEvent>
                 new GetDevicesWithFirebaseTokensRequest { UserIds = { message.RecipientUserIds } },
                 cancellationToken: context.CancellationToken);
 
-            var androidTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform != PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList();
-
-            var webTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform == PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList();
+            var (androidTokens, webTokens) = PushDevices.ForRecipients(tokensResponse.Tokens, message.RecipientUserIds);
 
             if (androidTokens.Count == 0 && webTokens.Count == 0)
             {
@@ -114,7 +104,7 @@ public class IncomingCallPushConsumer : IConsumer<IncomingCallPushEvent>
         catch (Exception ex)
         {
             // best-effort: не пробрасываем, иначе MassTransit ретраит бесполезно.
-            _logger.LogError(ex, "Ошибка при обработке incoming_call push. CallId: {CallId}", message.CallId);
+            _logger.LogError("Ошибка при обработке incoming_call push. CallId: {CallId}, ErrorType={ErrorType}", message.CallId, ex.GetType().Name);
         }
     }
 }

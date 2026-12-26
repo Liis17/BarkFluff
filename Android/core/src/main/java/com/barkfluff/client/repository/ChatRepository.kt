@@ -267,9 +267,11 @@ class ChatRepository(
                     remotePeerServerName = response.federatedPeerServerName,
                 )
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Error getting chat info for $chatId", e)
-            Result.failure(Exception("Ошибка получения информации о чате: ${e.message}"))
+            Result.failure(Exception("Ошибка получения информации о чате: ${e.message}", e))
         }
     }
 

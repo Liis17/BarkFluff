@@ -991,6 +991,8 @@
     <string name="notification_channel_other_description">Andere App-Benachrichtigungen</string>
     <string name="notification_channel_media_send_name">Medienversand</string>
     <string name="notification_channel_media_send_description">Fortschritt beim Senden von Fotos und Videos in einen Chat</string>
+    <string name="notification_summary">%1$d Nachrichten in %2$d Chats</string>
+    <string name="notification_remaining">Neue Nachrichten: %1$d</string>
     <string name="notification_me">Ich</string>
     <string name="notification_mark_read">Als gelesen markieren</string>
     <string name="notification_reply">Antworten</string>

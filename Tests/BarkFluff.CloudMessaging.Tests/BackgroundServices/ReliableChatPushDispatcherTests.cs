@@ -14,8 +14,10 @@ namespace BarkFluff.CloudMessaging.Tests.BackgroundServices;
 
 public class ReliableChatPushDispatcherTests
 {
-    [Fact]
-    public async Task DispatchJob_Batches501DevicesPersistsMixedResultsAndSendsAfterTokenRotation()
+    [Theory]
+    [InlineData(7)]
+    [InlineData(0)]
+    public async Task DispatchJob_Batches501DevicesPersistsMixedResultsAndSendsAfterTokenRotation(long senderId)
     {
         var messages = new Mock<MessagesServerApi.MessagesServerApiClient>();
         var userClient = new Mock<UsersServerApi.UsersServerApiClient>();
@@ -53,7 +55,7 @@ public class ReliableChatPushDispatcherTests
             Message = new Message
             {
                 Id = 99,
-                SenderId = 7,
+                SenderId = senderId,
                 Content = new MessageContent { Text = "hello" },
             },
         };
@@ -75,6 +77,15 @@ public class ReliableChatPushDispatcherTests
                 FirebaseToken = $"token-{index}",
                 PushPlatform = PushPlatform.Android,
             });
+        var revisions = new List<long>();
+        var snapshotRevision = 5000000000L;
+        messages.Setup(c => c.GetNotificationSnapshotAsync(It.IsAny<GetNotificationSnapshotRequest>(),
+                null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns(() => TestHelper.CreateAsyncCall(new GetNotificationSnapshotResponse
+            {
+                Message = new Message { Id = job.MessageId, SenderId = senderId, HistoryRevision = ++snapshotRevision, Content = new MessageContent { Text = "edited" } },
+                EligibleUserIds = { userId }
+            }));
         var deviceLookupCount = 0;
         var deviceRequests = new List<GetDevicesWithFirebaseTokensRequest>();
 
@@ -131,7 +142,10 @@ public class ReliableChatPushDispatcherTests
                 deviceRequests.Add(request.Clone());
                 var current = tokenResponse.Clone();
                 if (deviceLookupCount++ > 0)
+                {
                     current.Tokens[0].FirebaseToken = "rotated-token-0";
+                    current.Tokens[0].RegistrationId = "rotated-registration";
+                }
                 return TestHelper.CreateAsyncCall(current);
             });
         userClient.Setup(client => client.ClearFirebaseTokenIfMatchesAsync(
@@ -144,7 +158,11 @@ public class ReliableChatPushDispatcherTests
                 It.IsAny<ReliableChatPushPayload>(),
                 It.IsAny<CancellationToken>()))
             .Callback<IReadOnlyList<ReliableChatPushTarget>, ReliableChatPushPayload, CancellationToken>(
-                (targets, _, _) => batches.Add(targets.ToArray()))
+                (targets, payload, _) =>
+                {
+                    batches.Add(targets.ToArray());
+                    revisions.Add(payload.Content.HistoryRevision);
+                })
             .Returns((IReadOnlyList<ReliableChatPushTarget> targets, ReliableChatPushPayload _, CancellationToken _) =>
                 Task.FromResult<IReadOnlyList<ReliableChatPushSendResult>>(targets.Select(target =>
                 {
@@ -154,6 +172,7 @@ public class ReliableChatPushDispatcherTests
                     var index = int.Parse(tokenSuffix, System.Globalization.CultureInfo.InvariantCulture);
                     return index switch
                     {
+                        498 => ReliableChatPushSendResult.Permanent(target, "InvalidArgument"),
                         499 => ReliableChatPushSendResult.Permanent(target, "unregistered"),
                         500 => ReliableChatPushSendResult.Transient(target, 120, "quota"),
                         _ => ReliableChatPushSendResult.Accepted(target),
@@ -165,6 +184,7 @@ public class ReliableChatPushDispatcherTests
             messagesApi.Object,
             userClient.Object,
             firebase.Object,
+            new NotificationSnapshots(messages.Object, Mock.Of<IConfiguration>()),
             new MetricsCollector(),
             dispatcherLogger.Object);
 
@@ -174,17 +194,30 @@ public class ReliableChatPushDispatcherTests
         await completionSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await dispatcher.StopAsync(CancellationToken.None);
 
+        if (senderId == 0)
+        {
+            userClient.Verify(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null,
+                It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+            firebase.Verify(c => c.SendReliableChatPushBatchAsync(It.IsAny<IReadOnlyList<ReliableChatPushTarget>>(),
+                It.Is<ReliableChatPushPayload>(p => p.SenderId == 0 && p.SenderName == "Unknown" && p.SenderAvatarUrl == ""),
+                It.IsAny<CancellationToken>()), Times.Exactly(2));
+        }
         batches.Select(batch => batch.Count).Should().Equal(500, 1);
+        revisions.Should().Equal(5000000001L, 5000000002L);
+        batches.First().First().RegistrationId.Should().Be("rotated-registration");
         batches.SelectMany(batch => batch).Should().Contain(target => target.DeviceId == deviceIds[0]);
         batches.SelectMany(batch => batch).Single(target => target.DeviceId == deviceIds[0]).Token.Should().Be("rotated-token-0");
         deviceRequests.Should().OnlyContain(request => request.ChatId == job.ChatId && request.UserIds.SequenceEqual(new[] { userId }));
         recorded.Should().HaveCount(2);
         var recordedResults = recorded.SelectMany(request => request.Results).ToArray();
         recordedResults.Should().HaveCount(501);
-        recordedResults.Count(result => result.Outcome == ReliableChatPushDeviceOutcome.Accepted).Should().Be(499);
-        recordedResults.Count(result => result.Outcome == ReliableChatPushDeviceOutcome.Permanent).Should().Be(1);
+        recordedResults.Count(result => result.Outcome == ReliableChatPushDeviceOutcome.Accepted).Should().Be(498);
+        recordedResults.Count(result => result.Outcome == ReliableChatPushDeviceOutcome.Permanent).Should().Be(2);
         recordedResults.Count(result => result.Outcome == ReliableChatPushDeviceOutcome.Transient).Should().Be(1);
         sideEffectOrder.Should().Equal("record", "clear", "record");
+        userClient.Verify(client => client.ClearFirebaseTokenIfMatchesAsync(
+            It.Is<ClearFirebaseTokenIfMatchesRequest>(r => r.ExpectedToken == "token-499"),
+            null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Once);
         completion.Should().NotBeNull();
         completion!.Recipients.Should().ContainSingle().Which.Should().BeEquivalentTo(new
         {
@@ -197,10 +230,19 @@ public class ReliableChatPushDispatcherTests
         completion.Recipients.Single().CurrentDeviceIds.Should().HaveCount(501);
     }
 
-    [Fact]
-    public async Task DispatchJob_SendsDueDeviceAndKeepsLaterQuotaRetryOutOfCurrentBatch()
+    [Theory]
+    [InlineData(StatusCode.Unimplemented)]
+    [InlineData(StatusCode.OK)]
+    [InlineData(StatusCode.Unavailable)]
+    public async Task DispatchJob_OnlySendsDueDeviceWhenSnapshotAllowsOrMessagesIsLegacy(StatusCode status)
     {
         var messages = new Mock<MessagesServerApi.MessagesServerApiClient>();
+        var snapshot = messages.Setup(c => c.GetNotificationSnapshotAsync(It.IsAny<GetNotificationSnapshotRequest>(),
+            null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()));
+        if (status == StatusCode.OK)
+            snapshot.Returns(TestHelper.CreateAsyncCall(new GetNotificationSnapshotResponse()));
+        else
+            snapshot.Throws(new RpcException(new Status(status, "")));
         var userClient = new Mock<UsersServerApi.UsersServerApiClient>();
         var messagesApi = new Mock<MessagesApi.MessagesApiClient>();
         var firebase = new Mock<FirebaseService>(Mock.Of<ILogger<FirebaseService>>(), Mock.Of<IConfiguration>());
@@ -268,9 +310,14 @@ public class ReliableChatPushDispatcherTests
         var claimCalls = 0;
         messages.Setup(client => client.ClaimReliableChatPushAsync(
                 It.IsAny<ClaimReliableChatPushRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
-            .Returns(() => TestHelper.CreateAsyncCall(claimCalls++ == 0
-                ? new ClaimReliableChatPushResponse { Jobs = { job } }
-                : new ClaimReliableChatPushResponse()));
+            .Returns(() =>
+            {
+                if (claimCalls++ == 0)
+                    return TestHelper.CreateAsyncCall(new ClaimReliableChatPushResponse { Jobs = { job } });
+                if (status == StatusCode.Unavailable)
+                    completionSignal.TrySetResult();
+                return TestHelper.CreateAsyncCall(new ClaimReliableChatPushResponse());
+            });
         messages.Setup(client => client.ValidateReliableChatPushRecipientsAsync(
                 It.IsAny<ValidateReliableChatPushRecipientsRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns((ValidateReliableChatPushRecipientsRequest request, Metadata? _, DateTime? _, CancellationToken _) =>
@@ -325,12 +372,24 @@ public class ReliableChatPushDispatcherTests
             messagesApi.Object,
             userClient.Object,
             firebase.Object,
+            new NotificationSnapshots(messages.Object, Mock.Of<IConfiguration>()),
             new MetricsCollector(),
             TestHelper.CreateLogger<ReliableChatPushDispatcher>());
 
         await dispatcher.StartAsync(CancellationToken.None);
         await completionSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await dispatcher.StopAsync(CancellationToken.None);
+
+        if (status != StatusCode.Unimplemented)
+        {
+            batches.Should().BeEmpty();
+            recorded.Should().BeNull();
+            if (status == StatusCode.OK)
+                completion!.Recipients.Single().Suppressed.Should().BeTrue();
+            else
+                completion.Should().BeNull(); // Lease remains retryable.
+            return;
+        }
 
         batches.Should().ContainSingle().Which.Should().ContainSingle().Which.Should().BeEquivalentTo(new
         {

@@ -330,7 +330,7 @@ class SplashActivity : AppCompatActivity() {
     private fun navigateToLogin(restrictionNotice: String? = null) {
         val intent = Intent(this, LoginActivity::class.java)
         restrictionNotice?.let { intent.putExtra(LoginActivity.EXTRA_ACCOUNT_RESTRICTION_NOTICE, it) }
-        if (this.intent.hasExtra(NotificationHelper.EXTRA_KIND)) {
+        if (this.intent.hasExtra(NotificationHelper.EXTRA_KIND) || this.intent.action == OPEN_NOTIFICATION_SUMMARY) {
             intent.action = this.intent.action
             intent.data = this.intent.data
             listOf(
@@ -341,6 +341,9 @@ class SplashActivity : AppCompatActivity() {
                 NotificationHelper.EXTRA_THREAD_ID,
             ).forEach { key ->
                 if (this.intent.hasExtra(key)) intent.putExtra(key, this.intent.getStringExtra(key))
+            }
+            for (key in listOf(NotificationHelper.EXTRA_CARD_GENERATION, NotificationHelper.EXTRA_RECEIVED_CUTOFF)) {
+                if (this.intent.hasExtra(key)) intent.putExtra(key, this.intent.getLongExtra(key, 0L))
             }
             if (this.intent.hasExtra(NotificationHelper.EXTRA_IS_PRIVATE_CHAT)) {
                 intent.putExtra(NotificationHelper.EXTRA_IS_PRIVATE_CHAT,
@@ -360,7 +363,7 @@ class SplashActivity : AppCompatActivity() {
 
     private fun navigateToChats() {
         val expectedScope = intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID)
-        val isNotificationRoute = intent.hasExtra(NotificationHelper.EXTRA_KIND)
+        val isNotificationRoute = intent.hasExtra(NotificationHelper.EXTRA_KIND) || intent.action == OPEN_NOTIFICATION_SUMMARY
         val beforeInitScope = com.barkfluff.client.cache.CacheScope.from(globalParam)?.id
         // Создаём недостающие каналы. Живые не пересоздаём: токен interceptor читает на каждый вызов,
         // адрес ноды lazy-геттеры сверяют с GlobalParam, а пересоздание оборвало бы уже запущенные стримы.
@@ -369,9 +372,8 @@ class SplashActivity : AppCompatActivity() {
         val intent = Intent(this, MainActivity::class.java)
         val afterInitScope = com.barkfluff.client.cache.CacheScope.from(GlobalParam(this))?.id
         if (isNotificationRoute && (expectedScope != beforeInitScope || expectedScope != afterInitScope)) {
-            Log.w("SplashActivity", "Forwarding notification route for a stale scope to MainActivity for rejection")
-        }
-        if (isNotificationRoute) {
+            Log.w("SplashActivity", "Discarding notification route for a stale scope")
+        } else if (isNotificationRoute) {
             intent.action = this.intent.action
             intent.data = this.intent.data
             this.intent.extras?.let(intent::putExtras)

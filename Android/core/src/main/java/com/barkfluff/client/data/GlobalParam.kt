@@ -471,7 +471,8 @@ class GlobalParam(private val context: Context) {
         val language = appLanguage
 
         // Полная очистка sharedPreferences
-        sharedPreferences.edit().clear().apply()
+        // A queued legacy push may survive logout and arrive under a different account.
+        sharedPreferences.edit().clear().putBoolean(PushRegistration.VERIFY_LEGACY, true).apply()
 
         // Восстанавливаем только адреса сервера и выбранный язык приложения
         sharedPreferences.edit().apply {

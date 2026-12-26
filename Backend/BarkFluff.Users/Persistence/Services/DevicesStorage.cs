@@ -22,6 +22,8 @@ public class DevicesStorage(UsersContext context)
                 VALUES
                     ({deviceId}, {userId}, {originalName}, {authorizedAt}, {appName}, {operationSystem}, {location}, {true})
                 ON CONFLICT ("Id") DO UPDATE SET
+                    "FirebaseDeviceToken" = CASE WHEN "UserDevices"."UserId" = EXCLUDED."UserId" THEN "UserDevices"."FirebaseDeviceToken" END,
+                    "FirebaseRegistrationId" = CASE WHEN "UserDevices"."UserId" = EXCLUDED."UserId" THEN "UserDevices"."FirebaseRegistrationId" END,
                     "UserId" = EXCLUDED."UserId",
                     "OriginalName" = EXCLUDED."OriginalName",
                     "AuthorizedAt" = EXCLUDED."AuthorizedAt",
@@ -42,6 +44,11 @@ public class DevicesStorage(UsersContext context)
 
         if (existing != null)
         {
+            if (existing.UserId != userId)
+            {
+                existing.FirebaseDeviceToken = null;
+                existing.FirebaseRegistrationId = null;
+            }
             existing.UserId = userId;
             existing.OriginalName = originalName;
             existing.AppName = appName;
@@ -125,8 +132,24 @@ public class DevicesStorage(UsersContext context)
         await context.SaveChangesAsync();
     }
 
-    public async Task SetFirebaseToken(Guid deviceId, long userId, string token, DevicePushPlatform pushPlatform)
+    public async Task SetFirebaseToken(Guid deviceId, long userId, string token, DevicePushPlatform pushPlatform,
+        string? registrationId = null)
     {
+        if (pushPlatform != DevicePushPlatform.Android || string.IsNullOrWhiteSpace(registrationId) || registrationId.Length > 128)
+            registrationId = null;
+
+        // Match the current owner and replace the whole binding even when only one field changed.
+        if (context.Database.IsRelational())
+        {
+            var updated = await context.UserDevices.Where(d => d.Id == deviceId && d.UserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.FirebaseDeviceToken, token)
+                    .SetProperty(d => d.FirebaseRegistrationId, registrationId)
+                    .SetProperty(d => d.PushPlatform, pushPlatform));
+            if (updated == 0)
+                throw new InvalidOperationException("Устройство не найдено");
+            return;
+        }
+
         var device = await context.UserDevices
             .FirstOrDefaultAsync(d => d.Id == deviceId && d.UserId == userId);
 
@@ -134,12 +157,21 @@ public class DevicesStorage(UsersContext context)
             throw new InvalidOperationException("Устройство не найдено");
 
         device.FirebaseDeviceToken = token;
+        device.FirebaseRegistrationId = registrationId;
         device.PushPlatform = pushPlatform;
         await context.SaveChangesAsync();
     }
 
     public async Task ClearFirebaseToken(Guid deviceId, long userId)
     {
+        if (context.Database.IsRelational())
+        {
+            var cleared = await ClearTokenAsync(context.UserDevices.Where(d => d.Id == deviceId && d.UserId == userId), default);
+            if (cleared == 0)
+                throw new InvalidOperationException("Устройство не найдено");
+            return;
+        }
+
         var device = await context.UserDevices
             .FirstOrDefaultAsync(d => d.Id == deviceId && d.UserId == userId);
 
@@ -147,6 +179,7 @@ public class DevicesStorage(UsersContext context)
             throw new InvalidOperationException("Устройство не найдено");
 
         device.FirebaseDeviceToken = null;
+        device.FirebaseRegistrationId = null;
         await context.SaveChangesAsync();
     }
 
@@ -156,15 +189,17 @@ public class DevicesStorage(UsersContext context)
         string expectedToken,
         CancellationToken cancellationToken = default)
     {
-        var affected = await context.UserDevices
-            .Where(device => device.Id == deviceId && device.UserId == userId && device.FirebaseDeviceToken == expectedToken)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(device => device.FirebaseDeviceToken, (string?)null),
-                cancellationToken);
-        return affected > 0;
+        var devices = context.UserDevices.Where(device =>
+            device.Id == deviceId && device.UserId == userId && device.FirebaseDeviceToken == expectedToken);
+        return await ClearTokenAsync(devices, cancellationToken) > 0;
     }
 
-    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform)>> GetDevicesWithFirebaseTokens(List<long> userIds, Guid? mutedChatFilter = null)
+    private static Task<int> ClearTokenAsync(IQueryable<UserDevice> devices, CancellationToken cancellationToken) =>
+        devices.ExecuteUpdateAsync(setters => setters
+            .SetProperty(device => device.FirebaseDeviceToken, (string?)null)
+            .SetProperty(device => device.FirebaseRegistrationId, (string?)null), cancellationToken);
+
+    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform, string? RegistrationId)>> GetDevicesWithFirebaseTokens(List<long> userIds, Guid? mutedChatFilter = null)
     {
         var now = DateTime.UtcNow;
         var query = context.UserDevices
@@ -179,23 +214,23 @@ public class DevicesStorage(UsersContext context)
         }
 
         return await query
-            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform))
+            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform, string?>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform, d.FirebaseRegistrationId))
             .ToListAsync();
     }
 
-    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform)>> GetDevicesWithFirebaseTokensByDeviceIds(List<Guid> deviceIds)
+    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform, string? RegistrationId)>> GetDevicesWithFirebaseTokensByDeviceIds(List<Guid> deviceIds)
     {
         return await context.UserDevices
             .Where(d => deviceIds.Contains(d.Id) && d.FirebaseDeviceToken != null && d.NotificationsEnabled)
-            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform))
+            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform, string?>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform, d.FirebaseRegistrationId))
             .ToListAsync();
     }
 
-    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform)>> GetAllDevicesWithFirebaseTokens()
+    public async Task<List<(long UserId, string DeviceId, string FirebaseToken, DevicePushPlatform PushPlatform, string? RegistrationId)>> GetAllDevicesWithFirebaseTokens()
     {
         return await context.UserDevices
             .Where(d => d.FirebaseDeviceToken != null && d.NotificationsEnabled)
-            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform))
+            .Select(d => new ValueTuple<long, string, string, DevicePushPlatform, string?>(d.UserId, d.Id.ToString(), d.FirebaseDeviceToken!, d.PushPlatform, d.FirebaseRegistrationId))
             .ToListAsync();
     }
 

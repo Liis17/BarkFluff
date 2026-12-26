@@ -4,6 +4,8 @@ namespace BarkFluff.Shared.Queue.Messages;
 
 public class MessageEditedEvent
 {
+    public Guid EventId { get; set; }
+
     public Guid ChatId { get; set; }
 
     public List<long> ChatMembers { get; set; }

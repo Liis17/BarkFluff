@@ -25,7 +25,7 @@ public sealed record SettingsSeedValues(
     string JwtSecret,
     string JwtIssuer,
     string JwtAudience,
-    Func<string, string> ServiceTokenFactory,
+    Func<string, ServiceId?, string> ServiceTokenFactory,
     string? NodePublicDomain = null,
     string? NodeNavigatorUrl = null,
     string? NodeS3Endpoint = null);
@@ -186,6 +186,7 @@ public static class SettingsCatalog
         AddServiceBase(entries, ServiceId.Messages, "MessagesDb");
         AddServiceClient(entries, ServiceId.Messages, "FilesService", ServiceId.Files);
         AddLiteral(entries, ServiceId.Messages, "Redis", "", "redis:6379");
+        AddLiteral(entries, ServiceId.Messages, "Messages", "NotificationOutboxEnabled", "false");
 
         AddServiceBase(entries, ServiceId.FastAuth);
         AddServiceClient(entries, ServiceId.FastAuth, "IdentityService", ServiceId.Identity);
@@ -203,6 +204,8 @@ public static class SettingsCatalog
 
         AddPort(entries, ServiceId.CloudMessaging);
         AddServiceClient(entries, ServiceId.CloudMessaging, "MessagesService", ServiceId.Messages);
+        AddDefault(entries, ServiceId.CloudMessaging, "MessagesService", "NotificationToken",
+            v => v.ServiceTokenFactory("MessagesServiceClient", ServiceId.CloudMessaging), sensitive: true);
         AddServiceClient(entries, ServiceId.CloudMessaging, "UsersService", ServiceId.Users);
 
         AddServiceBase(entries, ServiceId.Web);
@@ -282,7 +285,7 @@ public static class SettingsCatalog
     private static void AddServiceClient(List<SettingsCatalogEntry> entries, ServiceId owner, string section, ServiceId target)
     {
         AddDefault(entries, owner, section, "Host", _ => $"http://{Containers[target]}:{Ports[target]}");
-        AddDefault(entries, owner, section, "Token", v => v.ServiceTokenFactory($"{section}Client"), true);
+        AddDefault(entries, owner, section, "Token", v => v.ServiceTokenFactory($"{section}Client", null), true);
     }
 
     private static void AddLiteral(List<SettingsCatalogEntry> entries, ServiceId serviceId, string section, string key, string value, bool sensitive = false) =>

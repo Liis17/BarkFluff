@@ -49,6 +49,7 @@ internal object PendingNotificationActionStore {
             put("chat", target.chatId)
             put("event", target.eventId)
             put("thread", target.threadId)
+            put("generation", target.generation)
             put("action", action)
             put("device", AppLockStore.sha256(global.deviceId))
             put("session", AppLockStore.sha256(sessionGeneration))
@@ -71,6 +72,7 @@ internal object PendingNotificationActionStore {
                 chatId = payload.getString("chat"),
                 eventId = payload.getString("event"),
                 threadId = payload.getString("thread"),
+                generation = payload.optLong("generation"),
             )
             val global = GlobalParam(context)
             val scopeId = CacheScope.from(global)?.id

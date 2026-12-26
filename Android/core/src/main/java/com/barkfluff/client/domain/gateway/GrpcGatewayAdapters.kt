@@ -360,7 +360,7 @@ private fun IdentityApiOuterClass.SecuritySettingsResponse.toDomain(): SecurityS
 class GrpcUserProfileGateway(private val grpc: GrpcApiTransport) : UserProfileGateway {
     override suspend fun currentUser(): Result<UserProfile> = grpc.getCurrentUserData().map { it.toDomain() }
     override suspend fun user(userId: Long): Result<UserProfile> = grpc.getUserData(userId).map { it.toDomain() }
-    override suspend fun setFirebaseToken(token: String): Result<Unit> = grpc.setFirebaseToken(token)
+    override suspend fun setFirebaseToken(token: String, registrationId: String): Result<Unit> = grpc.setFirebaseToken(token, registrationId)
     override suspend fun changeName(firstName: String, lastName: String): Result<Unit> = grpc.changeName(firstName, lastName)
     override suspend fun changeBio(bio: String): Result<Unit> = grpc.changeBio(bio)
     override suspend fun changeUsername(username: String): Result<Unit> = grpc.changeUsername(username)

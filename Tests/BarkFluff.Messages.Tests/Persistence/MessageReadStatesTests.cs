@@ -48,6 +48,65 @@ public class MessageReadStatesTests
     }
 
     [Fact]
+    public async Task RegularWindow_AfterMissedHideAndEdit_ReturnsCallerCutoffAndExactVersions()
+    {
+        await using var context = Context();
+        var chat = Chat();
+        chat.Members!.Add(new Domain.ChatMember { UserId = 2, JoinedAt = DateTime.UtcNow });
+        context.Chats.Add(chat);
+        var first = Message(chat.Id);
+        first.Id = 10;
+        first.SenderId = 2;
+        context.Messages.Add(first);
+        await context.SaveChangesAsync();
+        var storage = new MessageHistoryStorage(context);
+        var request = Request(chat.Id, ProtoChatType.Regular, 100, 10);
+        var cutoff = first.SentAt.AddSeconds(1);
+        await new ChatsStorage(context).HideChatForUsers(chat.Id, [1], cutoff);
+        var hidden = await storage.GetReadStatesAsync(1, request, default);
+        hidden.Result.Should().Be(MessageHistoryResult.Unavailable);
+        hidden.HiddenAt.Should().BeNull();
+
+        var latest = Message(chat.Id);
+        latest.Id = 100;
+        latest.SenderId = 2;
+        latest.SentAt = cutoff.AddSeconds(1);
+        context.Messages.Add(latest);
+        await context.SaveChangesAsync();
+        var originalVersion = first.HistoryRevision;
+        first.Content!.Text = "missed edit";
+        first.IsEdited = true;
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var snapshot = await storage.GetReadStatesAsync(1, request, default);
+        snapshot.Result.Should().Be(MessageHistoryResult.Snapshot);
+        snapshot.HiddenAt.ToDateTime().Should().Be(cutoff);
+        snapshot.ReadStates.Select(s => s.MessageId).Should().Equal(10, 100);
+        snapshot.ReadStates.Should().OnlyContain(s => s.HasHistoryRevision && s.ReadBy.Count == 0);
+        snapshot.ReadStates[0].IsEdited.Should().BeTrue();
+        snapshot.ReadStates[0].HistoryRevision.Should().Be(first.HistoryRevision).And.BeGreaterThan(originalVersion);
+        snapshot.ReadStates[1].IsEdited.Should().BeFalse();
+        snapshot.ReadStates[1].HistoryRevision.Should().Be(latest.HistoryRevision).And.BeLessThan(first.HistoryRevision);
+
+        var nextEdit = await context.Messages.SingleAsync(m => m.Id == 100);
+        nextEdit.IsEdited = true;
+        await context.SaveChangesAsync();
+        var refreshed = await storage.GetReadStatesAsync(1, request, default);
+        refreshed.ReadStates[0].Should().Be(snapshot.ReadStates[0]);
+        refreshed.ReadStates[1].IsEdited.Should().BeTrue();
+        refreshed.ReadStates[1].HistoryRevision.Should().Be(nextEdit.HistoryRevision).And.BeGreaterThan(first.HistoryRevision);
+
+        var peer = await storage.GetReadStatesAsync(2, request, default);
+        peer.Result.Should().Be(MessageHistoryResult.Snapshot);
+        peer.HiddenAt.Should().BeNull();
+        var outsider = await storage.GetReadStatesAsync(3, request, default);
+        outsider.Result.Should().Be(MessageHistoryResult.Unavailable);
+        outsider.HiddenAt.Should().BeNull();
+        outsider.ReadStates.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task PrivateWindow_UsesExistingIdWatermarks_AndOmitsTombstonesWithoutFetchingCiphertext()
     {
         await using var context = Context();
@@ -58,6 +117,7 @@ public class MessageReadStatesTests
             ChatId = chat.Id, SenderId = 1, SenderDeviceId = Guid.NewGuid(), SentAt = DateTime.UtcNow.AddHours(-i), Ciphertext = [1], Nonce = [2],
         }).ToArray();
         messages[1].IsDeleted = true;
+        chat.Members![0].HiddenAt = messages[0].SentAt.AddSeconds(-1);
         context.EncryptedMessages.AddRange(messages);
         await context.SaveChangesAsync();
         var storage = new MessageHistoryStorage(context);
@@ -69,6 +129,8 @@ public class MessageReadStatesTests
         await context.SaveChangesAsync();
         var request = Request(chat.Id, ProtoChatType.Private, messages[0].Id, messages[1].Id, messages[2].Id, messages[69].Id, long.MaxValue);
         var before = await storage.GetReadStatesAsync(1, request, default);
+        before.HiddenAt.Should().BeNull();
+        before.ReadStates.Should().OnlyContain(x => !x.HasHistoryRevision && !x.IsEdited);
         before.ReadStates.Should().HaveCount(3);
         before.ReadStates.Single(x => x.MessageId == messages[0].Id).ReadBy.Should().BeEquivalentTo([1L, 2L]);
         before.ReadStates.Single(x => x.MessageId == messages[2].Id).ReadBy.Should().Equal(1);

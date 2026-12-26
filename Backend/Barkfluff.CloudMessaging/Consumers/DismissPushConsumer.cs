@@ -45,18 +45,12 @@ public class DismissPushConsumer : IConsumer<DismissPushEvent>
                 },
                 cancellationToken: context.CancellationToken);
 
-            var androidTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform != PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .Distinct(StringComparer.Ordinal)
+            var devices = PushDevices.Unambiguous(tokensResponse.Tokens)
+                .Where(t => t.UserId == message.UserId)
+                .DistinctBy(t => t.FirebaseToken)
                 .ToList();
-            var webTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform == PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            var androidTokens = devices.Where(t => t.PushPlatform != PushPlatform.Web).ToList();
+            var webTokens = devices.Where(t => t.PushPlatform == PushPlatform.Web).Select(t => t.FirebaseToken).ToList();
 
             if (androidTokens.Count == 0 && webTokens.Count == 0)
             {
@@ -73,7 +67,7 @@ public class DismissPushConsumer : IConsumer<DismissPushEvent>
                     message.ChatId.ToString(),
                     context.CancellationToken,
                     message.MessageId,
-                    message.ExactMessageIds,
+                    message.ExactMessageIds is { Count: > 0 } ? message.ExactMessageIds : null,
                     message.UserId);
             }
 
@@ -92,8 +86,8 @@ public class DismissPushConsumer : IConsumer<DismissPushEvent>
         {
             // best-effort: не пробрасываем, иначе MassTransit будет ретраить бесполезно
             _logger.LogError(
-                ex,
-                "Ошибка при обработке dismiss push. UserId={UserId}, ChatId={ChatId}",
+                "Ошибка при обработке dismiss push. ErrorType={ErrorType}, UserId={UserId}, ChatId={ChatId}",
+                ex.GetType().Name,
                 message.UserId,
                 message.ChatId);
         }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
+import com.google.protobuf.Timestamp
+import com.barkfluff.client.data.NotificationOwner
 import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import coil.request.ImageRequest
@@ -16,6 +18,7 @@ import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.grpc.RealtimeSideEffects
+import com.barkfluff.client.history.notificationHiddenAt
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.widget.WidgetUpdater
@@ -47,6 +50,8 @@ class RealtimeSideEffectsImpl(
     private val chatInfoLookup: suspend (String) -> Result<ChatRepository.ChatInfo> = { chatId ->
         chatRepository.getChatInfo(chatId)
     },
+    private val notificationSync: NotificationSync? = null,
+    private val otherSessionActive: suspend () -> Boolean = { false },
 ) : RealtimeSideEffects {
 
     private val globalParam = GlobalParam(context)
@@ -54,6 +59,10 @@ class RealtimeSideEffectsImpl(
     private val notificationEnrichmentPermits = Semaphore(2)
     private val notificationEnrichmentScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal var notificationEnrichmentFinished: ((String, String) -> Unit)? = null
+
+    override fun reconcileNotifications() {
+        notificationSync?.request()
+    }
 
     override fun onChatChanged(chatId: String) {
         WidgetUpdater.scheduleRefreshForChat(context, chatId)
@@ -68,12 +77,15 @@ class RealtimeSideEffectsImpl(
     override suspend fun editRegularMessage(event: UpdatesApiOuterClass.MessageEditedEvent): Shared.Message? {
         if (event.chatId.isBlank() || !event.hasMessage()) return null
         val scope = CacheScope.from(GlobalParam(context)) ?: return event.message
+        if (event.message.id <= 0) return null
+        NotificationCoordinator.edited(context, event.message.notificationInput(context, scope.id, event.chatId))
         return chatCacheRepository.saveMessages(scope, event.chatId, listOf(event.message)).firstOrNull()
     }
 
     override suspend fun deleteRegularMessage(event: UpdatesApiOuterClass.MessageDeletedEvent) {
         if (event.chatId.isBlank() || event.messageId <= 0L) return
         val scope = CacheScope.from(GlobalParam(context)) ?: return
+        NotificationCoordinator.deleted(context, scope.id, event.chatId, event.messageId)
         chatCacheRepository.deleteMessage(scope, event.chatId, event.messageId)
     }
 
@@ -98,18 +110,32 @@ class RealtimeSideEffectsImpl(
     override suspend fun markChatHidden(event: UpdatesApiOuterClass.ChatHiddenEvent) {
         if (event.chatId.isBlank()) return
         val scope = CacheScope.from(GlobalParam(context)) ?: return
+        val boundary = event.hiddenAt.notificationHiddenAt()
+        if (boundary == null) reconcileNotifications()
+        else NotificationCoordinator.hidden(context, scope.id, event.chatId, boundary)
         chatCacheRepository.markChatSearchHidden(scope, event.chatId)
     }
 
     override fun dismissChatNotifications(chatId: String, messageId: Long) {
-        NotificationHelper.dismissForChat(context, chatId, messageId)
+        if (chatId.isBlank() || messageId <= 0) return
+        val scope = CacheScope.from(globalParam) ?: return
+        NotificationCoordinator.read(context, scope.id, chatId, setOf(messageId))
     }
 
     override suspend fun showMessageNotification(event: UpdatesApiOuterClass.NewMessageEvent) {
         if (!globalParam.notificationsEnabled) return
-        val scopeId = CacheScope.from(globalParam)?.id ?: return
-
-        val msg = event.message ?: return
+        val owner = NotificationOwner.from(globalParam) ?: return
+        val scopeId = owner.scopeId
+        val msg = event.message
+        if (event.chatId.isBlank() || msg.id <= 0) return
+        if (msg.isDeleted) {
+            NotificationCoordinator.deleted(context, scopeId, event.chatId, msg.id)
+            return
+        }
+        if (owner.userId in msg.readByList) {
+            NotificationCoordinator.read(context, scopeId, event.chatId, setOf(msg.id))
+            return
+        }
         val senderId = msg.senderId
         if (senderId == globalParam.userId) return
 
@@ -120,30 +146,15 @@ class RealtimeSideEffectsImpl(
 
         val cachedChat = chatCacheRepository.readChatList(scope)?.chats?.firstOrNull { it.id == chatId }
         if (cachedChat != null && cachedChat.chatType != barkfluff.shared.Shared.ChatType.CHAT_TYPE_REGULAR) return
-        val fallbackName = context.getString(com.barkfluff.client.R.string.notification_unknown_sender_id, senderId)
         val group = cachedChat?.isGroupChat ?: false
         val cachedTitle = cachedChat?.title?.takeIf(String::isNotBlank)
-        val initialTitle = cachedTitle ?: fallbackName
         val currentBeforeInitial = GlobalParam(context)
-        if (CacheScope.from(currentBeforeInitial)?.id != scopeId || !currentBeforeInitial.notificationsEnabled ||
+        if (NotificationOwner.from(currentBeforeInitial) != owner || !currentBeforeInitial.notificationsEnabled ||
             chatId in currentBeforeInitial.mutedChatIds || OpenChatManager.isOpen(chatId)) return
-        val initial = RegularNotificationInput(
-            scopeId = scopeId,
-            chatId = chatId,
-            messageId = msg.id,
-            senderId = senderId,
-            senderName = fallbackName,
-            chatTitle = initialTitle,
-            isGroupChat = group,
-            timestampMillis = msg.sentAt.seconds * 1_000L + msg.sentAt.nanos / 1_000_000L,
-            text = msg.content?.text.orEmpty(),
-            attachmentKind = notificationAttachmentKind(msg.content?.attachmentsList?.firstOrNull()?.type),
-            attachmentCount = msg.content?.attachmentsCount?.coerceAtLeast(1) ?: 1,
-            senderNameIsFallback = true,
-            chatTitleIsFallback = cachedTitle == null,
-            contentIsComplete = true,
-        )
-        NotificationHelper.showRegularMessageNotification(context, initial)
+        val initial = msg.notificationInput(context, scopeId, chatId, group, cachedTitle)
+        NotificationCoordinator.incoming(context, initial, fromPush = false) {
+            NotificationOwner.from(globalParam) == owner && otherSessionActive()
+        }
 
         notificationEnrichmentScope.launch {
             try {
@@ -193,7 +204,7 @@ class RealtimeSideEffectsImpl(
         val currentAfterMetadata = GlobalParam(context)
         if (CacheScope.from(currentAfterMetadata)?.id != scopeId || !currentAfterMetadata.notificationsEnabled ||
             chatId in currentAfterMetadata.mutedChatIds || OpenChatManager.isOpen(chatId)) return
-        NotificationHelper.showRegularMessageNotification(
+        NotificationCoordinator.enrich(
             context,
             enrichedInput,
         )
@@ -211,23 +222,12 @@ class RealtimeSideEffectsImpl(
         val currentAfterAvatar = GlobalParam(context)
         if (CacheScope.from(currentAfterAvatar)?.id != scopeId || !currentAfterAvatar.notificationsEnabled ||
             chatId in currentAfterAvatar.mutedChatIds || OpenChatManager.isOpen(chatId)) return
-        NotificationHelper.showRegularMessageNotification(
+        NotificationCoordinator.enrich(
             context,
             enrichedInput,
-            senderAvatarBitmap = senderBitmap,
-            chatAvatarBitmap = chatBitmap,
+            senderAvatar = senderBitmap,
+            chatAvatar = chatBitmap,
         )
-    }
-
-    private fun notificationAttachmentKind(type: barkfluff.shared.Shared.MessageAttachmentType?): String = when (type) {
-        barkfluff.shared.Shared.MessageAttachmentType.IMAGE -> "image"
-        barkfluff.shared.Shared.MessageAttachmentType.VIDEO -> "video"
-        barkfluff.shared.Shared.MessageAttachmentType.GIF -> "gif"
-        barkfluff.shared.Shared.MessageAttachmentType.DOCUMENT -> "document"
-        barkfluff.shared.Shared.MessageAttachmentType.AUDIO -> "audio"
-        barkfluff.shared.Shared.MessageAttachmentType.VOICE -> "voice"
-        barkfluff.shared.Shared.MessageAttachmentType.STICKER -> "sticker"
-        else -> ""
     }
 
     override suspend fun showPrivateMessageNotification(chatId: String, messageId: Long, senderUserId: Long, expectedScopeId: String?) {
@@ -270,12 +270,12 @@ class RealtimeSideEffectsImpl(
             if (url == null) {
                 val urlResult = fileMediaGateway.downloadUrl(fileId)
                 if (urlResult.isFailure) {
-                    Log.w(TAG, "Failed to get download URL for fileId=$fileId: ${urlResult.exceptionOrNull()?.message}")
+                    Log.w(TAG, "Avatar lookup failed: ${urlResult.exceptionOrNull()?.javaClass?.simpleName}")
                     return null
                 }
                 url = urlResult.getOrNull()
                 if (url.isNullOrBlank()) {
-                    Log.w(TAG, "Empty download URL for fileId=$fileId")
+                    Log.w(TAG, "Empty avatar download URL")
                     return null
                 }
                 AvatarLoader.urlCache[fileId] = url
@@ -291,13 +291,13 @@ class RealtimeSideEffectsImpl(
             if (imageResult is SuccessResult) {
                 (imageResult.drawable as? BitmapDrawable)?.bitmap
             } else {
-                Log.w(TAG, "Coil failed to load bitmap for fileId=$fileId")
+                Log.w(TAG, "Avatar decoding failed")
                 null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to load bitmap for fileId=$fileId", e)
+            Log.w(TAG, "Avatar loading failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -316,7 +316,7 @@ class RealtimeSideEffectsImpl(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to load bitmap from URL directly", e)
+            Log.w(TAG, "Avatar loading failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -333,4 +333,35 @@ class RealtimeSideEffectsImpl(
         private const val TAG = "RealtimeSideEffects"
         private const val NOTIFICATION_ENRICHMENT_TIMEOUT_MILLIS = 8_000L
     }
+}
+
+internal fun Timestamp.notificationMillis() = seconds * 1_000 + nanos / 1_000_000
+
+internal fun notificationAttachmentKind(type: Shared.MessageAttachmentType?): String = when (type) {
+    Shared.MessageAttachmentType.IMAGE -> "image"
+    Shared.MessageAttachmentType.VIDEO -> "video"
+    Shared.MessageAttachmentType.GIF -> "gif"
+    Shared.MessageAttachmentType.DOCUMENT -> "document"
+    Shared.MessageAttachmentType.AUDIO -> "audio"
+    Shared.MessageAttachmentType.VOICE -> "voice"
+    Shared.MessageAttachmentType.STICKER -> "sticker"
+    else -> ""
+}
+
+internal fun Shared.Message.notificationInput(
+    context: Context, scopeId: String, chatId: String, group: Boolean = false, title: String? = null,
+): RegularNotificationInput {
+    val name = context.getString(com.barkfluff.client.R.string.notification_unknown_sender_id, senderId)
+    val attachment = content.attachmentsList.firstOrNull()
+    return RegularNotificationInput(
+        scopeId = scopeId, chatId = chatId, messageId = id, senderId = senderId,
+        senderName = name, chatTitle = title ?: name, isGroupChat = group,
+        timestampMillis = sentAt.notificationMillis(), text = content.text,
+        attachmentKind = notificationAttachmentKind(attachment?.type),
+        attachmentCount = content.attachmentsCount.coerceAtLeast(1),
+        senderNameIsFallback = true, chatTitleIsFallback = title == null,
+        historyRevision = historyRevision, editedAtMillis = editedAt.notificationMillis(),
+        fileId = attachment?.fileId.orEmpty(), previewFileId = attachment?.previewFileId.orEmpty(),
+        originServer = attachment?.originServer.orEmpty(), attachmentSize = attachment?.attachmentSize ?: 0L,
+    )
 }

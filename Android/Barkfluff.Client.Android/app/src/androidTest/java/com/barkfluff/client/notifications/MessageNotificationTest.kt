@@ -24,17 +24,23 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.barkfluff.client.AppLockActivity
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.MainActivity
 import com.barkfluff.client.R
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.NotificationIdEntity
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.NotificationOwner
 import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.data.PushRegistration
+import com.barkfluff.client.history.NotificationReconciliation
 import com.barkfluff.client.ChatActivity
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
@@ -50,9 +56,12 @@ import com.barkfluff.client.security.AppLockGate
 import com.barkfluff.client.security.AppLockStore
 import com.barkfluff.client.security.AppLockSettings
 import com.barkfluff.client.security.AppLockTimeout
+import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.MediaSessionGate
 import barkfluff.shared.Shared
 import barkfluff.updates.UpdatesApiOuterClass
 import com.google.protobuf.Timestamp
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
@@ -61,6 +70,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import io.grpc.Metadata
 import io.grpc.Status
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -82,6 +92,7 @@ class MessageNotificationTest {
     private val manager get() = context.getSystemService(NotificationManager::class.java)
     private lateinit var global: GlobalParam
     private lateinit var previousBeacon: String
+    private lateinit var previousUsers: String
     private var previousUserId = 0L
     private var previousEnabled = true
     private var previousSecretChatsEnabled = false
@@ -90,10 +101,12 @@ class MessageNotificationTest {
     fun setUp() {
         global = GlobalParam(context)
         previousBeacon = global.socketBeacon
+        previousUsers = global.socketUsers
         previousUserId = global.userId
         previousEnabled = global.notificationsEnabled
         previousSecretChatsEnabled = global.secretChatsEnabled
         global.socketBeacon = "notification-test-${UUID.randomUUID()}"
+        global.socketUsers = "https://${global.socketBeacon}.invalid"
         global.userId = Long.MAX_VALUE - 9
         global.notificationsEnabled = true
         global.secretChatsEnabled = true
@@ -107,12 +120,269 @@ class MessageNotificationTest {
 
     @After
     fun tearDown() = runBlocking {
+        finishResumedActivity(AppLockActivity::class.java)
+        finishResumedActivity(NotificationActionActivity::class.java)
+        instrumentation.waitForIdleSync()
         application.outgoingMessageQueue.cancelAllForCurrentScope()
+        NotificationHelper.dismissAllForScope(context, scope().id)
         manager.cancelAll()
         global.socketBeacon = previousBeacon
+        global.socketUsers = previousUsers
         global.userId = previousUserId
         global.notificationsEnabled = previousEnabled
         global.secretChatsEnabled = previousSecretChatsEnabled
+    }
+
+    @Test
+    fun earlyReceiptsAndEditsAreDurableAndNeverCreateACardByThemselves() = runBlocking {
+        val scope = scope().id
+        fun input(id: Long) = RegularNotificationInput(scope, CHAT, id, 7, "Ada", "Chat", false, id * 1000, "long original")
+        NotificationCoordinator.read(context, scope, CHAT, setOf(1))
+        NotificationCoordinator.deleted(context, scope, CHAT, 2)
+        NotificationCoordinator.edited(context, input(3).copy(text = "x", historyRevision = 5))
+        NotificationCoordinator.edited(context, input(3).copy(text = "older", historyRevision = 4))
+        postRegular(input(1))
+        postRegular(input(2))
+        assertTrue(NotificationCoordinator.activeIds(context, scope).isEmpty())
+        assertNull(regular())
+        postRegular(input(3))
+        await { regular()?.let { NotificationHelper.messagingHistoryFromNotification(it).singleOrNull()?.text } == "x" }
+        assertEquals(setOf(3L), NotificationCoordinator.activeIds(context, scope)[CHAT])
+        assertEquals(0, regular()!!.flags and Notification.FLAG_AUTO_CANCEL)
+    }
+
+    @Test
+    fun delayedSummarySwipeRestoresOnlyNewerCardsWithoutReading() = runBlocking {
+        val scope = scope().id
+        fun summary() = manager.activeNotifications.firstOrNull {
+            it.tag == "regular-group:$scope" && it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        }?.notification
+        showRegular(41)
+        assertNull(summary())
+        postRegular(RegularNotificationInput(scope, "other", 91, 7, "Ada", "Other", false, 91_000, "text"))
+        await { summary()?.number == 2 && summary()?.group == regular()?.group }
+        val grouped = requireNotNull(summary())
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, grouped.groupAlertBehavior)
+        assertNotEquals(grouped.contentIntent, regular()!!.contentIntent)
+        val swipe = requireNotNull(grouped.deleteIntent)
+        showRegular(42)
+        await { summary()?.number == 3 }
+        manager.cancel("regular-group:$scope", 0)
+        manager.cancel("regular:$scope:$CHAT", 0)
+        AndroidNotificationPostBudget.awaitNextSlot()
+        swipe.send()
+        await { summary() == null && historyIds(scope, CHAT) == listOf(42L) }
+        assertEquals(mapOf(CHAT to setOf(42L)), NotificationCoordinator.activeIds(context, scope))
+        assertTrue(application.chatCacheRepository.readyPendingChatReadRanges(scope(), Long.MAX_VALUE).isEmpty())
+        assertTrue(regular()!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test
+    fun generationSurvivesPendingConfirmationAndRejectsTamperedIntent() = runBlocking {
+        showRegular(41)
+        val scope = scope().id
+        val generation = NotificationCoordinator.generation(context, scope, CHAT)
+        assertTrue(generation > 0)
+        val target = MessageNotificationTarget(scope, NotificationHelper.KIND_REGULAR, CHAT, "41", generation = generation)
+        val id = requireNotNull(PendingNotificationActionStore.save(context, target, NotificationHelper.ACTION_MARK_AS_READ))
+        try {
+            val stored = requireNotNull(PendingNotificationActionStore.read(context, id))
+            val action = PendingNotificationActionStore.actionIntent(context, stored)
+            assertEquals(target, NotificationHelper.currentTarget(context, action))
+            action.putExtra(NotificationHelper.EXTRA_CARD_GENERATION, generation + 1)
+            assertNull(NotificationHelper.currentTarget(context, action))
+            showRegular(42)
+            NotificationCoordinator.opened(context, scope, CHAT, 0, Long.MAX_VALUE)
+            assertEquals(setOf(41L, 42L), NotificationCoordinator.activeIds(context, scope)[CHAT])
+            NotificationCoordinator.opened(context, scope, CHAT, generation, 41)
+            await { historyIds(scope, CHAT) == listOf(42L) }
+        } finally {
+            PendingNotificationActionStore.remove(context, id)
+        }
+    }
+
+    @Test
+    fun pushOvertakesRealtimeWithoutASecondAlertAndExactReadCancelsTheRest() = runBlocking {
+        val scope = scope().id
+        val first = RegularNotificationInput(scope, CHAT, 31, 7, "Ada", "Chat", false, 31_000, "first")
+        val calls = AtomicInteger()
+        val started = CompletableDeferred<Unit>()
+        val activity: suspend () -> Boolean = {
+            calls.incrementAndGet()
+            started.complete(Unit)
+            awaitCancellation()
+        }
+        NotificationCoordinator.incoming(context, first, false, activity)
+        NotificationCoordinator.incoming(context, first.copy(messageId = 32), false, activity)
+        withTimeout(5_000) { started.await() }
+        NotificationCoordinator.read(context, scope, CHAT, setOf(32))
+        NotificationCoordinator.incoming(context, first, true)
+        await { historyIds(scope, CHAT) == listOf(31L) }
+        val generation = NotificationCoordinator.generation(context, scope, CHAT)
+        NotificationCoordinator.incoming(context, first, false, activity)
+        NotificationCoordinator.flush(context, scope)
+        assertEquals(1, calls.get())
+        assertEquals(generation, NotificationCoordinator.generation(context, scope, CHAT))
+        assertEquals(setOf(31L), NotificationCoordinator.activeIds(context, scope)[CHAT])
+    }
+
+    @Test
+    fun failedRestoreRetriesInsteadOfAcknowledgingAnEmptySnapshot() = runBlocking {
+        val scopeId = scope().id
+        val registration = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        val cache = application.chatCacheRepository
+        cache.notificationTransaction {
+            save(NotificationCard(scopeId, CHAT).entity().copy(history = "["))
+        }
+        var snapshots = 0
+        val sync = NotificationReconciliation({ registration }) {
+            val targets = NotificationCoordinator.reconciliationTargets(context, scopeId)
+            snapshots++
+            targets.isEmpty()
+        }
+        assertFalse(sync.runForOwner(registration.id) { registration })
+        assertEquals(0, snapshots)
+        cache.clearNotificationScope(scopeId)
+        assertTrue(sync.runForOwner(registration.id) { registration })
+        assertEquals(1, snapshots)
+        showRegular(41)
+        assertEquals(setOf(41L), NotificationCoordinator.activeIds(context, scopeId)[CHAT])
+    }
+
+    @Test
+    fun failedEditTransactionIsRetriedAndAcknowledgedOnlyAfterPersistence() = runBlocking {
+        val scopeId = scope().id
+        val registration = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        val cache = application.chatCacheRepository
+        val input = RegularNotificationInput(scopeId, CHAT, 42, 7, "Ada", "Chat", false, 42_000, "edited",
+            historyRevision = 2)
+        showRegular(41)
+        // Fail the read/merge/write transaction for an edit arriving before its message.
+        cache.notificationTransaction {
+            saveIds(listOf(NotificationIdEntity(scopeId, CHAT, 42, 0, 0, Long.MAX_VALUE, edit = "{")))
+        }
+        val sync = NotificationReconciliation({ registration }) {
+            NotificationCoordinator.applyReconciliation(
+                context, scopeId, CHAT, { true }, setOf(41), hiddenAt = 1_000, edits = listOf(input),
+            )
+            true
+        }
+        assertFalse(sync.runForOwner(registration.id) { registration })
+        cache.notificationTransaction {
+            assertEquals(1_000L, cards(scopeId).single().hiddenAt)
+            assertNotNull(marker(scopeId, CHAT, 41, System.currentTimeMillis()))
+            assertEquals("{", marker(scopeId, CHAT, 42, System.currentTimeMillis())?.edit)
+            saveIds(listOf(NotificationIdEntity(scopeId, CHAT, 42, 0, 0, Long.MAX_VALUE,
+                edit = input.copy(text = "prior", historyRevision = 1).json().toString())))
+        }
+        assertTrue(sync.runForOwner(registration.id) { registration })
+        val saved = cache.notificationTransaction { marker(scopeId, CHAT, 42, System.currentTimeMillis())?.edit }
+        assertEquals("edited", org.json.JSONObject(requireNotNull(saved)).getString("text"))
+        postRegular(input.copy(text = "original", historyRevision = 1))
+        await { regular()?.let { NotificationHelper.messagingHistoryFromNotification(it).singleOrNull()?.text } == "edited" }
+    }
+
+    @Test
+    fun staleFailedScanFinishesAndCancellationEscapesWithoutStoppingTheQueue() = runBlocking {
+        val scopeId = scope().id
+        val original = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        var owner = original
+        showRegular(41)
+        val stale = NotificationReconciliation({ owner }) {
+            owner = original.copy(id = "new")
+            NotificationCoordinator.applyReconciliation(context, scopeId, CHAT, { owner == it }, setOf(41))
+            throw IOException("expired registration")
+        }
+        assertTrue(stale.runForOwner(original.id) { owner })
+        assertNotEquals(original, owner)
+        val cancelled = NotificationReconciliation({ owner }) {
+            NotificationCoordinator.reconciliationTargets(context, scopeId) { throw CancellationException("cancel scan") }
+            true
+        }
+        try {
+            cancelled.runForOwner(owner.id) { owner }
+            fail("Cancellation must reach the worker")
+        } catch (expected: CancellationException) {
+            assertEquals("cancel scan", expected.message)
+        }
+        assertEquals(setOf(41L), NotificationCoordinator.reconciliationTargets(context, scopeId)[CHAT]?.keys)
+    }
+
+    @Test
+    fun reconciliationIncludesDelayedMessagesAndReceiptsSuppressTheirAlerts() = runBlocking {
+        val scopeId = scope().id
+        fun input(id: Long) = RegularNotificationInput(scopeId, CHAT, id, 7, "Ada", "Chat", false, id * 1000, "original")
+        suspend fun snapshot() = NotificationCoordinator.reconciliationTargets(context, scopeId)
+        for (id in 1L..3L) NotificationCoordinator.incoming(context, input(id), false) { true }
+        val other = input(4).copy(chatId = "other", historyRevision = 2)
+        NotificationCoordinator.incoming(context, other, false) { true }
+        val captured = snapshot()
+        assertEquals(mapOf(1L to 0L, 2L to 0L, 3L to 0L), captured[CHAT])
+        assertEquals(mapOf(4L to 2L), captured["other"])
+        assertTrue(NotificationCoordinator.reconciliationTargets(context, "different").isEmpty())
+        assertTrue(NotificationCoordinator.activeIds(context, scopeId).isEmpty())
+
+        NotificationCoordinator.read(context, scopeId, CHAT, setOf(2))
+        NotificationCoordinator.deleted(context, scopeId, CHAT, 3)
+        NotificationCoordinator.hidden(context, scopeId, CHAT, 1_000)
+        NotificationCoordinator.edited(context, other.copy(text = "x", historyRevision = 3))
+        NotificationCoordinator.edited(context, other)
+        val remaining = mapOf("other" to mapOf(4L to 3L))
+        assertEquals(remaining, snapshot())
+        assertEquals(2L, captured["other"]?.get(4L))
+        assertTrue(NotificationCoordinator.activeIds(context, scopeId).isEmpty())
+        // A later timer reaching delivery is the barrier for the cancelled batch.
+        await { historyIds(scopeId, "other") == listOf(4L) }
+        val card = manager.activeNotifications.single { it.tag == "regular:$scopeId:other" }.notification
+        assertEquals("x", NotificationHelper.messagingHistoryFromNotification(card).single().text.toString())
+        for (id in 1L..3L) NotificationCoordinator.incoming(context, input(id), true)
+        assertEquals(remaining, snapshot())
+        assertNull(regular())
+        assertEquals(0L, application.chatCacheRepository.notificationTransaction {
+            cards(scopeId).single { it.chatId == CHAT }.lastAlert
+        })
+    }
+
+    @Test
+    fun hideRetainsNewerPreviewAndRevokesItOnlyWhenItsMessageIsHidden() = runBlocking {
+        val scopeId = scope().id
+        val fileId = UUID.randomUUID().toString()
+        val sessionContext = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = application.getSharedPreferences(fileId, mode)
+        }
+        try {
+            MediaSessionGate.initialize(sessionContext, FileCache::currentScopeId)
+            checkNotNull(MediaSessionGate.activate(scopeId, MediaSessionGate.captureActivationAttempt()))
+            val bytes = ByteArrayOutputStream()
+            val bitmap = Bitmap.createBitmap(24, 16, Bitmap.Config.ARGB_8888)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+            bitmap.recycle()
+            FileCache.saveFile(fileId, bytes.toByteArray(), scopeId)
+            val first = RegularNotificationInput(scopeId, CHAT, 1, 7, "Ada", "Chat", false, 1_000, "first")
+            postRegular(first)
+            postRegular(first.copy(messageId = 2, timestampMillis = 2_000, attachmentKind = "image", fileId = fileId))
+            fun preview() = regular()?.let { NotificationHelper.messagingHistoryFromNotification(it).lastOrNull()?.dataUri }
+            await { preview() != null }
+            val uri = requireNotNull(preview())
+            NotificationCoordinator.hidden(context, scopeId, CHAT, 1_000)
+            await { historyIds(scopeId, CHAT) == listOf(2L) }
+            assertEquals(uri, preview())
+            val postTime = manager.activeNotifications.single { it.tag == "regular:$scopeId:$CHAT" }.postTime
+            NotificationCoordinator.hidden(context, scopeId, CHAT, 1_000)
+            NotificationCoordinator.hidden(context, scopeId, CHAT, 500)
+            NotificationCoordinator.flush(context, scopeId)
+            assertNotNull(NotificationMedia.lookup(context, uri))
+            assertEquals(postTime, manager.activeNotifications.single { it.tag == "regular:$scopeId:$CHAT" }.postTime)
+            NotificationCoordinator.hidden(context, scopeId, CHAT, 2_000)
+            await { regular() == null }
+            assertNull(NotificationMedia.lookup(context, uri))
+        } finally {
+            NotificationMedia.revoke(context, scopeId)
+            FileCache.clearAll(scopeId)
+            MediaSessionGate.initialize(application, FileCache::currentScopeId)
+            application.deleteSharedPreferences(fileId)
+        }
     }
 
     @Test
@@ -201,11 +471,14 @@ class MessageNotificationTest {
             instrumentation.runOnMainSync {
                 context.startActivity(NotificationHelper.pendingUnlockActionIntent(context, pendingId))
             }
-            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
-            onView(withText(reply)).check(matches(isDisplayed()))
+            await { resumedActivity(NotificationActionActivity::class.java) != null }
+            onView(withText(R.string.notification_reply_confirm_title)).inRoot(isDialog()).check(matches(isDisplayed()))
+            onView(withText(context.getString(R.string.notification_reply_confirm_message, reply)))
+                .inRoot(isDialog()).check(matches(isDisplayed()))
             onView(withText(R.string.notification_action_confirm)).perform(click())
             await {
-                application.chatCacheRepository.outgoing(scope(), pendingId) != null
+                application.chatCacheRepository.outgoing(scope(), pendingId)?.notificationReadMessageId == 41L &&
+                    PendingNotificationActionStore.read(context, pendingId) == null
             }
             val accepted = requireNotNull(application.chatCacheRepository.outgoing(scope(), pendingId))
             assertEquals(reply, accepted.text)
@@ -253,19 +526,22 @@ class MessageNotificationTest {
             assertEquals(reply, pending.replyText)
             val unlockRoute = NotificationHelper.pendingUnlockActionIntent(context, pendingId)
             assertEquals(NotificationActionActivity::class.java.name, unlockRoute.component?.className)
-            val unlockNotice = manager.activeNotifications.firstOrNull {
-                it.notification.contentIntent != null &&
+            fun unlockNotice() = manager.activeNotifications.firstOrNull {
+                it.id == pendingId.hashCode() && it.notification.contentIntent != null &&
                     it.notification.extras.getCharSequence(Notification.EXTRA_TEXT) ==
                     context.getString(R.string.app_lock_notification_action_pending)
             }
-            assertNotNull("locked reply should offer a user-tapped unlock Activity", unlockNotice)
+            awaitFor("user-tapped unlock Activity for the locked reply") { unlockNotice() != null }
+            val unlockIntent = requireNotNull(unlockNotice()?.notification?.contentIntent)
+            assertTrue(unlockIntent.isActivity)
 
             // Model the user tapping that explicit Activity PendingIntent after authentication.
             // The confirmation UI must appear before the saved reply can enter the outbox.
             assertTrue(store.saveSettings(scopeId, previousSettings.copy(enabled = false)))
             assertFalse(AppLockGate.isContentLocked(context))
-            requireNotNull(unlockNotice).notification.contentIntent!!.send()
-            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            unlockIntent.send()
+            await { resumedActivity(NotificationActionActivity::class.java) != null }
+            onView(withText(R.string.notification_reply_confirm_title)).inRoot(isDialog()).check(matches(isDisplayed()))
             val actionActivity = requireNotNull(resumedActivity(NotificationActionActivity::class.java))
             var hasSecureWindow = false
             instrumentation.runOnMainSync {
@@ -286,7 +562,7 @@ class MessageNotificationTest {
             assertTrue("locking over an open confirmation must cover the Activity window", lockedDuringConfirmation)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
                 actionActivity.findViewById<View>(android.R.id.content).importantForAccessibility)
-            onView(withText(reply)).check(doesNotExist())
+            onView(withText(context.getString(R.string.notification_reply_confirm_message, reply))).check(doesNotExist())
             onView(withText(R.string.notification_action_confirm)).check(doesNotExist())
             assertNotNull(PendingNotificationActionStore.read(context, pendingId))
             assertFalse(application.chatCacheRepository.outgoingOperationIds(scope()).contains(pendingId))
@@ -300,7 +576,10 @@ class MessageNotificationTest {
                 )
             }
             assertTrue(unlockedForConfirmation)
-            onView(withText(R.string.notification_reply_confirm_title)).check(matches(isDisplayed()))
+            // The fake authentication above does not run AppLockActivity's success callback.
+            finishResumedActivity(AppLockActivity::class.java)
+            await { resumedActivity(NotificationActionActivity::class.java) != null }
+            onView(withText(R.string.notification_reply_confirm_title)).inRoot(isDialog()).check(matches(isDisplayed()))
             instrumentation.runOnMainSync {
                 assertEquals(0, actionActivity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
             }
@@ -384,7 +663,10 @@ class MessageNotificationTest {
             Bundle().apply { putCharSequence(NotificationHelper.REPLY_INPUT_KEY, "offline reply") })
         AndroidNotificationPostBudget.awaitNextSlot()
         reply.actionIntent.send(context, 0, fillIn)
-        await { application.chatCacheRepository.outgoingOperationIds(scope()).isNotEmpty() }
+        await {
+            application.chatCacheRepository.readyPendingChatReadRanges(scope(), Long.MAX_VALUE)
+                .singleOrNull()?.upToMessageId == 41L
+        }
         val operationId = application.chatCacheRepository.outgoingOperationIds(scope()).single()
         val record = application.chatCacheRepository.outgoing(scope(), operationId)!!
         assertEquals("offline reply", record.text)
@@ -402,6 +684,7 @@ class MessageNotificationTest {
             .single { it.extras.getString(NotificationHelper.EXTRA_REPLY_BODY) == "offline reply" }
         assertTrue(ownReply.extras.getString(NotificationHelper.EXTRA_REPLY_STATUS) in setOf("queued", "sent", "failed"))
         assertTrue(retained.actions.any { it.remoteInputs?.any { remote -> remote.resultKey == NotificationHelper.REPLY_INPUT_KEY } == true })
+        await { resumedActivity(NotificationActionActivity::class.java) == null }
         instrumentation.runOnMainSync {
             assertTrue(ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).isEmpty())
         }
@@ -723,6 +1006,16 @@ class MessageNotificationTest {
         assertEquals("queued", reply.extras.getString(NotificationHelper.EXTRA_REPLY_STATUS))
         assertEquals(25L, updated.extras.getLong(NotificationHelper.EXTRA_RECEIVED_CUTOFF))
         assertEquals(25, updatedHistory.size)
+        val waiting = RegularNotificationInput(scopeId, chatId, 26, 7, "Ada", "Group", true, 26, "pending",
+            historyRevision = 11)
+        NotificationCoordinator.incoming(context, waiting, false) { true }
+        val targets = requireNotNull(NotificationCoordinator.reconciliationTargets(context, scopeId)[chatId])
+        assertEquals((1L..26L).toSet(), targets.keys)
+        assertNull(targets[1L])
+        assertEquals(0L, targets[25L])
+        assertEquals(11L, targets[26L])
+        assertEquals((1L..25L).toSet(), NotificationCoordinator.activeIds(context, scopeId)[chatId])
+        NotificationCoordinator.read(context, scopeId, chatId, setOf(26))
         assertTrue(updatedStyle.messages.isNotEmpty())
         assertTrue(updated.actions.any { it.remoteInputs?.any { remote -> remote.resultKey == NotificationHelper.REPLY_INPUT_KEY } == true })
     }

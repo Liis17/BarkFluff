@@ -51,7 +51,7 @@ import com.barkfluff.client.bft.BftProxyManager
 import com.barkfluff.client.bft.BftProxyStatus
 import com.barkfluff.client.bft.BftProxyViewState
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.databinding.FragmentChatsBinding
 import com.barkfluff.client.databinding.PageChatListBinding
 import com.barkfluff.client.utils.applySpringOverscroll
@@ -992,6 +992,7 @@ class ChatsFragment : Fragment() {
     }
 
     private fun onChatClicked(chat: ChatSummary) {
+        (activity as? MainActivity)?.cancelPendingChatRoute()
         federatedChatOpenJob?.cancel()
         viewModel.onChatOpened(chat.id)
         PerfTrace.beginChatOpen()
@@ -1026,6 +1027,7 @@ class ChatsFragment : Fragment() {
                     serverName = chat.remotePeerServerName,
                     session = session,
                 ) ?: return@launch
+                intent.putExtra("first_unread_message_id", chat.firstUnreadMessageId)
                 startActivity(intent.putExtra(PerfTrace.EXTRA_CHAT_OPEN, true))
             }
             return
@@ -1033,6 +1035,8 @@ class ChatsFragment : Fragment() {
 
         val intent = Intent(requireContext(), ChatActivity::class.java).apply {
             putExtra("chat_id", chat.id)
+            putExtra(NotificationHelper.EXTRA_SCOPE_ID, CacheScope.from(globalParam)?.id)
+            putExtra("first_unread_message_id", chat.firstUnreadMessageId)
             putExtra("chat_title", displayItem?.displayTitle ?: chat.title.ifBlank { getString(R.string.chat_title_default) })
             putExtra("chat_avatar_file_id", displayItem?.displayAvatarFileId ?: chat.pictureFileId.ifBlank { null })
             putExtra("is_group_chat", chat.isGroupChat)
@@ -1040,9 +1044,6 @@ class ChatsFragment : Fragment() {
             putExtra("account_status", displayItem?.accountStatus?.ordinal ?: AccountStatus.ACTIVE.ordinal)
             putExtra(PerfTrace.EXTRA_CHAT_OPEN, true)
         }
-
-        // Устанавливаем чат как открытый перед запуском Activity
-        OpenChatManager.setOpenChat(chat.id)
 
         startActivity(intent)
     }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.SendMessage;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence;
@@ -28,6 +29,7 @@ namespace BarkFluff.Messages.Tests.Features.SendMessage;
 public class SendMessageCommandHandlerTests
 {
     private readonly TestHelper _h = new();
+    private readonly Mock<ISessionActivity> _activity = new();
     private readonly Mock<UsersServerApi.UsersServerApiClient> _usersClient;
     private readonly Mock<FilesServerApi.FilesServerApiClient> _filesClient;
     private readonly ChatCache _chatCache;
@@ -49,7 +51,7 @@ public class SendMessageCommandHandlerTests
         return new SendMessageCommandHandler(
             helper.ChatsStorage,
             _usersClient.Object,
-            helper.CreateUserContext(userId),
+            helper.CreateUserContext(userId, "phone"),
             _filesClient.Object,
             _chatCache,
             helper.MessagesStorage,
@@ -58,7 +60,7 @@ public class SendMessageCommandHandlerTests
             helper.Metrics,
             helper.CreateReplyPreviewResolver(),
             new UserAccountStatusCache(),
-            TestHelper.CreateLogger<SendMessageCommandHandler>());
+            TestHelper.CreateLogger<SendMessageCommandHandler>(), _activity.Object);
     }
 
     private NewMessageEvent GetQueuedEvent()
@@ -86,6 +88,17 @@ public class SendMessageCommandHandlerTests
             {
                 Restriction = new AccountRestrictionInfo { Status = accountStatus }
             }));
+    }
+
+    [Fact]
+    public async Task Handle_BotSend_DoesNotSignalUserActivity()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        await CreateHandler(1).Handle(new SendMessageCommand
+        {
+            ChatId = chat.Id, SenderId = 1, Message = new OutgoingMsg { Text = "bot" }
+        }, default);
+        _activity.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -159,6 +172,7 @@ public class SendMessageCommandHandlerTests
         var first = await handler.Handle(command, CancellationToken.None);
         var second = await handler.Handle(command, CancellationToken.None);
 
+        _activity.Verify(a => a.Record(It.Is<UserContext>(user => user.UserId == userId && user.DeviceId == "phone")), Times.Once);
         second.Message.Id.Should().Be(first.Message.Id);
         second.Message.ClientOperationId.Should().Be(operationId.ToString());
         first.ChatId.Should().Be(chat.Id.ToString());

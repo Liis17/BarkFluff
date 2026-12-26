@@ -29,6 +29,7 @@ using BarkFluff.Messages.Features.PinMessage;
 using BarkFluff.Messages.Features.RejectPrivateChat;
 using BarkFluff.Messages.Features.ListPendingSecretChatInvites;
 using BarkFluff.Messages.Features.RejectSecretChatInvite;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Features.SendMessage;
 using BarkFluff.Messages.Features.SearchMessages;
 using BarkFluff.Messages.Features.SearchChats;
@@ -73,6 +74,10 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
         _mediator = mediator;
         _configuration = configuration;
     }
+
+    public override Task<GetOtherSessionActivityResponse> GetOtherSessionActivity(
+        GetOtherSessionActivityRequest request, ServerCallContext context) =>
+        _mediator.Send(new GetOtherSessionActivityQuery(), context.CancellationToken);
 
     public override async Task SyncMessageHistory(SyncMessageHistoryRequest request, IServerStreamWriter<MessageHistoryFrame> responseStream, ServerCallContext context)
     {

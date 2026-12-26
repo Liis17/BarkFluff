@@ -41,7 +41,8 @@ public class ChatHiddenConsumer : IConsumer<ChatHiddenEvent>
             await _mediator.Publish(new ChatHiddenNotification(
                 context.Message.ChatId,
                 context.Message.ChatMembers,
-                context.Message.ContentWiped));
+                context.Message.ContentWiped,
+                context.Message.HiddenAt));
 
             _logger.LogInformation(
                 "Уведомление о скрытии чата {ChatId} опубликовано через MediatR",

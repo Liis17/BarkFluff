@@ -19,7 +19,8 @@ public sealed class ClearFirebaseTokenIfMatchesTests
                 CREATE TABLE "UserDevices" (
                     "Id" TEXT NOT NULL PRIMARY KEY,
                     "UserId" INTEGER NOT NULL,
-                    "FirebaseDeviceToken" TEXT NULL
+                    "FirebaseDeviceToken" TEXT NULL,
+                    "FirebaseRegistrationId" TEXT DEFAULT 'new-registration'
                 );
                 INSERT INTO "UserDevices" ("Id", "UserId", "FirebaseDeviceToken")
                 VALUES ($deviceId, 42, 'rotated-token');
@@ -44,6 +45,7 @@ public sealed class ClearFirebaseTokenIfMatchesTests
             "old-token");
 
         cleared.Should().BeFalse();
+        (await context.UserDevices.Select(d => d.FirebaseRegistrationId).SingleAsync()).Should().Be("new-registration");
         await using var verify = connection.CreateCommand();
         verify.CommandText = "SELECT \"FirebaseDeviceToken\" FROM \"UserDevices\" WHERE \"UserId\" = 42";
         (await verify.ExecuteScalarAsync()).Should().Be("rotated-token");
@@ -60,7 +62,8 @@ public sealed class ClearFirebaseTokenIfMatchesTests
                 CREATE TABLE "UserDevices" (
                     "Id" TEXT NOT NULL PRIMARY KEY,
                     "UserId" INTEGER NOT NULL,
-                    "FirebaseDeviceToken" TEXT NULL
+                    "FirebaseDeviceToken" TEXT NULL,
+                    "FirebaseRegistrationId" TEXT DEFAULT 'new-registration'
                 );
                 INSERT INTO "UserDevices" ("Id", "UserId", "FirebaseDeviceToken")
                 VALUES ($deviceId, 42, 'old-token');
@@ -85,6 +88,7 @@ public sealed class ClearFirebaseTokenIfMatchesTests
             "old-token");
 
         cleared.Should().BeTrue();
+        (await context.UserDevices.Select(d => d.FirebaseRegistrationId).SingleAsync()).Should().BeNull();
         await using var verify = connection.CreateCommand();
         verify.CommandText = "SELECT \"FirebaseDeviceToken\" FROM \"UserDevices\" WHERE \"UserId\" = 42";
         (await verify.ExecuteScalarAsync()).Should().Be(DBNull.Value);

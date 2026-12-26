@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
@@ -15,6 +16,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
 {
     private readonly MessagesStorage _messagesStorage;
     private readonly ChatsStorage _chatsStorage;
+    private readonly ISessionActivity? _activity;
     private readonly UserContext _userContext;
     private readonly ReadByQueueSender _readByQueueSender;
     private readonly ChatListStateService _chatListState;
@@ -29,11 +31,13 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
         ChatListStateService chatListState,
         MetricsCollector metrics,
         ILogger<MarkAsReadCommandHandler> logger,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        ISessionActivity? activity = null)
     {
         _messagesStorage = messagesStorage;
         _chatsStorage = chatsStorage;
         _userContext = userContext;
+        _activity = activity;
         _readByQueueSender = readByQueueSender;
         _chatListState = chatListState;
         _metrics = metrics;
@@ -55,8 +59,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
             _userContext.UserId
         );
 
-        // Получаем все сообщения
-        var messages = await _messagesStorage.GetMessagesByIds(request.MessageIds);
+        var messages = await _messagesStorage.GetReadTargetsAsync(request.MessageIds, cancellationToken);
 
         if (!messages.Any())
         {
@@ -67,7 +70,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
         _logger.LogDebug("Получено {ActualCount} сообщений из {RequestedCount}", messages.Count, request.MessageIds.Count());
 
         // Получаем уникальные ID чатов из сообщений
-        var chatIds = messages.Select(m => m.ChatId).Distinct().ToList();
+        var chatIds = messages.Values.Distinct().ToList();
 
         _logger.LogDebug("Проверка доступа к {ChatCount} чатам", chatIds.Count);
 
@@ -92,6 +95,8 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
                 throw new NoAccessToChatException();
             }
 
+            if (_readOutboxEnabled) continue;
+
             // Получаем участников чата один раз и кэшируем
             var chatMembers = await _chatsStorage.GetChatMembers(chatId, 0, int.MaxValue);
             chatMembersCache[chatId] = chatMembers.LocalUserIds();
@@ -104,33 +109,18 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
         if (_readOutboxEnabled)
         {
             var changedCount = await _messagesStorage.MarkMessagesAsReadWithOutboxAsync(
-                messages.Select(message => message.Id).ToList(),
+                messages.Keys.ToList(),
                 _userContext.UserId,
                 cancellationToken);
+            if (changedCount > 0) _activity?.Record(_userContext);
             _metrics.Add("messages_marked_as_read", changedCount);
             return;
         }
 
-        var newlyReadMessages = messages
-            .Where(message => !message.ReadBy.Contains(_userContext.UserId))
-            .ToList();
-
-        if (newlyReadMessages.Count == 0)
-        {
-            _logger.LogDebug(
-                "Все запрошенные сообщения уже прочитаны пользователем {UserId}",
-                _userContext.UserId);
-            return;
-        }
-
-        var readBySnapshots = newlyReadMessages.ToDictionary(
-            message => message.Id,
-            message => new List<long>(message.ReadBy) { _userContext.UserId });
-
-        // Обновляем ReadBy только для сообщений, которые пользователь ещё не читал.
-        await _messagesStorage.MarkMessagesAsRead(
-            newlyReadMessages.Select(message => message.Id).ToList(),
-            _userContext.UserId);
+        var newlyReadMessages = await _messagesStorage.MarkMessagesAsRead(
+            messages.Keys.ToList(), _userContext.UserId, cancellationToken);
+        if (newlyReadMessages.Count == 0) return;
+        _activity?.Record(_userContext);
 
         // Fed-чаты (этап 2.4): прочтение федерируется как "прочитано до X", а не по сообщению —
         // выбираем одно сообщение-якорь (максимальный Id среди только что прочитанных) на чат.
@@ -160,7 +150,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
                 sendTasks.Add(_readByQueueSender.SendEvent(
                     message.ChatId,
                     message.Id,
-                    readBySnapshots[message.Id],
+                    message.ReadBy,
                     [_userContext.UserId],
                     chatMembers,
                     isFederated: true,
@@ -174,7 +164,7 @@ public class MarkAsReadCommandHandler : IRequestHandler<MarkAsReadCommand>
                 sendTasks.Add(_readByQueueSender.SendEvent(
                     message.ChatId,
                     message.Id,
-                    readBySnapshots[message.Id],
+                    message.ReadBy,
                     [_userContext.UserId],
                     chatMembers));
             }

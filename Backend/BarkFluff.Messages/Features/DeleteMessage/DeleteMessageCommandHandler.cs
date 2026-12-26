@@ -92,33 +92,11 @@ public class DeleteMessageCommandHandler : IRequestHandler<DeleteMessageCommand,
         message.ClearContent();
         message.LastChangeAt = DateTime.UtcNow;
 
-        await _messagesStorage.SaveChangesAsync();
-
         var removedPin = await _pinnedMessagesStorage.RemoveByMessageIdAsync(message.Id);
-        if (removedPin is not null)
-        {
-            await _pinnedMessagesStorage.SaveChangesAsync();
-        }
-
         var members = await _chatsStorage.GetChatMembers(message.ChatId, 0, int.MaxValue);
         var memberIds = members.LocalUserIds();
-
-        if (message.FederatedId.HasValue)
-        {
-            // Исходящий fed-путь (этап 2.4) — см. EditMessageCommandHandler.
-            var remoteParticipants = members.RemoteParticipants();
-
-            await _messageQueueSender.SendDeleted(
-                message.ChatId, message.Id, memberIds,
-                isFederated: true,
-                federatedId: message.FederatedId,
-                remoteParticipants: remoteParticipants,
-                lastChangeAt: message.LastChangeAt);
-        }
-        else
-        {
-            await _messageQueueSender.SendDeleted(message.ChatId, message.Id, memberIds);
-        }
+        await _messageQueueSender.SaveDeletedAsync(_messagesStorage, message, memberIds, cancellationToken,
+            remoteParticipants: message.FederatedId.HasValue ? members.RemoteParticipants() : null);
 
         if (removedPin is not null)
         {

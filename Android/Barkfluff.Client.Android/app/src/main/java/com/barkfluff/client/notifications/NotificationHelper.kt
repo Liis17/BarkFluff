@@ -56,10 +56,6 @@ object NotificationHelper {
 
     private var incomingCallRingtone: Ringtone? = null
     private var ringingCallId: String? = null
-    private val recentMessagingHistory = LinkedHashMap<String, List<NotificationCompat.MessagingStyle.Message>>()
-    private val recentMessagingHistoryGenerations = LinkedHashMap<String, Long>()
-    private val recentRegularNotificationTemplates = LinkedHashMap<String, Notification>()
-
     // Группа
     private const val GROUP_ID = "barkfluff"
     private const val GROUP_NAME = "BarkFluff"
@@ -99,9 +95,11 @@ object NotificationHelper {
     const val EXTRA_SENDER_NAME_FALLBACK = "extra_notification_sender_name_fallback"
     const val EXTRA_CHAT_TITLE_FALLBACK = "extra_notification_chat_title_fallback"
     const val EXTRA_CONTENT_COMPLETE = "extra_notification_content_complete"
-    internal const val EXTRA_CARD_GENERATION = "extra_notification_card_generation"
+    const val EXTRA_CARD_GENERATION = "extra_notification_card_generation"
     internal const val EXTRA_MESSAGE_GENERATION = "extra_notification_message_generation"
     const val KIND_REGULAR = "regular"
+    internal const val KIND_SUMMARY = "regular_summary"
+    private const val IMMUTABLE = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     const val KIND_PRIVATE = "private"
     const val KIND_SECRET = "secret"
     const val ACTION_MARK_AS_READ = "com.barkfluff.client.ACTION_MARK_AS_READ"
@@ -226,222 +224,200 @@ object NotificationHelper {
         )
     }
 
-    @Synchronized
     fun showRegularMessageNotification(
         context: Context,
         input: RegularNotificationInput,
         senderAvatarBitmap: Bitmap? = null,
         chatAvatarBitmap: Bitmap? = null,
     ) {
-        if (input.chatId.isBlank() || input.scopeId.isBlank() ||
-            CacheScope.from(GlobalParam(context))?.id != input.scopeId) return
+        NotificationCoordinator.post(context, input, senderAvatarBitmap, chatAvatarBitmap)
+    }
+
+    internal fun render(
+        context: Context,
+        card: NotificationCard,
+        grouped: Boolean,
+        alert: Boolean,
+        senderAvatar: Bitmap?,
+        chatAvatar: Bitmap?,
+        preview: NotificationMedia.Preview?,
+        error: Int? = null,
+    ) {
+        val scope = card.scopeId
+        if (CacheScope.from(GlobalParam(context))?.id != scope) return
+        val chat = card.chatId
+        val identity = scopedChatKey(scope, chat)
         val strings = localizedContext(context)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val tag = regularTag(input.scopeId, input.chatId)
-        val identity = scopedChatKey(input.scopeId, input.chatId)
-        val fallbackSenderKey = "${input.scopeId}:${input.chatId}:sender"
-        val shortcutId = "conversation:$identity"
-        val active = manager.activeNotifications.firstOrNull { it.tag == tag && it.id == REGULAR_NOTIFICATION_ID }
-            ?: manager.activeNotifications.firstOrNull { isLegacyRegularNotification(it, input.scopeId, input.chatId) }
-        val previous = active?.notification
-        val lockedSnapshot = LockedNotificationSnapshotStore.read(context, input.scopeId, input.chatId)
-        val previousMessages = recentMessagingHistory[identity]
-            ?: lockedSnapshot?.messages
-            ?: previous?.let(::messagingHistoryFromNotification).orEmpty()
-        val previousGeneration = recentMessagingHistoryGenerations[identity]
-            ?: lockedSnapshot?.generation
-            ?: previous?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
-        val recent = readShownKeys(context)
-        val messageId = input.messageId.coerceAtLeast(0)
-        val messageKey = notificationMessageKey(input.scopeId, input.chatId, messageId)
-        val alreadyInHistory = messageId > 0 && previousMessages.any { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) == messageId }
-        if (active == null && messageId > 0 && messageKey in recent) return
-
-        val senderName = input.senderName.ifBlank { strings.getString(R.string.notification_unknown_sender) }
-        val senderBitmap = senderAvatarBitmap ?: createPlaceholderBitmap(senderName, input.senderId)
-        val senderIcon = IconCompat.createWithBitmap(scaledBitmap(senderBitmap, 48))
-        val sender = Person.Builder().setName(senderName)
-            .setKey(input.senderId.takeIf { it > 0 }?.toString() ?: fallbackSenderKey)
-            .setIcon(senderIcon).build()
-        val displayText = formatNotificationText(strings, input)
-        val incoming = NotificationCompat.MessagingStyle.Message(
-            displayText,
-            input.timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis(),
-            sender,
-        ).apply {
-            extras.putLong(EXTRA_SERVER_MESSAGE_ID, messageId)
-            extras.putLong(EXTRA_SENDER_ID, input.senderId)
-            extras.putBoolean(EXTRA_SENDER_NAME_FALLBACK, input.senderNameIsFallback)
-            extras.putBoolean(EXTRA_CONTENT_COMPLETE, input.contentIsComplete)
+        val hide = AppLockGate.shouldHideMessageText(context)
+        val input = card.history.lastOrNull { it.operation.isEmpty() }?.input
+        val chatInfo = card.history.lastOrNull { it.operation.isEmpty() && !it.input.chatTitleIsFallback }?.input ?: input
+        val isGroup = chatInfo?.isGroupChat == true
+        val title = if (hide) "" else chatInfo?.chatTitle.orEmpty().ifBlank {
+            if (isGroup) strings.getString(R.string.notification_group_chat)
+            else input?.senderName.orEmpty().ifBlank { strings.getString(R.string.app_name) }
         }
-
-        val cutoff = maxOf(
-            previous?.extras?.getLong(EXTRA_RECEIVED_CUTOFF, 0) ?: 0,
-            previousMessages.maxOfOrNull { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) } ?: 0,
-            messageId,
-        )
-        val messages = previousMessages.toMutableList()
-        val existingIndex = if (messageId > 0) messages.indexOfFirst {
-            it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) == messageId
-        } else -1
-        val appendIncoming = existingIndex < 0 &&
-            (messageId <= 0 || (!alreadyInHistory && messageKey !in recent))
-        val cardGeneration = if (appendIncoming) maxOf(previousGeneration ?: 0L, System.currentTimeMillis()) + 1L
-            else previousGeneration ?: 1L
-        if (appendIncoming) incoming.extras.putLong(EXTRA_MESSAGE_GENERATION, cardGeneration)
-        if (existingIndex >= 0) {
-            val old = messages[existingIndex]
-            val oldPerson = old.person
-            val oldName = oldPerson?.name?.toString().orEmpty()
-            val oldNameIsFallback = old.extras.getBoolean(EXTRA_SENDER_NAME_FALLBACK) ||
-                oldName.startsWith("Unknown #")
-            val useIncomingName = oldName.isBlank() ||
-                (oldNameIsFallback && !input.senderNameIsFallback)
-            val mergedName = if (useIncomingName) senderName else oldName
-            val oldContentIsComplete = old.extras.getBoolean(EXTRA_CONTENT_COMPLETE, true)
-            val oldText = old.text?.toString().orEmpty()
-            val replaceContent = (!oldContentIsComplete && input.contentIsComplete) ||
-                (oldContentIsComplete == input.contentIsComplete && displayText.length > oldText.length)
-            val oldIcon = oldPerson?.icon
-            val enrichedPerson = Person.Builder()
-                .setName(mergedName)
-                .setKey(oldPerson?.key ?: sender.key)
-                .apply {
-                    val icon = senderAvatarBitmap?.let { IconCompat.createWithBitmap(scaledBitmap(it, 48)) } ?: oldIcon
-                    icon?.let(::setIcon)
-                }
-                .build()
-            val merged = NotificationCompat.MessagingStyle.Message(
-                if (replaceContent) displayText else oldText,
-                old.timestamp,
-                enrichedPerson,
-            ).also {
-                it.extras.putAll(old.extras)
-                it.extras.putLong(EXTRA_SERVER_MESSAGE_ID, messageId)
-                it.extras.putLong(EXTRA_SENDER_ID, input.senderId)
-                it.extras.putBoolean(EXTRA_SENDER_NAME_FALLBACK, !useIncomingName && oldNameIsFallback)
-                it.extras.putBoolean(EXTRA_CONTENT_COMPLETE, if (replaceContent) input.contentIsComplete else oldContentIsComplete)
-            }
-            messages[existingIndex] = merged
-        } else if (appendIncoming) {
-            messages += incoming
-        }
-        val normalizedMessages = messages
-            .sortedWith(compareBy<NotificationCompat.MessagingStyle.Message> { it.timestamp }
-                .thenBy { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) })
-            .takeLast(MAX_MESSAGING_HISTORY)
-        val latestIncomingIndex = normalizedMessages.indices.lastOrNull { index ->
-            normalizedMessages[index].extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) > 0
-        }
-        val savedMessages = normalizedMessages.mapIndexed { index, message ->
-            copyMessage(message, preserveSenderIcon = index == latestIncomingIndex)
-        }
-
-        val previousTitleIsFallback = previous?.extras?.getBoolean(EXTRA_CHAT_TITLE_FALLBACK, false) ?: true
-        val preservePreviousChatMetadata = previous != null && !previousTitleIsFallback && input.chatTitleIsFallback
-        val isGroupChat = if (preservePreviousChatMetadata) {
-            previous?.extras?.getBoolean(EXTRA_GROUP_CHAT, input.isGroupChat) ?: input.isGroupChat
-        } else input.isGroupChat
-        val chatTitle = if (preservePreviousChatMetadata) {
-            previous?.extras?.getString(EXTRA_CHAT_TITLE).orEmpty()
-        } else input.chatTitle.ifBlank {
-            if (input.isGroupChat) strings.getString(R.string.notification_group_chat) else senderName
-        }
-        val chatBitmap = (chatAvatarBitmap ?: senderAvatarBitmap.takeUnless { isGroupChat })
-            ?: previous?.largeIcon?.let { Bitmap.createScaledBitmap(it, 64, 64, true) }
-            ?: createPlaceholderBitmap(chatTitle, input.chatId.hashCode().toLong())
-        val chatIcon = IconCompat.createWithBitmap(scaledBitmap(chatBitmap, 64))
-        val eventTarget = MessageNotificationTarget(input.scopeId, KIND_REGULAR, input.chatId, cutoff.toString())
+        val target = MessageNotificationTarget(scope, KIND_REGULAR, chat, card.cutoff.toString(), generation = card.generation)
         val contentIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            putExtras(metadata(eventTarget, chatTitle, isGroupChat, cutoff))
-            data = actionUri(eventTarget, Intent.ACTION_VIEW)
+            putExtras(metadata(target))
+            data = actionUri(target, Intent.ACTION_VIEW)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val contentPendingIntent = PendingIntent.getActivity(
-            context, identity.hashCode(), contentIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val shortcutPerson = Person.Builder().setName(chatTitle).setKey(identity).setIcon(chatIcon).build()
-        val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
-            .setShortLabel(chatTitle.take(40)).setLongLabel(chatTitle).setIcon(chatIcon)
-            .setIntent(contentIntent).setLongLived(true).setPerson(shortcutPerson).build()
-        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
-            .onFailure { Log.w(TAG, "Unable to update conversation shortcut", it) }
-
-        val me = Person.Builder().setName(strings.getString(R.string.notification_me)).build()
-        val style = NotificationCompat.MessagingStyle(me)
-            .setGroupConversation(isGroupChat)
-        if (isGroupChat) style.setConversationTitle(chatTitle)
-        savedMessages.forEach(style::addMessage)
         val builder = NotificationCompat.Builder(strings, CHANNEL_CHAT_MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(scaledBitmap(chatBitmap, 64))
             .setColor(context.resources.getColor(R.color.primary, null))
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(previous != null)
-            .setShortcutId("conversation:$identity")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setContentTitle(chatTitle)
-            .setContentText(savedMessages.lastOrNull()?.text ?: displayText)
-            .setContentIntent(contentPendingIntent)
-            .setDeleteIntent(dismissPendingIntent(context, eventTarget, cardGeneration))
-            .setStyle(style)
-            .addExtras(metadata(eventTarget, chatTitle, isGroupChat, cutoff).apply {
-                putBoolean(EXTRA_CHAT_TITLE_FALLBACK, if (preservePreviousChatMetadata) false else input.chatTitleIsFallback)
-                putLong(EXTRA_CARD_GENERATION, cardGeneration)
-                putParcelableArrayList(EXTRA_MESSAGING_HISTORY, serializedMessagingHistory(savedMessages))
-            })
-
-        if (cutoff > 0) {
-            val replyPendingIntent = PendingIntent.getActivity(
-                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_REPLY),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
-            val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
-                .setLabel(strings.getString(R.string.notification_reply_hint)).build()
-            builder.addAction(NotificationCompat.Action.Builder(
-                0, strings.getString(R.string.notification_reply), replyPendingIntent,
-            ).addRemoteInput(remoteInput)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getActivity(
-                context, identity.hashCode(), notificationActionIntent(context, eventTarget, ACTION_MARK_AS_READ),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.addAction(0, strings.getString(R.string.notification_mark_read), readPendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setNumber(if (hide) 0 else card.incomingCount)
+            .setOnlyAlertOnce(!alert)
+            .setContentIntent(PendingIntent.getActivity(context, 0, contentIntent, IMMUTABLE))
+            .setDeleteIntent(dismissPendingIntent(context, target, card.generation))
+            .addExtras(metadata(target, title, !hide && isGroup))
+        if (grouped && !hide) builder.setGroup(groupKey(scope))
+        // setSilent synthesizes a group named "silent" on API 26+. Updating an existing
+        // standalone card needs only FLAG_ONLY_ALERT_ONCE, including the 2 -> 1 transition.
+        if (!alert && ((grouped && !hide) || context.getSystemService(NotificationManager::class.java)
+                .activeNotifications.none { it.tag == regularTag(scope, chat) })) builder.setSilent(true)
+        if (hide) {
+            builder.setContentTitle(strings.getString(R.string.app_name))
+                .setContentText(strings.getString(R.string.app_lock_notification_hidden))
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setAllowSystemGeneratedContextualActions(false)
+        } else {
+            val latest = card.history.indexOfLast { it.operation.isEmpty() }
+            val messages = card.history.mapIndexed { index, line ->
+                message(strings, line, if (index == latest) senderAvatar else null, index == latest,
+                    preview.takeIf { line === card.attachment })
+            }
+            val style = NotificationCompat.MessagingStyle(
+                Person.Builder().setName(strings.getString(R.string.notification_me)).build()
+            ).setGroupConversation(isGroup)
+            if (isGroup) style.setConversationTitle(title)
+            messages.forEach(style::addMessage)
+            builder.setContentTitle(title)
+                .setContentText(messages.lastOrNull()?.text ?: strings.getString(R.string.notification_remaining, card.incomingCount))
+                .addExtras(Bundle().apply {
+                    putBoolean(EXTRA_CHAT_TITLE_FALLBACK, chatInfo?.chatTitleIsFallback != false)
+                    putParcelableArrayList(EXTRA_MESSAGING_HISTORY, serializedMessagingHistory(messages))
+                })
+            if (messages.isNotEmpty() && (input != null || card.incomingCount == 0)) builder.setStyle(style)
+            if (input == null && card.incomingCount > 0) {
+                builder.setContentText(strings.getString(R.string.notification_remaining, card.incomingCount))
+            }
+            if (error != null) builder.setSubText(strings.getString(error))
+            if (card.cutoff > 0) {
+                val reply = PendingIntent.getActivity(context, 0, notificationActionIntent(context, target, ACTION_REPLY),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                val remote = RemoteInput.Builder(REPLY_INPUT_KEY)
+                    .setLabel(strings.getString(R.string.notification_reply_hint)).build()
+                builder.addAction(NotificationCompat.Action.Builder(0, strings.getString(R.string.notification_reply), reply)
+                    .addRemoteInput(remote).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
+                val read = PendingIntent.getActivity(context, 0, notificationActionIntent(context, target, ACTION_MARK_AS_READ), IMMUTABLE)
+                builder.addAction(0, strings.getString(R.string.notification_mark_read), read)
+            }
+            val icon = scaledBitmap(chatAvatar ?: senderAvatar?.takeUnless { isGroup }
+                ?: createPlaceholderBitmap(title, chat.hashCode().toLong()), 64)
+            builder.setLargeIcon(icon)
+            if (input != null) {
+                val shortcutId = "conversation:$identity"
+                builder.setShortcutId(shortcutId)
+                val chatIcon = IconCompat.createWithBitmap(icon)
+                val person = Person.Builder().setName(title).setKey(identity).setIcon(chatIcon).build()
+                val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
+                    .setShortLabel(title.take(40)).setLongLabel(title).setIcon(chatIcon)
+                    .setIntent(contentIntent).setLongLived(true).setPerson(person).build()
+                runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+                    .onFailure { Log.w(TAG, "Unable to update conversation shortcut", it) }
+            }
         }
+        if (CacheScope.from(GlobalParam(context))?.id != scope || (!hide && AppLockGate.shouldHideMessageText(context))) return
+        NotificationManagerCompat.from(context).notify(regularTag(scope, chat), REGULAR_NOTIFICATION_ID, builder.build())
+        activeNotificationChats.add(identity)
+    }
 
-        try {
-            if (active != null && isLegacyRegularNotification(active, input.scopeId, input.chatId)) {
-                manager.cancel(active.tag, active.id)
-            }
-            val notification = builder.build()
-            rememberMessagingHistory(identity, savedMessages)
-            recentMessagingHistoryGenerations[identity] = cardGeneration
-            rememberRegularNotificationTemplate(identity, notification)
-            val postedNotification = if (AppLockGate.shouldHideMessageText(context)) {
-                saveLockedSnapshot(context, input.scopeId, input.chatId, cardGeneration, savedMessages)
-                redactMessageNotification(context, notification)
+    private fun message(
+        strings: Context,
+        line: NotificationLine,
+        avatar: Bitmap?,
+        latest: Boolean,
+        preview: NotificationMedia.Preview?,
+    ): NotificationCompat.MessagingStyle.Message {
+        val input = line.input
+        val reply = line.operation.isNotBlank()
+        val name = input.senderName.ifBlank { strings.getString(R.string.notification_unknown_sender) }
+        val senderKey = input.senderId.takeIf { it > 0 }?.toString() ?: "${input.scopeId}:${input.chatId}:sender"
+        val sender = if (reply) null else Person.Builder().setName(name)
+            .setKey(senderKey)
+            .apply {
+                if (latest) setIcon(IconCompat.createWithBitmap(
+                    scaledBitmap(avatar ?: createPlaceholderBitmap(name, input.senderId), 48)))
+            }.build()
+        val duration = (preview?.durationMillis ?: 0) / 1000
+        val body = if (reply) "${input.text} · ${replyStatusText(strings, line.status)}"
+            else formatNotificationText(strings, input) +
+                if (duration > 0) String.format(Locale.ROOT, " · %d:%02d", duration / 60, duration % 60) else ""
+        return NotificationCompat.MessagingStyle.Message(body, input.timestampMillis, sender).apply {
+            extras.putLong(EXTRA_MESSAGE_GENERATION, line.generation)
+            if (reply) {
+                extras.putString(EXTRA_OPERATION_ID, line.operation)
+                extras.putString(EXTRA_REPLY_BODY, input.text)
+                extras.putString(EXTRA_REPLY_STATUS, line.status)
             } else {
-                LockedNotificationSnapshotStore.remove(context, input.scopeId, input.chatId)
-                notification
+                extras.putLong(EXTRA_SERVER_MESSAGE_ID, input.messageId)
+                extras.putLong(EXTRA_SENDER_ID, input.senderId)
+                extras.putBoolean(EXTRA_SENDER_NAME_FALLBACK, input.senderNameIsFallback)
+                extras.putBoolean(EXTRA_CONTENT_COMPLETE, input.contentIsComplete)
+                if (preview?.uri != null && preview.mimeType != null) setData(preview.mimeType, preview.uri)
             }
-            NotificationManagerCompat.from(context).notify(tag, REGULAR_NOTIFICATION_ID, postedNotification)
-            activeNotificationChats.add(identity)
-            if (messageId > 0 && !alreadyInHistory) {
-                recent.add(messageKey)
-                while (recent.size > DEDUP_MAX_SIZE) recent.remove(recent.first())
-                context.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE).edit()
-                    .putStringSet("shown", recent).apply()
-            }
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No notification permission", e)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to show notification", e)
         }
     }
 
+    private fun groupKey(scope: String) = "regular-group:$scope"
+
+    internal fun summary(context: Context, scope: String, group: NotificationGroup) {
+        val tag = groupKey(scope)
+        if (!group.grouped || AppLockGate.shouldHideMessageText(context) || CacheScope.from(GlobalParam(context))?.id != scope) {
+            context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
+            return
+        }
+        val target = MessageNotificationTarget(scope, KIND_SUMMARY, "summary", group.generation.toString(),
+            generation = group.generation)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = "com.barkfluff.client.OPEN_NOTIFICATION_SUMMARY"
+            data = actionUri(target, requireNotNull(action))
+            putExtra(EXTRA_SCOPE_ID, scope)
+            putExtra(EXTRA_CARD_GENERATION, group.generation)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val strings = localizedContext(context)
+        val notification = NotificationCompat.Builder(strings, CHANNEL_CHAT_MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(strings.getString(R.string.app_name))
+            .setContentText(strings.getString(R.string.notification_summary, group.count, group.chats))
+            .setNumber(group.count)
+            .setGroup(tag).setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true).setSilent(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, intent, IMMUTABLE))
+            .setDeleteIntent(dismissPendingIntent(context, target, group.generation))
+            .addExtras(metadata(target)).build()
+        NotificationManagerCompat.from(context).notify(tag, 0, notification)
+    }
+
+    internal fun cancelRegular(context: Context, scope: String, chat: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(regularTag(scope, chat), REGULAR_NOTIFICATION_ID)
+        activeNotificationChats.remove(scopedChatKey(scope, chat))
+    }
+
+    internal fun removeShortcuts(context: Context, scope: String, chats: Collection<String>) {
+        val ids = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }
+            .filter { it.startsWith("conversation:$scope|") } + chats.map { "conversation:$scope|$it" }
+        if (ids.isNotEmpty()) {
+            ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+            ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+        }
+    }
 
     fun showEncryptedMessageNotification(
         context: Context,
@@ -548,7 +524,7 @@ object NotificationHelper {
         NotificationManagerCompat.from(context).cancel(PENDING_ACTION_NOTIFICATION_TAG, pendingId.hashCode())
     }
 
-    private fun actionUri(target: MessageNotificationTarget, action: String, generation: Long? = null) = Uri.Builder()
+    private fun actionUri(target: MessageNotificationTarget, action: String, generation: Long? = target.generation.takeIf { it > 0 }) = Uri.Builder()
         .scheme("barkfluff").authority("message-notification")
         .appendPath(target.scopeId).appendPath(target.kind).appendPath(target.threadId)
         .appendPath(target.eventId).appendPath(action).apply {
@@ -575,6 +551,7 @@ object NotificationHelper {
         receivedCutoff: Long = target.eventId.toLongOrNull() ?: 0,
     ) = Bundle().apply {
         putString(EXTRA_SCOPE_ID, target.scopeId)
+        if (target.generation > 0) putLong(EXTRA_CARD_GENERATION, target.generation)
         putString(EXTRA_KIND, target.kind)
         putString(EXTRA_CHAT_ID, target.chatId)
         putString(EXTRA_THREAD_ID, target.threadId)
@@ -589,16 +566,20 @@ object NotificationHelper {
         val scopeId = intent.getStringExtra(EXTRA_SCOPE_ID)?.takeIf(String::isNotBlank) ?: return null
         if (CacheScope.from(GlobalParam(context))?.id != scopeId) return null
         val kind = intent.getStringExtra(EXTRA_KIND) ?: return null
-        if (kind !in setOf(KIND_REGULAR, KIND_PRIVATE, KIND_SECRET)) return null
+        if (kind !in setOf(KIND_REGULAR, KIND_PRIVATE, KIND_SECRET, KIND_SUMMARY)) return null
         val chatId = intent.getStringExtra(EXTRA_CHAT_ID)?.takeIf(String::isNotBlank) ?: return null
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID)?.takeIf(String::isNotBlank) ?: return null
         val threadId = intent.getStringExtra(EXTRA_THREAD_ID)?.takeIf(String::isNotBlank) ?: return null
-        val target = MessageNotificationTarget(scopeId, kind, chatId, eventId, threadId)
         val action = intent.action ?: return null
-        val generation = if (action == ACTION_DISMISSED) {
-            intent.getLongExtra(EXTRA_CARD_GENERATION, 0).takeIf { it > 0 } ?: return null
-        } else null
-        if (intent.data != actionUri(target, action, generation)) return null
+        val generation = intent.getLongExtra(EXTRA_CARD_GENERATION, 0)
+        if (generation < 0 || (action == ACTION_DISMISSED && generation == 0L)) return null
+        if (kind == KIND_SUMMARY && (action != ACTION_DISMISSED || eventId != generation.toString())) return null
+        if (kind == KIND_REGULAR) {
+            val cutoff = eventId.toLongOrNull() ?: return null
+            if (threadId != chatId || intent.getLongExtra(EXTRA_RECEIVED_CUTOFF, cutoff) != cutoff) return null
+        }
+        val target = MessageNotificationTarget(scopeId, kind, chatId, eventId, threadId, generation)
+        if (intent.data != actionUri(target, action)) return null
         return target
     }
 
@@ -627,260 +608,32 @@ object NotificationHelper {
         }
     }
 
-    @Synchronized
     internal fun addNotificationReply(
-        context: Context,
-        target: MessageNotificationTarget,
-        operationId: String,
-        body: String,
-        status: String,
-        onlyIfPresent: Boolean = false,
-    ) {
-        if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
-        val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
-        val identity = scopedChatKey(target.scopeId, target.chatId)
-        val messages = (recentMessagingHistory[identity]
-            ?: LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)?.messages
-            ?: messagingHistoryFromNotification(active.notification))
-            .map(::copyMessage).toMutableList()
-        val existing = messages.indexOfFirst { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
-        if (onlyIfPresent && (existing < 0 || messages[existing].extras.getString(EXTRA_REPLY_STATUS) == status)) return
-        val source = if (existing >= 0) messages.removeAt(existing) else null
-        val replyBody = source?.extras?.getString(EXTRA_REPLY_BODY) ?: body
-        val timestamp = source?.timestamp ?: System.currentTimeMillis()
-        val generation = recentMessagingHistoryGenerations[identity]
-            ?: active.notification.extras.getLong(EXTRA_CARD_GENERATION, 1L).coerceAtLeast(1L)
-        val reply = NotificationCompat.MessagingStyle.Message(
-            "$replyBody · ${replyStatusText(context, status)}", timestamp, null as Person?,
-        ).apply {
-            extras.putString(EXTRA_OPERATION_ID, operationId)
-            extras.putString(EXTRA_REPLY_BODY, replyBody)
-            extras.putString(EXTRA_REPLY_STATUS, status)
-            extras.putLong(EXTRA_MESSAGE_GENERATION, generation)
-        }
-        messages += reply
-        messages.sortWith(compareBy<NotificationCompat.MessagingStyle.Message> { it.timestamp }
-            .thenBy { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) })
-        recentMessagingHistoryGenerations[identity] = generation
-        repostRegularWithMessages(context, active, messages.takeLast(MAX_MESSAGING_HISTORY))
-    }
+        context: Context, target: MessageNotificationTarget, operationId: String, body: String,
+        status: String, onlyIfPresent: Boolean = false,
+    ) = updateNotificationReplyStatus(context, target.scopeId, target.chatId, operationId, body, status, onlyIfPresent)
 
-    @Synchronized
-    internal fun removeNotificationReply(
-        context: Context,
-        scopeId: String,
-        chatId: String,
-        operationId: String,
-    ) {
-        if (CacheScope.from(GlobalParam(context))?.id != scopeId) return
-        val identity = scopedChatKey(scopeId, chatId)
-        val active = findRegularNotification(context, scopeId, chatId)
-        val messages = recentMessagingHistory[identity]
-            ?: LockedNotificationSnapshotStore.read(context, scopeId, chatId)?.messages
-            ?: active?.let { messagingHistoryFromNotification(it.notification) }
-            ?: return
-        val remaining = messages.filterNot { it.extras.getString(EXTRA_OPERATION_ID) == operationId }
-        if (remaining.size == messages.size) return
-        if (remaining.isEmpty()) {
-            recentMessagingHistory.remove(identity)
-            recentMessagingHistoryGenerations.remove(identity)
-            recentRegularNotificationTemplates.remove(identity)
-            activeNotificationChats.remove(identity)
-            active?.let { context.getSystemService(NotificationManager::class.java).cancel(it.tag, it.id) }
-        } else {
-            rememberMessagingHistory(identity, remaining)
-            active?.let { repostRegularWithMessages(context, it, remaining) }
-        }
-    }
+    internal fun removeNotificationReply(context: Context, scopeId: String, chatId: String, operationId: String) =
+        NotificationCoordinator.reply(context, scopeId, chatId, operationId, "", null, true)
 
-    @Synchronized
     internal fun updateNotificationReplyStatus(
-        context: Context,
-        scopeId: String,
-        chatId: String,
-        operationId: String,
-        body: String,
-        status: String,
-        onlyIfPresent: Boolean = false,
-    ) {
-        val target = MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, "0")
-        addNotificationReply(context, target, operationId, body, status, onlyIfPresent)
-    }
+        context: Context, scopeId: String, chatId: String, operationId: String, body: String,
+        status: String, onlyIfPresent: Boolean = false,
+    ) = NotificationCoordinator.reply(context, scopeId, chatId, operationId, body, status, onlyIfPresent)
 
-    @Synchronized
     internal fun dismissReadMessages(
         context: Context,
         target: MessageNotificationTarget,
         exactMessageIds: Set<Long>? = null,
     ) {
-        if (CacheScope.from(GlobalParam(context))?.id != target.scopeId || target.kind != KIND_REGULAR) return
-        val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
-        val identity = scopedChatKey(target.scopeId, target.chatId)
-        val messages = recentMessagingHistory[identity]
-            ?: LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)?.messages
-            ?: messagingHistoryFromNotification(active.notification)
-        val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: 0L
-        if (exactMessageIds == null && cutoff <= 0) return
-        val remaining = messages.filter { message ->
-            val id = message.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0)
-            id <= 0 || if (exactMessageIds != null) id !in exactMessageIds else id > cutoff
-        }
-        if (remaining.size == messages.size) return
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (remaining.isEmpty()) {
-            manager.cancel(active.tag, active.id)
-            recentMessagingHistory.remove(identity)
-            recentMessagingHistoryGenerations.remove(identity)
-            recentRegularNotificationTemplates.remove(identity)
-            activeNotificationChats.remove(identity)
-            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
-        } else {
-            repostRegularWithMessages(context, active, remaining)
-        }
+        if (target.kind != KIND_REGULAR) return
+        if (exactMessageIds != null) NotificationCoordinator.read(context, target.scopeId, target.chatId, exactMessageIds)
+        else NotificationCoordinator.readThrough(context, target)
     }
 
-    @Synchronized
     internal fun dismissRegularNotificationHistory(
-        context: Context,
-        target: MessageNotificationTarget,
-        dismissedGeneration: Long,
-    ) {
-        if (CacheScope.from(GlobalParam(context))?.id != target.scopeId || target.kind != KIND_REGULAR) return
-        val cutoff = target.eventId.toLongOrNull()?.takeIf { it > 0 } ?: return
-        val identity = scopedChatKey(target.scopeId, target.chatId)
-        val active = findRegularNotification(context, target.scopeId, target.chatId)
-        val snapshot = LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)
-        val currentGeneration = recentMessagingHistoryGenerations[identity]
-            ?: snapshot?.generation
-            ?: active?.notification?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
-            ?: return
-        val activeGeneration = active?.notification?.extras?.getLong(EXTRA_CARD_GENERATION)?.takeIf { it > 0 }
-        if (activeGeneration != null && activeGeneration > currentGeneration) return
-        val messages = recentMessagingHistory[identity]
-            ?: snapshot?.messages
-            ?: active?.let { messagingHistoryFromNotification(it.notification) }
-            ?: return
-        val remaining = messages.filter { message ->
-            val messageGeneration = message.extras.getLong(EXTRA_MESSAGE_GENERATION, 0)
-            val messageId = message.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0)
-            messageGeneration > dismissedGeneration || messageId > cutoff
-        }
-        if (remaining.size == messages.size) return
-        if (remaining.isEmpty()) {
-            recentMessagingHistory.remove(identity)
-            recentMessagingHistoryGenerations.remove(identity)
-            recentRegularNotificationTemplates.remove(identity)
-            activeNotificationChats.remove(identity)
-            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            active?.let { manager.cancel(it.tag, it.id) }
-            manager.cancel(regularTag(target.scopeId, target.chatId), REGULAR_NOTIFICATION_ID)
-            return
-        }
-        rememberMessagingHistory(identity, remaining)
-        saveLockedSnapshot(context, target.scopeId, target.chatId, currentGeneration, remaining)
-        val template = recentRegularNotificationTemplates[identity]
-        if (template != null) {
-            repostRegularWithMessages(context, template, regularTag(target.scopeId, target.chatId), REGULAR_NOTIFICATION_ID, remaining)
-        } else if (active != null && active.notification.extras.getLong(EXTRA_CARD_GENERATION, 0) <= currentGeneration) {
-            repostRegularWithMessages(context, active, remaining)
-        }
-    }
-
-    private fun repostRegularWithMessages(
-        context: Context,
-        active: android.service.notification.StatusBarNotification,
-        messages: List<NotificationCompat.MessagingStyle.Message>,
-    ) = repostRegularWithMessages(context, active.notification, active.tag, active.id, messages,
-        isLegacyRegularNotification(active, active.notification.extras.getString(EXTRA_SCOPE_ID).orEmpty(),
-            active.notification.extras.getString(EXTRA_CHAT_ID).orEmpty()))
-
-    private fun repostRegularWithMessages(
-        context: Context,
-        template: Notification,
-        tag: String,
-        id: Int,
-        messages: List<NotificationCompat.MessagingStyle.Message>,
-        legacy: Boolean = false,
-    ) {
-        val extras = template.extras
-        val scopeId = extras.getString(EXTRA_SCOPE_ID) ?: return
-        val chatId = extras.getString(EXTRA_CHAT_ID) ?: return
-        if (CacheScope.from(GlobalParam(context))?.id != scopeId) return
-        val chatTitle = extras.getString(EXTRA_CHAT_TITLE).orEmpty()
-        val sortedMessages = messages.sortedWith(compareBy<NotificationCompat.MessagingStyle.Message> { it.timestamp }
-            .thenBy { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) })
-        val latestIncomingIndex = sortedMessages.indices.lastOrNull { index ->
-            sortedMessages[index].extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) > 0
-        }
-        val style = NotificationCompat.MessagingStyle(
-            Person.Builder().setName(localizedContext(context).getString(R.string.notification_me)).build(),
-        ).setGroupConversation(extras.getBoolean(EXTRA_GROUP_CHAT))
-        if (extras.getBoolean(EXTRA_GROUP_CHAT)) style.setConversationTitle(chatTitle)
-        sortedMessages.forEachIndexed { index, message ->
-            style.addMessage(copyMessage(message, preserveSenderIcon = index == latestIncomingIndex))
-        }
-        val notificationTag = regularTag(scopeId, chatId)
-        val generation = recentMessagingHistoryGenerations[scopedChatKey(scopeId, chatId)]
-            ?: extras.getLong(EXTRA_CARD_GENERATION, 1L).coerceAtLeast(1L)
-        val cutoff = maxOf(
-            extras.getLong(EXTRA_RECEIVED_CUTOFF, 0),
-            sortedMessages.maxOfOrNull { it.extras.getLong(EXTRA_SERVER_MESSAGE_ID, 0) } ?: 0,
-        )
-        val target = MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, cutoff.toString())
-        val notificationBuilder = NotificationCompat.Builder(context, template)
-            .setStyle(style)
-            .setOnlyAlertOnce(true)
-            .setContentText(sortedMessages.lastOrNull()?.text?.toString().orEmpty())
-            .setLargeIcon(template.largeIcon?.let { scaledBitmap(it, 64) })
-            .setDeleteIntent(dismissPendingIntent(context, target, generation))
-            .clearActions()
-            .addExtras(Bundle().apply {
-                putString(EXTRA_EVENT_ID, cutoff.toString())
-                putLong(EXTRA_MESSAGE_ID, cutoff)
-                putLong(EXTRA_RECEIVED_CUTOFF, cutoff)
-                putLong(EXTRA_CARD_GENERATION, generation)
-                putParcelableArrayList(EXTRA_MESSAGING_HISTORY, serializedMessagingHistory(sortedMessages))
-            })
-        if (cutoff > 0) {
-            val identity = scopedChatKey(scopeId, chatId)
-            val replyPendingIntent = PendingIntent.getActivity(
-                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_REPLY),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
-            val remoteInput = RemoteInput.Builder(REPLY_INPUT_KEY)
-                .setLabel(localizedContext(context).getString(R.string.notification_reply_hint)).build()
-            notificationBuilder.addAction(NotificationCompat.Action.Builder(
-                0, localizedContext(context).getString(R.string.notification_reply), replyPendingIntent,
-            ).addRemoteInput(remoteInput)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build())
-            val readPendingIntent = PendingIntent.getActivity(
-                context, identity.hashCode(), notificationActionIntent(context, target, ACTION_MARK_AS_READ),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            notificationBuilder.addAction(0, localizedContext(context).getString(R.string.notification_mark_read), readPendingIntent)
-        }
-        val notification = notificationBuilder.build()
-        rememberMessagingHistory(scopedChatKey(scopeId, chatId), sortedMessages)
-        recentMessagingHistoryGenerations[scopedChatKey(scopeId, chatId)] = generation
-        rememberRegularNotificationTemplate(scopedChatKey(scopeId, chatId), notification)
-        val postedNotification = if (AppLockGate.shouldHideMessageText(context)) {
-            saveLockedSnapshot(context, scopeId, chatId, generation, sortedMessages)
-            redactMessageNotification(context, notification, onlyAlertOnce = true)
-        } else {
-            LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
-            notification
-        }
-        NotificationManagerCompat.from(context).notify(notificationTag, REGULAR_NOTIFICATION_ID, postedNotification)
-        if (legacy) context.getSystemService(NotificationManager::class.java).cancel(tag, id)
-        activeNotificationChats.add(scopedChatKey(scopeId, chatId))
-    }
-
-    private fun findRegularNotification(context: Context, scopeId: String, chatId: String) =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull {
-            (it.tag == regularTag(scopeId, chatId) && it.id == REGULAR_NOTIFICATION_ID) ||
-                isLegacyRegularNotification(it, scopeId, chatId)
-        }
+        context: Context, target: MessageNotificationTarget, dismissedGeneration: Long,
+    ) = NotificationCoordinator.dismiss(context, target.copy(generation = dismissedGeneration))
 
     internal fun messagingHistoryFromNotification(
         notification: Notification,
@@ -893,31 +646,12 @@ object NotificationHelper {
                     stored.getCharSequence("text"), stored.getLong("timestamp"), person,
                 ).also { message ->
                     message.extras.putAll(stored.getBundle("message_extras") ?: Bundle())
+                    stored.getString("uri")?.let { message.setData(stored.getString("mime"), Uri.parse(it)) }
                 }
             }
         }
         return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
             ?.messages.orEmpty()
-    }
-
-    private fun rememberMessagingHistory(
-        identity: String,
-        messages: List<NotificationCompat.MessagingStyle.Message>,
-    ) {
-        recentMessagingHistory[identity] = messages.takeLast(MAX_MESSAGING_HISTORY)
-        while (recentMessagingHistory.size > MAX_CACHED_MESSAGING_HISTORIES) {
-            val evictedIdentity = recentMessagingHistory.keys.first()
-            recentMessagingHistory.remove(evictedIdentity)
-            recentMessagingHistoryGenerations.remove(evictedIdentity)
-            recentRegularNotificationTemplates.remove(evictedIdentity)
-        }
-    }
-
-    private fun rememberRegularNotificationTemplate(identity: String, notification: Notification) {
-        recentRegularNotificationTemplates[identity] = notification
-        while (recentRegularNotificationTemplates.size > MAX_CACHED_MESSAGING_HISTORIES) {
-            recentRegularNotificationTemplates.remove(recentRegularNotificationTemplates.keys.first())
-        }
     }
 
     internal fun serializedMessagingHistory(
@@ -928,6 +662,10 @@ object NotificationHelper {
             putLong("timestamp", message.timestamp)
             message.person?.let { putBundle("person", it.toBundle()) }
             putBundle("message_extras", Bundle(message.extras))
+            message.dataUri?.let {
+                putString("uri", it.toString())
+                putString("mime", message.dataMimeType)
+            }
         }
     })
 
@@ -937,38 +675,11 @@ object NotificationHelper {
         else -> localizedContext(context).getString(R.string.notification_reply_queued)
     }
 
-    private fun copyMessage(source: NotificationCompat.MessagingStyle.Message) =
-        copyMessage(source, preserveSenderIcon = true)
+    internal fun showReadError(context: Context, target: MessageNotificationTarget) =
+        NotificationCoordinator.error(context, target, R.string.notification_mark_read_failed)
 
-    @Synchronized
-    internal fun showReadError(context: Context, target: MessageNotificationTarget) {
-        showNotificationActionError(context, target, R.string.notification_mark_read_failed)
-    }
-
-    @Synchronized
-    internal fun showReplyError(context: Context, target: MessageNotificationTarget) {
-        showNotificationActionError(context, target, R.string.notification_reply_failed)
-    }
-
-    private fun showNotificationActionError(context: Context, target: MessageNotificationTarget, message: Int) {
-        if (CacheScope.from(GlobalParam(context))?.id != target.scopeId) return
-        val active = findRegularNotification(context, target.scopeId, target.chatId) ?: return
-        val notification = NotificationCompat.Builder(context, active.notification)
-            .setSubText(localizedContext(context).getString(message))
-            .setOnlyAlertOnce(true).build()
-        val redacted = if (AppLockGate.shouldHideMessageText(context)) {
-            val identity = scopedChatKey(target.scopeId, target.chatId)
-            val snapshot = LockedNotificationSnapshotStore.read(context, target.scopeId, target.chatId)
-            val messages = recentMessagingHistory[identity] ?: snapshot?.messages
-                ?: messagingHistoryFromNotification(active.notification)
-            val generation = active.notification.extras.getLong(EXTRA_CARD_GENERATION, 0L)
-                .takeIf { it > 0L } ?: snapshot?.generation
-                ?: recentMessagingHistoryGenerations[identity]
-            if (generation != null) saveLockedSnapshot(context, target.scopeId, target.chatId, generation, messages)
-            redactMessageNotification(context, notification, onlyAlertOnce = true)
-        } else notification
-        NotificationManagerCompat.from(context).notify(active.tag, active.id, redacted)
-    }
+    internal fun showReplyError(context: Context, target: MessageNotificationTarget) =
+        NotificationCoordinator.error(context, target, R.string.notification_reply_failed)
 
     internal fun hideEncryptedNotification(context: Context, target: MessageNotificationTarget) {
         if (target.kind != KIND_PRIVATE && target.kind != KIND_SECRET) return
@@ -1334,132 +1045,42 @@ object NotificationHelper {
         }.forEach { manager.cancel(it.tag, it.id) }
     }
 
-    @Synchronized
     fun dismissForChat(
         context: Context,
         chatId: String,
         messageId: Long = 0,
         exactMessageIds: Set<Long>? = null,
     ) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val scopeId = CacheScope.from(GlobalParam(context))?.id
-        if (scopeId == null) return
-        val identity = scopedChatKey(scopeId, chatId)
-        if (exactMessageIds != null) {
-            dismissReadMessages(context, MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, messageId.toString()), exactMessageIds)
-        } else if (messageId <= 0) {
-            manager.cancel(regularTag(scopeId, chatId), REGULAR_NOTIFICATION_ID)
-            manager.activeNotifications.filter { isLegacyRegularNotification(it, scopeId, chatId) }
-                .forEach { manager.cancel(it.tag, it.id) }
-            manager.activeNotifications.filter { active ->
-                val extras = active.notification.extras
-                extras.getString(EXTRA_SCOPE_ID) == scopeId &&
-                    extras.getString(EXTRA_CHAT_ID) == chatId &&
-                    extras.getString(EXTRA_KIND) in setOf(KIND_PRIVATE, KIND_SECRET)
-            }.forEach { manager.cancel(it.tag, it.id) }
-            recentMessagingHistory.remove(identity)
-            recentMessagingHistoryGenerations.remove(identity)
-            recentRegularNotificationTemplates.remove(identity)
-            activeNotificationChats.remove(identity)
-        } else {
-            dismissReadMessages(context, MessageNotificationTarget(scopeId, KIND_REGULAR, chatId, messageId.toString()))
+        val scopeId = CacheScope.from(GlobalParam(context))?.id ?: return
+        if (exactMessageIds != null || messageId > 0) {
+            dismissReadMessages(context, MessageNotificationTarget(scopeId, KIND_REGULAR, chatId,
+                messageId.toString()), exactMessageIds)
+            return
         }
-        Log.d(TAG, "Notification dismissed for chatId=$chatId")
+        NotificationCoordinator.dismissChat(context, scopeId, chatId)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { active ->
+            val extras = active.notification.extras
+            extras.getString(EXTRA_SCOPE_ID) == scopeId && extras.getString(EXTRA_CHAT_ID) == chatId &&
+                extras.getString(EXTRA_KIND) in setOf(KIND_PRIVATE, KIND_SECRET)
+        }.forEach { manager.cancel(it.tag, it.id) }
     }
 
-    @Synchronized
     fun dismissAllForScope(context: Context, scopeId: String) {
         if (scopeId.isBlank()) return
+        NotificationCoordinator.clear(context, scopeId)
         val manager = context.getSystemService(NotificationManager::class.java)
         val prefixes = listOf("regular:$scopeId:", "encrypted:$scopeId:", "invite:$scopeId:", "call:$scopeId:")
         manager.activeNotifications.filter { active ->
             active.notification.extras.getString(EXTRA_SCOPE_ID) == scopeId ||
                 prefixes.any { active.tag?.startsWith(it) == true }
         }.forEach { manager.cancel(it.tag, it.id) }
-        recentMessagingHistory.keys.removeAll { it.startsWith("$scopeId|") }
-        recentMessagingHistoryGenerations.keys.removeAll { it.startsWith("$scopeId|") }
-        recentRegularNotificationTemplates.keys.removeAll { it.startsWith("$scopeId|") }
         LockedNotificationSnapshotStore.removeScope(context, scopeId)
         activeNotificationChats.removeAll { it.startsWith("$scopeId|") }
-        val shortcutIds = ShortcutManagerCompat.getDynamicShortcuts(context)
-            .map { it.id }
-            .filter { it.startsWith("conversation:$scopeId|") }
-        if (shortcutIds.isNotEmpty()) {
-            ShortcutManagerCompat.removeDynamicShortcuts(context, shortcutIds)
-            ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcutIds)
-        }
     }
 
-    @Synchronized
-    fun onAppLockStateChanged(context: Context, locked: Boolean) {
-        val scopeId = CacheScope.from(GlobalParam(context))?.id
-        val shouldRedact = locked && AppLockGate.shouldHideMessageText(context) && scopeId != null
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val activeRegular = manager.activeNotifications.filter { active ->
-            active.notification.extras.getString(EXTRA_SCOPE_ID) == scopeId &&
-                active.notification.extras.getString(EXTRA_KIND) == KIND_REGULAR &&
-                active.notification.extras.getString(EXTRA_CHAT_ID).isNullOrBlank().not()
-        }
-
-        if (shouldRedact) {
-            activeRegular.forEach { active ->
-                val extras = active.notification.extras
-                val chatId = extras.getString(EXTRA_CHAT_ID) ?: return@forEach
-                val generation = extras.getLong(EXTRA_CARD_GENERATION, 0L).takeIf { it > 0L }
-                    ?: recentMessagingHistoryGenerations[scopedChatKey(scopeId!!, chatId)]
-                    ?: return@forEach
-                val identity = scopedChatKey(scopeId!!, chatId)
-                val messages = recentMessagingHistory[identity]
-                    ?: LockedNotificationSnapshotStore.read(context, scopeId, chatId)?.messages
-                    ?: messagingHistoryFromNotification(active.notification)
-                saveLockedSnapshot(context, scopeId, chatId, generation, messages)
-                rememberMessagingHistory(identity, messages)
-                recentMessagingHistoryGenerations[identity] = generation
-                val redacted = redactMessageNotification(context, active.notification, onlyAlertOnce = true)
-                NotificationManagerCompat.from(context).notify(active.tag, active.id, redacted)
-            }
-            return
-        }
-
-        if (scopeId == null || locked) return
-        val activeChatIds = activeRegular.mapNotNullTo(linkedSetOf()) {
-            it.notification.extras.getString(EXTRA_CHAT_ID)
-        }
-        LockedNotificationSnapshotStore.removeOrphans(context, scopeId, activeChatIds)
-        activeRegular.forEach { active ->
-            val extras = active.notification.extras
-            val chatId = extras.getString(EXTRA_CHAT_ID) ?: return@forEach
-            val snapshot = LockedNotificationSnapshotStore.read(context, scopeId, chatId) ?: return@forEach
-            if (extras.getLong(EXTRA_CARD_GENERATION, 0L) != snapshot.generation) {
-                LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
-                return@forEach
-            }
-            val identity = scopedChatKey(scopeId, chatId)
-            rememberMessagingHistory(identity, snapshot.messages)
-            recentMessagingHistoryGenerations[identity] = snapshot.generation
-            repostRegularWithMessages(context, active.notification, active.tag, active.id, snapshot.messages)
-            LockedNotificationSnapshotStore.remove(context, scopeId, chatId)
-        }
-    }
-
-    @Synchronized
-    internal fun onNotificationOpened(context: Context, target: MessageNotificationTarget) {
-        if (target.kind == KIND_REGULAR) {
-            LockedNotificationSnapshotStore.remove(context, target.scopeId, target.chatId)
-        }
-    }
-
-    private fun saveLockedSnapshot(
-        context: Context,
-        scopeId: String,
-        chatId: String,
-        generation: Long,
-        messages: List<NotificationCompat.MessagingStyle.Message>,
-    ) {
-        if (messages.isNotEmpty()) {
-            LockedNotificationSnapshotStore.save(context, scopeId, chatId, generation, messages)
-        }
-    }
+    fun onAppLockStateChanged(context: Context, locked: Boolean) =
+        NotificationCoordinator.lockChanged(context, locked)
 
     internal fun redactMessageNotification(
         context: Context,
@@ -1467,51 +1088,23 @@ object NotificationHelper {
         onlyAlertOnce: Boolean = source.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
     ): Notification {
         val genericText = localizedContext(context).getString(R.string.app_lock_notification_hidden)
-        val sourceExtras = source.extras
-        val redacted = NotificationCompat.Builder(context, source)
-            .setContentTitle(sourceExtras.getCharSequence(Notification.EXTRA_TITLE))
+        fun generic(channel: String?) = NotificationCompat.Builder(context, channel ?: CHANNEL_CHAT_MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText(genericText)
-            .setSubText(null)
-            .setContentInfo(null)
-            .setTicker(null)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(genericText))
             .setOnlyAlertOnce(onlyAlertOnce)
-            .clearActions()
-            .build()
-        redacted.tickerText = null
-        redacted.publicVersion = source.publicVersion?.let { publicVersion ->
-            NotificationCompat.Builder(context, publicVersion)
-                .setContentTitle(publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE))
-                .setContentText(genericText)
-                .setSubText(null)
-                .setContentInfo(null)
-                .setTicker(null)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(genericText))
-                .clearActions()
-                .build()
-                .also(::clearMessageTextExtras)
-        }
-        clearMessageTextExtras(redacted)
-        sourceExtras.getString(EXTRA_CHAT_TITLE)?.let { redacted.extras.putString(EXTRA_CHAT_TITLE, it) }
-        redacted.extras.putBoolean(EXTRA_GROUP_CHAT, sourceExtras.getBoolean(EXTRA_GROUP_CHAT))
-        redacted.extras.putLong(EXTRA_CARD_GENERATION, sourceExtras.getLong(EXTRA_CARD_GENERATION))
-        redacted.extras.putString(EXTRA_SCOPE_ID, sourceExtras.getString(EXTRA_SCOPE_ID))
-        redacted.extras.putString(EXTRA_KIND, sourceExtras.getString(EXTRA_KIND))
-        redacted.extras.putString(EXTRA_CHAT_ID, sourceExtras.getString(EXTRA_CHAT_ID))
-        redacted.extras.putString(EXTRA_THREAD_ID, sourceExtras.getString(EXTRA_THREAD_ID))
-        redacted.extras.putString(EXTRA_EVENT_ID, sourceExtras.getString(EXTRA_EVENT_ID))
-        redacted.extras.putLong(EXTRA_MESSAGE_ID, sourceExtras.getLong(EXTRA_MESSAGE_ID))
-        redacted.extras.putLong(EXTRA_RECEIVED_CUTOFF, sourceExtras.getLong(EXTRA_RECEIVED_CUTOFF))
-        return redacted
-    }
-
-    private fun clearMessageTextExtras(notification: Notification) {
-        listOf(
-            "android.text", "android.bigText", "android.messages", "android.messages.historic",
-            "android.remoteInputHistory", "android.subText", "android.infoText", "android.summaryText",
-            EXTRA_MESSAGING_HISTORY,
-            "android.title.big",
-        ).forEach(notification.extras::remove)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setAllowSystemGeneratedContextualActions(false)
+        return generic(source.channelId)
+            .setContentIntent(source.contentIntent)
+            .setDeleteIntent(source.deleteIntent)
+            .setPublicVersion(source.publicVersion?.let { generic(it.channelId).build() })
+            .build().apply {
+                actions = emptyArray()
+                // The platform builder adds these keys even for an empty history.
+                extras.remove(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+                extras.remove(Notification.EXTRA_SUMMARY_TEXT)
+            }
     }
 
     fun showSystemNotification(
@@ -1652,29 +1245,32 @@ object NotificationHelper {
     }
 
     private const val REGULAR_NOTIFICATION_ID = 0
-    private const val MAX_MESSAGING_HISTORY = 25
-    private const val MAX_CACHED_MESSAGING_HISTORIES = 100
+    private const val MAX_MESSAGING_HISTORY = HISTORY_LIMIT
 
     private fun regularTag(scopeId: String, chatId: String) = "regular:$scopeId:$chatId"
     private fun scopedChatKey(scopeId: String, chatId: String) = "$scopeId|$chatId"
     private fun callNotificationIdentity(context: Context, callId: String) =
         "${CacheScope.from(GlobalParam(context))?.id ?: "unscoped"}:$callId"
 
-    private fun isLegacyRegularNotification(
-        active: android.service.notification.StatusBarNotification,
-        scopeId: String,
-        chatId: String,
-    ): Boolean = active.tag == null && active.notification.extras.getString(EXTRA_SCOPE_ID) == scopeId &&
-        active.notification.extras.getString(EXTRA_KIND) == KIND_REGULAR &&
-        active.notification.extras.getString(EXTRA_CHAT_ID) == chatId
+    internal fun legacyShownIds(context: Context, scope: String): Map<String, Set<Long>> {
+        val prefs = context.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
+        return prefs.getStringSet("shown", emptySet()).orEmpty().mapNotNull { key ->
+            val parts = Uri.parse(key).pathSegments
+            if (parts.size != 4 || parts[0] != scope || parts[1] != KIND_REGULAR) return@mapNotNull null
+            parts[2] to (parts[3].toLongOrNull() ?: return@mapNotNull null)
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
 
-    private fun readShownKeys(context: Context) = LinkedHashSet(
-        context.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE).getStringSet("shown", emptySet()).orEmpty()
-    )
-
-    private fun notificationMessageKey(scopeId: String, chatId: String, messageId: Long) =
-        Uri.Builder().appendPath(scopeId).appendPath(KIND_REGULAR).appendPath(chatId)
-            .appendPath(messageId.toString()).build().toString()
+    @Synchronized
+    internal fun forgetLegacyKeys(context: Context, scope: String) {
+        val prefs = context.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
+        val old = prefs.getStringSet("shown", emptySet()).orEmpty()
+        val keep = old.filterNot { key ->
+            val parts = Uri.parse(key).pathSegments
+            parts.size == 4 && parts[0] == scope && parts[1] == KIND_REGULAR
+        }.toSet()
+        if (keep.size != old.size) prefs.edit().putStringSet("shown", keep).apply()
+    }
 
     private fun formatNotificationText(context: Context, input: RegularNotificationInput): String {
         val caption = MarkdownRenderer.strip(input.text).trim().take(512)
@@ -1693,20 +1289,7 @@ object NotificationHelper {
         return text.take(512)
     }
 
-    private fun copyMessage(
-        source: NotificationCompat.MessagingStyle.Message,
-        preserveSenderIcon: Boolean,
-    ): NotificationCompat.MessagingStyle.Message {
-        val sourcePerson = source.person
-        val person = sourcePerson?.let {
-            Person.Builder().setName(it.name).setKey(it.key).apply {
-                if (preserveSenderIcon) it.icon?.let(::setIcon)
-            }.build()
-        }
-        return NotificationCompat.MessagingStyle.Message(source.text, source.timestamp, person).also { copied ->
-            copied.extras.putAll(source.extras)
-        }
-    }
+    internal fun thumbnail(bitmap: Bitmap) = scaledBitmap(bitmap, 64)
 
     private fun scaledBitmap(bitmap: Bitmap, size: Int): Bitmap {
         val software = toSoftwareBitmap(bitmap)

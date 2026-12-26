@@ -284,6 +284,7 @@ public class UsersApiService : BarkFluff.Proto.Users.UsersApi.UsersApiBase
         var command = new SetFirebaseTokenCommand
         {
             FirebaseToken = request.FirebaseToken,
+            RegistrationId = request.RegistrationId,
             PushPlatform = request.PushPlatform == PushPlatform.Web
                 ? BarkFluff.Users.Domain.DevicePushPlatform.Web
                 : BarkFluff.Users.Domain.DevicePushPlatform.Android

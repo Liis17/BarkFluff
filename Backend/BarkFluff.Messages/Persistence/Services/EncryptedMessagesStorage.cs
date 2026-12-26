@@ -163,7 +163,7 @@ public class EncryptedMessagesStorage(MessagesContext context)
     /// что SoftDeleteAsync делает для одного сообщения, применённая ко всем ещё
     /// неудалённым сообщениям чата одним SaveChanges.
     /// </summary>
-    public async Task<int> SoftDeleteAllInChatAsync(Guid chatId)
+    public async Task<int> SoftDeleteAllInChatAsync(Guid chatId, bool saveChanges = true)
     {
         var messages = await context.EncryptedMessages
             .Where(m => m.ChatId == chatId && !m.IsDeleted)
@@ -177,7 +177,7 @@ public class EncryptedMessagesStorage(MessagesContext context)
             message.AssociatedData = Array.Empty<byte>();
         }
 
-        if (messages.Count > 0)
+        if (saveChanges && messages.Count > 0)
         {
             await context.SaveChangesAsync();
         }

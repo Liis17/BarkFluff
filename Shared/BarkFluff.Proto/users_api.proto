@@ -874,6 +874,7 @@ message GetUserByUsernameResponse {
 message SetFirebaseTokenRequest {
   string firebase_token = 1; // Firebase токен устройства
   PushPlatform push_platform = 2; // Платформа, которой принадлежит токен
+  string registration_id = 3; // Идентификатор регистрации Android, пустой для legacy и Web
 }
 
 message SetFirebaseTokenResponse { }
@@ -921,6 +922,7 @@ message DeviceFirebaseToken {
   string device_id = 2; // идентификатор устройства
   string firebase_token = 3; // Firebase токен
   PushPlatform push_platform = 4; // платформа токена
+  string registration_id = 5; // Идентификатор регистрации текущего токена Android
 }
 
 // Запросы и ответы для включения/выключения уведомлений на текущем устройстве

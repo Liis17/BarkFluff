@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Network
 import android.os.SystemClock
 import android.util.Log
-import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.data.NotificationOwner
 import com.barkfluff.client.domain.gateway.MessageGateway
 import barkfluff.onliner.OnlinerApiOuterClass
 import barkfluff.updates.UpdatesApiOuterClass
@@ -38,9 +38,9 @@ internal fun UpdatesApiOuterClass.NewMessageEvent.isHeartbeat(): Boolean =
     chatId.isBlank() || !hasMessage() || message.id <= 0L
 
 /** A subscription is ready only after its first response, which may be an empty heartbeat. */
-internal fun Flow<UpdatesApiOuterClass.NewMessageEvent>.reportFirstMessagesResponse(
+internal fun <T> Flow<T>.reportFirstMessagesResponse(
     onConnected: () -> Unit,
-): Flow<UpdatesApiOuterClass.NewMessageEvent> = flow {
+): Flow<T> = flow {
     var firstResponse = true
     collect { event ->
         if (firstResponse) {
@@ -50,6 +50,9 @@ internal fun Flow<UpdatesApiOuterClass.NewMessageEvent>.reportFirstMessagesRespo
         emit(event)
     }
 }
+
+internal fun UpdatesApiOuterClass.MessageReadEvent.readByCurrentUser(userId: Long): Boolean =
+    userId > 0 && chatId.isNotBlank() && messageId > 0 && userId in newReadByList
 
 /** Каналы, созданные процессом (FCM, воркер) дольше этого до открытия UI, могли быть тихо закрыты NAT. */
 internal const val STALE_CHANNELS_MS = 60_000L
@@ -196,7 +199,7 @@ class RealtimeService(
     private val globalParam = GlobalParam(context)
     @Volatile
     private var serviceScope: CoroutineScope? = null
-    private val seenMessageIds = LinkedHashSet<Long>()
+    private val seenMessageIds = LinkedHashSet<Triple<NotificationOwner, String, Long>>()
 
     @Volatile
     private var hasEstablishedMessagesConnection = false
@@ -282,7 +285,7 @@ class RealtimeService(
         scope.launch { streamWithReconnect("SecretChatResolutions") { collectSecretChatResolutions() } }
         scope.launch { streamWithReconnect("SecretMessages") { collectSecretMessages() } }
         scope.launch { onlinePingLoop() }
-        scope.launch { notificationLoop() }
+        sideEffects?.reconcileNotifications()
         // Сеть могла смениться, пока scope ещё не был назначен.
         if (networkChangePending.get()) scheduleNetworkRecreate(scope)
     }
@@ -347,6 +350,7 @@ class RealtimeService(
     fun shutdown() {
         Log.i(TAG, "Shutting down realtime streams")
         hasEstablishedMessagesConnection = false
+        synchronized(seenMessageIds) { seenMessageIds.clear() }
         _connectionState.value = ConnectionState.IDLE
         serviceScope?.cancel()
         serviceScope = null
@@ -456,19 +460,34 @@ class RealtimeService(
         }
     }
 
+    private suspend fun awaitNotificationOwner(): NotificationOwner {
+        while (true) {
+            NotificationOwner.from(globalParam)?.let { return it }
+            delay(BASE_BACKOFF_MS)
+        }
+    }
+
+    // Read/edit/delete/hidden streams may stay silent indefinitely. Reconcile on resubscription
+    // as well as the first response, which can arrive after a long network handshake.
+    private fun <T> Flow<T>.reconcileOnSubscription(): Flow<T> {
+        sideEffects?.reconcileNotifications()
+        return reportFirstMessagesResponse { sideEffects?.reconcileNotifications() }
+    }
+
     private suspend fun collectNewMessages() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeNewMessagesRequest.getDefaultInstance()
-        client.subscribeNewMessages(request).reportFirstMessagesResponse {
+        client.subscribeNewMessages(request).reconcileOnSubscription().reportFirstMessagesResponse {
             hasEstablishedMessagesConnection = true
             _connectionState.value = ConnectionState.CONNECTED
             _messagesConnectionEpoch.update { it + 1 }
         }.collect { event ->
-            if (event.isHeartbeat()) return@collect
+            if (event.isHeartbeat() || NotificationOwner.from(globalParam) != owner) return@collect
             val msgId = event.message.id
             // Dedup
             synchronized(seenMessageIds) {
-                if (!seenMessageIds.add(msgId)) {
+                if (!seenMessageIds.add(Triple(owner, event.chatId, msgId))) {
                     return@collect
                 }
                 if (seenMessageIds.size > DEDUP_MAX_SIZE) {
@@ -487,20 +506,35 @@ class RealtimeService(
                     return@collect
                 }
             }
-            _newMessages.emit(event.toBuilder().setMessage(message).build())
+            if (NotificationOwner.from(globalParam) != owner) return@collect
+            val accepted = event.toBuilder().setMessage(message).build()
+            _newMessages.emit(accepted)
+            // Never wait for presence, metadata or avatars in a stream collector. Dispatch
+            // directly so the first event cannot race registration of a SharedFlow collector.
+            if (sideEffects != null) serviceScope?.launch {
+                if (NotificationOwner.from(globalParam) != owner) return@launch
+                try {
+                    sideEffects.showMessageNotification(accepted)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Notification dispatch failed: ${error.javaClass.simpleName}")
+                }
+            }
             sideEffects?.onChatChanged(event.chatId)
         }
     }
 
     private suspend fun collectMessagesRead() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeMessagesReadRequest.getDefaultInstance()
-        client.subscribeMessagesRead(request).collect { event ->
+        client.subscribeMessagesRead(request).reconcileOnSubscription().collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.v(TAG, "Message read: chatId=${event.chatId}, msgId=${event.messageId}")
             _messagesRead.emit(event)
             // Если текущий пользователь в списке прочитавших — убираем уведомление из шторки
-            val uid = globalParam.userId
-            if (uid > 0 && event.newReadByList.contains(uid)) {
+            if (event.readByCurrentUser(owner.userId) && NotificationOwner.from(globalParam) == owner) {
                 sideEffects?.dismissChatNotifications(event.chatId, event.messageId)
                 sideEffects?.onChatChanged(event.chatId)
             }
@@ -508,10 +542,12 @@ class RealtimeService(
     }
 
     private suspend fun collectMessagesEdited() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeMessagesEditedRequest.getDefaultInstance()
         Log.d(TAG, "Subscribing to MessagesEdited stream")
-        client.subscribeMessagesEdited(request).collect { event ->
+        client.subscribeMessagesEdited(request).reconcileOnSubscription().collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.d(TAG, "Message edited received: chatId=${event.chatId}, msgId=${event.message.id}")
             val cached = applyRealtimeCacheUpdate { editRegularMessage(event) }
             val message = when {
@@ -525,10 +561,12 @@ class RealtimeService(
     }
 
     private suspend fun collectMessagesDeleted() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeMessagesDeletedRequest.getDefaultInstance()
         Log.d(TAG, "Subscribing to MessagesDeleted stream")
-        client.subscribeMessagesDeleted(request).collect { event ->
+        client.subscribeMessagesDeleted(request).reconcileOnSubscription().collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.d(TAG, "Message deleted received: chatId=${event.chatId}, msgId=${event.messageId}")
             applyRealtimeCacheUpdate { deleteRegularMessage(event) }
             _messageDeleted.emit(event)
@@ -567,9 +605,11 @@ class RealtimeService(
     }
 
     private suspend fun collectChatHidden() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeChatHiddenRequest.getDefaultInstance()
-        client.subscribeChatHidden(request).collect { event ->
+        client.subscribeChatHidden(request).reconcileOnSubscription().collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.d(TAG, "Chat hidden: chatId=${event.chatId}, contentWiped=${event.contentWiped}")
             applyRealtimeCacheUpdate { markChatHidden(event) }
             _chatHidden.emit(event)
@@ -596,10 +636,12 @@ class RealtimeService(
     }
 
     private suspend fun collectPrivateMessages() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribePrivateMessagesRequest.getDefaultInstance()
         Log.d(TAG, "Subscribing to PrivateMessages stream")
         client.subscribePrivateMessages(request).collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.v(TAG, "Private encrypted msg received: chatId=${event.chatId}, msgId=${event.message.id}")
             val cached = applyRealtimeCacheUpdate { cachePrivateMessage(event) }
             val message = when {
@@ -609,7 +651,7 @@ class RealtimeService(
             }
             _privateMessages.emit(event.toBuilder().setMessage(message).build())
             try {
-                sideEffects?.showPrivateMessageNotification(event.chatId, event.message.id, event.message.senderId)
+                sideEffects?.showPrivateMessageNotification(event.chatId, event.message.id, event.message.senderId, owner.scopeId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -708,15 +750,17 @@ class RealtimeService(
     }
 
     private suspend fun collectSecretMessages() {
+        val owner = awaitNotificationOwner()
         val client = clientRegistry.updatesClient ?: throw IllegalStateException("Updates client not created")
         val request = UpdatesApiOuterClass.SubscribeSecretMessagesRequest.getDefaultInstance()
         Log.d(TAG, "Subscribing to SecretMessages stream (device-scope)")
         client.subscribeSecretMessages(request).collect { event ->
+            if (NotificationOwner.from(globalParam) != owner) return@collect
             Log.v(TAG, "Secret envelope received: msgId=${event.envelope.messageId}")
             _secretMessages.emit(event)
             try {
                 sideEffects?.showSecretMessageNotification(
-                    event.envelope.messageId, event.envelope.senderUserId, event.envelope.senderDeviceId
+                    event.envelope.messageId, event.envelope.senderUserId, event.envelope.senderDeviceId, owner.scopeId
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -765,23 +809,6 @@ class RealtimeService(
                 Log.w(TAG, "Online ping failed: ${e.message}")
             }
             delay(ONLINE_PING_INTERVAL_MS)
-        }
-    }
-
-    private suspend fun notificationLoop() {
-        val se = sideEffects ?: return
-        try {
-            _newMessages.collect { event ->
-                try {
-                    se.showMessageNotification(event)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Notification dispatch error", e)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Notification loop failed", e)
         }
     }
 
