@@ -41,6 +41,10 @@ class MediaPagerAdapter(
         holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let { onPageAttached(it, holder) }
     }
 
+    override fun onViewDetachedFromWindow(holder: PageHolder) {
+        if (holder is ImageHolder) holder.stopGif()
+    }
+
     override fun onViewRecycled(holder: PageHolder) = holder.release()
 
     abstract inner class PageHolder(
@@ -99,12 +103,15 @@ class MediaPagerAdapter(
     inner class ImageHolder(private val binding: ItemMediaPageImageBinding) : PageHolder(
         binding.root, binding.loadingProgress, binding.actionPanel, binding.errorText, binding.actionButton,
     ) {
+        private var gifRequest: Any? = null
+
         init {
             binding.photoView.maximumScale = 5f
             binding.photoView.mediumScale = 2.5f
         }
 
         override fun bind(item: MediaGalleryItem) {
+            release()
             binding.photoView.setImageDrawable(null)
             binding.photoView.contentDescription = item.fileName
             if (item.kind == MediaKind.GIF) {
@@ -123,28 +130,44 @@ class MediaPagerAdapter(
 
         /** Превью GIF статичное, анимируется только оригинал. */
         fun showGif(item: MediaGalleryItem, file: File) {
+            if (gifRequest != null) return
+            val request = Any()
+            gifRequest = request
             val attachment = Shared.MessageAttachment.newBuilder()
                 .setFileId(item.fileId)
                 .setType(Shared.MessageAttachmentType.GIF)
                 .build()
             // Размер декодирования берётся из View, до первого layout он нулевой.
             binding.photoView.doOnLayout {
+                if (gifRequest !== request) return@doOnLayout
                 ImageLoadHelper.loadLocal(
                     binding.photoView, attachment, file,
                     onSuccess = {
+                        if (gifRequest !== request) return@loadLocal
                         showContent()
                         (binding.photoView.drawable as? Animatable)?.start()
                     },
-                    onError = { showError() },
+                    onError = {
+                        if (gifRequest !== request) return@loadLocal
+                        gifRequest = null
+                        showError()
+                    },
                 )
             }
         }
 
         fun stopGif() {
+            // У соседней страницы с фото или статичным превью загрузка продолжается.
+            if (gifRequest == null) return
+            gifRequest = null
+            binding.photoView.tag = null
             (binding.photoView.drawable as? Animatable)?.stop()
         }
 
-        override fun release() = stopGif()
+        override fun release() {
+            stopGif()
+            binding.photoView.tag = null
+        }
     }
 
     inner class VideoHolder(private val binding: ItemMediaPageVideoBinding) : PageHolder(
@@ -157,6 +180,7 @@ class MediaPagerAdapter(
         }
 
         override fun bind(item: MediaGalleryItem) {
+            binding.previewImage.tag = null
             binding.previewImage.setImageDrawable(null)
             showPreview(true)
             showContent()
@@ -172,6 +196,7 @@ class MediaPagerAdapter(
         }
 
         override fun release() {
+            binding.previewImage.tag = null
             playerView.player = null
         }
     }

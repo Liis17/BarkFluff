@@ -145,25 +145,14 @@
                 android:contentDescription="@string/msg_action_save_image"
                 app:icon="@drawable/icon_save" />
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="24dp"
-                android:layout_marginHorizontal="4dp"
-                android:background="?attr/colorOutlineVariant" />
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/copyButton"
                 style="@style/Widget.Material3.FloatingToolbar.IconButton"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
+                android:layout_marginHorizontal="9dp"
                 android:contentDescription="@string/msg_action_copy_image"
                 app:icon="@drawable/icon_copy_plain" />
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="24dp"
-                android:layout_marginHorizontal="4dp"
-                android:background="?attr/colorOutlineVariant" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/forwardButton"
