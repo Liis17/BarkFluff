@@ -52,8 +52,8 @@ public class ChatDraftsStorage
         long userId,
         string text,
         long? replyToMessageId,
-        CancellationToken cancellationToken = default,
-        ReplyQuote? replyQuote = null)
+        ReplyQuote? replyQuote = null,
+        CancellationToken cancellationToken = default)
     {
         var draft = await _context.ChatDrafts
             .SingleOrDefaultAsync(x => x.ChatId == chatId && x.UserId == userId, cancellationToken);

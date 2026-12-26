@@ -61,8 +61,8 @@ public class UpsertChatDraftCommandHandler : IRequestHandler<UpsertChatDraftComm
             _userContext.UserId,
             request.Text,
             request.ReplyToMessageId,
-            cancellationToken,
-            replyQuote);
+            replyQuote,
+            cancellationToken);
 
         return new UpsertChatDraftResponse
         {

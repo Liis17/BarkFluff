@@ -620,6 +620,79 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     [SearchPostgresFact]
+    public async Task DefaultReadPath_LocksMessagesByIdAndDoesNotDeadlockWithDelete()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        var reply = await SeedReply(database, chat, original);
+        await using var gate = database.Open();
+        // Новая версия оригинала физически лежит после ответа: без явного порядка UPDATE берёт ответ первым.
+        await gate.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE "Messages" SET "SentAt" = "SentAt" - interval '1 second' WHERE "Id" = {original}""");
+        await using var transaction = await gate.Database.BeginTransactionAsync();
+        await gate.Database.ExecuteSqlInterpolatedAsync($"""SELECT "Id" FROM "Messages" WHERE "Id" = {original} FOR UPDATE""");
+        await using var deleting = database.Open("quote-gated-delete");
+        var delete = Delete(deleting, original);
+        await database.WaitForLock("quote-gated-delete");
+        await using var reading = database.Open("quote-default-read");
+        var read = MarkAsRead(reading, 1, [original, reply]);
+        await database.WaitForLock("quote-default-read");
+        // Удаление стоит в очереди за оригиналом первым и следом возьмёт ответ.
+        await transaction.CommitAsync();
+        await Task.WhenAll(delete, read).WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var verify = database.Open();
+        var stored = await verify.Messages.OrderBy(x => x.Id).ToListAsync();
+        stored[0].IsDeleted.Should().BeTrue();
+        stored[0].ReadBy.Should().BeEmpty(); // Удаление успело раньше: условие проверено по свежей строке.
+        stored[1].ReplyQuoteText.Should().BeNull();
+        stored[1].ReadBy.Should().Equal(1);
+    }
+
+    [SearchPostgresFact]
+    public async Task DefaultReadPath_AfterLockWaitKeepsOtherReadersAndDoesNotDuplicateOwn()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        var reply = await SeedReply(database, chat, original);
+        await using var gate = database.Open();
+        await using var transaction = await gate.Database.BeginTransactionAsync();
+        await gate.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE "Messages" SET "ReadBy" = array_append("ReadBy", 7::bigint) WHERE "Id" IN ({original}, {reply})""");
+        var readers = new List<Task<List<Message>>>();
+        foreach (var (user, name) in new[] { (7L, "read-same"), (2L, "read-a"), (2L, "read-b"), (3L, "read-c") })
+        {
+            readers.Add(Task.Run(async () =>
+            {
+                await using var db = database.Open(name);
+                return await new MessagesStorage(db, new ChatsStorage(db)).MarkMessagesAsRead([reply, original], user);
+            }));
+            await database.WaitForLock(name);
+        }
+        await transaction.CommitAsync();
+        var changed = await Task.WhenAll(readers).WaitAsync(TimeSpan.FromSeconds(10));
+
+        changed[0].Should().BeEmpty();
+        (changed[1].Count + changed[2].Count).Should().Be(2); // Переход отмечен ровно один раз на сообщение.
+        changed[3].Select(x => x.Id).Should().Equal(original, reply);
+        await using var verify = database.Open();
+        foreach (var message in await verify.Messages.ToListAsync())
+            message.ReadBy.Should().BeEquivalentTo([7L, 2L, 3L]);
+    }
+
+    private static Task MarkAsRead(MessagesContext context, long userId, List<long> messageIds)
+    {
+        var chats = new ChatsStorage(context);
+        var endpoint = new Mock<MassTransit.IPublishEndpoint>();
+        return new Messages.Features.MarkAsRead.MarkAsReadCommandHandler(
+                new MessagesStorage(context, chats), chats, new TestHelper().CreateUserContext(userId),
+                new BarkFluff.Messages.Infrastructure.ReadByQueueSender(endpoint.Object),
+                new Messages.Features.Shared.ChatListStateService(chats), new GrpcServer.Metrics.MetricsCollector(),
+                TestHelper.CreateLogger<Messages.Features.MarkAsRead.MarkAsReadCommandHandler>())
+            .Handle(new() { MessageIds = messageIds }, default);
+    }
+
+    [SearchPostgresFact]
     public async Task ConcurrentDeletesAndReadReceipts_CompleteWithoutDeadlock()
     {
         await using var database = await HistoryDatabase.Create();

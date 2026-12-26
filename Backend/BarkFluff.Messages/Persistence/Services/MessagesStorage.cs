@@ -1278,11 +1278,19 @@ public class MessagesStorage
     {
         if (messageIds.Count == 0) return [];
         var connection = (NpgsqlConnection)_context.Database.GetDbConnection();
+        // Строки берём по возрастанию Id, как и удаление, стирающее цитаты ответов: иначе возможна
+        // взаимная блокировка. После ожидания PostgreSQL перепроверяет условия по свежей версии строки.
         await using var command = new NpgsqlCommand("""
-            UPDATE "Messages"
-            SET "ReadBy" = array_append("ReadBy", @userId)
-            WHERE "Id" = ANY(@ids) AND "IsDeleted" = FALSE AND @userId <> ALL("ReadBy")
-            RETURNING "Id", "ChatId", "ReadBy", "FederatedId", "SentAt"
+            WITH locked AS MATERIALIZED (
+                SELECT "Id" FROM "Messages"
+                WHERE "Id" = ANY(@ids) AND "IsDeleted" = FALSE AND @userId <> ALL("ReadBy")
+                ORDER BY "Id" FOR UPDATE
+            )
+            UPDATE "Messages" AS message
+            SET "ReadBy" = array_append(message."ReadBy", @userId)
+            FROM locked
+            WHERE message."Id" = locked."Id" AND message."IsDeleted" = FALSE AND @userId <> ALL(message."ReadBy")
+            RETURNING message."Id", message."ChatId", message."ReadBy", message."FederatedId", message."SentAt"
             """, connection, (NpgsqlTransaction?)transaction?.GetDbTransaction());
         command.Parameters.AddWithValue("@userId", userId);
         command.Parameters.Add(new NpgsqlParameter("@ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint)
