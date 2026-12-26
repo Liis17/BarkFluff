@@ -45,6 +45,7 @@ internal data class EarpieceConditions(
     val ended: Boolean,
     val failed: Boolean,
     val externalOutput: Boolean,
+    val earpieceSelected: Boolean,
     val normalMode: Boolean,
 )
 
@@ -56,6 +57,8 @@ internal fun EarpieceConditions.canListen(foreground: Boolean): Boolean =
 /** Причина покинуть режим; null, если он может продолжаться. */
 internal fun EarpieceConditions.exitReason(): EarpieceExit? = when {
     !normalMode || ended || failed -> EarpieceExit.PAUSE
-    externalOutput || !voiceItem || !playing -> EarpieceExit.ROUTE_ONLY
+    externalOutput -> EarpieceExit.ROUTE_ONLY
+    !earpieceSelected -> EarpieceExit.PAUSE
+    !voiceItem || !playing -> EarpieceExit.ROUTE_ONLY
     else -> null
 }

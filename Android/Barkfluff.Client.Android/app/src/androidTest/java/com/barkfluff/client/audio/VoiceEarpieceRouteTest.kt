@@ -5,7 +5,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -52,7 +54,8 @@ class VoiceEarpieceRouteTest {
                     audioStarts++
                 }
             })
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            val metadata = MediaMetadata.Builder().setExtras(Bundle().apply { putBoolean("is_voice", true) }).build()
+            player.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(file)).setMediaMetadata(metadata).build())
             player.prepare()
             player.play()
         }
@@ -85,6 +88,32 @@ class VoiceEarpieceRouteTest {
         }
         await { player.isPlaying && player.currentPosition > 3_500L }
         main { assertEquals(2f, player.playbackParameters.speed, 0f) }
+    }
+
+    @Test
+    fun deniedFocusPausesAndRestoresPositionBeforeRewind() {
+        assumeTrue(audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        main { player.seekTo(2_000L) }
+        await { player.isPlaying && player.currentPosition > 2_300L }
+        var original = 0L
+        main {
+            val controller = VoiceEarpieceController(context, player)
+            try {
+                original = player.currentPosition
+                var requested = false
+                controller.enter { requested = true; false }
+                assertTrue(requested)
+                assertFalse(player.playWhenReady)
+                assertEquals(SPEAKER_AUDIO_ATTRIBUTES, player.audioAttributes)
+            } finally {
+                controller.release()
+            }
+        }
+        await { player.playbackState == Player.STATE_READY }
+        main {
+            assertFalse(player.playWhenReady)
+            assertEquals(original.toDouble(), player.currentPosition.toDouble(), 5.0)
+        }
     }
 
     @Test

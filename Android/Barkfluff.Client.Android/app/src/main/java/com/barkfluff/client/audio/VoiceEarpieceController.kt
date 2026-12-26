@@ -50,7 +50,7 @@ private val EXTERNAL_OUTPUTS = setOf(
  * Переключает плеер между разговорным динамиком и обычным маршрутом.
  * Media3 не умеет управлять фокусом для USAGE_VOICE_COMMUNICATION, поэтому у уха фокус держит вызывающий код.
  */
-internal fun ExoPlayer.setEarpieceRoute(earpiece: Boolean) {
+internal fun ExoPlayer.setEarpieceRoute(earpiece: Boolean, restorePositionMs: Long? = null) {
     val position = currentPosition
     if (earpiece) setAudioAttributes(EARPIECE_AUDIO_ATTRIBUTES, false)
     else setAudioAttributes(SPEAKER_AUDIO_ATTRIBUTES, true)
@@ -58,7 +58,7 @@ internal fun ExoPlayer.setEarpieceRoute(earpiece: Boolean) {
     // Смена атрибутов сбрасывает буфер AudioTrack: без перемотки хвост пропадёт, а конец трека наступит раньше.
     // Перемотку на текущую миллисекунду ExoPlayer пропускает, поэтому цель всегда отличается от позиции.
     val rewind = if (earpiece) ENTER_REWIND_MS else 1L
-    seekTo(if (position == 0L) 1L else (position - rewind).coerceAtLeast(0L))
+    seekTo(restorePositionMs ?: if (position == 0L) 1L else (position - rewind).coerceAtLeast(0L))
 }
 
 /** Ведёт голосовое в разговорный динамик, пока телефон у уха. Создавать и вызывать на главном потоке. */
@@ -110,6 +110,7 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
     }
 
     private val modeListener = AudioManager.OnModeChangedListener { update() }
+    private val routeListener = AudioManager.OnCommunicationDeviceChangedListener { update() }
 
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) = update()
@@ -120,6 +121,7 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
         player.addListener(playerListener)
         audioManager.registerAudioDeviceCallback(deviceCallback, handler)
         audioManager.addOnModeChangedListener(context.mainExecutor, modeListener)
+        audioManager.addOnCommunicationDeviceChangedListener(context.mainExecutor, routeListener)
         lifecycle.addObserver(lifecycleObserver)
     }
 
@@ -129,6 +131,7 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
         player.removeListener(playerListener)
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
         audioManager.removeOnModeChangedListener(modeListener)
+        audioManager.removeOnCommunicationDeviceChangedListener(routeListener)
         lifecycle.removeObserver(lifecycleObserver)
         stopListening()
         abandonFocus()
@@ -143,6 +146,7 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
             ended = state == Player.STATE_ENDED,
             failed = player.playerError != null,
             externalOutput = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in EXTERNAL_OUTPUTS },
+            earpieceSelected = audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
             normalMode = audioManager.mode == AudioManager.MODE_NORMAL,
         )
     }
@@ -183,30 +187,30 @@ internal class VoiceEarpieceController(context: Context, private val player: Exo
             if (gate.shouldExit(now)) exit(EarpieceExit.PAUSE)
         } else if (gate.shouldEnter(now) && canEnter() &&
             // ProcessLifecycleOwner сообщает об уходе в фон с задержкой.
-            WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() } &&
-            audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-        ) enter()
+            WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() }
+        ) enter(::requestFocus)
     }
 
-    private fun enter() {
+    internal fun enter(requestFocus: () -> Boolean) {
+        val originalPosition = player.currentPosition
         // Слушатели плеера вызываются синхронно, поэтому флаг меняется до обращений к плееру.
         active = true
         player.setEarpieceRoute(true)
         if (!active) return
         if (!requestFocus()) {
-            exit(EarpieceExit.PAUSE)
+            exit(EarpieceExit.PAUSE, originalPosition)
             return
         }
         screenLock.acquire()
     }
 
-    private fun exit(reason: EarpieceExit) {
+    private fun exit(reason: EarpieceExit, restorePositionMs: Long? = null) {
         active = false
         stopListening()
         // Пауза раньше маршрута: иначе остаток буфера прозвучит вслух.
         if (reason == EarpieceExit.PAUSE) player.pause()
         abandonFocus()
-        player.setEarpieceRoute(false)
+        player.setEarpieceRoute(false, restorePositionMs)
         releaseScreen()
         update()
     }

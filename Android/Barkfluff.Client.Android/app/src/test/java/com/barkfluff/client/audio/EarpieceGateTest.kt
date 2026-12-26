@@ -105,6 +105,18 @@ class EarpieceGateTest {
     }
 
     @Test
+    fun losingEarpiecePausesUnlessAnExternalOutputTakesOver() {
+        val speaker = PLAYING.copy(earpieceSelected = false)
+        assertFalse(speaker.canListen(foreground = true))
+        assertEquals(EarpieceExit.PAUSE, speaker.exitReason())
+        val headset = speaker.copy(externalOutput = true)
+        assertEquals(EarpieceExit.ROUTE_ONLY, headset.exitReason())
+        assertEquals(EarpieceExit.PAUSE, headset.copy(normalMode = false).exitReason())
+        assertEquals(EarpieceExit.PAUSE, headset.copy(failed = true).exitReason())
+        assertEquals(EarpieceExit.PAUSE, headset.copy(ended = true).exitReason())
+    }
+
+    @Test
     fun exitReasonDecidesWhetherToPause() {
         assertNull(PLAYING.exitReason())
         assertEquals(EarpieceExit.ROUTE_ONLY, PLAYING.copy(externalOutput = true).exitReason())
@@ -120,7 +132,8 @@ class EarpieceGateTest {
         const val FAR = 5f
         const val NEAR = 0f
         val PLAYING = EarpieceConditions(
-            voiceItem = true, playing = true, ended = false, failed = false, externalOutput = false, normalMode = true,
+            voiceItem = true, playing = true, ended = false, failed = false,
+            externalOutput = false, earpieceSelected = true, normalMode = true,
         )
     }
 }
