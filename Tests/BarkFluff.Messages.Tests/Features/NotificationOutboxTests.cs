@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.ApplyFederatedDelete;
@@ -12,11 +13,66 @@ using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Queue.Messages;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace BarkFluff.Messages.Tests.Features;
 
 public class NotificationOutboxTests
 {
+    private sealed class CancelRpcAfterCommit(CancellationTokenSource rpc) : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (cancellationToken == rpc.Token) rpc.Cancel();
+            return Task.CompletedTask;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectPublication_IgnoresRpcCancellationAfterCommit_ButSkipsFailedSave(bool failSave)
+    {
+        using var rpc = new CancellationTokenSource();
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MessagesContext>().UseSqlite(connection)
+            .AddInterceptors(new CancelRpcAfterCommit(rpc)).Options;
+        var h = new TestHelper(options);
+        await using var db = h.DbContext;
+        await db.Database.EnsureCreatedAsync();
+        var chat = await h.SeedChat(memberUserIds: [1, 2]);
+        var message = await h.SeedMessage(chat.Id, 1, "original");
+        if (failSave)
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER reject_edit BEFORE UPDATE ON "Messages"
+                BEGIN SELECT RAISE(ABORT, 'reject'); END;
+                """);
+
+        var sender = new MessageQueueSender(h.PublishEndpointMock.Object);
+        message.Content!.Text = "edited";
+        message.IsEdited = true;
+        var save = () => sender.SaveEditedAsync(h.MessagesStorage, message, [1, 2], null, rpc.Token);
+        if (failSave)
+        {
+            await save.Should().ThrowAsync<DbUpdateException>();
+            h.PublishEndpointMock.VerifyNoOtherCalls();
+            return;
+        }
+
+        h.PublishEndpointMock.Setup(p => p.Publish(It.IsAny<MessageEditedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<MessageEditedEvent, CancellationToken>((_, token) =>
+            {
+                rpc.IsCancellationRequested.Should().BeTrue();
+                token.CanBeCanceled.Should().BeTrue();
+                token.IsCancellationRequested.Should().BeFalse();
+            }).Returns(Task.CompletedTask);
+        await save();
+        h.PublishEndpointMock.Verify(p => p.Publish(It.IsAny<MessageEditedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+        (await db.MessageOutbox.CountAsync()).Should().Be(0);
+    }
+
     private static MessageQueueSender Enabled(TestHelper helper)
     {
         var config = TestHelper.CreateConfiguration();

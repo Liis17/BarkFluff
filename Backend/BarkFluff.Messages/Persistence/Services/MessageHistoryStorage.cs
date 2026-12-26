@@ -4,6 +4,7 @@ using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Mapping;
 using BarkFluff.Proto.Messages;
 using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -120,7 +121,14 @@ public class MessageHistoryStorage(MessagesContext context)
             throw Invalid("Read states accept 1..100 positive message IDs");
         var type = (ChatType)request.ChatType;
         var response = new GetMessageReadStatesResponse { ChatId = chatId.ToString(), ChatType = request.ChatType, Result = MessageHistoryResult.Snapshot };
-        if (!await HasAccessAsync(userId, chatId, type, cancellationToken))
+        var access = await AccessibleChat(userId, chatId, type)
+            .Select(chat => new
+            {
+                HiddenAt = type == ChatType.Regular
+                    ? chat.Members!.Where(member => member.UserId == userId).Select(member => member.HiddenAt).FirstOrDefault()
+                    : null
+            }).SingleOrDefaultAsync(cancellationToken);
+        if (access is null)
         {
             response.Result = MessageHistoryResult.Unavailable;
             return response;
@@ -128,11 +136,14 @@ public class MessageHistoryStorage(MessagesContext context)
         var ids = request.MessageIds.Distinct().ToArray();
         if (type == ChatType.Regular)
         {
-            // Project only read metadata; never load content, attachments or ciphertext.
+            if (access.HiddenAt is { } hiddenAt)
+                response.HiddenAt = Timestamp.FromDateTime(DateTime.SpecifyKind(hiddenAt, DateTimeKind.Utc));
+            // A new message can reopen a hidden chat. Keep receipts for the whole window
+            // and let the caller apply its own cutoff to cached notifications.
             var messages = await context.Messages.AsNoTracking()
                 .Where(message => message.ChatId == chatId && !message.IsDeleted && ids.Contains(message.Id))
                 .OrderBy(message => message.Id)
-                .Select(message => new { message.Id, message.ReadBy, message.FederatedId, message.SentAt })
+                .Select(message => new { message.Id, message.ReadBy, message.FederatedId, message.SentAt, message.HistoryRevision, message.IsEdited })
                 .ToListAsync(cancellationToken);
             var federated = messages.Any(message => message.FederatedId.HasValue)
                 ? await new FederatedReadStatesStorage(context).GetForChatAsync(chatId, cancellationToken) : [];
@@ -140,6 +151,8 @@ public class MessageHistoryStorage(MessagesContext context)
                 response.ReadStates.Add(new MessageReadState
                 {
                     MessageId = message.Id,
+                    HistoryRevision = message.HistoryRevision,
+                    IsEdited = message.IsEdited,
                     ReadBy = { message.ReadBy },
                     FederatedReadBy = { FederatedReadStatesStorage.ResolveReaders(message.FederatedId, message.SentAt, federated).Select(id => id.ToString()) },
                 });
@@ -164,9 +177,12 @@ public class MessageHistoryStorage(MessagesContext context)
     }
 
     private Task<bool> HasAccessAsync(long userId, Guid chatId, ChatType type, CancellationToken cancellationToken) =>
-        new ChatsStorage(context).GetUserVisibleMemberChats(userId).AnyAsync(x => x.Id == chatId && x.Type == type &&
+        AccessibleChat(userId, chatId, type).AnyAsync(cancellationToken);
+
+    private IQueryable<Domain.Chat> AccessibleChat(long userId, Guid chatId, ChatType type) =>
+        new ChatsStorage(context).GetUserVisibleMemberChats(userId).Where(x => x.Id == chatId && x.Type == type &&
             (!x.IsFederated || x.FederatedStatus == FederatedStatus.Active) &&
-            (type != ChatType.Private || x.PrivateInviteState == PrivateChatInviteState.Accepted), cancellationToken);
+            (type != ChatType.Private || x.PrivateInviteState == PrivateChatInviteState.Accepted));
 
     private async Task<List<MessageHistoryFrame>> ChunkAsync(MessageHistoryState state, long chunkId, string knownHash, CancellationToken cancellationToken)
     {

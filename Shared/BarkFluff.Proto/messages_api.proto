@@ -1358,10 +1358,13 @@ message MessageReadState {
   int64 message_id = 1;
   repeated int64 read_by = 2; // Complete current local reader set
   repeated string federated_read_by = 3; // Remote reader UUIDs; Regular only
+  optional int64 history_revision = 4; // Regular only, absent on older servers
+  bool is_edited = 5; // Regular only
 }
 message GetMessageReadStatesResponse {
   string chat_id = 1;
   barkfluff.shared.ChatType chat_type = 2;
   MessageHistoryResult result = 3; // Snapshot or Unavailable, never Unchanged
   repeated MessageReadState read_states = 4; // Missing/foreign/deleted IDs omitted
+  google.protobuf.Timestamp hidden_at = 5; // Requesting member's cutoff, Regular only
 }

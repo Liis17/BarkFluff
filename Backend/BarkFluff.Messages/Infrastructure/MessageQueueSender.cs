@@ -206,7 +206,9 @@ public class MessageQueueSender
         }
 
         await storage.SaveChangesAsync(cancellationToken);
-        await _publishEndpoint.Publish(create(eventId), cancellationToken);
+        // The write is committed. A cancelled client RPC must not interrupt publication.
+        using var publishTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await _publishEndpoint.Publish(create(eventId), publishTimeout.Token);
     }
 
     public Task PublishOutbox<T>(T message, Guid eventId, CancellationToken cancellationToken) where T : class =>
