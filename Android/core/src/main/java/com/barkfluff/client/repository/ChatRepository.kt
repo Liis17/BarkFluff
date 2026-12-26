@@ -9,6 +9,7 @@ import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.grpc.GrpcApiTransport
 import com.barkfluff.client.grpc.MediaHttpTransport
 import com.barkfluff.client.domain.model.FederatedSendReceipt
+import com.google.protobuf.ByteString
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
@@ -114,7 +115,8 @@ class ChatRepository(
         fileIds: List<String> = emptyList(),
         replyToMessageId: Long = 0L,
         forwardedMessageIds: List<Long> = emptyList(),
-        clientOperationId: String? = null
+        clientOperationId: String? = null,
+        voiceWaveforms: Map<String, ByteString> = emptyMap(),
     ): Result<Shared.Message> = withContext(Dispatchers.IO) {
         try {
             if (transport.messagesClient == null) {
@@ -124,6 +126,7 @@ class ChatRepository(
             val outgoingMessage = MessagesApiOuterClass.OutgoingMessage.newBuilder()
                 .setText(text)
                 .addAllFilesIds(fileIds)
+                .putAllVoiceWaveforms(voiceWaveforms)
                 .setReplyToMessageId(replyToMessageId)
                 .addAllForwardedMessageIds(forwardedMessageIds)
                 .build()

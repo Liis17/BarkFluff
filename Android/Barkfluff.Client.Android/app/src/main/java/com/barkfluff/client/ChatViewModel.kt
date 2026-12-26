@@ -6,6 +6,9 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.barkfluff.client.utils.AudioWaveformExtractor
+import com.google.protobuf.ByteString
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import barkfluff.shared.Shared
@@ -164,6 +167,7 @@ data class ComposerState(
     val isRestoring: Boolean = false,
     val voiceSourcePath: String? = null,
     val isVoiceStaging: Boolean = false,
+    val voiceWaveform: ByteString = ByteString.EMPTY,
     val isRestoringAttachments: Boolean = false,
     val isSending: Boolean = false,
 )
@@ -279,7 +283,7 @@ sealed interface ChatEffect {
     data class DraftRestored(val text: String) : ChatEffect
     data class AttachmentStaged(val source: Uri) : ChatEffect
     data class AttachmentStageFailed(val source: Uri) : ChatEffect
-    data class SendAccepted(val text: String) : ChatEffect
+    data class SendAccepted(val text: String, val voiceOperationId: String? = null) : ChatEffect
     data object SendRejected : ChatEffect
     data object FinishActivity : ChatEffect
 }
@@ -644,26 +648,35 @@ class ChatViewModel @Inject constructor(
         if (current.attachmentPaths.isNotEmpty()) return
         _uiState.value = state.value.copy(composer = current.copy(
             voiceSourcePath = intent.file.absolutePath,
+            voiceWaveform = ByteString.EMPTY,
             isVoiceStaging = true,
         ))
         viewModelScope.launch {
             try {
                 // Persist the reply before publishing the accepted voice preview.
-                val (draft, attachment) = withContext(NonCancellable) {
+                val draft = withContext(NonCancellable) {
                     val savedDraft = chatDraftRepository.edit(chatId, current.text, current.pendingReply?.messageId ?: 0L)
                     // MediaRecorder's OGG granules can retain paused wall time. Repair only
                     // the new local recording, on IO, before publishing a playable preview.
                     withContext(Dispatchers.IO) { com.barkfluff.client.voice.OggOpusTimeline.normalize(intent.file) }
-                    val savedAttachment = composerAttachmentStore.stageFile(
-                        scope, chatId, intent.file, nextComposerGeneration(),
-                        OutgoingAttachmentKind.VOICE.name, "voice.ogg", "audio/ogg",
-                    )
-                    intent.file.delete()
-                    savedDraft to savedAttachment
+                    savedDraft
                 }
+                // Leaving the chat may interrupt decoding, but must still commit the recording.
+                val waveform = try {
+                    runInterruptible(Dispatchers.IO) { AudioWaveformExtractor.extractVoice(intent.file) }
+                } catch (_: CancellationException) {
+                    ByteString.EMPTY
+                }
+                val attachment = withContext(NonCancellable) {
+                    composerAttachmentStore.stageFile(
+                        scope, chatId, intent.file, nextComposerGeneration(),
+                        OutgoingAttachmentKind.VOICE.name, "voice.ogg", "audio/ogg", waveform,
+                    ).also { intent.file.delete() }
+                }
+                if (!isActive) return@launch
                 val latest = state.value
                 _uiState.value = latest.copy(composer = composerReducer.stagedAttachment(
-                    latest.composer, attachment.path, attachment.kind,
+                    latest.composer, attachment.path, attachment.kind, attachment.voiceWaveform,
                 ).copy(voiceSourcePath = null, isVoiceStaging = false, draftGeneration = draft?.generation))
                 if (intent.sendImmediately) sendMessage("")
             } catch (error: Exception) {
@@ -677,7 +690,7 @@ class ChatViewModel @Inject constructor(
         val composer = state.value.composer
         if (composer.isVoiceStaging || sendInFlight) return
         composer.voiceSourcePath?.let { File(it).delete() }
-        _uiState.value = state.value.copy(composer = composer.copy(voiceSourcePath = null))
+        _uiState.value = state.value.copy(composer = composer.copy(voiceSourcePath = null, voiceWaveform = ByteString.EMPTY))
         composer.attachmentKinds.indexOf(OutgoingAttachmentKind.VOICE.name)
             .takeIf { it >= 0 }?.let(::removeComposerAttachment)
     }
@@ -797,6 +810,8 @@ class ChatViewModel @Inject constructor(
                     composer = state.composer.copy(
                         attachmentPaths = merged.map { it.first },
                         attachmentKinds = merged.map { it.second },
+                        voiceWaveform = ordered.firstOrNull { it.kind == OutgoingAttachmentKind.VOICE.name }
+                            ?.voiceWaveform ?: state.composer.voiceWaveform,
                         draftGeneration = state.composer.draftGeneration
                             ?: ordered.maxOfOrNull { it.generation },
                     )
@@ -1773,7 +1788,7 @@ class ChatViewModel @Inject constructor(
                 // serves as the durable handoff key. This prevents a successful enqueue from
                 // leaving the same preview in the composer for a second send.
                 val handoffGeneration = draftGeneration ?: stagedRecords.maxOfOrNull { it.generation }
-                outgoingMessageQueue.enqueue(SendJob(
+                val operationIds = outgoingMessageQueue.enqueue(SendJob(
                     chatId = chatId,
                     chatTitle = _uiState.value.chatTitle,
                     text = messageText,
@@ -1805,7 +1820,10 @@ class ChatViewModel @Inject constructor(
                         )
                     }
                 )
-                emitEffect(ChatEffect.SendAccepted(messageText))
+                val voiceOperationId = operationIds.singleOrNull()?.takeIf {
+                    stagedAttachments.any { it.kind == OutgoingAttachmentKind.VOICE }
+                }
+                emitEffect(ChatEffect.SendAccepted(messageText, voiceOperationId))
             } catch (e: Exception) {
                 Log.e(TAG, "Error sending message", e)
                 emitEffect(ChatEffect.SendRejected)
@@ -1817,7 +1835,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun toAttachmentSpec(attachment: com.barkfluff.client.cache.ComposerAttachment): AttachmentSpec? {
+    private fun toAttachmentSpec(attachment: com.barkfluff.client.cache.ComposerAttachment): AttachmentSpec.StagedFile? {
         val file = File(attachment.path)
         if (!file.isFile) return null
         val kind = runCatching { OutgoingAttachmentKind.valueOf(attachment.kind) }
@@ -1833,6 +1851,7 @@ class ChatViewModel @Inject constructor(
         return AttachmentSpec.StagedFile(
             file = file,
             kind = kind,
+            voiceWaveform = attachment.voiceWaveform,
             uploadFileType = type,
             fileName = attachment.fileName,
             mimeType = attachment.mimeType,

@@ -2,6 +2,7 @@ package com.barkfluff.client
 
 import com.barkfluff.client.cache.ComposerAttachment
 import com.barkfluff.client.domain.gateway.RealtimeGateway
+import com.google.protobuf.ByteString
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -83,6 +84,17 @@ class ChatStateModulesTest {
         assertEquals(edit, editing.pendingEdit)
         assertEquals("edited", editing.text)
         assertFalse(editing.pendingReply != null)
+    }
+
+    @Test
+    fun voiceWaveformBelongsOnlyToItsPreview() {
+        val wave = ByteString.copyFrom(ByteArray(63) { 1 })
+        val staged = composer.stagedAttachment(ComposerState(), "one.ogg", "VOICE", wave)
+        assertEquals(wave, staged.voiceWaveform)
+        assertEquals(ByteString.EMPTY, composer.removeAttachment(staged, "one.ogg").voiceWaveform)
+        assertEquals(ByteString.EMPTY, composer.clearAfterDurableEnqueue(staged, 1).voiceWaveform)
+        val next = ComposerAttachment(0, "two.ogg", "VOICE", null, null, 2, 0, ByteString.copyFrom(ByteArray(63)))
+        assertEquals(next.voiceWaveform, composer.clearAfterDurableEnqueue(staged, 1, listOf(next)).voiceWaveform)
     }
 
     @Test

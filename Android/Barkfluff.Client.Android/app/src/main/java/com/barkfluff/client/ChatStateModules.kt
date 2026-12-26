@@ -1,7 +1,9 @@
 package com.barkfluff.client
 
 import com.barkfluff.client.cache.ComposerAttachment
+import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.domain.gateway.RealtimeGateway
+import com.google.protobuf.ByteString
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -80,7 +82,12 @@ class ChatComposer {
 
     fun clearEdit(state: ComposerState): ComposerState = state.copy(pendingEdit = null)
 
-    fun stagedAttachment(state: ComposerState, path: String, kind: String = "DOCUMENT"): ComposerState {
+    fun stagedAttachment(
+        state: ComposerState,
+        path: String,
+        kind: String = "DOCUMENT",
+        voiceWaveform: ByteString = ByteString.EMPTY,
+    ): ComposerState {
         if (path.isBlank() || path in state.attachmentPaths) return state
         val alignedKinds = state.attachmentKinds
             .take(state.attachmentPaths.size)
@@ -91,6 +98,7 @@ class ChatComposer {
         return state.copy(
             attachmentPaths = state.attachmentPaths + path,
             attachmentKinds = alignedKinds + kind,
+            voiceWaveform = if (kind == OutgoingAttachmentKind.VOICE.name) voiceWaveform else state.voiceWaveform,
         )
     }
 
@@ -98,6 +106,8 @@ class ChatComposer {
         val index = state.attachmentPaths.indexOf(path)
         if (index < 0) return state
         return state.copy(
+            voiceWaveform = if (state.attachmentKinds.getOrNull(index) == OutgoingAttachmentKind.VOICE.name)
+                ByteString.EMPTY else state.voiceWaveform,
             attachmentPaths = state.attachmentPaths.filterIndexed { itemIndex, _ -> itemIndex != index },
             attachmentKinds = state.attachmentKinds.filterIndexed { itemIndex, _ -> itemIndex != index },
         )
@@ -109,6 +119,7 @@ class ChatComposer {
         pendingEdit = null,
         attachmentPaths = emptyList(),
         attachmentKinds = emptyList(),
+        voiceWaveform = ByteString.EMPTY,
         draftGeneration = generation,
     )
 
@@ -128,6 +139,8 @@ class ChatComposer {
             pendingEdit = null,
             attachmentPaths = ordered.map { it.path },
             attachmentKinds = ordered.map { it.kind },
+            voiceWaveform = ordered.firstOrNull { it.kind == OutgoingAttachmentKind.VOICE.name }
+                ?.voiceWaveform ?: ByteString.EMPTY,
             draftGeneration = ordered.maxOfOrNull { it.generation } ?: generation,
         )
     }

@@ -4,6 +4,7 @@ import android.net.Uri
 import com.barkfluff.client.editor.EditedVideoSpec
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import barkfluff.files.FilesApiOuterClass.UploadFileType
+import com.google.protobuf.ByteString
 import java.io.File
 
 /**
@@ -40,6 +41,7 @@ sealed class AttachmentSpec {
         val fileName: String?,
         val mimeType: String?,
         val preview: Boolean = true,
+        val voiceWaveform: ByteString = ByteString.EMPTY,
     ) : AttachmentSpec()
 }
 

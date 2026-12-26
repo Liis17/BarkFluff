@@ -5,6 +5,7 @@ import android.net.Uri
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.ComposerAttachment
+import com.google.protobuf.ByteString
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
@@ -47,10 +48,11 @@ class ComposerAttachmentStore(
         kind: String,
         fileName: String? = source.name,
         mimeType: String? = null,
+        voiceWaveform: ByteString = ByteString.EMPTY,
     ): ComposerAttachment = withContext(Dispatchers.IO) {
         require(source.isFile) { "Composer attachment is missing" }
         source.inputStream().use { input ->
-            stageStream(scope, chatId, input, generation, kind, fileName, mimeType)
+            stageStream(scope, chatId, input, generation, kind, fileName, mimeType, voiceWaveform)
         }
     }
 
@@ -181,6 +183,7 @@ class ComposerAttachmentStore(
         kind: String,
         fileName: String?,
         mimeType: String?,
+        voiceWaveform: ByteString = ByteString.EMPTY,
     ): ComposerAttachment = mutex.withLock {
         require(chatId.isNotBlank()) { "Chat id is required" }
         require(generation >= 0L) { "Composer generation cannot be negative" }
@@ -196,6 +199,7 @@ class ComposerAttachmentStore(
             check(temporary.renameTo(target)) { "Cannot commit composer attachment" }
             val attachment = ComposerAttachment(
                 attachmentIndex = index,
+                voiceWaveform = voiceWaveform,
                 path = target.absolutePath,
                 kind = kind,
                 fileName = fileName,

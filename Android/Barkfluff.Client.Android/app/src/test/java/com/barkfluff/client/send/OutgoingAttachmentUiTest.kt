@@ -5,11 +5,27 @@ import com.barkfluff.client.cache.OutgoingAttachmentRecord
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
 import barkfluff.shared.Shared
+import com.google.protobuf.ByteString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OutgoingAttachmentUiTest {
+    @Test
+    fun recoveredQueueUsesOnlyValidVoiceWaveformsKeyedByFinalId() {
+        val wave = ByteString.copyFrom(ByteArray(63) { 1 })
+        val voice = attachment(0, OutgoingAttachmentKind.VOICE, "voice.ogg", finalId = "final")
+            .copy(voiceWaveform = wave, reservedFileId = "reserved")
+        val recovered = record(OutgoingMessageState.QUEUED, 0, listOf(
+            voice,
+            voice.copy(attachmentIndex = 1, finalFileId = null),
+            voice.copy(attachmentIndex = 2, finalFileId = "document", kind = OutgoingAttachmentKind.DOCUMENT),
+            voice.copy(attachmentIndex = 3, finalFileId = "broken", voiceWaveform = wave.substring(1)),
+        ))
+        assertEquals(wave, buildOutgoingAttachmentUi(recovered).first().voiceWaveform)
+        assertEquals(mapOf("final" to wave), recovered.voiceWaveforms())
+    }
+
     @Test
     fun `mixed document voice and video preserve stable indexes and uploading state`() {
         val ui = buildOutgoingAttachmentUi(

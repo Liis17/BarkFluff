@@ -5,6 +5,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkManager
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.OutgoingAttachmentKind
+import com.barkfluff.client.cache.OutgoingAttachmentRecord
 import com.barkfluff.client.cache.OutgoingFailureCategory
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
@@ -14,6 +16,7 @@ import com.barkfluff.client.grpc.TokenCoordinator
 import com.barkfluff.client.grpc.TokenValidity
 import com.barkfluff.client.repository.ChatRepository
 import barkfluff.shared.Shared
+import com.google.protobuf.ByteString
 import com.google.protobuf.Timestamp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -498,7 +501,7 @@ class OutgoingMessageQueueTest {
         val reply = message(9001, System.currentTimeMillis())
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { chatId, text, fileIds, replyToMessageId, operation ->
+            sendMessageCall = { chatId, text, fileIds, replyToMessageId, operation, _ ->
                 assertEquals("chat", chatId)
                 assertEquals("notification reply", text)
                 assertTrue(fileIds.isEmpty())
@@ -523,7 +526,7 @@ class OutgoingMessageQueueTest {
 
         cache.retryPendingChatReadRange(scope(), "chat", 42L, 0, System.currentTimeMillis())
         queueWith(TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, _ -> sends++; Result.success(reply) },
+            sendMessageCall = { _, _, _, _, _, _ -> sends++; Result.success(reply) },
             markChatReadRangeCall = { _, cutoff ->
                 assertEquals(42L, cutoff)
                 Result.success(false)
@@ -557,7 +560,7 @@ class OutgoingMessageQueueTest {
         var sendCount = 0
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, operation ->
+            sendMessageCall = { _, _, _, _, operation, _ ->
                 sentOperationId = operation
                 sendCount++
                 sendStarted.complete(Unit)
@@ -599,7 +602,7 @@ class OutgoingMessageQueueTest {
         val operationId = saveQueuedText("accepted before stale cancel")
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, _ -> Result.success(message(9017, System.currentTimeMillis())) },
+            sendMessageCall = { _, _, _, _, _, _ -> Result.success(message(9017, System.currentTimeMillis())) },
         )
 
         queue.processReady()
@@ -623,7 +626,7 @@ class OutgoingMessageQueueTest {
         val allowSendToReturn = CompletableDeferred<Unit>()
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, operation ->
+            sendMessageCall = { _, _, _, _, operation, _ ->
                 assertEquals(operationId, operation)
                 sendStarted.complete(Unit)
                 allowSendToReturn.await()
@@ -693,7 +696,7 @@ class OutgoingMessageQueueTest {
         val allowSendToReturn = CompletableDeferred<Unit>()
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, _ ->
+            sendMessageCall = { _, _, _, _, _, _ ->
                 sendStarted.complete(Unit)
                 allowSendToReturn.await()
                 Result.success(message(9014, System.currentTimeMillis()))
@@ -733,7 +736,7 @@ class OutgoingMessageQueueTest {
         val allowSendToReturn = CompletableDeferred<Unit>()
         val queue = queueWith(
             TokenValidity.VALID,
-            sendMessageCall = { _, _, _, _, _ ->
+            sendMessageCall = { _, _, _, _, _, _ ->
                 sendStarted.complete(Unit)
                 allowSendToReturn.await()
                 Result.success(message(9015, System.currentTimeMillis()))
@@ -797,6 +800,31 @@ class OutgoingMessageQueueTest {
         SendJob("chat", "Chat", "reply", emptyList(),
             notificationReply = NotificationReplyMetadata(scope().id, 42))
     ).single()
+
+    @Test
+    fun retryAfterRecreationSendsPersistedWaveformWithFinalIdWithoutSourceFile() = runBlocking {
+        val cache = application.chatCacheRepository
+        val operation = saveQueuedText("")
+        val wave = ByteString.copyFrom(ByteArray(63) { 7 })
+        val voice = OutgoingAttachmentRecord(
+            attachmentIndex = 0, kind = OutgoingAttachmentKind.VOICE,
+            uploadFileTypeNumber = barkfluff.files.FilesApiOuterClass.UploadFileType.MESSAGE_ATTACHMENT_VOICE.number,
+            sourcePath = File(application.cacheDir, "missing-$operation.ogg").absolutePath,
+            preparedPath = null, previewPath = null, fileName = "voice.ogg", mimeType = "audio/ogg",
+            uploadOperationId = "upload", reservedFileId = "reserved", finalFileId = "final",
+            trimStartMs = 0, trimEndMs = -1, compressTo480p = false, voiceWaveform = wave,
+        )
+        val queued = requireNotNull(cache.outgoing(scope(), operation))
+        cache.saveOutgoing(scope(), queued.copy(attachments = listOf(voice), attemptCount = 1))
+        val queue = queueWith(TokenValidity.VALID, sendMessageCall = { _, _, ids, _, id, waveforms ->
+            assertEquals(operation, id)
+            assertEquals(listOf("final"), ids)
+            assertEquals(mapOf("final" to wave), waveforms)
+            Result.success(message(9019, System.currentTimeMillis()))
+        })
+        queue.processReady()
+        assertEquals(OutgoingMessageState.SENT, cache.outgoing(scope(), operation)?.state)
+    }
 
     @Test
     fun voiceFileIsCopiedToOutboxAndCancelDeletesItsCopy() = runBlocking {
@@ -882,8 +910,8 @@ class OutgoingMessageQueueTest {
 
     private fun queueWith(
         validity: TokenValidity,
-        sendMessageCall: suspend (String, String, List<String>, Long, String) -> Result<Shared.Message> =
-            { _, _, _, _, _ -> Result.failure(IOException("send callback not configured")) },
+        sendMessageCall: suspend (String, String, List<String>, Long, String, Map<String, ByteString>) -> Result<Shared.Message> =
+            { _, _, _, _, _, _ -> Result.failure(IOException("send callback not configured")) },
         markChatReadRangeCall: suspend (String, Long) -> Result<Boolean> =
             { _, _ -> Result.failure(IOException("read callback not configured")) },
         notificationReplyStatusCall: ((String, String, String, String, String) -> Unit)? = null,
