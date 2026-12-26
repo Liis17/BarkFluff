@@ -3,10 +3,44 @@ package com.barkfluff.client
 import com.barkfluff.client.data.FolderTabStyle
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatAppearanceTest {
+    @Test
+    fun navigationChangesDoNotRebindChatOrMessageRows() {
+        val style = ChatAppearance()
+        for (changed in listOf(style.copy(menuOrder = "210"), style.copy(alternateIcons = true))) {
+            assertTrue(style.sameChatListStyle(changed))
+            assertTrue(style.sameMessageStyle(changed))
+        }
+    }
+
+    @Test
+    fun bubbleReplyAndGroupSettingsOnlyRefreshMessages() {
+        val style = ChatAppearance()
+        for (changed in listOf(
+            style.copy(tails = false), style.copy(coloredReplies = true),
+            style.copy(groupAvatars = false), style.copy(palette = ChatPalette.OCEAN)
+        )) {
+            assertTrue(style.sameChatListStyle(changed))
+            assertFalse(style.sameMessageStyle(changed))
+        }
+    }
+
+    @Test
+    fun sharedAppearanceChangesRefreshBothLists() {
+        val style = ChatAppearance()
+        for (changed in listOf(
+            style.copy(avatar = AvatarShape.SQUARE), style.copy(compact = true), style.copy(seconds = true)
+        )) {
+            assertFalse(style.sameChatListStyle(changed))
+            assertFalse(style.sameMessageStyle(changed))
+        }
+    }
+
     @Test
     fun defaultsPreserveMessageGeometryAndNavigation() {
         val preset = AppearancePreset()

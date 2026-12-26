@@ -66,7 +66,7 @@ class ChatAdapter(
     private var appearance: ChatAppearance? = null
 
     fun refreshAppearance(style: ChatAppearance) {
-        if (appearance == style) return
+        if (appearance?.sameChatListStyle(style) == true) return
         appearance = style
         notifyItemRangeChanged(0, itemCount)
     }

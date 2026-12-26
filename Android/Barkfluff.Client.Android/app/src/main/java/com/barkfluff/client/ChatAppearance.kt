@@ -21,6 +21,13 @@ data class ChatAppearance(
     val timePattern get() = if (seconds) "HH:mm:ss" else "HH:mm"
     fun visibleTabs(calls: Boolean) = menuOrder.filter { calls || it != '1' }.map { it.digitToInt() }
 
+    internal fun sameChatListStyle(other: ChatAppearance): Boolean =
+        avatar == other.avatar && compact == other.compact && seconds == other.seconds
+
+    internal fun sameMessageStyle(other: ChatAppearance): Boolean =
+        sameChatListStyle(other) && tails == other.tails && coloredReplies == other.coloredReplies &&
+            groupAvatars == other.groupAvatars && palette == other.palette
+
     fun corners(radius: Float, density: Float, first: Boolean, last: Boolean, sent: Boolean): FloatArray {
         val big = radius * density
         val mid = big / 2f

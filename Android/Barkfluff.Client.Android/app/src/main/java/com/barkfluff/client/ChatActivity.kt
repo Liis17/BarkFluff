@@ -4971,7 +4971,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             val radius = globalParam.chatMessageCornerRadius
             val stickerSize = globalParam.chatStickerSizeDp
             val style = currentAppearance()
-            if (messageAdapter.appearance != style || messageAdapter.messageCornerRadiusDp != radius ||
+            if (!messageAdapter.appearance.sameMessageStyle(style) || messageAdapter.messageCornerRadiusDp != radius ||
                 messageAdapter.stickerSizeDp != stickerSize) {
                 if (isRegularChat && messageAdapter.appearance.avatar != style.avatar) loadChatAvatar()
                 messageAdapter.appearance = style
