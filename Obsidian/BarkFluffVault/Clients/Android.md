@@ -279,6 +279,7 @@ Reply/mark-as-read не принимаются receiver-ами пока прил
 
 ## Возможности клиента
 
+- [[Clients/Android-Whisper|Расшифровка голосовых]] работает на устройстве после однократной загрузки Whisper Tiny с согласия пользователя. Доступна для скачанных голосовых в обычных чатах. Текст хранится только до повторной привязки строки сообщения.
 - LoginActivity сначала вызывает Identity `ResolveSignIn`: режим аккаунта `PASSWORD`/`PASSWORD_SECOND_FACTOR` открывает поле пароля, `TELEGRAM_LOGIN` сразу начинает Telegram challenge. Каждый `BeginSignIn` отправляет `report_login_mode_mismatch`, чтобы обнаружить смену режима после resolution; подтверждение и сохранение токенов остаются в challenge flow.
 - Регистрация и восстановление пароля используют Identity challenge API: RegisterActivity, ResetPasswordActivity и AuthenticationChallengeGateway.
 - RegisterActivity открывает Photo Picker для аватара без разрешения на доступ к медиатеке; выбранное изображение проходит через UCrop, сохраняется в `avatarBytes` и загружается при продолжении регистрации.
