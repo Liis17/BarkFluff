@@ -7,6 +7,8 @@ import androidx.core.view.isVisible
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ItemAttachmentAudioBinding
 import com.barkfluff.client.databinding.VoiceTranscriptionBinding
+import com.barkfluff.client.utils.AttachmentOpenFile
+import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.voice.WhisperModel
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
@@ -31,7 +33,7 @@ class MessageAudioRenderer(private val playback: AudioPlaybackController) {
     internal fun bindTranscription(
         row: ItemAttachmentAudioBinding,
         operations: ViewBoundOperationController,
-        cached: () -> File?,
+        openable: () -> AttachmentOpenFile?,
     ) {
         val context = row.root.context
         val ui = VoiceTranscriptionBinding.inflate(LayoutInflater.from(context), row.root, true)
@@ -62,25 +64,35 @@ class MessageAudioRenderer(private val playback: AudioPlaybackController) {
                         show(context.getString(R.string.voice_removed))
                         return@launch
                     }
-                    val file = cached()
-                    if (file == null) {
+                    val source = openable()
+                    if (source == null) {
                         show(context.getString(R.string.voice_missing))
                         return@launch
                     }
+                    val token = source.sessionToken
+                    // Keep watching after recognition completes, including while the text is collapsed.
+                    operations.launch(ui.transcript) {
+                        MediaSessionGate.awaitInvalidation(token)
+                        operations.cancel(ui.root)
+                        result = null
+                        ui.transcript.text = null
+                        ui.root.isVisible = false
+                    }
+                    ensureActive()
                     result?.let {
-                        show(it)
+                        MediaSessionGate.withCurrent(token) { show(it) }
                         return@launch
                     }
                     val working = context.getString(R.string.voice_working)
                     show(if (download) context.getString(R.string.voice_downloading) else working, busy = true)
-                    val text = model.transcribe(file, download) {
+                    val text = model.transcribe(source.file, download) {
                         if (download) launch { show(working, busy = true) }
                     }
                     ensureActive()
                     when {
                         text == null -> show(context.getString(R.string.voice_prompt), offerDownload = true)
                         text.isBlank() -> show(context.getString(R.string.voice_empty))
-                        else -> {
+                        else -> MediaSessionGate.withCurrent(token) {
                             result = text
                             show(text)
                         }

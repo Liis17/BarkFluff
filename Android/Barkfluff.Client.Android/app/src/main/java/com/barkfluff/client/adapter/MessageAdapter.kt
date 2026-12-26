@@ -1435,7 +1435,7 @@ class MessageAdapter(
             val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId ?: 0L, rowIndex)
             if (allowOfflineActions && audio.type == Shared.MessageAttachmentType.VOICE) {
                 audioRenderer.bindTranscription(audioView, viewOperations) {
-                    attachmentLoader.cached(audio.fileId)
+                    attachmentLoader.openable(audio.fileId)
                 }
             }
             wrapper.addView(audioView.root)
