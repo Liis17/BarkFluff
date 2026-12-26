@@ -6,6 +6,8 @@ namespace BarkFluff.Shared.Queue.Messages;
 /// </summary>
 public class ChatHiddenEvent
 {
+    public DateTime? HiddenAt { get; set; }
+
     public Guid ChatId { get; set; }
 
     public List<long> ChatMembers { get; set; } = [];

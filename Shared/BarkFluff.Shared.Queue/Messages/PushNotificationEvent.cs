@@ -2,6 +2,14 @@ namespace BarkFluff.Shared.Queue.Messages;
 
 public class PushNotificationEvent
 {
+    public long HistoryRevision { get; set; }
+    public DateTime? EditedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string? PreviewFileId { get; set; }
+    public string? OriginServer { get; set; }
+    public long AttachmentSize { get; set; }
+    public string? FileId { get; set; }
+
     public Guid ChatId { get; set; }
 
     public long SenderId { get; set; }

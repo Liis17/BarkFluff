@@ -8,6 +8,9 @@ import "google/protobuf/timestamp.proto";
 package barkfluff.messages;
 
 service MessagesApi {
+
+  // Активность на других устройствах текущего пользователя за 30 секунд.
+  rpc GetOtherSessionActivity(GetOtherSessionActivityRequest) returns(GetOtherSessionActivityResponse);
   
   // Получить список чатов
   rpc ListChats(ListChatsRequest) returns(ListChatsResponse);
@@ -790,7 +793,29 @@ message ListPendingSecretChatInvitesResponse {
 
 // Server API для межсервисного взаимодействия
 
+message GetOtherSessionActivityRequest {}
+
+message GetOtherSessionActivityResponse {
+  bool active = 1;
+}
+
+message GetNotificationSnapshotRequest {
+  string chat_id = 1;
+  int64 message_id = 2;
+  repeated int64 user_ids = 3;
+}
+
+message GetNotificationSnapshotResponse {
+  // Только превью и одно вложение. Отсутствует, если нет получателей.
+  barkfluff.shared.Message message = 1;
+  repeated int64 eligible_user_ids = 2;
+  int32 attachment_count = 3;
+}
+
 service MessagesServerApi {
+
+  // Актуальные данные для push. Только CloudMessaging.
+  rpc GetNotificationSnapshot(GetNotificationSnapshotRequest) returns(GetNotificationSnapshotResponse);
 
   // Получить все сообщения пользователя для экспорта
   rpc GetUserAllMessages(GetUserAllMessagesRequest) returns(GetUserAllMessagesResponse);

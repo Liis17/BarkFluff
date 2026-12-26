@@ -4,6 +4,9 @@ namespace BarkFluff.Shared.Queue.Messages;
 
 public class MessageDeletedEvent
 {
+    public Guid EventId { get; set; }
+    public long HistoryRevision { get; set; }
+
     public Guid ChatId { get; set; }
 
     public List<long> ChatMembers { get; set; }

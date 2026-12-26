@@ -102,6 +102,7 @@ message ChatHiddenEvent {
   // true, если вместе со скрытием был стёрт контент всех сообщений чата
   // (delete_for_everyone) — клиент должен очистить локальный кеш сообщений.
   bool content_wiped = 2;
+  google.protobuf.Timestamp hidden_at = 3;
 }
 
 message SubscribeChatFoldersChangedRequest { }
