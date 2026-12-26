@@ -365,6 +365,10 @@ class GroupInfoActivity : AppCompatActivity() {
             else -> {
                 val scopeId = FileCache.currentScopeId() ?: return
                 val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return
+                MediaGallery.fromDocument(att)?.let { gallery ->
+                    startActivity(MediaViewerActivity.createIntent(this, gallery))
+                    return
+                }
                 lifecycleScope.launch {
                     try {
                         val file = withContext(Dispatchers.IO) {

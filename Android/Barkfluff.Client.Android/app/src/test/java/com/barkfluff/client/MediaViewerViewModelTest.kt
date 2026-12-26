@@ -193,6 +193,19 @@ class MediaViewerViewModelTest {
     }
 
     @Test
+    fun `cached video can still be saved after player failure without retrying playback`() = runTest(dispatcher) {
+        val item = video("a")
+        source.cache["a"] = File("downloaded")
+        val viewModel = viewModel()
+        viewModel.open(item)
+        viewModel.onPlaybackFailed(item)
+
+        assertEquals(File("downloaded"), viewModel.awaitFile(item))
+        assertEquals(MediaViewerLoadState.Failed("a"), viewModel.loadState.value)
+        assertTrue(source.streams.isEmpty())
+    }
+
+    @Test
     fun `retry after playback failure continues the same stream`() = runTest(dispatcher) {
         val viewModel = viewModel()
         viewModel.open(video("a"))

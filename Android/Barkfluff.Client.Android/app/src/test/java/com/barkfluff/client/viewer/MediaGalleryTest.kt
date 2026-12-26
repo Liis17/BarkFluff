@@ -4,7 +4,9 @@ import barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo
 import barkfluff.shared.Shared
 import barkfluff.shared.Shared.MessageAttachmentType
 import com.barkfluff.client.chat.MessageRowUi
+import com.barkfluff.client.adapter.forwardsWithVoiceOffsets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MediaGalleryTest {
@@ -26,6 +28,13 @@ class MediaGalleryTest {
             gallery.items.map { it.kind },
         )
         assertEquals(2, gallery.startIndex)
+    }
+
+    @Test
+    fun `original file id is never used as a preview`() {
+        assertNull(item("a").previewId)
+        assertNull(item("a").copy(previewFileId = "a").previewId)
+        assertEquals("small", item("a").copy(previewFileId = "small").previewId)
     }
 
     @Test
@@ -53,6 +62,38 @@ class MediaGalleryTest {
         assertEquals(listOf(10L, 10L, 10L), gallery.items.map { it.messageId })
         assertEquals(listOf(10L, 700L, 700L), gallery.items.map { it.sourceMessageId })
         assertEquals(2, gallery.startIndex)
+    }
+
+    @Test
+    fun `forwarded media blocks include voice only forwards and are independent of voice offsets`() {
+        val voice = media("voice", MessageAttachmentType.VOICE)
+        val audio = media("audio", MessageAttachmentType.AUDIO)
+        val row = row(
+            10,
+            forwarded(703, 3, media("video", MessageAttachmentType.VIDEO), voice, media("gif", MessageAttachmentType.GIF)),
+            media("own", MessageAttachmentType.IMAGE), voice,
+            forwarded(701, 1, voice, audio, voice, voice),
+            forwarded(702, 2, audio, media("photo", MessageAttachmentType.IMAGE)),
+        )
+
+        val gallery = open(listOf(row), MediaCellAnchor(10, 3, 1), "gif")
+
+        assertEquals(listOf(1, 4, 4), row.attachments.forwardsWithVoiceOffsets().map { it.second })
+        assertEquals(listOf("own", "photo", "video", "gif"), gallery.items.map { it.fileId })
+        assertEquals(3, gallery.startIndex)
+        assertEquals(703L, gallery.items[gallery.startIndex].sourceMessageId)
+    }
+
+    @Test
+    fun `media documents open alone without jump or forwarding and other files stay external`() {
+        val doc = media("doc", MessageAttachmentType.DOCUMENT).toBuilder().setFileName("file").build()
+        for ((mime, kind) in listOf("image/png" to MediaKind.IMAGE, "image/gif" to MediaKind.GIF, "video/mp4" to MediaKind.VIDEO)) {
+            val gallery = MediaGallery.fromDocument(doc, mime)!!
+            assertEquals(0, gallery.startIndex)
+            assertEquals(MediaGalleryItem("doc", "", "file", kind, 0L, 0L), gallery.items.single())
+        }
+        assertNull(MediaGallery.fromDocument(doc, "application/pdf"))
+        assertNull(MediaGallery.fromDocument(media("sticker", MessageAttachmentType.STICKER), "image/webp"))
     }
 
     @Test

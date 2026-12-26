@@ -13,10 +13,31 @@ import com.barkfluff.client.databinding.ItemMediaPageImageBinding
 import com.barkfluff.client.databinding.ItemMediaPageVideoBinding
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.utils.MediaSessionGate
 import com.google.android.material.button.MaterialButton
 import java.io.File
 
-/** Страницы просмотрщика. Адаптер загружает только превью, файлом и плеером владеет Activity. */
+/** Если превью недоступно, оригинал запрашивается один раз после выбора страницы или по повтору. */
+internal class PhotoPageLoad(private val loadOriginal: () -> Unit) {
+    private var selected = false
+    private var pending = false
+
+    fun requestOriginal() {
+        pending = !selected
+        if (selected) loadOriginal()
+    }
+
+    fun select() {
+        selected = true
+        if (pending) requestOriginal()
+    }
+
+    fun leave() {
+        selected = false
+    }
+}
+
+/** Адаптер показывает фото и превью. Загрузкой GIF и видео управляет Activity. */
 class MediaPagerAdapter(
     private val items: List<MediaGalleryItem>,
     private val downloadUrl: suspend (String) -> String?,
@@ -42,7 +63,7 @@ class MediaPagerAdapter(
     }
 
     override fun onViewDetachedFromWindow(holder: PageHolder) {
-        if (holder is ImageHolder) holder.stopGif()
+        if (holder is ImageHolder) holder.leavePage()
     }
 
     override fun onViewRecycled(holder: PageHolder) = holder.release()
@@ -104,6 +125,7 @@ class MediaPagerAdapter(
         binding.root, binding.loadingProgress, binding.actionPanel, binding.errorText, binding.actionButton,
     ) {
         private var gifRequest: Any? = null
+        private var photo: PhotoPageLoad? = null
 
         init {
             binding.photoView.maximumScale = 5f
@@ -114,19 +136,43 @@ class MediaPagerAdapter(
             release()
             binding.photoView.setImageDrawable(null)
             binding.photoView.contentDescription = item.fileName
+            val preview = item.previewId
             if (item.kind == MediaKind.GIF) {
                 // Загрузку, ошибку и оригинал GIF показывает Activity, превью их не перекрывает.
                 showContent()
-                if (item.previewFileId.isNotBlank()) load(binding.photoView, item.previewFileId, onSuccess = {}, onError = {})
+                if (preview != null) load(binding.photoView, preview, onSuccess = {}, onError = {})
                 return
             }
             showLoading()
-            if (item.previewFileId.isBlank() || FileCache.hasFile(item.fileId)) loadOriginal(item)
-            else load(binding.photoView, item.previewFileId, onSuccess = ::showContent, onError = { loadOriginal(item) })
+            val page = PhotoPageLoad {
+                showLoading()
+                load(binding.photoView, item.fileId, onSuccess = ::showContent, onError = ::showPhotoError)
+            }
+            photo = page
+            val cached = FileCache.getFile(item.fileId)
+            when {
+                cached != null -> {
+                    val session = MediaSessionGate.capture(FileCache.currentScopeId()) ?: return
+                    binding.photoView.doOnLayout {
+                        if (photo !== page) return@doOnLayout
+                        val attachment = Shared.MessageAttachment.newBuilder()
+                            .setFileId(item.fileId).setType(Shared.MessageAttachmentType.IMAGE).build()
+                        ImageLoadHelper.loadLocal(
+                            binding.photoView, attachment, cached, expectedSessionToken = session,
+                            onSuccess = ::showContent, onError = ::showPhotoError,
+                        )
+                    }
+                }
+                preview != null -> load(binding.photoView, preview, onSuccess = ::showContent, onError = page::requestOriginal)
+                else -> page.requestOriginal()
+            }
         }
 
-        private fun loadOriginal(item: MediaGalleryItem) =
-            load(binding.photoView, item.fileId, onSuccess = ::showContent, onError = { showError { bind(item) } })
+        fun showPhoto() {
+            photo?.select()
+        }
+
+        private fun showPhotoError() = showError { photo?.requestOriginal() }
 
         /** Превью GIF статичное, анимируется только оригинал. */
         fun showGif(item: MediaGalleryItem, file: File) {
@@ -156,7 +202,8 @@ class MediaPagerAdapter(
             }
         }
 
-        fun stopGif() {
+        fun leavePage() {
+            photo?.leave()
             // У соседней страницы с фото или статичным превью загрузка продолжается.
             if (gifRequest == null) return
             gifRequest = null
@@ -165,7 +212,8 @@ class MediaPagerAdapter(
         }
 
         override fun release() {
-            stopGif()
+            leavePage()
+            photo = null
             binding.photoView.tag = null
         }
     }
@@ -184,8 +232,9 @@ class MediaPagerAdapter(
             binding.previewImage.setImageDrawable(null)
             showPreview(true)
             showContent()
+            val preview = item.previewId
             when {
-                item.previewFileId.isNotBlank() -> load(binding.previewImage, item.previewFileId, onSuccess = {}, onError = {})
+                preview != null -> load(binding.previewImage, preview, onSuccess = {}, onError = {})
                 FileCache.hasFile(item.cacheKey) ->
                     load(binding.previewImage, item.cacheKey, isVideo = true, onSuccess = {}, onError = {})
             }

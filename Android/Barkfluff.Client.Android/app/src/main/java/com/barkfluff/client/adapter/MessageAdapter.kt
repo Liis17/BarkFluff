@@ -39,6 +39,7 @@ import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.chat.isOwnMessage
+import com.barkfluff.client.chat.orderedForwards
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
@@ -2233,7 +2234,6 @@ class MessageAdapter(
         val context = container.context
         val fileId = attachment.fileId
         val fileName = attachment.fileName.ifBlank { context.getString(R.string.attachment_file) }
-        val previewUrl = attachmentRenderer.previewUrl(context, attachment)
 
         binding.docFileName.text = fileName
         binding.root.tag = fileId
@@ -2318,11 +2318,10 @@ class MessageAdapter(
             val openFile = attachmentLoader.openable(fileId) ?: return@setOnClickListener
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
-                    fileId = fileId,
+                    attachment = attachment,
                     fileName = fileName,
                     cachedFile = openFile.file,
                     openFile = openFile,
-                    previewUrl = previewUrl,
                 )
             )
         }
@@ -2505,9 +2504,7 @@ internal fun AudioTrack?.matchesAudioRow(
 
 /** Сначала идут голосовые самой строки, затем голосовые пересылок в порядке показа. */
 internal fun List<Shared.MessageAttachment>.forwardsWithVoiceOffsets(): List<Pair<Shared.ForwardedMessageAttachment, Int>> {
-    val forwards = filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-        .map { it.forwardedMessage }
-        .sortedBy { it.order }
+    val forwards = orderedForwards()
     if (forwards.isEmpty()) return emptyList()
     var offset = count { it.type == Shared.MessageAttachmentType.VOICE }
     return forwards.map { data ->

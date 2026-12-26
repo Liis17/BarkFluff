@@ -40,7 +40,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
-import android.webkit.MimeTypeMap
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -114,8 +113,6 @@ import com.barkfluff.client.utils.FileSaveUtils
 import com.barkfluff.client.utils.OfflineMediaActions
 import com.barkfluff.client.utils.OfflineMediaShareFile
 import com.barkfluff.client.viewer.MediaGallery
-import com.barkfluff.client.viewer.MediaGalleryItem
-import com.barkfluff.client.viewer.MediaKind
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.ImageLoadHelper
 import com.barkfluff.client.utils.MediaSessionGate
@@ -2070,35 +2067,16 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun openDocumentAttachment(action: MessageAttachmentAction.OpenDocument) {
-        val mimeType = getMimeType(action.fileName) ?: "application/octet-stream"
+        val mimeType = FileSaveUtils.getMimeType(action.fileName)
         try {
-            when {
-                mimeType.startsWith("image/") || mimeType.startsWith("video/") -> startActivity(
-                    MediaViewerActivity.createIntent(
-                        this,
-                        MediaGallery.single(
-                            MediaGalleryItem(
-                                fileId = action.fileId,
-                                previewFileId = "",
-                                fileName = action.fileName,
-                                kind = when {
-                                    mimeType == "image/gif" -> MediaKind.GIF
-                                    mimeType.startsWith("image/") -> MediaKind.IMAGE
-                                    else -> MediaKind.VIDEO
-                                },
-                                messageId = 0L,
-                                sourceMessageId = 0L,
-                            )
-                        ),
-                    )
-                )
-                else -> {
+            when (val gallery = MediaGallery.fromDocument(action.attachment, mimeType)) {
+                null -> {
                     val scopeId = action.openFile.sessionToken.scopeId
                     val sessionToken = action.openFile.sessionToken
                     lifecycleScope.launch {
                         try {
                             val shareFile = OfflineMediaShareFile.providerFile(
-                                this@ChatActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                                this@ChatActivity, action.openFile.file, action.attachment.fileId, action.fileName, scopeId, sessionToken,
                             )
                             OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
                                 startActivity(
@@ -2118,6 +2096,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         }
                     }
                 }
+                else -> if (action.openFile.isCurrent()) startActivity(MediaViewerActivity.createIntent(this, gallery))
             }
         } catch (_: Exception) {
             Toast.makeText(this, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
@@ -4356,12 +4335,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
         }
         applyOnlineStatus(statusText, isOnline)
-    }
-
-    private fun getMimeType(fileName: String): String? {
-        val ext = fileName.substringAfterLast('.', "").lowercase()
-        if (ext.isEmpty()) return null
-        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
     }
 
     /**

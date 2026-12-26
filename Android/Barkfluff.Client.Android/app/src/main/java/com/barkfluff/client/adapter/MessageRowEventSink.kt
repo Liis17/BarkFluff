@@ -2,6 +2,7 @@ package com.barkfluff.client.adapter
 
 import java.io.File
 import android.view.View
+import barkfluff.shared.Shared
 import com.barkfluff.client.utils.AttachmentOpenFile
 import com.barkfluff.client.viewer.MediaCellAnchor
 import com.barkfluff.client.viewer.MediaGalleryItem
@@ -31,11 +32,10 @@ sealed interface MessageAttachmentAction {
     ) : MessageAttachmentAction
 
     data class OpenDocument(
-        val fileId: String,
+        val attachment: Shared.MessageAttachment,
         val fileName: String,
         val cachedFile: File,
         val openFile: AttachmentOpenFile,
-        val previewUrl: String,
     ) : MessageAttachmentAction
 
     data class Save(

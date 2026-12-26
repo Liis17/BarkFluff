@@ -211,7 +211,7 @@ class MediaViewerActivity : AppCompatActivity() {
 
     private fun leavePage() {
         if (settledPage == NO_PAGE) return
-        (holderAt(settledPage) as? MediaPagerAdapter.ImageHolder)?.stopGif()
+        (holderAt(settledPage) as? MediaPagerAdapter.ImageHolder)?.leavePage()
         releasePlayer()
         settledPage = NO_PAGE
         restore = null
@@ -226,8 +226,12 @@ class MediaViewerActivity : AppCompatActivity() {
     private fun renderCurrentPage(holder: MediaPagerAdapter.PageHolder? = holderAt(settledPage)) {
         val item = items.getOrNull(settledPage) ?: return
         if (holder == null) return
+        if (item.kind == MediaKind.IMAGE) {
+            (holder as? MediaPagerAdapter.ImageHolder)?.showPhoto()
+            return
+        }
         val state = viewModel.loadState.value
-        if (item.kind == MediaKind.IMAGE || state.key != item.cacheKey) return
+        if (state.key != item.cacheKey) return
         when (state) {
             MediaViewerLoadState.Idle -> Unit
             is MediaViewerLoadState.Loading -> holder.showLoading()
@@ -399,7 +403,7 @@ class MediaViewerActivity : AppCompatActivity() {
             Util.handlePlayPauseButtonAction(player)
         }
 
-        binding.downloadButton.setOnClickListener { saveToDownloads() }
+        binding.downloadButton.setOnClickListener { saveToDownloads(currentItem) }
 
         binding.videoSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
@@ -471,6 +475,12 @@ class MediaViewerActivity : AppCompatActivity() {
                 icon = R.drawable.icon_messages,
             ))
             if (item.kind == MediaKind.VIDEO) {
+                val failure = viewModel.loadState.value as? MediaViewerLoadState.Failed
+                if (failure?.key == item.cacheKey) add(M3ContextMenu.Item(
+                    id = ACTION_SAVE_TO_DOWNLOADS,
+                    title = getString(R.string.msg_action_save_to_downloads),
+                    icon = R.drawable.icon_download,
+                ))
                 val offlineSaved = FileCache.isOfflineSaved(item.cacheKey)
                 add(M3ContextMenu.Item(
                     id = if (offlineSaved) ACTION_REMOVE_OFFLINE else ACTION_SAVE_OFFLINE,
@@ -494,6 +504,7 @@ class MediaViewerActivity : AppCompatActivity() {
                 when (selected.id) {
                     ACTION_GO_TO_MESSAGE -> { goToMessage(item); true }
                     ACTION_REMOVE_CACHE -> { deleteFromCache(item); true }
+                    ACTION_SAVE_TO_DOWNLOADS -> { saveToDownloads(item); true }
                     ACTION_SAVE_OFFLINE -> saveOffline(item)
                     ACTION_REMOVE_OFFLINE -> removeOffline(item)
                     else -> false
@@ -560,8 +571,7 @@ class MediaViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveToDownloads() {
-        val item = currentItem
+    private fun saveToDownloads(item: MediaGalleryItem) {
         val displayName = item.fileName.ifBlank {
             getString(R.string.media_default_video_filename, System.currentTimeMillis())
         }

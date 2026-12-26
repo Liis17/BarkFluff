@@ -5,7 +5,9 @@ import barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo
 import barkfluff.shared.Shared
 import com.barkfluff.client.chat.MessageRowUi
 import com.barkfluff.client.chat.MessageType
+import com.barkfluff.client.chat.orderedForwards
 import com.barkfluff.client.utils.FileCache
+import com.barkfluff.client.utils.FileSaveUtils
 
 enum class MediaKind { IMAGE, GIF, VIDEO }
 
@@ -26,6 +28,8 @@ data class MediaGalleryItem(
 ) {
     /** Ключ файла в кеше: одинаковые fileId разных нод не смешиваются. */
     val cacheKey: String get() = FileCache.cacheKey(fileId, originServer)
+
+    val previewId: String? get() = previewFileId.takeIf { it.isNotBlank() && it != fileId }
 }
 
 /** Место нажатой ячейки в строке чата: блок 0 — свои вложения, дальше пересланные по порядку. */
@@ -84,6 +88,20 @@ data class MediaGallery(val items: List<MediaGalleryItem>, val startIndex: Int) 
 
         fun single(item: MediaGalleryItem) = MediaGallery(listOf(item), 0)
 
+        fun fromDocument(
+            attachment: Shared.MessageAttachment,
+            mimeType: String = FileSaveUtils.getMimeType(attachment.fileName),
+        ): MediaGallery? {
+            if (attachment.type != Shared.MessageAttachmentType.DOCUMENT) return null
+            val kind = when {
+                mimeType == "image/gif" -> MediaKind.GIF
+                mimeType.startsWith("image/") -> MediaKind.IMAGE
+                mimeType.startsWith("video/") -> MediaKind.VIDEO
+                else -> return null
+            }
+            return single(MediaGalleryItem(attachment.fileId, "", attachment.fileName, kind, 0L, 0L))
+        }
+
         /**
          * Медиа загруженных сообщений в порядке показа. Если строка уже исчезла или изменилась,
          * открывается только [clicked].
@@ -119,10 +137,7 @@ data class MediaGallery(val items: List<MediaGalleryItem>, val startIndex: Int) 
 
         private fun mediaBlocks(row: MessageRowUi): List<List<MediaGalleryItem>> {
             val own = row.attachments.mapNotNull { it.toGalleryItem(row.messageId, row.messageId) }
-            val forwarded = row.attachments
-                .filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-                .map { it.forwardedMessage }
-                .sortedBy { it.order }
+            val forwarded = row.attachments.orderedForwards()
                 .map { data -> data.attachmentsList.mapNotNull { it.toGalleryItem(row.messageId, data.originalMessageId) } }
             return listOf(own) + forwarded
         }

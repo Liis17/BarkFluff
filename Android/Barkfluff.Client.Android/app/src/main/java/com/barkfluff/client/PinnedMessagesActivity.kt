@@ -36,7 +36,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.barkfluff.client.utils.FileSaveUtils
 import com.barkfluff.client.utils.OfflineMediaActions
@@ -136,16 +135,19 @@ class PinnedMessagesActivity : AppCompatActivity() {
                 this, MediaGallery.fromRows(adapter.currentList, action.anchor, action.clicked),
             ))
             is MessageAttachmentAction.OpenDocument -> {
+                val mime = FileSaveUtils.getMimeType(action.fileName)
+                MediaGallery.fromDocument(action.attachment, mime)?.let { gallery ->
+                    if (action.openFile.isCurrent()) startActivity(MediaViewerActivity.createIntent(this, gallery))
+                    return
+                }
                 val scopeId = action.openFile.sessionToken.scopeId
                 val sessionToken = action.openFile.sessionToken
                 lifecycleScope.launch {
                     try {
                         val shareFile = OfflineMediaShareFile.providerFile(
-                            this@PinnedMessagesActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                            this@PinnedMessagesActivity, action.openFile.file, action.attachment.fileId, action.fileName, scopeId, sessionToken,
                         )
                         OfflineMediaShareFile.withCurrent(this@PinnedMessagesActivity, shareFile) { uri ->
-                            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(action.fileName.substringAfterLast('.', "").lowercase())
-                                ?: "application/octet-stream"
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
                                 setDataAndType(uri, mime)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

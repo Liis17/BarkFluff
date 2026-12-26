@@ -757,6 +757,10 @@ class UserProfileActivity : AppCompatActivity() {
                     else -> {
                         val scopeId = FileCache.currentScopeId() ?: return@attachmentClick
                         val sessionToken = OfflineMediaShareFile.captureSession(scopeId) ?: return@attachmentClick
+                        MediaGallery.fromDocument(att)?.let { gallery ->
+                            startActivity(MediaViewerActivity.createIntent(this, gallery))
+                            return@attachmentClick
+                        }
                         lifecycleScope.launch {
                             try {
                                 val file = withContext(Dispatchers.IO) {
