@@ -34,6 +34,7 @@ public static class OutgoingMessageMapping
             Text = message.Text,
             FileIds = message.FilesIds?.Select(Guid.Parse).ToList(),
             ReplyToMessageId = replyToMessageId,
+            ReplyQuote = message.ReplyQuote.ToDomain(),
             ForwardedMessageIds = forwardedMessageIds ?? (legacyForwardId.HasValue ? [legacyForwardId.Value] : null)
         };
     }

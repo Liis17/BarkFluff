@@ -9,6 +9,8 @@ using BarkFluff.Shared.Exceptions.Messages;
 
 using Grpc.Core;
 
+using Microsoft.EntityFrameworkCore;
+
 using OutgoingMsg = BarkFluff.Messages.Features.SendMessage.OutgoingMessage;
 
 namespace BarkFluff.Messages.Tests.Features.SendMessage;
@@ -133,6 +135,86 @@ public class SendMessageReplyForwardTests
 
         await act.Should().ThrowAsync<MessageNotContainContextException>();
     }
+
+    // ---------- Quote ----------
+
+    [Fact]
+    public async Task ReplyQuote_IsMatchedToOriginalAndReachesResponseAndOutbox()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var original = await _h.SeedMessage(chat.Id, senderId: 2, text: "one **two** one");
+
+        var result = await CreateHandler(1).Handle(Quoted(chat.Id, original.Id, "one", 11), CancellationToken.None);
+
+        var expected = new Proto.Shared.ReplyQuote { Text = "one", Offset = 12 };
+        result.Message.ReplyQuote.Should().Be(expected);
+        var row = await _h.DbContext.MessageOutbox.SingleAsync();
+        var queueEvent = System.Text.Json.JsonSerializer.Deserialize<BarkFluff.Shared.Queue.Messages.NewMessageEvent>(row.Payload)!;
+        Proto.Shared.Message.Parser.ParseFrom(queueEvent.Message).ReplyQuote.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task ReplyQuote_AbsentInOriginal_SendsOrdinaryReply()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var original = await _h.SeedMessage(chat.Id, senderId: 2, text: "original text");
+
+        var result = await CreateHandler(1).Handle(Quoted(chat.Id, original.Id, "forged text", 0), CancellationToken.None);
+
+        result.Message.ReplyQuote.Should().BeNull();
+        result.Message.ReplyToMessageId.Should().Be(original.Id);
+        result.Message.ReplyTo.TextPreview.Should().Be("original text");
+    }
+
+    [Fact]
+    public async Task ReplyQuote_InvalidOrWithoutReply_IsRejectedWithoutSaving()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var original = await _h.SeedMessage(chat.Id, senderId: 2, text: new string('a', 2000));
+
+        foreach (var command in new[]
+        {
+            Quoted(chat.Id, null, "a", 0),
+            Quoted(chat.Id, original.Id, "", 0),
+            Quoted(chat.Id, original.Id, new string('a', 1025), 0),
+        })
+        {
+            var act = () => CreateHandler(1).Handle(command, CancellationToken.None);
+            (await act.Should().ThrowAsync<ReplyQuoteNotValidException>()).Which.StatusCode.Should().Be(StatusCode.InvalidArgument);
+        }
+
+        (await _h.DbContext.Messages.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ReplyQuote_RepeatedOperation_ReturnsStoredMessageEvenAfterOriginalIsDeleted()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var original = await _h.SeedMessage(chat.Id, senderId: 2, text: "original text");
+        var command = Quoted(chat.Id, original.Id, "text", 0);
+        command.ClientOperationId = Guid.NewGuid();
+        var handler = CreateHandler(1);
+
+        var first = await handler.Handle(command, CancellationToken.None);
+        var repeated = await handler.Handle(command, CancellationToken.None);
+        repeated.Message.Id.Should().Be(first.Message.Id);
+        repeated.Message.ReplyQuote.Should().Be(new Proto.Shared.ReplyQuote { Text = "text", Offset = 9 });
+
+        original.IsDeleted = true;
+        original.ClearContent();
+        await _h.DbContext.SaveChangesAsync();
+        var afterDelete = await handler.Handle(command, CancellationToken.None);
+
+        afterDelete.Message.Id.Should().Be(first.Message.Id);
+        afterDelete.Message.ReplyQuote.Should().BeNull();
+        (await _h.DbContext.Messages.CountAsync()).Should().Be(2);
+    }
+
+    private static SendMessageCommand Quoted(Guid chatId, long? originalId, string text, int offset) => new()
+    {
+        ChatId = chatId,
+        Message = new OutgoingMsg { Text = "answer", ReplyToMessageId = originalId, ReplyQuote = new ReplyQuote(text, offset) }
+    };
 
     // ---------- Forward ----------
 

@@ -514,7 +514,8 @@ public class MessagesApiService : BarkFluff.Proto.Messages.MessagesApi.MessagesA
             {
                 ChatId = chatId,
                 Text = request.Text,
-                ReplyToMessageId = request.ReplyToMessageId == 0 ? null : request.ReplyToMessageId
+                ReplyToMessageId = request.ReplyToMessageId == 0 ? null : request.ReplyToMessageId,
+                ReplyQuote = request.ReplyQuote.ToDomain()
             },
             context.CancellationToken);
     }

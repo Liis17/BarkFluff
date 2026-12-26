@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using ChatMember = BarkFluff.Messages.Domain.ChatMember;
 using static BarkFluff.Messages.Tests.Persistence.MessageHistoryTests;
 
 namespace BarkFluff.Messages.Tests.Persistence;
@@ -452,6 +453,266 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
         encrypted.ServerSequence.Should().Be(3);
     }
 
+    [SearchPostgresFact]
+    public async Task DeleteCommittedFirst_ConcurrentSendStoresAndPublishesNoQuote()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        await using var deleting = database.Open();
+        await using var transaction = await deleting.Database.BeginTransactionAsync();
+        await Delete(deleting, original);
+        await using var sending = database.Open("quote-send", enableRetry: true);
+        var reply = ReplyQuoteHistoryTests.Reply(chat, original);
+        var sender = new BarkFluff.Messages.Infrastructure.MessageQueueSender(Mock.Of<MassTransit.IPublishEndpoint>());
+        var send = new MessagesStorage(sending, new ChatsStorage(sending)).AddMessageWithOutboxAsync(
+            reply, saved => sender.CreateMessageEvent(saved, chat, [1]), default);
+        await database.WaitForLock("quote-send");
+        await transaction.CommitAsync();
+        await send.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var verify = database.Open();
+        (await verify.Messages.SingleAsync(x => x.Id == reply.Id)).ReplyQuoteText.Should().BeNull();
+        var row = await verify.MessageOutbox.SingleAsync();
+        var queueEvent = System.Text.Json.JsonSerializer.Deserialize<NewMessageEvent>(row.Payload)!;
+        BarkFluff.Proto.Shared.Message.Parser.ParseFrom(queueEvent.Message).ReplyQuote.Should().BeNull();
+    }
+
+    [SearchPostgresFact]
+    public async Task SendCommittedFirst_WaitingDeleteErasesItsQuote()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        await using var sending = database.Open();
+        await using var transaction = await sending.Database.BeginTransactionAsync();
+        var reply = ReplyQuoteHistoryTests.Reply(chat, original);
+        sending.Messages.Add(reply);
+        await sending.SaveChangesAsync();
+        await using var deleting = database.Open("quote-delete");
+        var delete = Delete(deleting, original);
+        await database.WaitForLock("quote-delete");
+        await transaction.CommitAsync();
+        await delete.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var verify = database.Open();
+        var stored = await verify.Messages.SingleAsync(x => x.Id == reply.Id);
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.HistoryRevision.Should().Be((await verify.MessageHistoryStates.SingleAsync()).Revision);
+    }
+
+    [SearchPostgresFact]
+    public async Task DeleteCommittedFirst_ConcurrentImportStoresAndPublishesNoQuote()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var remote = Guid.NewGuid();
+        await using var seed = database.Open();
+        var chat = Chat();
+        chat.IsFederated = true;
+        chat.FederatedStatus = FederatedStatus.Active;
+        chat.Members!.Add(new ChatMember { UserUuid = remote, ServerName = "peer.test", JoinedAt = DateTime.UtcNow });
+        var original = Message(chat.Id);
+        original.FederatedId = Guid.NewGuid();
+        seed.Chats.Add(chat);
+        seed.Messages.Add(original);
+        await seed.SaveChangesAsync();
+        await using var deleting = database.Open();
+        await using var transaction = await deleting.Database.BeginTransactionAsync();
+        await Delete(deleting, original.Id);
+
+        await using var importing = database.Open("quote-import");
+        var published = new List<NewMessageEvent>();
+        var endpoint = new Mock<MassTransit.IPublishEndpoint>();
+        endpoint.Setup(x => x.Publish(It.IsAny<NewMessageEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<NewMessageEvent, CancellationToken>((message, _) => published.Add(message)).Returns(Task.CompletedTask);
+        var chats = new ChatsStorage(importing);
+        var handler = new Messages.Features.ImportFederatedMessage.ImportFederatedMessageCommandHandler(
+            importing, new MessagesStorage(importing, chats), chats, new BarkFluff.Messages.Infrastructure.MessageQueueSender(endpoint.Object),
+            TestHelper.CreateConfiguration(), new GrpcServer.Metrics.MetricsCollector(),
+            TestHelper.CreateLogger<Messages.Features.ImportFederatedMessage.ImportFederatedMessageCommandHandler>());
+        var import = handler.Handle(new(new ImportFederatedMessageRequest
+        {
+            ChatId = chat.Id.ToString(), FederatedMessageId = Guid.NewGuid().ToString(), SenderUuid = remote.ToString(),
+            SenderUsername = "peer", SenderServerName = "peer.test", Text = "answer",
+            OriginTsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ReplyToFederatedMessageId = original.FederatedId.ToString(),
+            ReplyQuote = new BarkFluff.Proto.Shared.ReplyQuote { Text = "original" },
+        }), default);
+        await database.WaitForLock("quote-import");
+        await transaction.CommitAsync();
+        var id = (await import.WaitAsync(TimeSpan.FromSeconds(10))).MessageId;
+
+        await using var verify = database.Open();
+        var stored = await verify.Messages.SingleAsync(x => x.Id == id);
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.ReplyToMessageId.Should().Be(original.Id);
+        BarkFluff.Proto.Shared.Message.Parser.ParseFrom(published.Single().Message).ReplyQuote.Should().BeNull();
+    }
+
+    [SearchPostgresFact]
+    public async Task DeleteAndReplyEdit_InEitherOrderLeaveNoQuote()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        var first = await SeedReply(database, chat, original);
+
+        // Правка прочитала ответ до удаления: устаревший снимок отклоняется и цитату не возвращает.
+        await using var editing = database.Open("quote-edit");
+        var stale = await editing.Messages.SingleAsync(x => x.Id == first);
+        stale.ReplyQuoteText.Should().Be("original");
+        stale.Content!.Text = "edited";
+        await using (var deleting = database.Open())
+        {
+            await using var transaction = await deleting.Database.BeginTransactionAsync();
+            await Delete(deleting, original);
+            var edit = editing.SaveChangesAsync();
+            await database.WaitForLock("quote-edit");
+            await transaction.CommitAsync();
+            var conflict = async () => await edit;
+            await conflict.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        }
+        await using var verify = database.Open();
+        (await verify.Messages.AsNoTracking().SingleAsync(x => x.Id == first)).ReplyQuoteText.Should().BeNull();
+        editing.ChangeTracker.Clear();
+        (await editing.Messages.SingleAsync(x => x.Id == first)).Content!.Text = "edited again";
+        await editing.SaveChangesAsync();
+
+        // Правка успела раньше: удаление стирает цитату, текст правки остаётся.
+        var secondOriginal = Message(chat);
+        await using (var seed = database.Open()) { seed.Messages.Add(secondOriginal); await seed.SaveChangesAsync(); }
+        var second = await SeedReply(database, chat, secondOriginal.Id);
+        await using var early = database.Open();
+        await using var editTransaction = await early.Database.BeginTransactionAsync();
+        (await early.Messages.SingleAsync(x => x.Id == second)).Content!.Text = "kept";
+        await early.SaveChangesAsync();
+        await using var late = database.Open("quote-late-delete");
+        var delete = Delete(late, secondOriginal.Id);
+        await database.WaitForLock("quote-late-delete");
+        await editTransaction.CommitAsync();
+        await delete.WaitAsync(TimeSpan.FromSeconds(10));
+        var stored = await verify.Messages.AsNoTracking().SingleAsync(x => x.Id == second);
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.Content!.Text.Should().Be("kept");
+    }
+
+    [SearchPostgresFact]
+    public async Task DeleteLocksOriginalBeforeReplies_LikeReadReceipts()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        var reply = await SeedReply(database, chat, original);
+        await using var reader = database.Open();
+        await using var transaction = await reader.Database.BeginTransactionAsync();
+        await reader.Database.ExecuteSqlInterpolatedAsync($"""SELECT "Id" FROM "Messages" WHERE "Id" = {original} FOR UPDATE""");
+        await using var deleting = database.Open("quote-read-delete");
+        var delete = Delete(deleting, original);
+        await database.WaitForLock("quote-read-delete");
+        // Удаление ждёт оригинал и ещё не держит ответ. При обратном порядке здесь была бы взаимная блокировка.
+        await reader.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT "Id" FROM "Messages" WHERE "Id" = {reply} FOR UPDATE NOWAIT;
+            UPDATE "Messages" SET "ReadBy" = array_append("ReadBy", 7::bigint) WHERE "Id" IN ({original}, {reply});
+            """);
+        await transaction.CommitAsync();
+        await delete.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var verify = database.Open();
+        var stored = await verify.Messages.SingleAsync(x => x.Id == reply);
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.ReadBy.Should().Equal(7);
+    }
+
+    [SearchPostgresFact]
+    public async Task ConcurrentDeletesAndReadReceipts_CompleteWithoutDeadlock()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var chat = Chat();
+        chat.Members!.Add(new ChatMember { UserId = 2, JoinedAt = DateTime.UtcNow });
+        var originals = Enumerable.Range(0, 10).Select(_ => Message(chat.Id)).ToArray();
+        long last;
+        await using (var seed = database.Open())
+        {
+            seed.Chats.Add(chat);
+            seed.Messages.AddRange(originals);
+            await seed.SaveChangesAsync();
+            seed.Messages.AddRange(originals.SelectMany(x => Enumerable.Range(0, 5).Select(_ => ReplyQuoteHistoryTests.Reply(chat.Id, x.Id))));
+            await seed.SaveChangesAsync();
+            last = await seed.Messages.MaxAsync(x => x.Id);
+        }
+        var work = originals.Select(x => Task.Run(async () => { await using var db = database.Open(); await Delete(db, x.Id); }))
+            .Concat(new long[] { 1, 2 }.Select(user => Task.Run(async () =>
+            {
+                await using var db = database.Open();
+                await new MessagesStorage(db, new ChatsStorage(db)).MarkChatMessagesAsReadUpToWithOutboxAsync(chat.Id, last, user);
+            })));
+        await Task.WhenAll(work).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await using var verify = database.Open();
+        var replies = await verify.Messages.Where(x => x.ReplyToMessageId != null).ToListAsync();
+        replies.Should().HaveCount(50).And.OnlyContain(x => x.ReplyQuoteText == null && x.ReadBy.Count == 2);
+    }
+
+    [SearchPostgresFact]
+    public async Task TransientFailureAfterErasingQuotes_ReplaysDeletionWithOneRevision()
+    {
+        await using var database = await HistoryDatabase.Create();
+        var (chat, original) = await SeedOriginal(database);
+        var replyId = await SeedReply(database, chat, original);
+        var fault = new FirstMessageWriteTimeout { Command = "UPDATE \"Messages\" SET" };
+        await using var context = database.Open(interceptor: fault, enableRetry: true);
+        var reply = await context.Messages.SingleAsync(x => x.Id == replyId);
+        var revision = (await context.MessageHistoryStates.AsNoTracking().SingleAsync()).Revision;
+        await Delete(context, original);
+
+        fault.Attempts.Should().Be(2);
+        context.Entry(reply).State.Should().Be(EntityState.Unchanged);
+        reply.ReplyQuoteText.Should().BeNull();
+        await using var verify = database.Open();
+        var stored = await verify.Messages.SingleAsync(x => x.Id == replyId);
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.HistoryRevision.Should().Be(revision + 1).And.Be(reply.HistoryRevision);
+        (await verify.MessageHistoryStates.SingleAsync()).Revision.Should().Be(revision + 1);
+    }
+
+    [SearchPostgresFact]
+    public async Task ReplyQuoteMigrations_MatchModelAndCreateUsablePartialIndex()
+    {
+        await using var database = await HistoryDatabase.Create(ensureCreated: false);
+        await using var context = database.Open();
+        await context.Database.MigrateAsync();
+        context.Database.HasPendingModelChanges().Should().BeFalse();
+        (await context.Database.SqlQuery<bool>($"""
+            SELECT index.indisvalid AS "Value" FROM pg_index index
+            WHERE index.indexrelid = '"IX_Messages_ChatId_ReplyToMessageId"'::regclass
+              AND pg_get_expr(index.indpred, index.indrelid) LIKE '%ReplyQuoteText%IS NOT NULL%'
+            """).SingleAsync()).Should().BeTrue();
+    }
+
+    private static async Task<(Guid ChatId, long OriginalId)> SeedOriginal(HistoryDatabase database)
+    {
+        await using var context = database.Open();
+        var chat = Chat();
+        var original = Message(chat.Id);
+        context.Chats.Add(chat);
+        context.Messages.Add(original);
+        await context.SaveChangesAsync();
+        return (chat.Id, original.Id);
+    }
+
+    private static async Task<long> SeedReply(HistoryDatabase database, Guid chatId, long originalId)
+    {
+        await using var context = database.Open();
+        var reply = ReplyQuoteHistoryTests.Reply(chatId, originalId);
+        context.Messages.Add(reply);
+        await context.SaveChangesAsync();
+        return reply.Id;
+    }
+
+    private static async Task Delete(MessagesContext context, long messageId)
+    {
+        var message = await context.Messages.SingleAsync(x => x.Id == messageId);
+        message.IsDeleted = true;
+        message.ClearContent();
+        await context.SaveChangesAsync();
+    }
+
     private sealed class ReadStateCommandRecorder : DbCommandInterceptor
     {
         public List<string> Commands { get; } = [];
@@ -465,9 +726,10 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
     private sealed class FirstMessageWriteTimeout : DbCommandInterceptor
     {
         public int Attempts { get; private set; }
+        public string Command { get; init; } = "INSERT INTO \"Messages\"";
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("INSERT INTO \"Messages\"") && ++Attempts == 1)
+            if (command.CommandText.Contains(Command) && ++Attempts == 1)
                 throw new TimeoutException("Injected once after history metadata SQL, before the message write.");
             return ValueTask.FromResult(result);
         }

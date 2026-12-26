@@ -87,6 +87,9 @@ public partial class MessagesContext
                         message.HistoryRevision = state.Revision;
                         sequences.Add(message.ServerSequence);
                     }
+                    if (scope.Type == ChatType.Regular)
+                        sequences.AddRange(await ClearQuotesOfDeletedOriginalsAsync(
+                            scope.ChatId, regular.Where(x => x.ChatId == scope.ChatId).ToArray(), state.Revision, cancellationToken));
                     await StoreHistoryStateAsync(state, cancellationToken);
                     var chunks = sequences.Select(x => (x - 1) / 50 + 1).Distinct().ToArray();
                     var invalid = MessageChunkHashes.Where(x => x.ChatId == scope.ChatId && x.ChatType == scope.Type && chunks.Contains(x.ChunkId));
@@ -128,6 +131,8 @@ public partial class MessagesContext
                             property.IsTemporary = checkpoint.Temporary.Contains(property.Metadata.Name);
                         if (checkpoint.State == EntityState.Modified)
                             foreach (var property in entry.Properties) property.IsModified = checkpoint.Modified.Contains(property.Metadata.Name);
+                        // Restoring values of an untouched reply whose quote was erased marks it modified again.
+                        else if (checkpoint.State == EntityState.Unchanged) entry.State = EntityState.Unchanged;
                     }
                 }
                 throw;
@@ -138,6 +143,77 @@ public partial class MessagesContext
 
         return Database.IsRelational() && Database.CurrentTransaction is null
             ? await Database.CreateExecutionStrategy().ExecuteAsync(Save) : await Save();
+    }
+
+    // Runs under the chat's history lock, which every content writer takes first: a quote can neither
+    // outlive its deleted original nor be committed after that deletion. Returns the erased slots.
+    private async Task<List<long>> ClearQuotesOfDeletedOriginalsAsync(
+        Guid chatId, Message[] changed, long revision, CancellationToken cancellationToken)
+    {
+        var stored = changed.Where(x => Entry(x).State != EntityState.Added).ToArray();
+        var deletedIds = stored.Where(x => x.IsDeleted).Select(x => x.Id).ToArray();
+
+        var quoted = changed.Where(x => x.ReplyQuoteText is not null).ToArray();
+        if (quoted.Length > 0)
+        {
+            var originalIds = quoted.Where(x => x.ReplyToMessageId.HasValue).Select(x => x.ReplyToMessageId!.Value).Distinct().ToArray();
+            var available = await Messages.AsNoTracking()
+                .Where(x => x.ChatId == chatId && originalIds.Contains(x.Id) && !x.IsDeleted)
+                .Select(x => x.Id).ToListAsync(cancellationToken);
+            foreach (var message in quoted)
+                if (message.IsDeleted || message.ReplyToMessageId is not { } originalId ||
+                    !available.Contains(originalId) || deletedIds.Contains(originalId))
+                    message.ClearReplyQuote();
+        }
+
+        if (deletedIds.Length == 0) return [];
+        // Replies saved together with the deletion are handled above: raising their revision here
+        // would make EF's own update fail the concurrency check.
+        var storedIds = stored.Select(x => x.Id).ToHashSet();
+        var replies = (await Messages.AsNoTracking()
+                .Where(x => x.ChatId == chatId && x.ReplyQuoteText != null &&
+                    x.ReplyToMessageId != null && deletedIds.Contains(x.ReplyToMessageId.Value))
+                .Select(x => new { x.Id, x.ServerSequence }).ToListAsync(cancellationToken))
+            .Where(x => !storedIds.Contains(x.Id)).ToArray();
+        if (replies.Length == 0) return [];
+
+        var replyIds = replies.Select(x => x.Id).ToArray();
+        if (!Database.IsRelational())
+        {
+            foreach (var reply in await Messages.Where(x => replyIds.Contains(x.Id)).ToListAsync(cancellationToken))
+            {
+                reply.ClearReplyQuote();
+                reply.HistoryRevision = revision;
+            }
+            return replies.Select(x => x.ServerSequence).ToList();
+        }
+
+        if (Database.IsNpgsql())
+        {
+            // Read receipts lock message rows by ascending Id. Take originals and replies in the same
+            // order at once; otherwise EF would lock the original after its replies and deadlock.
+            var lockedIds = storedIds.Concat(replyIds).ToArray();
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT "Id" FROM "Messages" WHERE "Id" = ANY({lockedIds}) ORDER BY "Id" FOR UPDATE""", cancellationToken);
+        }
+        await Messages.Where(x => replyIds.Contains(x.Id)).ExecuteUpdateAsync(update => update
+            .SetProperty(x => x.ReplyQuoteText, (string?)null)
+            .SetProperty(x => x.ReplyQuoteOffset, (int?)null)
+            .SetProperty(x => x.HistoryRevision, revision), cancellationToken);
+        foreach (var entry in ChangeTracker.Entries<Message>().Where(x => replyIds.Contains(x.Entity.Id)).ToArray())
+        {
+            Sync(entry.Property(x => x.ReplyQuoteText), null);
+            Sync(entry.Property(x => x.ReplyQuoteOffset), null);
+            Sync(entry.Property(x => x.HistoryRevision), revision);
+        }
+        return replies.Select(x => x.ServerSequence).ToList();
+
+        static void Sync<T>(PropertyEntry<Message, T> property, T value)
+        {
+            property.CurrentValue = value;
+            property.OriginalValue = value;
+            property.IsModified = false;
+        }
     }
 
     private static bool IsHistoryChange(EntityEntry entry) =>

@@ -13,11 +13,22 @@ public class ChatDraftsStorage
         _context = context;
     }
 
-    public Task<ChatDraft?> GetAsync(Guid chatId, long userId, CancellationToken cancellationToken = default)
+    public async Task<ChatDraft?> GetAsync(Guid chatId, long userId, CancellationToken cancellationToken = default)
     {
-        return _context.ChatDrafts
+        var draft = await _context.ChatDrafts
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.ChatId == chatId && x.UserId == userId, cancellationToken);
+
+        // Черновик хранит цитату снапшотом — не показываем её, если оригинал уже удалён.
+        if (draft?.ReplyQuoteText is not null &&
+            !await _context.Messages.AnyAsync(
+                x => x.Id == draft.ReplyToMessageId && x.ChatId == chatId && !x.IsDeleted, cancellationToken))
+        {
+            draft.ReplyQuoteText = null;
+            draft.ReplyQuoteOffset = null;
+        }
+
+        return draft;
     }
 
     public Task<List<Guid>> GetDraftChatIdsAsync(
@@ -41,7 +52,8 @@ public class ChatDraftsStorage
         long userId,
         string text,
         long? replyToMessageId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ReplyQuote? replyQuote = null)
     {
         var draft = await _context.ChatDrafts
             .SingleOrDefaultAsync(x => x.ChatId == chatId && x.UserId == userId, cancellationToken);
@@ -54,6 +66,8 @@ public class ChatDraftsStorage
 
         draft.Text = text;
         draft.ReplyToMessageId = replyToMessageId;
+        draft.ReplyQuoteText = replyQuote?.Text;
+        draft.ReplyQuoteOffset = replyQuote?.Offset;
         draft.UpdatedAt = DateTime.UtcNow;
         draft.Revision = Guid.NewGuid();
 

@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Exceptions.Messages;
@@ -44,6 +45,7 @@ public class GetChatDraftQueryHandler : IRequestHandler<GetChatDraftQuery, GetCh
             {
                 Text = draft.Text,
                 ReplyToMessageId = draft.ReplyToMessageId ?? 0,
+                ReplyQuote = ReplyQuoteMapping.ToGrpc(draft.ReplyQuoteText, draft.ReplyQuoteOffset),
                 Revision = draft.Revision.ToString(),
                 UpdatedAt = Timestamp.FromDateTime(DateTime.SpecifyKind(draft.UpdatedAt, DateTimeKind.Utc))
             }

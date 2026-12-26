@@ -1227,6 +1227,8 @@ public class MessagesStorage
                 if (saved.State == EntityState.Modified)
                     property.IsModified = saved.Modified.Contains(property.Metadata.Name);
             }
+            // Возврат значений ответа, у которого стёрли цитату, снова помечает его изменённым.
+            if (saved.State == EntityState.Unchanged) entry.State = EntityState.Unchanged;
         }
     }
 
