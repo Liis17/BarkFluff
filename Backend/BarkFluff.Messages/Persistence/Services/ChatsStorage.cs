@@ -563,7 +563,7 @@ public class ChatsStorage
     /// иначе чат занимал бы слот закрепления и возвращался бы закреплённым. Изменённые участники
     /// ставят состояние в outbox в той же транзакции.
     /// </summary>
-    public async Task HideChatForUsers(Guid chatId, IReadOnlyCollection<long> userIds, DateTime hiddenAt)
+    public async Task HideChatForUsers(Guid chatId, IReadOnlyCollection<long> userIds, DateTime hiddenAt, bool saveChanges = true)
     {
         var members = await _context.ChatMembers
             .Where(x => x.ChatId == chatId && x.UserId != null && userIds.Contains(x.UserId.Value))
@@ -583,7 +583,7 @@ public class ChatsStorage
             EnqueueChatListStateChanged(member.UserId!.Value, chatId, null, null, markedUnread: false);
         }
 
-        if (members.Count > 0)
+        if (saveChanges && members.Count > 0)
         {
             await _context.SaveChangesAsync();
         }

@@ -20,6 +20,48 @@ namespace BarkFluff.Messages.Tests.BackgroundServices;
 public class MessageOutboxDispatcherTests
 {
     [Fact]
+    public async Task DispatchNotificationChanges_ReaderWorksWithGateOffAndRetriesSameEventId()
+    {
+        var published = new List<Guid>();
+        var publisher = new Mock<IPublishEndpoint>();
+        publisher.Setup(p => p.Publish(It.IsAny<MessageEditedEvent>(),
+                It.IsAny<IPipe<PublishContext<MessageEditedEvent>>>(), It.IsAny<CancellationToken>()))
+            .Callback<MessageEditedEvent, IPipe<PublishContext<MessageEditedEvent>>, CancellationToken>(
+                (message, _, _) => published.Add(message.EventId))
+            .Returns(() => published.Count == 1 ? Task.FromException(new TimeoutException()) : Task.CompletedTask);
+        await using var provider = CreateProvider(publisher.Object);
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MessagesContext>();
+        var editId = Guid.NewGuid();
+        var deleteId = Guid.NewGuid();
+        var hiddenAt = DateTime.UtcNow;
+        db.MessageOutbox.AddRange(
+            Entry(MessageOutboxEventKind.MessageEdited, editId, new MessageEditedEvent()),
+            Entry(MessageOutboxEventKind.MessageDeleted, deleteId, new MessageDeletedEvent { HistoryRevision = 7 }),
+            Entry(MessageOutboxEventKind.ChatHidden, Guid.NewGuid(), new ChatHiddenEvent { HiddenAt = hiddenAt }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await CreateDispatcher(provider).DispatchOnceAsync(default);
+        var retry = await db.MessageOutbox.SingleAsync(row => row.Status == MessageOutboxStatus.Pending);
+        retry.NextAttemptAt = DateTime.UtcNow.AddSeconds(-1);
+        await db.SaveChangesAsync();
+        await CreateDispatcher(provider).DispatchOnceAsync(default);
+
+        published.Should().Equal(editId, editId);
+        publisher.Verify(p => p.Publish(It.Is<MessageDeletedEvent>(e => e.EventId == deleteId && e.HistoryRevision == 7),
+            It.IsAny<IPipe<PublishContext<MessageDeletedEvent>>>(), It.IsAny<CancellationToken>()), Times.Once);
+        publisher.Verify(p => p.Publish(It.Is<ChatHiddenEvent>(e => e.HiddenAt == hiddenAt),
+            It.IsAny<IPipe<PublishContext<ChatHiddenEvent>>>(), It.IsAny<CancellationToken>()), Times.Once);
+        (await db.MessageOutbox.CountAsync(row => row.Status == MessageOutboxStatus.Delivered)).Should().Be(3);
+
+        static MessageOutboxEntry Entry(MessageOutboxEventKind kind, Guid id, object payload) => new()
+        {
+            EventKind = kind, EventId = id, Payload = JsonSerializer.SerializeToUtf8Bytes(payload),
+            CreatedAt = DateTime.UtcNow, NextAttemptAt = DateTime.UtcNow
+        };
+    }
+
+    [Fact]
     public async Task DispatchOnceAsync_RetryRestoresPersistedTraceWithFreshSpan()
     {
         var observed = new List<(ActivityContext Context, string? Correlation)>();

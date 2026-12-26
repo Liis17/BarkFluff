@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Persistence.Services;
@@ -13,6 +14,7 @@ public sealed class MarkChatAsReadUpToCommandHandler : IRequestHandler<MarkChatA
 {
     private readonly MessagesStorage _messagesStorage;
     private readonly ChatsStorage _chatsStorage;
+    private readonly ISessionActivity? _activity;
     private readonly UserContext _userContext;
     private readonly ChatListStateService _chatListState;
     private readonly MetricsCollector _metrics;
@@ -22,11 +24,13 @@ public sealed class MarkChatAsReadUpToCommandHandler : IRequestHandler<MarkChatA
         ChatsStorage chatsStorage,
         UserContext userContext,
         ChatListStateService chatListState,
-        MetricsCollector metrics)
+        MetricsCollector metrics,
+        ISessionActivity? activity = null)
     {
         _messagesStorage = messagesStorage;
         _chatsStorage = chatsStorage;
         _userContext = userContext;
+        _activity = activity;
         _chatListState = chatListState;
         _metrics = metrics;
     }
@@ -51,6 +55,7 @@ public sealed class MarkChatAsReadUpToCommandHandler : IRequestHandler<MarkChatA
             request.UpToMessageId,
             _userContext.UserId,
             cancellationToken);
+        if (changedCount > 0) _activity?.Record(_userContext);
         _metrics.Add("messages_read_range_changed", changedCount);
         _metrics.Increment("messages_read_range_calls");
         return hasMore;

@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BarkFluff.Messages.BackgroundServices;
 
 /// <summary>
-/// Publishes durable NewMessageEvent rows. A crash after publish and before Delivered can
+/// Publishes durable message and chat events. A crash after publish and before Delivered can
 /// publish the same EventId again, so delivery is intentionally at-least-once.
 /// </summary>
 public class MessageOutboxDispatcher : BackgroundService
@@ -106,30 +106,7 @@ public class MessageOutboxDispatcher : BackgroundService
                 entry.TraceParent, entry.TraceState, entry.CorrelationId);
             try
             {
-                if (entry.EventKind == MessageOutboxEventKind.NewMessage)
-                {
-                    var queueEvent = JsonSerializer.Deserialize<NewMessageEvent>(entry.Payload)
-                        ?? throw new JsonException("Пустой payload outbox");
-                    queueEvent.EventId = entry.EventId;
-                    await sender.PublishOutbox(queueEvent, cancellationToken);
-                }
-                else if (entry.EventKind == MessageOutboxEventKind.ReadBy)
-                {
-                    var queueEvent = JsonSerializer.Deserialize<MessageReadEvent>(entry.Payload)
-                        ?? throw new JsonException("Пустой payload outbox");
-                    await sender.PublishReadOutbox(queueEvent, entry.EventId, cancellationToken);
-                }
-                else if (entry.EventKind == MessageOutboxEventKind.ChatListStateChanged)
-                {
-                    var queueEvent = JsonSerializer.Deserialize<ChatListStateChangedEvent>(entry.Payload)
-                        ?? throw new JsonException("Пустой payload outbox");
-                    await sender.PublishChatListStateOutbox(queueEvent, entry.EventId, cancellationToken);
-                }
-                else
-                {
-                    throw new JsonException($"Неизвестный вид outbox event: {entry.EventKind}");
-                }
-
+                await PublishAsync(sender, entry, cancellationToken);
                 _metrics.ObserveDurationMilliseconds(
                     $"message_outbox_{MetricKind(entry.EventKind)}_commit_to_rabbit_ms",
                     Math.Max(0, (long)(DateTime.UtcNow - entry.CreatedAt).TotalMilliseconds));
@@ -154,15 +131,34 @@ public class MessageOutboxDispatcher : BackgroundService
         }
 
         var pending = await context.MessageOutbox
-            .CountAsync(entry => entry.Status == MessageOutboxStatus.Pending, cancellationToken);
-        _metrics.Set("message_outbox_pending", pending);
+            .Where(entry => entry.Status == MessageOutboxStatus.Pending)
+            .GroupBy(entry => entry.EventKind)
+            .Select(group => new { Kind = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Kind, row => row.Count, cancellationToken);
+        _metrics.Set("message_outbox_pending", pending.Values.Sum());
         foreach (var kind in Enum.GetValues<MessageOutboxEventKind>())
+            _metrics.Set($"message_outbox_pending_{MetricKind(kind)}", pending.GetValueOrDefault(kind));
+    }
+
+    private static Task PublishAsync(MessageQueueSender sender, MessageOutboxEntry entry, CancellationToken cancellationToken)
+    {
+        Task Publish<T>(Action<T>? setId = null) where T : class
         {
-            var kindPending = await context.MessageOutbox.CountAsync(
-                entry => entry.Status == MessageOutboxStatus.Pending && entry.EventKind == kind,
-                cancellationToken);
-            _metrics.Set($"message_outbox_pending_{MetricKind(kind)}", kindPending);
+            var message = JsonSerializer.Deserialize<T>(entry.Payload) ?? throw new JsonException("Пустой payload outbox");
+            setId?.Invoke(message);
+            return sender.PublishOutbox(message, entry.EventId, cancellationToken);
         }
+
+        return entry.EventKind switch
+        {
+            MessageOutboxEventKind.NewMessage => Publish<NewMessageEvent>(e => e.EventId = entry.EventId),
+            MessageOutboxEventKind.ReadBy => Publish<MessageReadEvent>(),
+            MessageOutboxEventKind.ChatListStateChanged => Publish<ChatListStateChangedEvent>(),
+            MessageOutboxEventKind.MessageEdited => Publish<MessageEditedEvent>(e => e.EventId = entry.EventId),
+            MessageOutboxEventKind.MessageDeleted => Publish<MessageDeletedEvent>(e => e.EventId = entry.EventId),
+            MessageOutboxEventKind.ChatHidden => Publish<ChatHiddenEvent>(),
+            _ => throw new JsonException($"Неизвестный вид outbox event: {entry.EventKind}")
+        };
     }
 
     private static async Task<List<MessageOutboxEntry>> ClaimBatchAsync(
@@ -252,6 +248,9 @@ public class MessageOutboxDispatcher : BackgroundService
         MessageOutboxEventKind.NewMessage => "new_message",
         MessageOutboxEventKind.ReadBy => "read_by",
         MessageOutboxEventKind.ChatListStateChanged => "chat_list_state",
+        MessageOutboxEventKind.MessageEdited => "message_edited",
+        MessageOutboxEventKind.MessageDeleted => "message_deleted",
+        MessageOutboxEventKind.ChatHidden => "chat_hidden",
         _ => $"unknown_{(int)kind}",
     };
 }

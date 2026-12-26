@@ -1,6 +1,7 @@
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.MarkAsRead;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Infrastructure;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Exceptions.Messages;
@@ -49,6 +50,32 @@ public class MarkAsReadCommandHandlerTests
         _h.CreateUserContext(userId),
         _h.ChatListState,
         _h.Metrics);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReadActivity_OnlyForRealTransitions(bool gate, bool range)
+    {
+        var activity = new Mock<ISessionActivity>();
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var message = await _h.SeedMessage(chat.Id, 2);
+        var user = _h.CreateUserContext(1, "desktop");
+        var config = TestHelper.CreateConfiguration();
+        config["Messages:ChatReadRangeEnabled"] = gate.ToString();
+        var exactHandler = new MarkAsReadCommandHandler(_h.MessagesStorage, _h.ChatsStorage, user, _queueSender,
+            _h.ChatListState, _h.Metrics, TestHelper.CreateLogger<MarkAsReadCommandHandler>(), config, activity.Object);
+        var rangeHandler = new MarkChatAsReadUpToCommandHandler(_h.MessagesStorage, _h.ChatsStorage,
+            user, _h.ChatListState, _h.Metrics, activity.Object);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (range)
+                await rangeHandler.Handle(new MarkChatAsReadUpToCommand(chat.Id, message.Id), default);
+            else
+                await exactHandler.Handle(new MarkAsReadCommand { MessageIds = [message.Id, message.Id] }, default);
+        }
+        activity.Verify(a => a.Record(user), Times.Once);
+    }
 
     [Fact]
     public async Task Handle_EmptyMessageIds_ReturnsWithoutError()

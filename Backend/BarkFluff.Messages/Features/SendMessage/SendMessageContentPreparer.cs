@@ -105,6 +105,7 @@ internal sealed class SendMessageContentPreparer(
                 FileSize = x.FileSize,
                 FileName = x.FileName,
                 PreviewUrl = x.PreviewUrl,
+                PreviewFileId = x.PreviewFileId,
                 Type = AttachmentMap[x.Type]
             }).ToList();
 

@@ -2,6 +2,7 @@ using BarkFluff.GrpcServer;
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.BackgroundServices;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Host;
 using BarkFluff.Messages.Infrastructure;
@@ -66,6 +67,10 @@ public class Program
         builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
             ConnectionMultiplexer.Connect(builder.Configuration["Redis"]
                 ?? throw new InvalidOperationException("Redis configuration is missing")));
+
+        builder.Services.AddSingleton<RedisSessionActivity>();
+        builder.Services.AddSingleton<ISessionActivity>(sp => sp.GetRequiredService<RedisSessionActivity>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<RedisSessionActivity>());
 
         builder.Services.AddMediatR(cfg =>
         {
