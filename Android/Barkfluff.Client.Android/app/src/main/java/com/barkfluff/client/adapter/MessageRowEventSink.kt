@@ -9,6 +9,7 @@ import com.barkfluff.client.viewer.MediaGalleryItem
 
 /** UI event boundary for a rendered row; the adapter never performs navigation or domain work. */
 interface MessageRowEventSink {
+    fun onMessageTextAttached(item: MessageItem, row: View) {}
     fun onMessageActionRequested(bubble: View, item: MessageItem) {}
     fun onReplyQuoteClick(originalMessageId: Long) {}
     fun onSelectionToggle(messageId: Long) {}

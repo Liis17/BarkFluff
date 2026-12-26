@@ -91,6 +91,7 @@ class MessageAdapter(
     private val allowOfflineActions: Boolean = true,
     /** После голосового включать следующие голосовые списка. */
     private val queueVoices: Boolean = false,
+    private val inlineTextSelection: Boolean = false,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     /** Запрос поиска по чату, совпадения с которым подсвечены в пузырях. */
@@ -460,6 +461,7 @@ class MessageAdapter(
             is FooterViewHolder -> { /* спейсер, биндинг не нужен */ }
         }
         if (searchQuery.isNotBlank()) bindSearchMatches(holder)
+        eventSink?.onMessageTextAttached(item, holder.itemView)
     }
 
     private fun bindSearchMatches(holder: RecyclerView.ViewHolder) {
@@ -501,7 +503,10 @@ class MessageAdapter(
                 is ReceivedMessageViewHolder -> holder.bindSelection(item)
             }
         }
-        if (mergedPayload.flags and PAYLOAD_SEARCH != 0) bindSearchMatches(holder)
+        if (mergedPayload.flags and PAYLOAD_SEARCH != 0) {
+            bindSearchMatches(holder)
+            eventSink?.onMessageTextAttached(item, holder.itemView)
+        }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
@@ -532,6 +537,7 @@ class MessageAdapter(
 
     override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
         super.onViewAttachedToWindow(holder)
+        getMessageAt(holder.bindingAdapterPosition)?.let { eventSink?.onMessageTextAttached(it, holder.itemView) }
         autoDownloadViews?.refresh()
     }
 
@@ -730,6 +736,7 @@ class MessageAdapter(
                     binding.forwardQuotesContainer.visibility != View.VISIBLE
 
                 if (item.text.isNotBlank()) {
+                    binding.messageTextView.messageBubble = binding.messageCard.takeIf { inlineTextSelection }
                     contentRenderer.renderText(
                         binding.messageMarkdownContainer,
                         binding.messageTextView,
@@ -988,6 +995,7 @@ class MessageAdapter(
                     binding.forwardQuotesContainer.visibility != View.VISIBLE
 
                 if (item.text.isNotBlank()) {
+                    binding.messageTextView.messageBubble = binding.messageCard.takeIf { inlineTextSelection }
                     contentRenderer.renderText(
                         binding.messageMarkdownContainer,
                         binding.messageTextView,
@@ -1908,7 +1916,7 @@ class MessageAdapter(
     }
 
     /** Пустое место фиксированной ширины в конце текста под строку времени. */
-    private class InlineTimeSpacerSpan(private val widthPx: Int) : android.text.style.ReplacementSpan() {
+    internal class InlineTimeSpacerSpan(private val widthPx: Int) : android.text.style.ReplacementSpan() {
         override fun getSize(
             paint: android.graphics.Paint,
             text: CharSequence?,
