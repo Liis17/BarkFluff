@@ -1874,6 +1874,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             attachmentLoader = attachmentLoader,
             autoDownloadViews = AttachmentAutoDownloadViews(attachmentLoader, this, autoDownloadSettings, autoDownloadNetwork),
             queueVoices = true,
+            inlineTextSelection = true,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
             eventSink = object : MessageRowEventSink {

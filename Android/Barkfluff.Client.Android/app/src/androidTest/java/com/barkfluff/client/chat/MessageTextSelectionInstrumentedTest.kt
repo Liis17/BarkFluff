@@ -12,6 +12,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import androidx.core.view.descendants
 import androidx.recyclerview.widget.RecyclerView
@@ -38,6 +39,9 @@ class MessageTextSelectionInstrumentedTest {
     private lateinit var host: ActivityScenario<MessageScrollHostActivity>
     private val controller = MessageTextSelectionController()
     private var clicks = 0
+    private var links = 0
+    private var touchPoint: Point? = null
+    private var menuTarget: MessageTextSelectionState? = null
     private var firstRowAttachments = 0
 
     @Test
@@ -48,20 +52,47 @@ class MessageTextSelectionInstrumentedTest {
     }
 
     @Test
+    fun adjacentTextAndLinkUseTheTouchedCharacterOnBothEdges() = withMessages(
+        "до[сайт](https://example.org)текст",
+    ) {
+        main { trackLink(textView()) }
+        for ((offset, fraction) in listOf(1 to .8f, 6 to .2f)) {
+            main { gesture(point(textView(), offset, fraction)) }
+            idle()
+        }
+        assertEquals(2, clicks)
+        assertEquals(0, links)
+        for ((offset, fraction) in listOf(2 to .2f, 5 to .8f)) {
+            main { gesture(point(textView(), offset, fraction)) }
+            idle()
+        }
+        assertEquals(2, links)
+        assertEquals(2, clicks)
+    }
+
+    @Test
+    fun otherAdaptersKeepLinkMovementTouchFlags() = withMessages(inlineTextSelection = false) {
+        main {
+            assertTrue(textView().isClickable)
+            assertTrue(textView().isLongClickable)
+            trackLink(textView())
+        }
+        tap(0, 2)
+        tap(0, 9)
+        idle()
+        assertEquals(0, clicks)
+        assertEquals(1, links)
+    }
+
+    @Test
     fun selectionBlocksLinksAndRestoresTouchAndFocusFlags() = withMessages {
         lateinit var movement: android.text.method.MovementMethod
         var focus = 0
-        var links = 0
         main {
             val view = textView()
             movement = checkNotNull(view.movementMethod)
             focus = view.focusable
-            val text = view.text as Spannable
-            val original = text.getSpans(0, text.length, URLSpan::class.java).single()
-            text.setSpan(object : URLSpan(original.url) {
-                override fun onClick(widget: View) { links++ }
-            }, text.getSpanStart(original), text.getSpanEnd(original), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.removeSpan(original)
+            trackLink(view)
         }
         select(2)
         assertEquals("Привет", controller.current()?.text)
@@ -227,14 +258,17 @@ class MessageTextSelectionInstrumentedTest {
 
     @Test
     fun tableCellIsOneBlockAndAnEditCancelsSelection() = withMessages(
-        "| Один | Два |\n| --- | --- |\n| Три | Четыре |",
+        "| Один | Два |\n| --- | --- |\n| Три | Четыре слова |",
     ) {
         main {
             val row = recycler.findViewHolderForAdapterPosition(0)!!.itemView
             val cell = (row as android.view.ViewGroup).descendants.filterIsInstance<MessageTextView>()
-                .first { it.text.toString() == "Четыре" }
-            val target = checkNotNull(controller.target(row, adapter.currentList.first(), point(cell, 1)))
-            controller.start(target, row)
+                .first { it.text.toString() == "Четыре слова" }
+            gesture(point(cell, 1))
+        }
+        await { clicks == 1 }
+        main {
+            controller.start(checkNotNull(menuTarget), recycler.findViewHolderForAdapterPosition(0)!!.itemView)
         }
         await { controller.current()?.text == "Четыре" }
         main {
@@ -242,6 +276,27 @@ class MessageTextSelectionInstrumentedTest {
             controller.onMessagesChanged(listOf(adapter.currentList.first().copy(text = "Другой текст")))
             assertFalse(controller.isActive)
         }
+    }
+
+    @Test
+    fun tableLinkAndHorizontalScrollDoNotOpenRowMenu() = withMessages(
+        "| Один | Два |\n| --- | --- |\n| [сайт](https://example.org) текст | ${"широко".repeat(20)} |",
+    ) {
+        lateinit var scroll: HorizontalScrollView
+        lateinit var cell: MessageTextView
+        main {
+            scroll = recycler.descendants.filterIsInstance<HorizontalScrollView>().first()
+            cell = scroll.descendants.filterIsInstance<MessageTextView>().first { it.text.startsWith("сайт") }
+            trackLink(cell)
+            gesture(point(cell, 1))
+        }
+        idle()
+        assertEquals(1, links)
+        main { gesture(point(cell, 9), drag = cell.width / 2) }
+        idle()
+        assertTrue(scroll.scrollX > 0)
+        assertEquals(0, clicks)
+        assertEquals(1, links)
     }
 
     @Test
@@ -286,7 +341,11 @@ class MessageTextSelectionInstrumentedTest {
         error("Условие не выполнено, выделение ${controller.current()}")
     }
 
-    private fun withMessages(first: String = "Привет [сайт](https://example.org)", test: () -> Unit) {
+    private fun withMessages(
+        first: String = "Привет [сайт](https://example.org)",
+        inlineTextSelection: Boolean = true,
+        test: () -> Unit,
+    ) {
         ActivityScenario.launch(MessageScrollHostActivity::class.java).use { scenario ->
             host = scenario
             scenario.onActivity { activity ->
@@ -294,6 +353,7 @@ class MessageTextSelectionInstrumentedTest {
                     playback = (activity.application as BarkFluffApplication).audioPlayback,
                     currentUserId = 7L,
                     isGroupChat = false,
+                    inlineTextSelection = inlineTextSelection,
                     eventSink = object : MessageRowEventSink {
                         override fun onMessageTextAttached(item: MessageItem, row: View) {
                             if (item.messageId == 1L) firstRowAttachments++
@@ -302,6 +362,7 @@ class MessageTextSelectionInstrumentedTest {
 
                         override fun onMessageActionRequested(bubble: View, item: MessageItem) {
                             clicks++
+                            menuTarget = controller.target(bubble, item, touchPoint)
                         }
                     },
                 )
@@ -330,23 +391,40 @@ class MessageTextSelectionInstrumentedTest {
     private fun textView(position: Int = 0) = recycler.findViewHolderForAdapterPosition(position)!!
         .itemView.findViewById<MessageTextView>(R.id.messageTextView)
 
-    private fun point(view: TextView, offset: Int): Point {
+    private fun trackLink(view: TextView) {
+        val text = view.text as Spannable
+        val original = text.getSpans(0, text.length, URLSpan::class.java).single()
+        text.setSpan(object : URLSpan(original.url) {
+            override fun onClick(widget: View) { links++ }
+        }, text.getSpanStart(original), text.getSpanEnd(original), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.removeSpan(original)
+    }
+
+    private fun point(view: TextView, offset: Int, fraction: Float = .5f): Point {
         val location = IntArray(2).also(view::getLocationOnScreen)
-        val x = location[0] + view.totalPaddingLeft + view.layout.getPrimaryHorizontal(offset)
+        val left = view.layout.getPrimaryHorizontal(offset)
+        val x = location[0] + view.totalPaddingLeft + left + (view.layout.getPrimaryHorizontal(offset + 1) - left) * fraction
         val y = location[1] + view.totalPaddingTop + view.layout.getLineBottom(0) / 2f
         return Point(x.toInt(), y.toInt())
     }
 
-    private fun tap(position: Int, offset: Int) = main {
-        val view = textView(position)
+    private fun tap(position: Int, offset: Int) = main { gesture(point(textView(position), offset)) }
+
+    private fun gesture(point: Point, drag: Int = 0) {
+        touchPoint = point
         val origin = IntArray(2).also(recycler::getLocationOnScreen)
-        val point = point(view, offset)
         val now = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(now, now, action, point.x.toFloat(), point.y.toFloat(), 0)
+        fun dispatch(action: Int, dx: Int, elapsed: Long) {
+            val event = MotionEvent.obtain(now, now + elapsed, action, (point.x - dx).toFloat(), point.y.toFloat(), 0)
             event.offsetLocation(-origin[0].toFloat(), -origin[1].toFloat())
             recycler.dispatchTouchEvent(event)
             event.recycle()
         }
+        dispatch(MotionEvent.ACTION_DOWN, 0, 0)
+        if (drag > 0) {
+            dispatch(MotionEvent.ACTION_MOVE, drag / 2, 30)
+            dispatch(MotionEvent.ACTION_MOVE, drag, 60)
+        }
+        dispatch(MotionEvent.ACTION_UP, drag, 90)
     }
 }

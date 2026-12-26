@@ -89,6 +89,7 @@ class MessageAdapter(
     private val allowOfflineActions: Boolean = true,
     /** После голосового включать следующие голосовые списка. */
     private val queueVoices: Boolean = false,
+    private val inlineTextSelection: Boolean = false,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     /** Запрос поиска по чату, совпадения с которым подсвечены в пузырях. */
@@ -733,6 +734,7 @@ class MessageAdapter(
                     binding.forwardQuotesContainer.visibility != View.VISIBLE
 
                 if (item.text.isNotBlank()) {
+                    binding.messageTextView.messageBubble = binding.messageCard.takeIf { inlineTextSelection }
                     contentRenderer.renderText(
                         binding.messageMarkdownContainer,
                         binding.messageTextView,
@@ -991,6 +993,7 @@ class MessageAdapter(
                     binding.forwardQuotesContainer.visibility != View.VISIBLE
 
                 if (item.text.isNotBlank()) {
+                    binding.messageTextView.messageBubble = binding.messageCard.takeIf { inlineTextSelection }
                     contentRenderer.renderText(
                         binding.messageMarkdownContainer,
                         binding.messageTextView,

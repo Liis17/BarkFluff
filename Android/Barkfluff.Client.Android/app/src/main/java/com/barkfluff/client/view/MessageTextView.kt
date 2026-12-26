@@ -16,6 +16,7 @@ import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.URLSpan
 import android.util.AttributeSet
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
@@ -28,6 +29,8 @@ class MessageTextView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : MaterialTextView(context, attrs) {
+    /** Устанавливается только в обычном чате. */
+    internal var messageBubble: View? = null
     private var session: MessageTextSelectionState? = null
     private var restore: ((Boolean) -> Unit)? = null
     internal var startingSelection = false
@@ -35,6 +38,22 @@ class MessageTextView @JvmOverloads constructor(
     private val checkSelection = Runnable {
         val state = session ?: return@Runnable
         if (!startingSelection && !state.survivesViewChange(isAttachedToWindow, hasSelection())) stopSelection()
+    }
+
+    internal fun characterAt(localX: Float, localY: Float): Int? {
+        val layout = layout ?: return null
+        if (text.isEmpty()) return null
+        val x = localX - totalPaddingLeft + scrollX
+        val y = localY - totalPaddingTop + scrollY
+        if (y < 0 || y >= layout.height) return null
+        val line = layout.getLineForVertical(y.toInt())
+        if (x < layout.getLineLeft(line) || x >= layout.getLineRight(line)) return null
+        // Layout возвращает ближайшую границу. Правая половина буквы тоже относится к этой букве.
+        val offset = layout.getOffsetForHorizontal(line, x)
+        if (offset == layout.getLineStart(line)) return offset
+        val boundary = layout.getPrimaryHorizontal(offset)
+        val trailing = if (layout.isRtlCharAt(offset - 1)) x > boundary else x < boundary
+        return if (trailing || offset == layout.getLineEnd(line)) offset - 1 else offset
     }
 
     internal fun content(): String {

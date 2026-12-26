@@ -85,21 +85,9 @@ internal class MessageTextSelectionController : RecyclerView.SimpleOnItemTouchLi
     }
 
     private fun MessageTextView.offsetAt(point: Point): Int? {
-        val layout = layout ?: return null
-        if (text.isEmpty()) return null
         if (!contains(point)) return null
         val origin = IntArray(2).also(::getLocationOnScreen)
-        val x = (point.x - origin[0] - totalPaddingLeft + scrollX).toFloat()
-        val y = point.y - origin[1] - totalPaddingTop + scrollY
-        if (y !in 0 until layout.height) return null
-        val line = layout.getLineForVertical(y)
-        if (x < layout.getLineLeft(line) || x >= layout.getLineRight(line)) return null
-        // Layout возвращает ближайшую границу. Правая половина буквы тоже относится к этой букве.
-        val offset = layout.getOffsetForHorizontal(line, x)
-        val trailing = if (layout.isRtlCharAt((offset - 1).coerceAtLeast(0))) {
-            x > layout.getPrimaryHorizontal(offset)
-        } else x < layout.getPrimaryHorizontal(offset)
-        return if (trailing && offset > layout.getLineStart(line)) offset - 1 else offset
+        return characterAt((point.x - origin[0]).toFloat(), (point.y - origin[1]).toFloat())
     }
 
     private var downX = 0f

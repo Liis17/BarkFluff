@@ -97,9 +97,11 @@ object MarkdownRenderer {
         linkifyBareUrls(sb)
         val hasLink = sb.getSpans(0, sb.length, URLSpan::class.java).isNotEmpty()
         textView.movementMethod = if (hasLink) LinkOnlyMovementMethod else null
-        // setMovementMethod включает оба флага. Только сама ссылка должна перехватывать тап.
-        textView.isClickable = false
-        textView.isLongClickable = false
+        if (textView is MessageTextView && textView.messageBubble != null) {
+            // setMovementMethod включает оба флага. Только сама ссылка должна перехватывать тап.
+            textView.isClickable = false
+            textView.isLongClickable = false
+        }
         textView.text = sb
     }
 
@@ -393,6 +395,7 @@ object MarkdownRenderer {
         List(width) { cells.getOrElse(it) { "" } }
 
     private fun createTextBlock(template: TextView, source: String, gravityOverride: Int? = null): TextView = MessageTextView(template.context).apply {
+        messageBubble = (template as? MessageTextView)?.messageBubble
         val original = template.layoutParams as ViewGroup.MarginLayoutParams
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also {
             it.leftMargin = original.leftMargin
@@ -493,6 +496,10 @@ object MarkdownRenderer {
         val baseColor = template.currentTextColor
         val fillAlpha = if (header) 0x1c else if (rowIndex % 2 == 0) 0x0e else 0x08
         val row = TableRow(template.context)
+        // Ссылку обрабатывает сама ячейка, при прокрутке HorizontalScrollView отменяет клик строки.
+        (template as? MessageTextView)?.messageBubble?.let { bubble ->
+            row.setOnClickListener { bubble.performClick() }
+        }
         cells.forEachIndexed { index, value ->
             val cell = createTextBlock(template, value).apply {
                 layoutParams = TableRow.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -702,12 +709,17 @@ object MarkdownRenderer {
     private object LinkOnlyMovementMethod : LinkMovementMethod() {
         override fun onTouchEvent(widget: TextView, buffer: Spannable, event: MotionEvent): Boolean {
             if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_DOWN) {
-                val layout = widget.layout ?: return false
-                val x = event.x.toInt() - widget.totalPaddingLeft + widget.scrollX
-                val y = event.y.toInt() - widget.totalPaddingTop + widget.scrollY
-                val line = layout.getLineForVertical(y)
-                val off = layout.getOffsetForHorizontal(line, x.toFloat())
-                val links = buffer.getSpans(off, off, ClickableSpan::class.java)
+                val links = if (widget is MessageTextView && widget.messageBubble != null) {
+                    val off = widget.characterAt(event.x, event.y) ?: return false
+                    buffer.getSpans(off, off + 1, ClickableSpan::class.java)
+                } else {
+                    val layout = widget.layout ?: return false
+                    val x = event.x.toInt() - widget.totalPaddingLeft + widget.scrollX
+                    val y = event.y.toInt() - widget.totalPaddingTop + widget.scrollY
+                    val line = layout.getLineForVertical(y)
+                    val off = layout.getOffsetForHorizontal(line, x.toFloat())
+                    buffer.getSpans(off, off, ClickableSpan::class.java)
+                }
                 if (links.isNotEmpty()) {
                     if (event.action == MotionEvent.ACTION_UP) links[0].onClick(widget)
                     return true
