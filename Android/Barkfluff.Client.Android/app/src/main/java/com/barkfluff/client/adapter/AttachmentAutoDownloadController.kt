@@ -25,11 +25,18 @@ sealed interface AttachmentDownloadState {
 internal fun Shared.MessageAttachment.isFederatedVideo(): Boolean =
     type == Shared.MessageAttachmentType.VIDEO && originServer.isNotBlank()
 
+internal fun AttachmentLoader.fileForDisplay(attachment: Shared.MessageAttachment): File? =
+    when (attachment.type) {
+        Shared.MessageAttachmentType.DOCUMENT,
+        Shared.MessageAttachmentType.MESSAGE_ATTACHMENT_TYPE_UNKNOWN -> documentFile(attachment.fileId)
+        else -> cached(attachment.fileId)
+    }
+
 /** One controller per adapter: visible consumers share downloads and two transfer slots. */
 class AttachmentAutoDownloadController(
     private val loader: AttachmentLoader,
     private val scope: CoroutineScope,
-    private val readCache: suspend (String) -> File? = { loader.cached(it) },
+    private val readCache: suspend (Shared.MessageAttachment) -> File? = { loader.fileForDisplay(it) },
 ) {
     private var settings = AutoDownloadSettings()
     private var network = AutoDownloadNetwork.UNAVAILABLE
@@ -138,17 +145,21 @@ class AttachmentAutoDownloadController(
         }
         val id = binding.attachment.fileId
         binding.lookup = scope.launch {
-            val file = readCache(id)
+            val file = readCache(binding.attachment)
             if (!isActive || !binding.visible || !active) return@launch
             if (file == null) {
                 startIfAllowed(binding)
             } else {
-                val cached = AttachmentDownloadState.Cached(file)
                 val transfer = downloads.remove(id)
                 if (transfer != null) {
                     transfer.job?.cancel()
-                    notify(id, cached)
-                } else binding.emit(cached, lookupResult = true)
+                    // A temporary document may be openable only by document rows.
+                    bindings.filter { it !== binding && it.attachment.fileId == id }.forEach {
+                        it.attempted = null
+                        tryStart(it)
+                    }
+                }
+                binding.emit(AttachmentDownloadState.Cached(file), lookupResult = true)
             }
         }
     }

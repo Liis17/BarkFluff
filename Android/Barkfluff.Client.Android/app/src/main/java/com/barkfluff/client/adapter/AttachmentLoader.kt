@@ -12,6 +12,7 @@ interface AttachmentLoader {
     suspend fun download(fileId: String, onProgress: (Int) -> Unit = {}): File?
     suspend fun downloadAuto(fileId: String, maxBytes: Long, onProgress: (Int) -> Unit = {}): File?
     fun cached(fileId: String): File?
+    fun documentFile(fileId: String): File? = cached(fileId)
     fun openable(fileId: String): AttachmentOpenFile? = null
     fun hasCached(fileId: String): Boolean
     fun hasOrdinaryCached(fileId: String): Boolean = hasCached(fileId) && !isOfflineSaved(fileId)

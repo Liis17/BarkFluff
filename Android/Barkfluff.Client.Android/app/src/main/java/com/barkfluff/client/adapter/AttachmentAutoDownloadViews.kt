@@ -23,8 +23,8 @@ class AttachmentAutoDownloadViews(
     settings: AutoDownloadSettingsStore,
     network: AutoDownloadNetworkState,
 ) {
-    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope) { id ->
-        withContext(Dispatchers.IO) { loader.cached(id) }
+    private val controller = AttachmentAutoDownloadController(loader, owner.lifecycleScope) { attachment ->
+        withContext(Dispatchers.IO) { loader.fileForDisplay(attachment) }
     }
     private val bounds = Rect()
     private val views = mutableMapOf<View, AttachmentAutoDownloadController.Binding>()

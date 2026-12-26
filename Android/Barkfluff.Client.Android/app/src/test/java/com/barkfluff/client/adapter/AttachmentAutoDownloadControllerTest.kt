@@ -145,8 +145,8 @@ class AttachmentAutoDownloadControllerTest {
         val reads = mutableListOf<String>()
         val downloads = Downloads()
         val controller = AttachmentAutoDownloadController(downloads.loader, this) {
-            reads.add(it)
-            downloads.cache[it]
+            reads.add(it.fileId)
+            downloads.cache[it.fileId]
         }
         controller.setActive(true)
         val states = mutableListOf<AttachmentDownloadState>()
@@ -202,6 +202,38 @@ class AttachmentAutoDownloadControllerTest {
         runCurrent()
         assertEquals(listOf(File("saved")), states.filterIsInstance<AttachmentDownloadState.Cached>().map { it.file })
         assertTrue(states.last() is AttachmentDownloadState.Cached)
+    }
+
+    @Test
+    fun `manual oversize document remains openable only while its temporary copy is valid`() = runTest {
+        val temporary = File("oversize")
+        var available: File? = null
+        val loader = object : AttachmentLoader by EmptyAttachmentLoader {
+            override suspend fun download(fileId: String, onProgress: (Int) -> Unit): File =
+                temporary.also { available = it }
+
+            override fun documentFile(fileId: String) = available?.takeIf { fileId == "large" }
+        }
+        val controller = AttachmentAutoDownloadController(loader, this)
+        controller.setActive(true)
+        val document = attachment("large").toBuilder().setType(Shared.MessageAttachmentType.DOCUMENT).build()
+        val documents = mutableListOf<AttachmentDownloadState>()
+        val images = mutableListOf<AttachmentDownloadState>()
+        val binding = controller.bind(document, documents::add)
+        binding.setVisible(true)
+        controller.bind(attachment("large"), images::add).setVisible(true)
+        runCurrent()
+        binding.setManualDownloading(true)
+        assertEquals(temporary, loader.download("large"))
+        assertEquals(null, loader.cached("large"))
+        binding.setManualDownloading(false)
+        runCurrent()
+        assertEquals(AttachmentDownloadState.Cached(temporary), documents.last())
+        assertEquals(AttachmentDownloadState.Waiting, images.last())
+        available = null
+        controller.recheck(setOf("large"))
+        runCurrent()
+        assertEquals(AttachmentDownloadState.Waiting, documents.last())
     }
 
     @Test

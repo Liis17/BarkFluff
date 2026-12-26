@@ -2458,7 +2458,7 @@ class MessageAdapter(
             updateUiForNotCached()
         }
 
-        autoDownloadViews?.bind(binding.root, attachment) { state ->
+        autoDownloadViews?.bind(binding.root, attachment, replayOnLookup = true) { state ->
             binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
             when (state) {
                 is AttachmentDownloadState.Cached -> updateUiForCached()
@@ -2474,7 +2474,10 @@ class MessageAdapter(
 
         // Open button
         binding.docOpenButton.setOnClickListener {
-            val openFile = attachmentLoader.openable(fileId) ?: return@setOnClickListener
+            val openFile = attachmentLoader.openable(fileId) ?: run {
+                updateUiForNotCached()
+                return@setOnClickListener
+            }
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
                     fileId = fileId,
