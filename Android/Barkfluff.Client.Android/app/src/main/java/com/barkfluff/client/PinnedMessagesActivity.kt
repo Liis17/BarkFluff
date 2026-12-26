@@ -43,6 +43,7 @@ import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.view.M3ContextMenu
 import com.barkfluff.client.viewer.MediaGallery
 
 /**
@@ -96,14 +97,15 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     private fun setupToolbar() {
         binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_unpin_all -> {
-                    confirmUnpinAll()
-                    true
-                }
-                else -> false
-            }
+        binding.pinnedMore.setOnClickListener { anchor ->
+            M3ContextMenu.show(
+                anchor = anchor,
+                items = listOf(
+                    M3ContextMenu.Item(R.string.pinned_unpin_all_title, getString(R.string.pinned_unpin_all_title), R.drawable.icon_unpin),
+                ),
+                alignEnd = true,
+                onItemSelected = { confirmUnpinAll() },
+            )
         }
     }
 
@@ -121,7 +123,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
             eventSink = object : MessageRowEventSink {
                 override fun onAttachmentAction(action: MessageAttachmentAction) { handleAttachmentAction(action) }
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
-                    showUnpinMenu(item)
+                    showUnpinMenu(bubble, item)
                 }
             },
         )
@@ -287,15 +289,22 @@ class PinnedMessagesActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun showUnpinMenu(item: MessageItem) {
-        AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.pinned_go_to_message), getString(R.string.message_unpin))) { _, which ->
-                when (which) {
-                    0 -> openInChat(item.messageId)
-                    1 -> unpin(item.messageId)
+    private fun showUnpinMenu(bubble: View, item: MessageItem) {
+        M3ContextMenu.show(
+            anchor = bubble,
+            items = listOf(
+                M3ContextMenu.Item(R.string.pinned_go_to_message, getString(R.string.pinned_go_to_message), R.drawable.icon_messages),
+                M3ContextMenu.Item(R.string.message_unpin, getString(R.string.message_unpin), R.drawable.icon_unpin),
+            ),
+            alignEnd = isLocalSender(item.senderId, currentUserId),
+            highlightView = bubble,
+            onItemSelected = { action ->
+                when (action.id) {
+                    R.string.pinned_go_to_message -> openInChat(item.messageId)
+                    R.string.message_unpin -> unpin(item.messageId)
                 }
-            }
-            .show()
+            },
+        )
     }
 
     private fun unpin(messageId: Long) {
