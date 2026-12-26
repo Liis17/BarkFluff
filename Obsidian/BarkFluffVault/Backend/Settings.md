@@ -44,6 +44,14 @@ Program.cs применяет EF migrations при старте. PostgreSQL data
 
 Глобальный каталог также задаёт `MessagesService:Host` и `MessagesService:Token` для AdminPanel, который использует `MessagesServerApiClient`.
 
+## Уведомления CloudMessaging
+
+Только в конфигурацию [[Backend/CloudMessaging]] добавлен чувствительный ключ `MessagesService:NotificationToken`. Для новых и существующих нод `SettingsSeeder` создаёт его при отсутствии строки, используя ключ подписи, issuer и audience ноды. Этот JWT типа `Service` содержит `service-name=MessagesServiceClient` и `x-service-id=CloudMessaging`, который проверяет `MessagesServerApi.GetNotificationSnapshot`. Обычные `MessagesService:Token` остаются без идентификатора вызывающего сервиса. Сохранённые значения при повторном запуске не заменяются.
+
+Сначала обновляют Settings, затем перезапускают потребителей для загрузки новых значений. Предыдущая версия Settings при запуске с новыми строками отклонит их как неизвестные в `SettingsSeeder.ValidateAsync`. При откате потребителей нужно оставить совместимую версию Settings.
+
+В [[Backend/Messages]] флаг `Messages:NotificationOutboxEnabled` по умолчанию выключен. Включать сохранение событий редактирования и удаления в outbox следует только после обновления всех экземпляров `MessageOutboxDispatcher`. Для применения флага требуется перезапуск Messages.
+
 ## Внутренняя готовность для загрузки конфигурации
 
 `Host/ConfigurationReadinessEndpoints.cs` публикует анонимный `GET /internal/configuration/ready`

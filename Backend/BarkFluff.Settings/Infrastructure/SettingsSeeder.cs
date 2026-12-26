@@ -95,7 +95,7 @@ public sealed class SettingsSeeder
             jwtSecret,
             jwtIssuer,
             jwtAudience,
-            serviceName => GenerateServiceToken(jwtSecret, jwtIssuer, jwtAudience, serviceName),
+            (serviceName, caller) => GenerateServiceToken(jwtSecret, jwtIssuer, jwtAudience, serviceName, caller),
             _options.NodePublicDomain,
             _options.NodeNavigatorUrl,
             _options.NodeS3Endpoint);
@@ -153,17 +153,20 @@ public sealed class SettingsSeeder
     private static string ExistingOr(string key, IReadOnlyDictionary<string, string> rows, Func<string> factory) =>
         rows.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value) ? value : factory();
 
-    private static string GenerateServiceToken(string secretKey, string issuer, string audience, string serviceName)
+    private static string GenerateServiceToken(string secretKey, string issuer, string audience, string serviceName, ServiceId? caller)
     {
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
             SecurityAlgorithms.HmacSha256);
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(IdentityClaims.TokenType, nameof(TokenType.Service)),
             new Claim(IdentityClaims.UserId, "0"),
             new Claim("service-name", serviceName)
         };
+        if (caller is { } serviceId)
+            claims.Add(new Claim(IdentityClaims.ServiceId, serviceId.ToString()));
+
         return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
             issuer, audience, claims, expires: DateTime.UtcNow.AddYears(10), signingCredentials: credentials));
     }

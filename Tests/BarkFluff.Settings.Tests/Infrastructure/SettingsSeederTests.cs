@@ -1,14 +1,18 @@
+using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Settings.Catalog;
 using BarkFluff.Settings.Domain;
 using BarkFluff.Settings.Infrastructure;
 using BarkFluff.Settings.Persistence.Contexts;
+using BarkFluff.Settings.Persistence.Services;
 using BarkFluff.Settings.Settings;
 using BarkFluff.Shared.Identity;
 
 using System.IdentityModel.Tokens.Jwt;
+using System.Text;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
 
 using Xunit;
 
@@ -74,6 +78,76 @@ public sealed class SettingsSeederTests
         var oldSecret = secret.Value;
         await seeder.SeedAsync();
         Assert.Equal(oldSecret, secret.Value);
+    }
+
+    [Fact]
+    public async Task Seed_scopes_notification_token_and_caller_claim_to_CloudMessaging_only()
+    {
+        await using var context = CreateContext();
+        await new SettingsSeeder(context, new SettingsSeedOptions("postgres", "postgres", "postgres", "guest", "guest")).SeedAsync();
+        var storage = new SettingsStorage(context, new MetricsCollector());
+        var handler = new JwtSecurityTokenHandler();
+
+        foreach (var scope in SettingsScopes.All)
+        {
+            var settings = await storage.GetConfigurationAsync(scope.ServiceId);
+            var notification = settings.SingleOrDefault(item => item.StorageKey == "MessagesService:NotificationToken");
+            Assert.Equal(scope.ServiceId == ServiceId.CloudMessaging, notification is not null);
+            if (notification is not null)
+            {
+                Assert.True(notification.IsSensitive);
+                var jwt = handler.ReadJwtToken(notification.Value);
+                Assert.Equal(nameof(TokenType.Service), jwt.Claims.Single(c => c.Type == IdentityClaims.TokenType).Value);
+                Assert.Equal(nameof(ServiceId.CloudMessaging), jwt.Claims.Single(c => c.Type == IdentityClaims.ServiceId).Value);
+                Assert.Equal("MessagesServiceClient", jwt.Claims.Single(c => c.Type == "service-name").Value);
+            }
+
+            foreach (var token in settings.Where(item => item.Key == "Token"))
+                Assert.DoesNotContain(handler.ReadJwtToken(token.Value).Claims, c => c.Type == IdentityClaims.ServiceId);
+
+            var flag = settings.SingleOrDefault(item => item.StorageKey == "Messages:NotificationOutboxEnabled");
+            Assert.Equal(scope.ServiceId == ServiceId.Messages ? "false" : null, flag?.Value);
+        }
+    }
+
+    [Fact]
+    public async Task Upgrade_seeds_only_missing_notification_settings_using_existing_node_credentials()
+    {
+        await using var context = CreateContext();
+        var seeder = new SettingsSeeder(context, new SettingsSeedOptions("postgres", "postgres", "postgres", "guest", "guest"));
+        await seeder.SeedAsync();
+        var global = context.Settings(SettingsScopes.Get(ServiceId.Unknown));
+        var cloud = context.Settings(SettingsScopes.Get(ServiceId.CloudMessaging));
+        var messages = context.Settings(SettingsScopes.Get(ServiceId.Messages));
+        var secret = await GetValue(context, ServiceId.Unknown, "JwtSettings:SecretKey");
+        var original = await GetValue(context, ServiceId.CloudMessaging, "MessagesService:Token");
+        (await global.SingleAsync(row => row.Key == "JwtSettings:Issuer")).Value = "existing-issuer";
+        (await global.SingleAsync(row => row.Key == "JwtSettings:Audience")).Value = "existing-audience";
+        cloud.Remove(await cloud.SingleAsync(row => row.Key == "MessagesService:NotificationToken"));
+        messages.Remove(await messages.SingleAsync(row => row.Key == "Messages:NotificationOutboxEnabled"));
+        await context.SaveChangesAsync();
+
+        Assert.Equal(2, await seeder.SeedAsync());
+        await seeder.ValidateAsync();
+        var token = await GetValue(context, ServiceId.CloudMessaging, "MessagesService:NotificationToken");
+        var principal = new JwtSecurityTokenHandler().ValidateToken(token, new TokenValidationParameters
+        {
+            ValidIssuer = "existing-issuer",
+            ValidAudience = "existing-audience",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+            ValidateIssuerSigningKey = true
+        }, out _);
+        Assert.True(principal.HasClaim(IdentityClaims.ServiceId, nameof(ServiceId.CloudMessaging)));
+        Assert.True(original == await GetValue(context, ServiceId.CloudMessaging, "MessagesService:Token"));
+        Assert.True(secret == await GetValue(context, ServiceId.Unknown, "JwtSettings:SecretKey"));
+
+        var flag = await messages.SingleAsync(row => row.Key == "Messages:NotificationOutboxEnabled");
+        Assert.Equal("false", flag.Value);
+        flag.Value = "true";
+        await context.SaveChangesAsync();
+        Assert.Equal(0, await seeder.SeedAsync());
+        Assert.True(token == await GetValue(context, ServiceId.CloudMessaging, "MessagesService:NotificationToken"));
+        Assert.Equal("true", await GetValue(context, ServiceId.Messages, "Messages:NotificationOutboxEnabled"));
     }
 
     [Fact]
