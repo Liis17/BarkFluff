@@ -1,0 +1,11 @@
+<resources>
+    <string name="message_gestures_title">消息手势</string>
+    <string name="message_gestures_swipe">向左滑动</string>
+    <string name="message_gestures_help">松手执行第一个可用操作。按住并上下滑动可选择操作，向右滑回可取消。取消所有勾选可关闭滑动手势。</string>
+    <string name="message_gestures_double">双击</string>
+    <string name="message_gestures_incoming">收到的消息</string>
+    <string name="message_gestures_own">我的消息</string>
+    <string name="message_gestures_off">关闭</string>
+    <string name="message_gestures_up">上移%1$s</string>
+    <string name="message_gestures_down">下移%1$s</string>
+</resources>

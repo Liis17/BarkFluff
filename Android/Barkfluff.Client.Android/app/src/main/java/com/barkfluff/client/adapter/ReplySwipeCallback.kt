@@ -1,162 +1,127 @@
 package com.barkfluff.client.adapter
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
-import android.graphics.drawable.Drawable
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
-import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.ItemTouchHelper
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.barkfluff.client.MessageGesture
 import com.barkfluff.client.R
+import com.barkfluff.client.swipeChoice
 import com.barkfluff.client.view.VoiceWaveformView
 import kotlin.math.abs
-import kotlin.math.min
 
-/**
- * Свайп влево по сообщению — триггер reply.
- * Поведение: bubble сдвигается за пальцем, при достижении порога — haptic + onSwipeTriggered,
- * после отпускания возвращается на место (визуально через notifyItemChanged).
- */
-class ReplySwipeCallback(
-    private val context: Context,
-    private val isTextSelectionActive: () -> Boolean = { false },
-    private val onSwipeTriggered: (position: Int) -> Unit
-) : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
-
-    private val triggerDistancePx: Float = 64f * context.resources.displayMetrics.density
-    private val maxDragPx: Float = 96f * context.resources.displayMetrics.density
-
-    private val replyIcon: Drawable? = ContextCompat.getDrawable(context, R.drawable.icon_reply)?.mutate()?.apply {
-        val tv = android.util.TypedValue()
-        context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, tv, true)
-        colorFilter = PorterDuffColorFilter(tv.data, PorterDuff.Mode.SRC_IN)
-    }
-
-    private val triggeredHolders = mutableSetOf<Int>()
-    internal var isReplySwipeBlocked = false
-
-    override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
-        if (isReplySwipeBlocked || isTextSelectionActive()) return 0
-        if (viewHolder !is MessageAdapter.SentMessageViewHolder &&
-            viewHolder !is MessageAdapter.ReceivedMessageViewHolder) {
-            return 0
-        }
-        return makeMovementFlags(0, ItemTouchHelper.LEFT)
-    }
-
-    override fun onMove(
-        recyclerView: RecyclerView,
-        viewHolder: RecyclerView.ViewHolder,
-        target: RecyclerView.ViewHolder
-    ): Boolean = false
-
-    override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-        // Не убираем элемент. Триггер срабатывает в onChildDraw при пересечении порога.
-    }
-
-    override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = 10f
-
-    override fun getSwipeEscapeVelocity(defaultValue: Float): Float = Float.MAX_VALUE
-
-    override fun getSwipeVelocityThreshold(defaultValue: Float): Float = Float.MAX_VALUE
-
-    override fun onChildDraw(
-        c: Canvas,
-        recyclerView: RecyclerView,
-        viewHolder: RecyclerView.ViewHolder,
-        dX: Float,
-        dY: Float,
-        actionState: Int,
-        isCurrentlyActive: Boolean
-    ) {
-        val itemView = viewHolder.itemView
-
-        val clampedDx = if (dX < 0) {
-            -min(abs(dX), maxDragPx)
-        } else 0f
-
-        itemView.translationX = clampedDx
-
-        if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && isCurrentlyActive) {
-            val absDx = abs(clampedDx)
-            val progress = (absDx / triggerDistancePx).coerceIn(0f, 1f)
-
-            replyIcon?.let { icon ->
-                val iconSize = (24f * context.resources.displayMetrics.density).toInt()
-                val iconCenterY = itemView.top + itemView.height / 2
-                val iconRight = itemView.right - (8f * context.resources.displayMetrics.density).toInt()
-                val iconLeft = iconRight - iconSize
-                icon.setBounds(iconLeft, iconCenterY - iconSize / 2, iconRight, iconCenterY + iconSize / 2)
-                icon.alpha = (progress * 255).toInt()
-                icon.draw(c)
-            }
-
-            val pos = viewHolder.bindingAdapterPosition
-            if (absDx >= triggerDistancePx && !triggeredHolders.contains(pos)) {
-                triggeredHolders.add(pos)
-                itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                onSwipeTriggered(pos)
-            } else if (absDx < triggerDistancePx) {
-                triggeredHolders.remove(pos)
-            }
-        }
-    }
-
-    override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-        super.clearView(recyclerView, viewHolder)
-        viewHolder.itemView.translationX = 0f
-        triggeredHolders.remove(viewHolder.bindingAdapterPosition)
-    }
-
-    private fun isTouchOnScrollableTable(recyclerView: RecyclerView, event: MotionEvent): Boolean {
-        val itemView = recyclerView.findChildViewUnder(event.x, event.y) ?: return false
-        val recyclerLocation = IntArray(2)
-        recyclerView.getLocationOnScreen(recyclerLocation)
-        val touchX = (recyclerLocation[0] + event.x).toInt()
-        val touchY = (recyclerLocation[1] + event.y).toInt()
-        return findScrollableTableAt(itemView, touchX, touchY)
-    }
-
-    private fun findScrollableTableAt(view: View, touchX: Int, touchY: Int): Boolean {
-        if (view is HorizontalScrollView &&
-            (view.canScrollHorizontally(-1) || view.canScrollHorizontally(1))
-        ) {
-            val location = IntArray(2)
-            view.getLocationOnScreen(location)
-            if (touchX in location[0]..(location[0] + view.width) &&
-                touchY in location[1]..(location[1] + view.height)
-            ) {
-                return true
-            }
-        }
-        if (view !is ViewGroup) return false
-        for (index in 0 until view.childCount) {
-            if (findScrollableTableAt(view.getChildAt(index), touchX, touchY)) return true
-        }
-        return false
-    }
-}
-
-class ReplySwipeTableTouchGate(
-    private val swipeCallback: ReplySwipeCallback
+/** Own the horizontal drag through UP so CANCEL can never dispatch an action. */
+internal class ReplySwipeCallback(
+    private val recycler: RecyclerView,
+    private val actionsFor: (MessageItem) -> List<MessageGesture>,
+    private val execute: (MessageItem, MessageGesture) -> Unit,
 ) : RecyclerView.SimpleOnItemTouchListener() {
+    private val density = recycler.resources.displayMetrics.density
+    private val slop = ViewConfiguration.get(recycler.context).scaledTouchSlop
+    private val hint = TextView(recycler.context).apply {
+        setBackgroundColor(context.getColor(R.color.profile_settings_on_surface))
+        setTextColor(context.getColor(R.color.profile_settings_background))
+        val pad = (12 * density).toInt()
+        setPadding(pad, pad, pad, pad)
+    }
+    private var row: View? = null
+    private var messageId = 0L
+    private var downX = 0f
+    private var downY = 0f
+    private var anchorY: Float? = null
+    private var actions = emptyList<MessageGesture>()
+    private var choice: MessageGesture? = null
+    internal var isReplySwipeBlocked = false
+        private set
 
-    override fun onInterceptTouchEvent(recyclerView: RecyclerView, event: MotionEvent): Boolean {
+    private fun message(view: View): MessageItem? =
+        (recycler.adapter as? MessageAdapter)?.getMessageAt(recycler.getChildAdapterPosition(view))
+
+    override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                swipeCallback.isReplySwipeBlocked = blocksReply(recyclerView, event)
+                cancel()
+                isReplySwipeBlocked = blocksReply(rv, event)
+                if (isReplySwipeBlocked || rv.scrollState != RecyclerView.SCROLL_STATE_IDLE) return false
+                val view = rv.findChildViewUnder(event.x, event.y) ?: return false
+                messageId = message(view)?.messageId ?: return false
+                row = view
+                downX = event.x
+                downY = event.y
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                swipeCallback.isReplySwipeBlocked = false
+            MotionEvent.ACTION_MOVE -> {
+                val view = row ?: return false
+                val dx = downX - event.x
+                val dy = abs(event.y - downY)
+                if (abs(dx) <= slop && dy <= slop) return false
+                if (dx > dy && event.pointerCount == 1 && view.parent === rv) {
+                    val item = message(view)
+                    if (item?.messageId == messageId) actions = actionsFor(item)
+                    if (actions.isNotEmpty()) {
+                        rv.parent?.requestDisallowInterceptTouchEvent(true)
+                        hint.text = null
+                        rv.overlay.add(hint)
+                        update(view, event)
+                        return true
+                    }
+                }
+                cancel()
             }
+            else -> cancel()
         }
         return false
+    }
+
+    override fun onTouchEvent(rv: RecyclerView, event: MotionEvent) {
+        val view = row ?: return
+        val item = if (view.parent === rv) message(view) else null
+        if (item == null || item.messageId != messageId || event.pointerCount != 1) {
+            cancel()
+            return
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> update(view, event)
+            MotionEvent.ACTION_UP -> {
+                update(view, event)
+                val selected = choice
+                cancel()
+                if (selected != null && selected in actionsFor(item)) execute(item, selected)
+            }
+            else -> cancel()
+        }
+    }
+
+    private fun update(view: View, event: MotionEvent) {
+        val left = (downX - event.x) / density
+        view.translationX = -left.coerceIn(0f, 96f) * density
+        if (left < 64f) anchorY = null else if (anchorY == null) anchorY = event.y
+        val selected = swipeChoice(actions, left, (event.y - (anchorY ?: event.y)) / density)
+        if (selected == choice && !hint.text.isNullOrEmpty()) return
+        if (selected != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        choice = selected
+        val label = recycler.context.getString(selected?.label ?: R.string.btn_cancel)
+        hint.text = if (selected != null && actions.size > 1) "↕  $label" else label
+        hint.measure(View.MeasureSpec.makeMeasureSpec(recycler.width, View.MeasureSpec.AT_MOST), 0)
+        val right = recycler.width - recycler.paddingRight
+        val top = (downY - 64 * density - hint.measuredHeight).toInt().coerceAtLeast(recycler.paddingTop)
+        hint.layout(right - hint.measuredWidth, top, right, top + hint.measuredHeight)
+    }
+
+    fun cancel() {
+        if (actions.isNotEmpty()) {
+            row?.translationX = 0f
+            recycler.overlay.remove(hint)
+        }
+        row = null
+        actions = emptyList()
+        choice = null
+        anchorY = null
     }
 
     private fun blocksReply(recyclerView: RecyclerView, event: MotionEvent): Boolean {

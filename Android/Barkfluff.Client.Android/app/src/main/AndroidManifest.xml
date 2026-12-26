@@ -407,6 +407,11 @@
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
 
         <activity
+            android:name=".MessageGesturesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />
+
+        <activity
             android:name=".LanguageSettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.BarkfluffClientAndroid.Settings2A" />

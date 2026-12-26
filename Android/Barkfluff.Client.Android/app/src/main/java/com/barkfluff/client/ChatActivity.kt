@@ -1984,7 +1984,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
 
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
-                    showMessageActionMenu(bubble, item)
+                    handleMessageTap(bubble, item)
                 }
 
                 override fun onReplyQuoteClick(
@@ -2040,15 +2040,14 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 )
             )
 
-            // Свайп влево по сообщению — триггер reply
-            val swipeCallback = com.barkfluff.client.adapter.ReplySwipeCallback(
-                this@ChatActivity, isTextSelectionActive = { textSelection.isActive },
-            ) { position ->
-                val item = messageAdapter.getMessageAt(position) ?: return@ReplySwipeCallback
-                setPendingReply(item)
-            }
-            addOnItemTouchListener(com.barkfluff.client.adapter.ReplySwipeTableTouchGate(swipeCallback))
-            androidx.recyclerview.widget.ItemTouchHelper(swipeCallback).attachToRecyclerView(this)
+            messageSwipe = com.barkfluff.client.adapter.ReplySwipeCallback(
+                this,
+                actionsFor = { item ->
+                    if (gesturesBlocked()) emptyList()
+                    else gestures.swipe.filter { it.available(item, currentUserId) }
+                },
+                execute = ::performMessageGesture,
+            ).also { addOnItemTouchListener(it) }
 
             // Обработчик скролла для пагинации и кнопки "вниз"
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -3647,6 +3646,78 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         return view to (range.start until range.end)
     }
 
+    private var gestures = MessageGestures()
+    private var messageSwipe: com.barkfluff.client.adapter.ReplySwipeCallback? = null
+    private var pendingMenu: Runnable? = null
+    private var previousTap: MessageTap? = null
+
+    private fun gesturesBlocked() = textSelection.isActive || viewModel.state.value.selection.isActive ||
+        messageActionsOverlay.isShowing || supportFragmentManager.isStateSaved
+
+    private fun performMessageGesture(item: MessageItem, action: MessageGesture) {
+        if (gesturesBlocked() || !action.available(item, currentUserId)) return
+        when (action) {
+            MessageGesture.REPLY -> setPendingReply(item)
+            MessageGesture.COPY -> copyMessageText(item)
+            MessageGesture.EDIT -> setPendingEdit(item)
+            MessageGesture.FORWARD -> forwardMessage(item)
+        }
+    }
+
+    private fun forwardMessage(item: MessageItem) {
+        // Если сообщение само является пересланным — пересылаем оригиналы, а не snapshot.
+        // Пересланных может быть несколько, поэтому берём все, а не первый: иначе
+        // пересылка пачки потеряла бы всё, кроме одного сообщения.
+        val sourceIds = item.attachments
+            .filter { it.type == barkfluff.shared.Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
+            .sortedBy { it.forwardedMessage.order }
+            .map { it.forwardedMessage.originalMessageId }
+            .filter { it > 0 }
+            .ifEmpty { listOf(item.messageId) }
+        com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
+            .newInstance(sourceIds.toLongArray())
+            .show(supportFragmentManager, "forward_picker")
+    }
+
+    private fun cancelPendingMenu() {
+        pendingMenu?.let { binding.messagesRecyclerView.removeCallbacks(it) }
+        pendingMenu = null
+    }
+
+    private fun handleMessageTap(bubble: View, item: MessageItem) {
+        cancelPendingMenu()
+        val previous = previousTap
+        previousTap = null
+        val action = gestures.doubleTap(item, currentUserId)
+        val point = messageTouchPoint(bubble)
+        if (action == null || point == null || gesturesBlocked() ||
+            getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        ) {
+            showMessageActionMenu(bubble, item)
+            return
+        }
+        val recycler = binding.messagesRecyclerView
+        fun current(): MessageItem? {
+            val row = recycler.findContainingItemView(bubble) ?: return null
+            return messageAdapter.getMessageAt(recycler.getChildAdapterPosition(row))
+                ?.takeIf { it.messageId == item.messageId }
+        }
+        val tap = MessageTap(item.messageId, point.x, point.y, android.os.SystemClock.uptimeMillis())
+        val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
+        if (previous != null && tap.matches(previous, timeout, ViewConfiguration.get(this).scaledDoubleTapSlop)) {
+            current()?.let { performMessageGesture(it, action) }
+            return
+        }
+        previousTap = tap
+        pendingMenu = Runnable {
+            pendingMenu = null
+            previousTap = null
+            if (!gesturesBlocked() && recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+                current()?.let { showMessageActionMenu(bubble, it) }
+            }
+        }.also { recycler.postDelayed(it, timeout) }
+    }
+
     /** Идентификаторы пунктов оверлея действий — только для маршрутизации внутри showMessageActionMenu. */
     private object MessageActionId {
         const val REPLY = 1
@@ -3850,20 +3921,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
                 MessageActionId.EDIT -> setPendingEdit(item)
                 MessageActionId.DELETE -> confirmAndDelete(item)
-                MessageActionId.FORWARD -> {
-                    // Если сообщение само является пересланным — пересылаем оригиналы, а не snapshot.
-                    // Пересланных может быть несколько, поэтому берём все, а не первый: иначе
-                    // пересылка пачки потеряла бы всё, кроме одного сообщения.
-                    val sourceIds = item.attachments
-                        .filter { it.type == barkfluff.shared.Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-                        .sortedBy { it.forwardedMessage.order }
-                        .map { it.forwardedMessage.originalMessageId }
-                        .filter { it > 0 }
-                        .ifEmpty { listOf(item.messageId) }
-                    com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
-                        .newInstance(sourceIds.toLongArray())
-                        .show(supportFragmentManager, "forward_picker")
-                }
+                MessageActionId.FORWARD -> forwardMessage(item)
                 MessageActionId.PIN -> viewModel.dispatch(ChatIntent.TogglePin(item))
                 MessageActionId.PROPERTIES -> showMessageProperties(item)
                 MessageActionId.SELECT -> enterSelectionMode(item)
@@ -4116,6 +4174,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (textSelection.isActive) return false
+                    if (pendingMenu == null) previousTap = null
+                    cancelPendingMenu()
                     lastMessageTouch = android.graphics.Point(event.rawX.toInt(), event.rawY.toInt())
                     startTracking(event)
                     return capturedSelectionTap
@@ -4904,6 +4964,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
         if (isFederatedFirstMessage) return
+        gestures = MessageGestures.load(this)
         setupChatBackground()
         refreshChatBackgroundSettings()
         if (::messageAdapter.isInitialized) {
@@ -4950,6 +5011,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     override fun onPause() {
         quickMediaPicker?.cancel()
+        messageSwipe?.cancel()
+        cancelPendingMenu()
+        previousTap = null
         hideChat()
         super.onPause()
     }

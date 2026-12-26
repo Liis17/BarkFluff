@@ -203,6 +203,9 @@ class ProfileFragment : Fragment() {
         binding.itemPersonalization.setOnClickListener {
             startActivity(Intent(requireContext(), PersonalizationSettingsActivity::class.java))
         }
+        binding.itemMessageGestures.setOnClickListener {
+            startActivity(Intent(requireContext(), MessageGesturesActivity::class.java))
+        }
         binding.itemWidgets.setOnClickListener {
             startActivity(Intent(requireContext(), WidgetsSettingsActivity::class.java))
         }

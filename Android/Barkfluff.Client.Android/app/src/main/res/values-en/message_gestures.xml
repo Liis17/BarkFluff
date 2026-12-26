@@ -1,0 +1,11 @@
+<resources>
+    <string name="message_gestures_title">Message gestures</string>
+    <string name="message_gestures_swipe">Swipe left</string>
+    <string name="message_gestures_help">Release for the first available action. Keep holding and slide up or down to choose. Slide back to the right to cancel. Uncheck all actions to disable swiping.</string>
+    <string name="message_gestures_double">Double tap</string>
+    <string name="message_gestures_incoming">Incoming</string>
+    <string name="message_gestures_own">My messages</string>
+    <string name="message_gestures_off">Off</string>
+    <string name="message_gestures_up">Move %1$s up</string>
+    <string name="message_gestures_down">Move %1$s down</string>
+</resources>
