@@ -1,3 +1,4 @@
+using BarkFluff.Proto.Users;
 using FirebaseAdmin.Messaging;
 
 namespace Barkfluff.CloudMessaging.Services;
@@ -5,7 +6,7 @@ namespace Barkfluff.CloudMessaging.Services;
 public interface IDismissPushSender
 {
     Task<IReadOnlyList<DismissPushSendResult>> SendAsync(
-        IReadOnlyList<string> fcmTokens,
+        IReadOnlyList<DeviceFirebaseToken> fcmTokens,
         string chatId,
         CancellationToken cancellationToken,
         long messageId = 0,
@@ -18,39 +19,29 @@ public sealed record DismissPushSendResult(
     MessagingErrorCode? ErrorCode = null,
     Exception? Exception = null);
 
-internal sealed class FirebaseDismissPushSender(FirebaseMessaging messaging) : IDismissPushSender
+internal sealed class FirebaseDismissPushSender(
+    Func<IReadOnlyList<Message>, CancellationToken, Task<BatchResponse>> sendEachAsync) : IDismissPushSender
 {
     public async Task<IReadOnlyList<DismissPushSendResult>> SendAsync(
-        IReadOnlyList<string> fcmTokens,
+        IReadOnlyList<DeviceFirebaseToken> fcmTokens,
         string chatId,
         CancellationToken cancellationToken,
         long messageId = 0,
         IReadOnlyList<long>? exactMessageIds = null,
         long recipientUserId = 0)
     {
-        var legacyMessageId = exactMessageIds is { Count: > 0 }
-            ? exactMessageIds.Max()
-            : messageId;
         var data = new Dictionary<string, string>
         {
             ["type"] = "dismiss_chat_notifications",
             ["chat_id"] = chatId,
-            ["message_id"] = legacyMessageId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            ["message_id"] = messageId.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         if (exactMessageIds is not null)
             data["message_ids"] = string.Join(',', exactMessageIds);
-        if (recipientUserId > 0)
-            data["recipient_user_id"] = recipientUserId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        var response = await messaging.SendEachForMulticastAsync(new MulticastMessage
-        {
-            Tokens = [.. fcmTokens],
-            Data = data,
-            Android = new AndroidConfig
-            {
-                Priority = Priority.High
-            }
-        }, cancellationToken);
+        var messages = fcmTokens.Select(target => PushDevices.Address(
+            target.FirebaseToken, recipientUserId, target.RegistrationId, data)).ToArray();
+        var response = await sendEachAsync(messages, cancellationToken);
 
         return response.Responses
             .Select(item => new DismissPushSendResult(

@@ -15,17 +15,20 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
 {
     private readonly UsersServerApi.UsersServerApiClient _usersClient;
     private readonly MessagesApi.MessagesApiClient _messagesClient;
+    private readonly NotificationSnapshots _snapshots;
     private readonly FirebaseService _firebaseService;
     private readonly ILogger<PushNotificationConsumer> _logger;
 
     public PushNotificationConsumer(
         UsersServerApi.UsersServerApiClient usersClient,
         MessagesApi.MessagesApiClient messagesClient,
+        NotificationSnapshots snapshots,
         FirebaseService firebaseService,
         ILogger<PushNotificationConsumer> logger)
     {
         _usersClient = usersClient;
         _messagesClient = messagesClient;
+        _snapshots = snapshots;
         _firebaseService = firebaseService;
         _logger = logger;
     }
@@ -50,10 +53,12 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
         {
             // Параллельно получаем данные отправителя и чата
             var senderCall = _usersClient.GetByIdAsync(
-                new GetByIdRequest { UserId = message.SenderId });
+                new GetByIdRequest { UserId = message.SenderId },
+                deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken);
 
             var chatInfoCall = _messagesClient.GetChatInfoAsync(
-                new GetChatInfoRequest { ChatId = message.ChatId.ToString() });
+                new GetChatInfoRequest { ChatId = message.ChatId.ToString() },
+                deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken);
 
             await System.Threading.Tasks.Task.WhenAll(senderCall.ResponseAsync, chatInfoCall.ResponseAsync);
 
@@ -74,66 +79,45 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
             var chatTitle = chatInfoResponse.Title ?? string.Empty;
             var chatAvatarUrl = chatInfoResponse.Picture ?? string.Empty;
 
-            // Получаем FCM токены устройств получателей
-            var tokensResponse = await _usersClient.GetDevicesWithFirebaseTokensAsync(
-                new GetDevicesWithFirebaseTokensRequest
+            var chatId = message.ChatId.ToString();
+            foreach (var audience in message.RecipientUserIds.Where(id => id > 0 && id != message.SenderId).Distinct().Chunk(500))
+            {
+                var devices = await _usersClient.GetDevicesWithFirebaseTokensAsync(
+                    new GetDevicesWithFirebaseTokensRequest { UserIds = { audience }, ChatId = chatId },
+                    deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken);
+                var targets = PushDevices.Unambiguous(devices.Tokens)
+                    .Where(t => audience.Contains(t.UserId))
+                    .DistinctBy(t => t.FirebaseToken);
+                foreach (var batch in targets.Chunk(500))
                 {
-                    UserIds = { message.RecipientUserIds },
-                    ChatId = message.ChatId.ToString() // исключаем получателей, замьютивших этот чат
-                },
-                cancellationToken: context.CancellationToken);
+                    var snapshot = await _snapshots.GetAsync(chatId, message.MessageId,
+                        batch.Select(t => t.UserId), context.CancellationToken);
+                    var eligible = batch.Where(t => snapshot == null || snapshot.EligibleUserIds.Contains(t.UserId)).ToList();
+                    var android = eligible.Where(t => t.PushPlatform != PushPlatform.Web).ToList();
+                    if (android.Count > 0)
+                    {
+                        var content = snapshot?.Message is { } current
+                            ? ChatPushContent.From(current, snapshot.AttachmentCount)
+                            : ChatPushContent.From(message);
+                        await _firebaseService.SendNotificationBatchAsync(
+                            android, senderName, content, chatId, message.SenderId, message.MessageId,
+                            senderAvatarUrl, chatTitle, chatAvatarUrl, isGroupChat, context.CancellationToken);
+                    }
 
-            if (tokensResponse.Tokens.Count == 0)
-            {
-                _logger.LogDebug("Нет устройств с Firebase токенами у получателей");
-                return;
+                    foreach (var web in eligible.Where(t => t.PushPlatform == PushPlatform.Web).GroupBy(t => t.UserId))
+                    {
+                        await _firebaseService.SendWebNotificationBatchAsync(
+                            web.Select(t => t.FirebaseToken).ToList(), senderName, chatId, message.SenderId,
+                            message.MessageId, senderAvatarUrl, context.CancellationToken, web.Key);
+                    }
+                }
             }
-
-            var androidTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform != PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList();
-
-            var webTokenGroups = tokensResponse.Tokens
-                .Where(t => t.PushPlatform == PushPlatform.Web)
-                .Where(t => !string.IsNullOrEmpty(t.FirebaseToken))
-                .GroupBy(t => t.UserId)
-                .ToList();
-
-            if (androidTokens.Count > 0)
-            {
-                await _firebaseService.SendNotificationBatchAsync(
-                    androidTokens, senderName, message.MessageText ?? string.Empty, message.ChatId.ToString(),
-                    message.SenderId, message.MessageId, senderAvatarUrl, chatTitle, chatAvatarUrl, isGroupChat,
-                    message.ContentType, message.ImagePreviewUrl, message.AttachmentCount, context.CancellationToken);
-            }
-
-            var webDeviceCount = 0;
-            foreach (var webTokenGroup in webTokenGroups)
-            {
-                var webTokens = webTokenGroup.Select(token => token.FirebaseToken).Distinct(StringComparer.Ordinal).ToList();
-                webDeviceCount += webTokens.Count;
-                await _firebaseService.SendWebNotificationBatchAsync(
-                    webTokens, senderName, message.ChatId.ToString(), message.SenderId, message.MessageId,
-                    senderAvatarUrl, context.CancellationToken, webTokenGroup.Key);
-            }
-
-            _logger.LogInformation(
-                "Push-уведомления отправлены. Отправитель: {SenderName}, Устройств: {Count}, IsGroupChat: {IsGroupChat}",
-                senderName,
-                androidTokens.Count + webDeviceCount,
-                isGroupChat);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!context.CancellationToken.IsCancellationRequested)
         {
-            // Логируем и не пробрасываем — иначе MassTransit будет ретраить, а мы хотим
-            // чтобы сообщение считалось обработанным даже при ошибке отправки push.
-            _logger.LogError(
-                ex,
-                "Ошибка при обработке push-уведомления. ChatId: {ChatId}, MessageId: {MessageId}",
-                message.ChatId,
-                message.MessageId);
+            // Legacy delivery is best effort. Never retry with content from an unverified event.
+            _logger.LogError("Push failed. ErrorType={ErrorType}, ChatId={ChatId}, MessageId={MessageId}",
+                ex.GetType().Name, message.ChatId, message.MessageId);
         }
     }
 }

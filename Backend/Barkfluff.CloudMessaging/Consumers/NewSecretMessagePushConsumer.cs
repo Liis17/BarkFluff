@@ -20,12 +20,11 @@ public class NewSecretMessagePushConsumer(
                 {
                     DeviceIds = { @event.RecipientDeviceId.ToString() }
                 }, cancellationToken: context.CancellationToken);
-            var tokens = response.Tokens
+            var tokens = PushDevices.Unambiguous(response.Tokens)
                 .Where(token => token.PushPlatform != PushPlatform.Web &&
+                    token.UserId == @event.RecipientUserId &&
                     Guid.TryParse(token.DeviceId, out var deviceId) && deviceId == @event.RecipientDeviceId)
-                .Select(token => token.FirebaseToken)
-                .Where(token => !string.IsNullOrEmpty(token))
-                .Distinct(StringComparer.Ordinal)
+                .DistinctBy(token => token.FirebaseToken)
                 .ToList();
             if (tokens.Count > 0)
                 await firebaseService.SendSecretMessageBatchAsync(
@@ -34,7 +33,7 @@ public class NewSecretMessagePushConsumer(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Ошибка secret message push. MessageId: {MessageId}", @event.MessageId);
+            logger.LogError("Ошибка secret message push. MessageId={MessageId}, ErrorType={ErrorType}", @event.MessageId, ex.GetType().Name);
         }
     }
 }

@@ -91,12 +91,19 @@ public sealed class ReliableChatPushEnqueueConsumer(
 
     private static Message CompactMessage(Message message)
     {
-        var compact = new Message { Id = message.Id, SenderId = message.SenderId };
+        var compact = new Message
+        {
+            Id = message.Id,
+            SenderId = message.SenderId,
+            HistoryRevision = message.HistoryRevision,
+            EditedAt = message.EditedAt,
+            SentAt = message.SentAt,
+        };
         if (message.Content is null)
             return compact;
 
         var text = message.Content.Text ?? string.Empty;
-        compact.Content = new MessageContent { Text = text.Length > 101 ? text[..101] : text };
+        compact.Content = new MessageContent { Text = text.Length > 101 ? text[..(char.IsHighSurrogate(text[100]) ? 100 : 101)] : text };
         var image = message.Content.Attachments.FirstOrDefault(attachment =>
             attachment.Type == MessageAttachmentType.Image);
         var previewAttachment = image ?? message.Content.Attachments.FirstOrDefault();
@@ -105,6 +112,12 @@ public sealed class ReliableChatPushEnqueueConsumer(
             compact.Content.Attachments.Add(new MessageAttachment
             {
                 Type = previewAttachment.Type,
+                FileId = previewAttachment.FileId.Length <= 256 && previewAttachment.OriginServer.Length <= 255
+                    ? previewAttachment.FileId : string.Empty,
+                PreviewFileId = previewAttachment.PreviewFileId.Length <= 256 && previewAttachment.OriginServer.Length <= 255
+                    ? previewAttachment.PreviewFileId : string.Empty,
+                OriginServer = previewAttachment.OriginServer.Length <= 255 ? previewAttachment.OriginServer : string.Empty,
+                AttachmentSize = previewAttachment.AttachmentSize,
                 PreviewUrl = previewAttachment.PreviewUrl.Length <= 2048 ? previewAttachment.PreviewUrl : string.Empty,
             });
         }

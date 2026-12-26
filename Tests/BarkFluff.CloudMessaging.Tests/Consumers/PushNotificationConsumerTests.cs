@@ -12,11 +12,15 @@ public class PushNotificationConsumerTests
 {
     private readonly Mock<UsersServerApi.UsersServerApiClient> _usersClient = new();
     private readonly Mock<MessagesApi.MessagesApiClient> _messagesClient = new();
+    private readonly Mock<MessagesServerApi.MessagesServerApiClient> _server = new();
     private readonly Mock<FirebaseService> _firebaseService;
     private readonly ILogger<PushNotificationConsumer> _logger = Tests.TestHelper.CreateLogger<PushNotificationConsumer>();
 
     public PushNotificationConsumerTests()
     {
+        _server.Setup(c => c.GetNotificationSnapshotAsync(It.IsAny<GetNotificationSnapshotRequest>(),
+                null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Throws(new RpcException(new Status(StatusCode.Unimplemented, "old Messages")));
         _firebaseService = new Mock<FirebaseService>(
             Mock.Of<ILogger<FirebaseService>>(),
             Mock.Of<IConfiguration>());
@@ -27,6 +31,7 @@ public class PushNotificationConsumerTests
         return new PushNotificationConsumer(
             _usersClient.Object,
             _messagesClient.Object,
+            new NotificationSnapshots(_server.Object, Mock.Of<IConfiguration>()),
             _firebaseService.Object,
             _logger);
     }
@@ -43,14 +48,14 @@ public class PushNotificationConsumerTests
     private void SetupGetById(User? user)
     {
         _usersClient
-            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns(Tests.TestHelper.CreateAsyncCall(new GetByIdResponse { User = user }));
     }
 
     private void SetupGetChatInfo(GetChatInfoResponse response)
     {
         _messagesClient
-            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns(Tests.TestHelper.CreateAsyncCall(response));
     }
 
@@ -58,7 +63,7 @@ public class PushNotificationConsumerTests
     {
         _usersClient
             .Setup(c => c.GetDevicesWithFirebaseTokensAsync(
-                It.IsAny<GetDevicesWithFirebaseTokensRequest>(), null, null, It.IsAny<CancellationToken>()))
+                It.IsAny<GetDevicesWithFirebaseTokensRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns(Tests.TestHelper.CreateAsyncCall(new GetDevicesWithFirebaseTokensResponse
             {
                 Tokens = { tokens }
@@ -81,18 +86,17 @@ public class PushNotificationConsumerTests
         await consumer.Consume(context.Object);
 
         _usersClient.Verify(
-            c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, null, It.IsAny<CancellationToken>()),
+            c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _messagesClient.Verify(
-            c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, null, It.IsAny<CancellationToken>()),
+            c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(), It.IsAny<string>(), It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(), It.IsAny<long>(), It.IsAny<long>(),
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -122,12 +126,12 @@ public class PushNotificationConsumerTests
         _usersClient.Verify(
             c => c.GetByIdAsync(
                 It.Is<GetByIdRequest>(r => r.UserId == senderId),
-                null, null, It.IsAny<CancellationToken>()),
+                null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
             Times.Once);
         _messagesClient.Verify(
             c => c.GetChatInfoAsync(
                 It.Is<GetChatInfoRequest>(r => r.ChatId == @event.ChatId.ToString()),
-                null, null, It.IsAny<CancellationToken>()),
+                null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -155,9 +159,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new List<string> { "token-2" })),
+                It.Is<IReadOnlyList<DeviceFirebaseToken>>(tokens => tokens.Select(d => d.FirebaseToken).SequenceEqual(new List<string> { "token-2" })),
                 "Ivan Petrov",
-                "Hi",
+                new ChatPushContent("Hi"),
                 @event.ChatId.ToString(),
                 senderId,
                 1,
@@ -165,9 +169,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 false,
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -208,9 +209,9 @@ public class PushNotificationConsumerTests
             It.IsAny<CancellationToken>(),
             2), Times.Once);
         _firebaseService.Verify(f => f.SendNotificationBatchAsync(
-            It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(), It.IsAny<string>(), It.IsAny<ChatPushContent>(), It.IsAny<string>(),
             It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+            It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -237,9 +238,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 "Ivan",
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -247,9 +248,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -278,9 +276,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 "cooluser",
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -288,9 +286,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -319,9 +314,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 "Unknown",
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -329,9 +324,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -360,9 +352,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -370,9 +362,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -401,9 +390,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.Is<IReadOnlyList<string>>(t => t.Count == 2),
+                It.Is<IReadOnlyList<DeviceFirebaseToken>>(t => t.Count == 2),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -411,9 +400,6 @@ public class PushNotificationConsumerTests
                 "Dev Chat",
                 "https://chat.avatar/pic.jpg",
                 true,
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -440,9 +426,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -450,9 +436,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -482,9 +465,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.Is<IReadOnlyList<string>>(t => t.Count == 1 && t[0] == "valid-token"),
+                It.Is<IReadOnlyList<DeviceFirebaseToken>>(t => t.Count == 1 && t[0].FirebaseToken == "valid-token"),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -492,9 +475,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -523,9 +503,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.Is<IReadOnlyList<string>>(t => t.Count == 0),
+                It.Is<IReadOnlyList<DeviceFirebaseToken>>(t => t.Count == 0),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -533,9 +513,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -563,9 +540,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                "",
+                new ChatPushContent(""),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -573,9 +550,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -606,9 +580,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                new ChatPushContent("Photo", 2, "https://img.preview/thumb.jpg", 3),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -616,9 +590,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                2,
-                "https://img.preview/thumb.jpg",
-                3,
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -638,7 +609,7 @@ public class PushNotificationConsumerTests
         var context = CreateContext(@event);
 
         _usersClient
-            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Throws(new Exception("gRPC connection failed"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -667,11 +638,10 @@ public class PushNotificationConsumerTests
 
         _firebaseService
             .Setup(f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(), It.IsAny<string>(), It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(), It.IsAny<long>(), It.IsAny<long>(),
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("FCM error"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -702,9 +672,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -712,9 +682,6 @@ public class PushNotificationConsumerTests
                 "",
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -746,9 +713,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -756,9 +723,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 token),
             Times.Once);
     }
@@ -788,9 +752,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.Is<IReadOnlyList<string>>(t => t.SequenceEqual(new List<string> { "token-2", "token-3", "token-4" })),
+                It.Is<IReadOnlyList<DeviceFirebaseToken>>(t => t.Select(d => d.FirebaseToken).SequenceEqual(new List<string> { "token-2", "token-3", "token-4" })),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -798,9 +762,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -824,7 +785,7 @@ public class PushNotificationConsumerTests
 
         _usersClient
             .Setup(c => c.GetDevicesWithFirebaseTokensAsync(
-                It.IsAny<GetDevicesWithFirebaseTokensRequest>(), null, null, It.IsAny<CancellationToken>()))
+                It.IsAny<GetDevicesWithFirebaseTokensRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Throws(new Exception("Devices service down"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -849,7 +810,7 @@ public class PushNotificationConsumerTests
         SetupGetById(new User { Id = 1, FirstName = "Ivan", LastName = "P", Username = "ivan" });
 
         _messagesClient
-            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Throws(new Exception("ChatInfo gRPC failed"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -872,10 +833,10 @@ public class PushNotificationConsumerTests
         var context = CreateContext(@event);
 
         _usersClient
-            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Throws(new Exception("Sender fetch failed"));
         _messagesClient
-            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetChatInfoAsync(It.IsAny<GetChatInfoRequest>(), null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Throws(new Exception("ChatInfo fetch failed"));
 
         var act = async () => await consumer.Consume(context.Object);
@@ -907,9 +868,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 "",
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -917,9 +878,6 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -947,9 +905,9 @@ public class PushNotificationConsumerTests
 
         _firebaseService.Verify(
             f => f.SendNotificationBatchAsync(
-                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                 It.IsAny<string>(),
-                It.IsAny<string>(),
+                It.IsAny<ChatPushContent>(),
                 It.IsAny<string>(),
                 It.IsAny<long>(),
                 It.IsAny<long>(),
@@ -957,10 +915,75 @@ public class PushNotificationConsumerTests
                 It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
-                It.IsAny<int>(),
-                It.IsAny<string>(),
-                It.IsAny<int>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData(StatusCode.OK, false, "latest")]
+    [InlineData(StatusCode.Unimplemented, true, "original")]
+    [InlineData(StatusCode.PermissionDenied, false, "original")]
+    [InlineData(StatusCode.PermissionDenied, true, null)]
+    [InlineData(StatusCode.Unavailable, false, null)]
+    [InlineData(StatusCode.NotFound, true, null)]
+    public async Task Snapshot_OnlyUsesOriginalContentDuringRollout(StatusCode status, bool configured, string? expected)
+    {
+        var configuration = new Mock<IConfiguration>();
+        if (configured)
+            configuration.Setup(c => c["MessagesService:NotificationToken"]).Returns("configured");
+        var sent = new List<FirebaseAdmin.Messaging.Message>();
+        var consumer = new PushNotificationConsumer(_usersClient.Object, _messagesClient.Object,
+            new NotificationSnapshots(_server.Object, configuration.Object), TestHelper.CaptureAndroid(sent), _logger);
+        var push = new PushNotificationEvent
+        {
+            ChatId = Guid.NewGuid(), SenderId = 1, MessageId = 99, MessageText = "original",
+            RecipientUserIds = [2, 3], HistoryRevision = 5000000000, FileId = "old", AttachmentSize = 123, AttachmentCount = 1
+        };
+        SetupGetById(new User { Id = 1 });
+        SetupGetChatInfo(new GetChatInfoResponse());
+        SetupGetDevicesWithTokens(
+            new DeviceFirebaseToken { UserId = 2, FirebaseToken = "current", RegistrationId = "binding" },
+            new DeviceFirebaseToken { UserId = 3, FirebaseToken = "other" },
+            new DeviceFirebaseToken { UserId = 2, FirebaseToken = "conflict", RegistrationId = "a" },
+            new DeviceFirebaseToken { UserId = 3, FirebaseToken = "conflict", RegistrationId = "b" });
+        var call = _server.Setup(c => c.GetNotificationSnapshotAsync(
+            It.Is<GetNotificationSnapshotRequest>(r => r.MessageId == 99 && r.ChatId == push.ChatId.ToString()),
+            null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()));
+        if (status == StatusCode.OK)
+            call.Returns(TestHelper.CreateAsyncCall(new GetNotificationSnapshotResponse
+            {
+                Message = new BarkFluff.Proto.Shared.Message
+                {
+                    Id = 99, SenderId = 1, HistoryRevision = 5000000001,
+                    Content = new BarkFluff.Proto.Shared.MessageContent { Text = "latest" }
+                },
+                EligibleUserIds = { 2 }
+            }));
+        else
+            call.Throws(new RpcException(new Status(status, "")));
+
+        await consumer.Consume(CreateContext(push).Object);
+
+        if (expected == null)
+        {
+            sent.Should().BeEmpty();
+            return;
+        }
+        sent.Should().HaveCount(status == StatusCode.OK ? 1 : 2);
+        var data = sent.Single(m => m.Token == "current").Data;
+        data["recipient_user_id"].Should().Be("2");
+        data["registration_id"].Should().Be("binding");
+        data["message_text"].Should().Be(expected);
+        if (status == StatusCode.OK)
+        {
+            data["history_revision"].Should().Be("5000000001");
+            data.Should().NotContainKey("file_id");
+        }
+        else
+        {
+            data["file_id"].Should().Be("old");
+            data["history_revision"].Should().Be("5000000000");
+            sent.Single(m => m.Token == "other").Data.Should().NotContainKey("registration_id");
+        }
     }
 }
