@@ -249,9 +249,10 @@ public class ReplyQuoteHistoryTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("Messages")]
-    [InlineData("MessageOutbox")]
-    public async Task FailedDeletion_RollsBackQuotesAndRetriesCleanly(string failingTable)
+    [InlineData("Messages", false)]
+    [InlineData("Messages", true)]
+    [InlineData("MessageOutbox", true)]
+    public async Task FailedDeletion_RollsBackQuotesAndRetriesCleanly(string failingTable, bool withOutbox)
     {
         var h = await Helper(relational: true);
         var db = h.DbContext;
@@ -269,7 +270,9 @@ public class ReplyQuoteHistoryTests : IAsyncLifetime
 
         original.IsDeleted = true;
         original.ClearContent();
-        var delete = () => Sender(h).SaveDeletedAsync(h.MessagesStorage, original, [1, 2], default);
+        var delete = () => withOutbox
+            ? Sender(h).SaveDeletedAsync(h.MessagesStorage, original, [1, 2], default)
+            : db.SaveChangesAsync();
         await delete.Should().ThrowAsync<DbUpdateException>();
 
         await using (var verify = new MessagesContext(SqliteOptions))
@@ -286,7 +289,7 @@ public class ReplyQuoteHistoryTests : IAsyncLifetime
         stored.ReplyQuoteText.Should().BeNull();
         stored.HistoryRevision.Should().Be(revision + 1);
         reply.HistoryRevision.Should().Be(revision + 1);
-        (await saved.MessageOutbox.SingleAsync()).EventKind.Should().Be(MessageOutboxEventKind.MessageDeleted);
+        (await saved.MessageOutbox.CountAsync(x => x.EventKind == MessageOutboxEventKind.MessageDeleted)).Should().Be(withOutbox ? 1 : 0);
     }
 
     [Fact]
