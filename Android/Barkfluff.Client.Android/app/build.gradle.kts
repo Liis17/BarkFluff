@@ -248,6 +248,9 @@ android {
         compose = true
     }
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             // libsignal-client desktop JAR кладёт desktop-нативки в корень JAR; выпиливаем их из APK.
             excludes += setOf(
