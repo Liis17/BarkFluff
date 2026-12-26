@@ -10,6 +10,10 @@ public class ChatDraft
 
     public long? ReplyToMessageId { get; set; }
 
+    public string? ReplyQuoteText { get; set; }
+
+    public int? ReplyQuoteOffset { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 
     public Guid Revision { get; set; }

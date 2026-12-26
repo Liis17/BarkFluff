@@ -18,6 +18,8 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(m => m.IsDeleted).HasDefaultValue(false);
         builder.Property(m => m.IsEdited).HasDefaultValue(false);
 
+        builder.Property(m => m.ReplyQuoteText).HasMaxLength(ReplyQuote.MaxLength);
+
         // Все выборки сообщений фильтруют по ChatId и сортируют по SentAt
         // (история чата, последнее сообщение, счётчик непрочитанных).
         // Без этого индекса PostgreSQL делает sequential scan всей таблицы Messages.
@@ -32,6 +34,11 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.HasIndex(m => new { m.ChatId, m.FederatedId })
             .IsUnique()
             .HasFilter("\"FederatedId\" IS NOT NULL");
+
+        // Удаление оригинала стирает цитаты его ответов; обычных ответов и сообщений в индексе нет.
+        builder.HasIndex(m => new { m.ChatId, m.ReplyToMessageId })
+            .IsCreatedConcurrently()
+            .HasFilter("\"ReplyQuoteText\" IS NOT NULL");
 
         builder.OwnsOne(m => m.Content, contentBuilder =>
         {
