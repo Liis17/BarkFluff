@@ -14,7 +14,7 @@ internal sealed interface QuickMedia {
         chatId = chatId,
         chatTitle = title,
         text = "",
-        attachments = if (this is Photo) listOf(AttachmentSpec.RawImage(uri)) else emptyList(),
+        attachments = if (this is Photo) listOf(AttachmentSpec.RawImage(uri, webpAsPhoto = true)) else emptyList(),
         existingFileIds = if (this is Sticker) listOf(info.fileId) else emptyList(),
         replyId = reply?.messageId ?: 0L,
         replyQuote = reply?.quote,

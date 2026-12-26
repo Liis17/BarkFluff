@@ -1079,12 +1079,7 @@ class OutgoingMessageQueue(
                 val name = displayName(spec.uri) ?: "image_$index"
                 val file = File(directory, "source_$index${extension(name, mime)}")
                 copyUri(spec.uri, file)
-                val type = when {
-                    sendAsFile -> UploadFileType.MESSAGE_ATTACHMENT_DOCUMENT
-                    mime == "image/webp" -> UploadFileType.MESSAGE_ATTACHMENT_STICKER
-                    mime?.startsWith("video/") == true -> UploadFileType.MESSAGE_ATTACHMENT_VIDEO
-                    else -> UploadFileType.MESSAGE_ATTACHMENT_IMAGE
-                }
+                val type = rawImageUploadType(mime, sendAsFile, spec.webpAsPhoto)
                 StagedAttachmentInput(OutgoingAttachmentKind.RAW_IMAGE, file, name, mime, type, 0L, -1L, false)
             }
             is AttachmentSpec.EditedImage -> {
@@ -1413,4 +1408,11 @@ class OutgoingMessageQueue(
     ) : IllegalStateException(message)
 
     private class RetryOutgoingException(val minimumDelayMillis: Long) : IllegalStateException("Outgoing upload is still processing")
+}
+
+internal fun rawImageUploadType(mime: String?, sendAsFile: Boolean, webpAsPhoto: Boolean): UploadFileType = when {
+    sendAsFile -> UploadFileType.MESSAGE_ATTACHMENT_DOCUMENT
+    mime == "image/webp" && !webpAsPhoto -> UploadFileType.MESSAGE_ATTACHMENT_STICKER
+    mime?.startsWith("video/") == true -> UploadFileType.MESSAGE_ATTACHMENT_VIDEO
+    else -> UploadFileType.MESSAGE_ATTACHMENT_IMAGE
 }

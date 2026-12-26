@@ -1,7 +1,9 @@
 package com.barkfluff.client
 
 import barkfluff.files.FilesApiOuterClass.StickerInfo
+import barkfluff.files.FilesApiOuterClass.UploadFileType
 import barkfluff.shared.Shared
+import com.barkfluff.client.send.rawImageUploadType
 import com.barkfluff.client.stickers.StickerPackSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +15,19 @@ class QuickMediaTest {
     private fun sticker(id: String) = QuickMedia.Sticker(
         StickerInfo.newBuilder().setId(id).setFileId("file-$id").build()
     )
+
+    @Test
+    fun webpPhotosUseImagePreparationWithoutChangingLegacyStickerHandling() {
+        assertEquals(UploadFileType.MESSAGE_ATTACHMENT_IMAGE, rawImageUploadType("image/webp", false, webpAsPhoto = true))
+        assertEquals(UploadFileType.MESSAGE_ATTACHMENT_STICKER, rawImageUploadType("image/webp", false, webpAsPhoto = false))
+    }
+
+    @Test
+    fun sendingAsFileOverridesWebpHandling() {
+        for (asPhoto in listOf(true, false)) {
+            assertEquals(UploadFileType.MESSAGE_ATTACHMENT_DOCUMENT, rawImageUploadType("image/webp", true, asPhoto))
+        }
+    }
 
     @Test
     fun onlyLastPreviewedItemCanBeSentOnce() {
