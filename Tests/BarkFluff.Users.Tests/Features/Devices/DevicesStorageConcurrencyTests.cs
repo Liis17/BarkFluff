@@ -69,6 +69,34 @@ public class DevicesStorageConcurrencyTests
         }
     }
 
+    [Fact]
+    public async Task TransferringDevice_ClearsBothTokenAndRegistration()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.EnsureCreatedAsync();
+        foreach (var userId in new[] { 42, 43 })
+            context.Users.Add(new User
+            {
+                Id = userId, Username = $"user{userId}", FirstName = "Test", LastName = "User",
+                RegistrationDate = DateTime.UtcNow, Contact = new UserContact { Email = $"{userId}@test.com" }
+            });
+        await context.SaveChangesAsync();
+        var storage = new DevicesStorage(context);
+        var id = Guid.NewGuid();
+        await storage.RegisterOrUpdateDevice(id, 42, "Phone", null, null, null);
+        await storage.SetFirebaseToken(id, 42, "token", DevicePushPlatform.Android, "registration");
+        var same = await storage.RegisterOrUpdateDevice(id, 42, "Phone", null, null, null);
+        same.FirebaseRegistrationId.Should().Be("registration");
+
+        var transferred = await storage.RegisterOrUpdateDevice(id, 43, "Phone", null, null, null);
+        transferred.FirebaseDeviceToken.Should().BeNull();
+        transferred.FirebaseRegistrationId.Should().BeNull();
+        await FluentActions.Invoking(() => storage.SetFirebaseToken(id, 42, "stale", DevicePushPlatform.Android, "old"))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     private static UsersContext CreateContext(SqliteConnection connection)
     {
         connection.CreateFunction("gen_random_uuid", () => Guid.NewGuid().ToString());

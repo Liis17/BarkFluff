@@ -19,13 +19,14 @@ public class GetDevicesWithFirebaseTokensQueryHandler(
         var tokens = await devicesStorage.GetDevicesWithFirebaseTokens(request.UserIds, request.MutedChatFilter);
 
         var response = new GetDevicesWithFirebaseTokensResponse();
-        foreach (var (userId, deviceId, firebaseToken, pushPlatform) in tokens)
+        foreach (var (userId, deviceId, firebaseToken, pushPlatform, registrationId) in tokens)
         {
             response.Tokens.Add(new DeviceFirebaseToken
             {
                 UserId = userId,
                 DeviceId = deviceId,
                 FirebaseToken = firebaseToken,
+                RegistrationId = registrationId ?? string.Empty,
                 PushPlatform = pushPlatform == BarkFluff.Users.Domain.DevicePushPlatform.Web
                     ? PushPlatform.Web
                     : PushPlatform.Android

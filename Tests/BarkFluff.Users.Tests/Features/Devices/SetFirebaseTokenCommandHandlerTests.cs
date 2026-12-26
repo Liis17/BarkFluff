@@ -19,6 +19,29 @@ public class SetFirebaseTokenCommandHandlerTests : IAsyncDisposable
     private readonly TestHelper _h = new();
 
     [Fact]
+    public async Task Handle_BindsRegistrationToCurrentAndroidTokenOnly()
+    {
+        var user = await _h.SeedUser();
+        var id = Guid.NewGuid();
+        await _h.SeedDevice(id, user.Id);
+        var storage = _h.DevicesStorage;
+        var handler = new SetFirebaseTokenCommandHandler(storage, _h.CreateUserContext(user.Id, id.ToString()),
+            TestHelper.CreateLogger<SetFirebaseTokenCommandHandler>());
+
+        await handler.Handle(new SetFirebaseTokenCommand { FirebaseToken = "token", RegistrationId = "a" }, default);
+        var query = new GetDevicesWithFirebaseTokensQueryHandler(storage, TestHelper.CreateLogger<GetDevicesWithFirebaseTokensQueryHandler>());
+        var result = await query.Handle(new GetDevicesWithFirebaseTokensQuery { UserIds = [user.Id] }, default);
+        result.Tokens.Single().RegistrationId.Should().Be("a");
+        await storage.SetFirebaseToken(id, user.Id, "token", DevicePushPlatform.Android, "b");
+        (await storage.GetDevicesWithFirebaseTokensByDeviceIds([id])).Single().RegistrationId.Should().Be("b");
+        await storage.SetFirebaseToken(id, user.Id, "legacy", DevicePushPlatform.Android);
+        (await storage.GetAllDevicesWithFirebaseTokens()).Single().RegistrationId.Should().BeNull();
+        await storage.SetFirebaseToken(id, user.Id, "token", DevicePushPlatform.Android, "c");
+        await storage.ClearFirebaseToken(id, user.Id);
+        (await storage.GetDeviceById(id, user.Id))!.FirebaseRegistrationId.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Handle_WebToken_SetsTokenAndPlatform()
     {
         var user = await _h.SeedUser();
@@ -30,12 +53,14 @@ public class SetFirebaseTokenCommandHandlerTests : IAsyncDisposable
         await handler.Handle(new SetFirebaseTokenCommand
         {
             FirebaseToken = "abc123",
+            RegistrationId = "ignored",
             PushPlatform = DevicePushPlatform.Web
         }, CancellationToken.None);
 
         var device = await _h.DevicesStorage.GetDeviceById(deviceId, user.Id);
         device!.FirebaseDeviceToken.Should().Be("abc123");
         device.PushPlatform.Should().Be(DevicePushPlatform.Web);
+        device.FirebaseRegistrationId.Should().BeNull();
     }
 
     [Fact]
