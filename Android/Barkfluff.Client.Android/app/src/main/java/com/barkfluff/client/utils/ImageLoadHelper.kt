@@ -40,6 +40,7 @@ object ImageLoadHelper {
         scopeId: String? = FileCache.currentScopeId(),
         cacheFileId: String = attachment.fileId,
         expectedSessionToken: MediaSessionToken? = null,
+        onSuccess: (() -> Unit)? = null,
     ) {
         val scope = scopeId?.takeIf(String::isNotBlank) ?: return
         val token = expectedSessionToken ?: MediaSessionGate.capture(scope) ?: return
@@ -56,6 +57,7 @@ object ImageLoadHelper {
                     if (isBound(imageView, scope, token, key)) {
                         imageView.blurPreview(cacheFileId != attachment.fileId)
                         imageView.setImageDrawable(drawable)
+                        onSuccess?.invoke()
                     }
                 },
                 onError = { if (isBound(imageView, scope, token, key)) Unit },
@@ -119,15 +121,20 @@ object ImageLoadHelper {
 
     /** A cached preview can be drawn, but only the original replaces the download action. */
     @OptIn(ExperimentalCoilApi::class)
-    suspend fun loadCached(imageView: ImageView, attachment: Shared.MessageAttachment): Boolean {
+    suspend fun loadCached(
+        imageView: ImageView,
+        attachment: Shared.MessageAttachment,
+        checkOriginalFile: Boolean = true,
+    ): Boolean {
         val scope = FileCache.currentScopeId() ?: return false
         val token = MediaSessionGate.capture(scope) ?: return false
         val originalId = if (attachment.isFederatedVideo()) "" else attachment.fileId
-        val fileIds = listOf(originalId, attachment.previewFileId).filter(String::isNotBlank).distinct()
+        val previewId = attachment.previewFileId.takeUnless { it == attachment.fileId }.orEmpty()
+        val fileIds = listOf(originalId, previewId).filter(String::isNotBlank)
         val key = MediaSessionGate.attachmentCacheKey(scope, attachment.fileId)
         imageView.tag = key
 
-        for (fileId in fileIds) {
+        if (checkOriginalFile) for (fileId in fileIds) {
             val file = withContext(Dispatchers.IO) { FileCache.getFile(fileId, scope) } ?: continue
             if (!isBound(imageView, scope, token, key)) return false
             loadLocal(imageView, attachment, file, scope, fileId, token)
@@ -138,8 +145,8 @@ object ImageLoadHelper {
         val loaders = listOf(AvatarLoader.getImageLoader(imageView.context), imageView.context.imageLoader).distinct()
         val drawable = try {
             withContext(Dispatchers.IO) {
-                for (loader in loaders) {
-                    for (cacheKey in keys) {
+                for (cacheKey in keys) {
+                    for (loader in loaders) {
                         val memory = loader.memoryCache
                         val memoryKey = memory?.keys?.firstOrNull { it.key == cacheKey } ?: MemoryCache.Key(cacheKey)
                         memory?.get(memoryKey)?.bitmap?.let {
@@ -166,7 +173,17 @@ object ImageLoadHelper {
         } catch (_: Exception) {
             null
         }
-        if (!isBound(imageView, scope, token, key) || drawable == null) return false
+        if (!isBound(imageView, scope, token, key)) return false
+        if (drawable == null) {
+            // A cached preview must not mask an original decoded by the viewer.
+            if (!checkOriginalFile && previewId.isNotBlank()) {
+                val file = withContext(Dispatchers.IO) { FileCache.getFile(previewId, scope) }
+                if (file != null && isBound(imageView, scope, token, key)) {
+                    loadLocal(imageView, attachment, file, scope, previewId, token)
+                }
+            }
+            return false
+        }
         val original = drawable.second == key
         imageView.blurPreview(!original)
         imageView.setImageDrawable(drawable.first)

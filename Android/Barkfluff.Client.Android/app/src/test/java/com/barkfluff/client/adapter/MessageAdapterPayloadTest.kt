@@ -11,6 +11,17 @@ import org.junit.Test
 
 class MessageAdapterPayloadTest {
     @Test
+    fun `decoded original stays openable after file removal while previews keep download action`() {
+        for (state in listOf(AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed)) {
+            assertEquals(MediaCellAction.PLAY, mediaCellAction(state, originalShown = true, isVideo = true))
+            assertEquals(MediaCellAction.OPEN, mediaCellAction(state, originalShown = true, isVideo = false))
+            assertEquals(MediaCellAction.DOWNLOAD, mediaCellAction(state, originalShown = false, isVideo = true))
+        }
+        assertEquals(MediaCellAction.PROGRESS, mediaCellAction(AttachmentDownloadState.Downloading(50), true, true))
+        assertEquals(MediaCellAction.PLAY, mediaCellAction(AttachmentDownloadState.Cached(java.io.File("video")), false, true))
+    }
+
+    @Test
     fun `search highlight merges with other partial payloads`() {
         val merged = MessageAdapter.mergePayloads(listOf(MessageAdapter.PAYLOAD_SEARCH, MessageAdapter.PAYLOAD_SELECTION))
 

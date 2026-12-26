@@ -2060,7 +2060,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 outcomes.any { it == OfflineMediaSaveOutcome.NOT_AVAILABLE || it == OfflineMediaSaveOutcome.SCOPE_CHANGED } -> R.string.offline_media_save_failed
                 else -> R.string.offline_media_saved
             }
-            messageAdapter.notifyDataSetChanged()
+            messageAdapter.recheckAttachments(attachments.mapTo(mutableSetOf()) { it.fileId })
             Toast.makeText(this@ChatActivity, result, Toast.LENGTH_SHORT).show()
         }
     }
@@ -2069,7 +2069,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val scopeId = CacheScope.from(GlobalParam(this))?.id ?: return
         lifecycleScope.launch {
             val removed = OfflineMediaActions.remove(scopeId, fileIds)
-            messageAdapter.notifyDataSetChanged()
+            messageAdapter.recheckAttachments(fileIds.toSet())
             Toast.makeText(
                 this@ChatActivity,
                 if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
@@ -4645,14 +4645,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (isFederatedFirstMessage) return
         setupChatBackground()
         refreshChatBackgroundSettings()
-        // Обновляем список, чтобы отразить изменения кэша (например, после удаления видео из кэша)
         if (::messageAdapter.isInitialized) {
-            messageAdapter.messageCornerRadiusDp = globalParam.chatMessageCornerRadius
-            messageAdapter.stickerSizeDp = globalParam.chatStickerSizeDp
-            // notifyItemRangeChanged вместо notifyDataSetChanged: содержимое перерисовывается
-            // так же, но структура списка остаётся валидной — сохраняются пул холдеров,
-            // позиция скролла и анимации.
-            messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)
+            val radius = globalParam.chatMessageCornerRadius
+            val stickerSize = globalParam.chatStickerSizeDp
+            if (messageAdapter.messageCornerRadiusDp != radius || messageAdapter.stickerSizeDp != stickerSize) {
+                messageAdapter.messageCornerRadiusDp = radius
+                messageAdapter.stickerSizeDp = stickerSize
+                messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)
+            } else {
+                // AttachmentAutoDownloadViews rechecks visible files on RESUMED.
+                messageAdapter.retryPendingStickers()
+                if (isGroupChat) {
+                    messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount, MessageAdapter.PAYLOAD_SENDER_INFO)
+                }
+            }
         }
     }
 

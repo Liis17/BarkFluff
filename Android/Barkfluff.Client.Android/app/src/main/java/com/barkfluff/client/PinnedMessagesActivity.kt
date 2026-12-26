@@ -201,7 +201,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
                 outcomes.any { it == OfflineMediaSaveOutcome.NOT_AVAILABLE || it == OfflineMediaSaveOutcome.SCOPE_CHANGED } -> R.string.offline_media_save_failed
                 else -> R.string.offline_media_saved
             }
-            adapter.notifyDataSetChanged()
+            adapter.recheckAttachments(attachments.mapTo(mutableSetOf()) { it.fileId })
             Toast.makeText(this@PinnedMessagesActivity, result, Toast.LENGTH_SHORT).show()
         }
     }
@@ -210,7 +210,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
         val scopeId = CacheScope.from(GlobalParam(this))?.id ?: return
         lifecycleScope.launch {
             val removed = OfflineMediaActions.remove(scopeId, fileIds)
-            adapter.notifyDataSetChanged()
+            adapter.recheckAttachments(fileIds.toSet())
             Toast.makeText(
                 this@PinnedMessagesActivity,
                 if (removed) R.string.offline_media_removed else R.string.offline_media_save_failed,
