@@ -2,6 +2,10 @@ package com.barkfluff.client.utils
 
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -10,6 +14,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaSessionGateTest {
+    @Test
+    fun closeWakesAllObserversEvenIfSameScopeReopensBeforeTheyResume() = runTest {
+        val gate = ScopedMediaSessionGate()
+        val token = gate.activate("user")
+        val observers = List(2) {
+            launch(start = CoroutineStart.UNDISPATCHED) { gate.awaitInvalidation(token) }
+        }
+        assertFalse(gate.close("other"))
+        gate.activate("user")
+        testScheduler.runCurrent()
+        assertTrue(observers.all { it.isActive })
+
+        gate.close("user")
+        val replacement = requireNotNull(gate.activateAfterAuthentication("user", gate.captureActivationAttempt()))
+        testScheduler.runCurrent()
+        assertTrue(observers.all { it.isCompleted && !it.isCancelled })
+        assertTrue(gate.isCurrent(replacement))
+        gate.awaitInvalidation(token)
+    }
+
+    @Test
+    fun replacementRevokesObserversWithoutCloseAndCancelledWaitersStayCancelled() = runTest {
+        val gate = ScopedMediaSessionGate()
+        val first = gate.activate("first")
+        val cancelled = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.awaitInvalidation(first)
+            error("Cancelled observer resumed")
+        }
+        cancelled.cancelAndJoin()
+        val switched = launch(start = CoroutineStart.UNDISPATCHED) { gate.awaitInvalidation(first) }
+        val second = gate.activate("second")
+        testScheduler.runCurrent()
+        assertTrue(switched.isCompleted)
+        val reauthenticated = launch(start = CoroutineStart.UNDISPATCHED) { gate.awaitInvalidation(second) }
+        assertTrue(reauthenticated.isActive)
+        gate.activateAfterAuthentication("second", gate.captureActivationAttempt())
+        testScheduler.runCurrent()
+        assertTrue(reauthenticated.isCompleted)
+        assertTrue(cancelled.isCancelled)
+    }
+
     @Test
     fun logoutBlocksNextBatchFileAndOnlySuccessfulSameScopeLoginReopensAccess() {
         var persistedScope: String? = null

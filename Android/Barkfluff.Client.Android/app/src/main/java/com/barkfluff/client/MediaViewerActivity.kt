@@ -192,8 +192,16 @@ class MediaViewerActivity : AppCompatActivity() {
             controlsVisible = state.getBoolean(STATE_CONTROLS_VISIBLE, true)
         }
 
-        // Bind frame exports to the original viewer session before any page can render.
-        viewModel.mediaToken
+        val token = viewModel.mediaToken
+        if (token == null || !MediaSessionGate.isCurrent(token)) {
+            closeRevokedViewer()
+            return
+        }
+        // PiP can remain visible below RESUMED. Observe until destruction, also across onStop.
+        lifecycleScope.launch(Dispatchers.Main) {
+            MediaSessionGate.awaitInvalidation(token)
+            closeRevokedViewer()
+        }
         swipeHelper = SwipeToDismissHelper(this, binding, ::enterPip) { finish() }
         binding.topBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         setupButtons()
@@ -364,6 +372,7 @@ class MediaViewerActivity : AppCompatActivity() {
     // ── Видео ─────────────────────────────────────────────────────────────────
 
     private fun showVideo(holder: MediaPagerAdapter.VideoHolder, setSource: (ExoPlayer, Long) -> Unit) {
+        if (isFinishing || !MediaSessionGate.isCurrent(viewModel.mediaToken)) return
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val exo = player ?: createPlayer(setSource).also { player = it }
         if (holder.playerView.player !== exo) {
@@ -432,6 +441,14 @@ class MediaViewerActivity : AppCompatActivity() {
                 exo.playWhenReady = saved?.play ?: true
                 exo.prepare()
             }
+    }
+
+    private fun closeRevokedViewer() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        binding.root.visibility = View.INVISIBLE
+        player?.pause()
+        leavePage()
+        finish()
     }
 
     private fun releasePlayer() {
