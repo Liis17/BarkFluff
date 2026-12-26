@@ -134,6 +134,14 @@ object NotificationCoordinator {
         return published.filterValues { it.scopeId == scopeId && it.ids.isNotEmpty() }.mapValues { it.value.ids.keys.toSet() }
     }
 
+    /** Take both sets in one command so a timer cannot move a message between two reads. */
+    internal fun reconciliationTargets(context: Context, scopeId: String): Map<String, Map<Long, Long?>> {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        var snapshot = emptyMap<String, Map<Long, Long?>>()
+        update(context, scopeId, wait = true) { snapshot = targets() }
+        return snapshot
+    }
+
     internal fun dismiss(context: Context, target: MessageNotificationTarget, done: () -> Unit = {}) =
         update(context, target.scopeId, done = done) {
             if (target.generation <= 0) return@update
@@ -226,6 +234,25 @@ object NotificationCoordinator {
         private var probing: Deferred<Boolean>? = null
 
         fun card(chat: String) = cards[chat] ?: NotificationCard(scope, chat)
+
+        fun targets(): Map<String, Map<Long, Long?>> {
+            val result = mutableMapOf<String, MutableMap<Long, Long?>>()
+            for (card in cards.values) {
+                if (!card.visible || card.ids.isEmpty()) continue
+                // IDs outside the rendered history need receipts, but no text refresh.
+                val revisions = mutableMapOf<Long, Long?>()
+                for (id in card.ids.keys) revisions[id] = null
+                for (line in card.history) {
+                    if (line.operation.isEmpty()) revisions[line.input.messageId] = line.input.historyRevision
+                }
+                result[card.chatId] = revisions
+            }
+            for ((chat, batch) in pending) {
+                val revisions = result.getOrPut(chat) { mutableMapOf() }
+                for ((id, input) in batch.inputs) revisions[id] = input.historyRevision
+            }
+            return result
+        }
 
         private fun current() = CacheScope.from(global)?.id == scope
         private fun allowed(chat: String) = current() && global.notificationsEnabled &&
@@ -435,13 +462,15 @@ object NotificationCoordinator {
         suspend fun hide(chat: String, hiddenAt: Long) {
             if (chat.isBlank() || hiddenAt <= 0) return
             val old = card(chat)
-            val now = System.currentTimeMillis()
+            val next = old.hideThrough(hiddenAt, System.currentTimeMillis())
+            if (next === old) return
             cancelPending(chat) { it.timestampMillis <= hiddenAt }
-            val removed = old.ids.filterValues { it.sentAt <= hiddenAt }.keys
-            revoke(chat)
-            val next = old.remove(removed, now) { it.input.timestampMillis <= hiddenAt }
-                .copy(hiddenAt = maxOf(old.hiddenAt, hiddenAt), expiresAt = now + MARKER_TTL)
-            applyCard(next)
+            // persist revokes media only when the selected attachment actually changes.
+            if (old.visible && old.ids.size == next.ids.size && old.history.size == next.history.size) {
+                persist(old, next)
+            } else {
+                applyCard(next)
+            }
         }
 
         suspend fun dismiss(chat: String?, generation: Long, cutoff: Long) {

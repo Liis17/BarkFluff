@@ -108,7 +108,8 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     override fun onDeletedMessages() {
-        notificationSync.request()
+        val registration = PushRegistration.current(GlobalParam(applicationContext)) ?: return
+        if (!NotificationSyncWorker.enqueue(applicationContext, registration.id)) notificationSync.request()
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -120,10 +121,15 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
         val scopeId = registration.owner.scopeId
         val type = data["type"] ?: "new_message"
         when (type) {
-            "incoming_call" -> return handleIncomingCall(data)
+            "incoming_call" -> {
+                if (trust == PushTrust.ACCEPT) handleIncomingCall(data, registration)
+                return
+            }
             "dismiss_call" -> {
                 val callId = data["call_id"]?.takeIf(String::isNotBlank) ?: return
-                NotificationHelper.dismissCall(applicationContext, callId)
+                if (trust == PushTrust.ACCEPT && registration.isCurrent(params)) {
+                    NotificationHelper.dismissCall(applicationContext, callId)
+                }
                 return
             }
             "private_chat_invite" -> {
@@ -157,7 +163,7 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             "chat_hidden" -> {
-                val boundary = data["hidden_at"]?.toLongOrNull()?.takeIf { it > 0 } ?: return
+                val boundary = data["hidden_at"]?.toLongOrNull()?.takeIf { it > 0 } ?: return notificationSync.request()
                 // Both kinds of hide have a server boundary. Even a wipe must keep later messages.
                 NotificationCoordinator.hidden(applicationContext, scopeId, chatId, boundary)
                 NotificationCoordinator.flush(applicationContext, scopeId)
@@ -241,6 +247,7 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
         val avatarUrl = data["avatar_url"]?.takeIf { it.isNotBlank() }
 
         serviceScope.launch {
+            if (!registration.isCurrent(GlobalParam(applicationContext))) return@launch
             val avatarBitmap = loadBitmapFromUrl(avatarUrl)
             withContext(Dispatchers.Main) {
                 if (!registration.isCurrent(GlobalParam(applicationContext))) return@withContext
@@ -252,10 +259,9 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
                 )
             }
         }
-        Log.d(TAG, "private_chat_invite: chatId=$chatId, inviter=$inviterName")
     }
 
-    private fun handleIncomingCall(data: Map<String, String>) {
+    private fun handleIncomingCall(data: Map<String, String>, registration: PushRegistration) {
         val callId = data["call_id"]
         if (callId.isNullOrBlank()) {
             Log.w(TAG, "incoming_call без call_id, пропускаем")
@@ -278,7 +284,8 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
         val avatarUrl = data["avatar_url"]?.takeIf { it.isNotBlank() }
 
         serviceScope.launch {
-            withContext(Dispatchers.Main.immediate) { audioPlayback.pause() }
+            val params = GlobalParam(applicationContext)
+            if (!registration.isCurrent(params)) return@launch
             // Аватар готовим до показа звонка: при убитом приложении процесс поднимает FCM,
             // gRPC-клиентов ещё нет, и звонок успевал показаться только с инициалами.
             val prefetched = withTimeoutOrNull(AVATAR_PREFETCH_TIMEOUT_MS) {
@@ -289,6 +296,11 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
             }
 
             withContext(Dispatchers.Main) {
+                if (!registration.isCurrent(params)) {
+                    IncomingCallPrefetch.clear(callId)
+                    return@withContext
+                }
+                audioPlayback.pause()
                 CallTelecomManager.reportIncomingCall(
                     context = applicationContext,
                     callId = callId,
@@ -299,6 +311,7 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
                     chatTitle = chatTitle
                 )
 
+                if (!registration.isCurrent(params)) return@withContext
                 NotificationHelper.showIncomingCallNotification(
                     context = applicationContext,
                     callId = callId,
@@ -309,7 +322,6 @@ class BarkFluffFirebaseMessagingService : FirebaseMessagingService() {
                     chatTitle = chatTitle
                 )
             }
-            Log.d(TAG, "incoming_call notification shown: callId=$callId, mediaType=$mediaType")
         }
     }
 

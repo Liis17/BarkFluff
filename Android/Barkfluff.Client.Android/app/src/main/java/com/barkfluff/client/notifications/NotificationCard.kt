@@ -73,6 +73,15 @@ internal data class NotificationCard(
             if (it.operation.isEmpty()) it.input.messageId in removed else removeReply(it)
         }, now)
 
+    fun hideThrough(boundary: Long, now: Long): NotificationCard {
+        if (expiresAt > now && boundary <= hiddenAt) return this
+        val removed = ids.filterValues { it.sentAt <= boundary }.keys
+        return remove(removed, now) { it.input.timestampMillis <= boundary }.copy(
+            hiddenAt = boundary, expiresAt = now + MARKER_TTL,
+            readThrough = if (expiresAt > now) readThrough else 0,
+        )
+    }
+
     fun dismiss(throughGeneration: Long, throughId: Long, now: Long): NotificationCard {
         if (throughGeneration <= 0) return this
         val removed = ids.values.filter { it.generation <= throughGeneration && it.messageId <= throughId }

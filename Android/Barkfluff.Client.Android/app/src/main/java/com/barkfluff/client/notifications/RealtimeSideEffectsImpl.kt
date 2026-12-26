@@ -18,6 +18,7 @@ import com.barkfluff.client.domain.gateway.UserProfileGateway
 import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.grpc.RealtimeSideEffects
+import com.barkfluff.client.history.notificationHiddenAt
 import com.barkfluff.client.repository.SecretChatRepository
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.widget.WidgetUpdater
@@ -109,8 +110,9 @@ class RealtimeSideEffectsImpl(
     override suspend fun markChatHidden(event: UpdatesApiOuterClass.ChatHiddenEvent) {
         if (event.chatId.isBlank()) return
         val scope = CacheScope.from(GlobalParam(context)) ?: return
-        NotificationCoordinator.hidden(context, scope.id, event.chatId,
-            event.hiddenAt.notificationMillis().takeIf { it > 0 } ?: System.currentTimeMillis())
+        val boundary = event.hiddenAt.notificationHiddenAt()
+        if (boundary == null) reconcileNotifications()
+        else NotificationCoordinator.hidden(context, scope.id, event.chatId, boundary)
         chatCacheRepository.markChatSearchHidden(scope, event.chatId)
     }
 

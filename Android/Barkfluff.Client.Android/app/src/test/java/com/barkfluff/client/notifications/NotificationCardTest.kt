@@ -74,6 +74,24 @@ class NotificationCardTest {
     }
 
     @Test
+    fun repeatedHideKeepsItsExpiryAndCanBeReappliedAfterExpiration() {
+        val initial = card().append(message(3).copy(fileId = "new"), 2, 100, false)
+        val hidden = initial.hideThrough(2_000, 200)
+        assertEquals(setOf(3L), hidden.ids.keys)
+        assertSame(initial.attachment, hidden.attachment)
+        assertSame(hidden, hidden.hideThrough(2_000, 201))
+        assertSame(hidden, hidden.hideThrough(1_000, hidden.expiresAt - 1))
+        val expired = hidden.copy(readThrough = 7)
+        assertTrue(expired.accepts(message(2), expired.expiresAt))
+        val late = expired.append(message(2), 3, expired.expiresAt, false)
+        val renewed = late.hideThrough(2_000, expired.expiresAt)
+        assertEquals(setOf(3L), renewed.ids.keys)
+        assertFalse(renewed.accepts(message(2), expired.expiresAt))
+        assertTrue(renewed.accepts(message(4), expired.expiresAt))
+        assertFalse(renewed.hideThrough(3_000, expired.expiresAt + 1).visible)
+    }
+
+    @Test
     fun summaryAndBadgeCountOnlyIncomingMessagesAndFollowGroupTransitions() {
         val a = card().append(message(2), 2, 200, false).reply("operation", "own", "queued", false, 300)
         val b = card(9, "other")
