@@ -43,7 +43,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -253,6 +255,75 @@ class VoiceWaveformUiTest {
         }
     }
 
+    @Test fun tapPlaysAfterDownloadUnlessCancelledReboundOrSuperseded() {
+        val file = File.createTempFile("voice-tap", ".ogg", app.cacheDir)
+        val pending = mutableListOf<CompletableDeferred<File>>()
+        val played = mutableListOf<Long>()
+        try {
+            instrumentation.context.assets.open("voice_playback.ogg").use { input -> file.outputStream().use(input::copyTo) }
+            ActivityScenario.launch(MessageScrollHostActivity::class.java).use { scenario ->
+                lateinit var recycler: RecyclerView
+                lateinit var messages: MessageAdapter
+                val layout = CountDownLatch(1)
+                scenario.onActivity { activity ->
+                    messages = MessageAdapter(app.audioPlayback, currentUserId = 7, isGroupChat = false, queueVoices = true,
+                        attachmentLoader = CallbackAttachmentLoader({ error("url") }, { _, _ ->
+                            val result = CompletableDeferred<File>()
+                            pending.add(result)
+                            // Even a loader which delivers after cancellation may not start the player.
+                            withContext(NonCancellable) { result.await() }
+                        }),
+                        playAudio = { track, downloaded, queue ->
+                            assertSame(file, downloaded)
+                            assertEquals(listOf(1L, 2L), queue.map { it.rowId })
+                            played.add(track.rowId)
+                        })
+                    recycler = RecyclerView(activity).apply {
+                        layoutManager = LinearLayoutManager(activity)
+                        itemAnimator = null
+                        adapter = messages
+                        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout.countDown() }
+                    }
+                    val row = MessageItem(1L, 3L, text = "", timestamp = 1L, attachments = listOf(voice))
+                    messages.submitList(listOf(row, row.copy(messageId = 2L)))
+                    activity.hostContent.addView(recycler)
+                }
+                try {
+                    assertTrue(layout.await(5, TimeUnit.SECONDS))
+                    scenario.onActivity {
+                        fun holder(index: Int) = recycler.findViewHolderForAdapterPosition(index)!!
+                        fun tap(index: Int) {
+                            val wave = holder(index).itemView.findViewById<VoiceWaveformView>(R.id.voiceWaveform)
+                            wave.touch(MotionEvent.ACTION_DOWN, wave.width / 2f)
+                            wave.touch(MotionEvent.ACTION_UP, wave.width / 2f)
+                        }
+                        tap(0)
+                        assertEquals(1, pending.size)
+                        holder(0).itemView.findViewById<View>(R.id.downloadProgressBar).performClick()
+                        pending[0].complete(file)
+                        tap(0)
+                        messages.onBindViewHolder(holder(0), 0)
+                        pending[1].complete(file)
+                        // A full bind replaces the wave; performClick avoids depending on the next layout.
+                        holder(0).itemView.findViewById<VoiceWaveformView>(R.id.voiceWaveform).performClick()
+                        tap(1)
+                        assertEquals(4, pending.size)
+                        pending[2].complete(file)
+                        assertTrue(played.isEmpty())
+                        pending[3].complete(file)
+                    }
+                    instrumentation.waitForIdleSync()
+                    scenario.onActivity { assertEquals(listOf(2L), played) }
+                } finally {
+                    scenario.onActivity { recycler.adapter = null }
+                }
+            }
+        } finally {
+            pending.forEach { it.cancel() }
+            file.delete()
+        }
+    }
+
     @Test fun realRowsBlockReplyOnlyOverWaveAndNeverDownloadUntilTap() {
         val downloads = AtomicInteger()
         val pending = CompletableDeferred<File?>()
@@ -293,7 +364,8 @@ class VoiceWaveformUiTest {
                         }, cachedProvider = { cached }, deleteProvider = {
                             check(cached?.delete() == true)
                             cached = null
-                        }, autoDownloadProvider = { _, _, _ -> error("auto") }))
+                        }, autoDownloadProvider = { _, _, _ -> error("auto") }),
+                        playAudio = { _, _, _ -> error("Download button must not start playback") })
                     recycler = RecyclerView(activity).apply {
                         val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
                         val top = ViewCompat.getRootWindowInsets(activity.window.decorView)?.getInsets(bars)?.top
@@ -346,8 +418,7 @@ class VoiceWaveformUiTest {
                         recycler.touch(MotionEvent.ACTION_DOWN, rect.left - 10f, y)
                         assertFalse(reply.isReplySwipeBlocked)
                         recycler.touch(MotionEvent.ACTION_CANCEL, rect.left - 10f, y)
-                        recycler.touch(MotionEvent.ACTION_DOWN, x, y)
-                        recycler.touch(MotionEvent.ACTION_UP, x, y)
+                        view(0).findViewById<View>(R.id.downloadButton).performClick()
                         assertEquals(1, downloads.get())
                         assertFalse(wave.isEnabled)
                         messages.revealVoice(recycler, "new")

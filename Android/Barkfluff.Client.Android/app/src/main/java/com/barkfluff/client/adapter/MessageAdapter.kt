@@ -55,6 +55,7 @@ import barkfluff.shared.Shared
 import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.WeakHashMap
@@ -93,6 +94,7 @@ class MessageAdapter(
     /** После голосового включать следующие голосовые списка. */
     private val queueVoices: Boolean = false,
     private val inlineTextSelection: Boolean = false,
+    private val playAudio: (AudioTrack, File, List<AudioTrack>) -> Unit = playback::play,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     /** Запрос поиска по чату, совпадения с которым подсвечены в пузырях. */
@@ -150,7 +152,7 @@ class MessageAdapter(
             viewOperations.cancel(binding.voiceWaveform)
             binding.voiceWaveform.setProgress(0f)
             binding.voiceWaveform.setLoading(false)
-            binding.voiceWaveform.contentDescription = binding.downloadButton.contentDescription
+            binding.voiceWaveform.contentDescription = binding.root.context.getString(R.string.cd_play)
         }
         binding.downloadButton.visibility = View.VISIBLE
         binding.downloadButton.isEnabled = true
@@ -1995,7 +1997,7 @@ class MessageAdapter(
         val isVoice = attachment.type == Shared.MessageAttachmentType.VOICE
         val queuedVoice = queueVoices && isVoice
         fun matches(track: AudioTrack? = playback.state.value.track) =
-            track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, queuedVoice)
+            track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, isVoice)
 
         val fileName = attachment.fileName.ifBlank { if (isVoice) "voice.ogg" else "audio" }
 
@@ -2092,7 +2094,19 @@ class MessageAdapter(
             }
         }
 
-        fun startDownload() {
+        fun playFile(file: File) {
+            if (matches()) {
+                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause()
+                else audioPlaybackController.resume(queuedVoice)
+            } else {
+                val voices = if (queuedVoice) voiceTracks(context) else emptyList()
+                val track = voices.firstOrNull { matches(it) }
+                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId, rowIndex)
+                playAudio(track, file, voices)
+            }
+        }
+
+        fun startDownload(request: AudioRowPlaybackRequest? = null) {
             autoDownloadViews?.setManualDownloading(binding.root, true)
             binding.downloadProgressBar.isIndeterminate = false
             updateUiForDownloading()
@@ -2109,12 +2123,16 @@ class MessageAdapter(
                             }
                         }
                     }
+                    ensureActive()
                     if (binding.root.tag != fileId) return@launch
 
                     if (file != null) {
                         val durationMs = audioRenderer.duration(file)
                         updateUiForCached(durationMs)
                         loadLegacyVoice?.invoke(file)
+                        if (request?.isCurrent(playback.state.value.track) == true && binding.root.isAttachedToWindow) {
+                            playFile(file)
+                        }
                     } else {
                         updateUiForNotCached()
                     }
@@ -2172,22 +2190,20 @@ class MessageAdapter(
             }
         }
 
-        binding.playPauseButton.setOnClickListener {
+        fun requestPlayback() {
+            val request = AudioRowPlaybackRequest(playback.state.value.track)
             val file = attachmentLoader.cached(fileId)
-            if (file == null) {
-                if (isVoice) startDownload()
-                return@setOnClickListener
-            }
-            if (matches()) {
-                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause()
-                else audioPlaybackController.resume(queuedVoice)
-            } else {
-                val voices = if (queuedVoice) voiceTracks(context) else emptyList()
-                val track = voices.firstOrNull { matches(it) }
-                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId, rowIndex)
-                audioPlaybackController.play(track, file, voices)
+            if (file != null) {
+                if (!binding.playPauseButton.isEnabled) {
+                    updateUiForCached(audioRenderer.duration(file))
+                    loadLegacyVoice?.invoke(file)
+                }
+                playFile(file)
+            } else if (isVoice) {
+                startDownload(request)
             }
         }
+        binding.playPauseButton.setOnClickListener { requestPlayback() }
         viewOperations.launch(binding.playPauseButton) {
             playback.state.collect { state ->
                 val active = matches(state.track)
@@ -2235,16 +2251,9 @@ class MessageAdapter(
         if (isVoice) binding.voiceWaveform.bindMessage(
             canSeek = {
                 val state = playback.state.value
-                val track = state.track
-                binding.playPauseButton.isEnabled && state.durationMillis > 0 &&
-                    (track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, queuedVoice = true) ||
-                        !queuedVoice && rowIndex == 0 && track?.rowId == 0L &&
-                        track.matchesProfileVoice(fileId, playbackChatId, rowId))
+                binding.playPauseButton.isEnabled && state.durationMillis > 0 && matches(state.track)
             },
-            onTap = {
-                if (binding.playPauseButton.isEnabled) binding.playPauseButton.performClick()
-                else if (binding.downloadButton.isEnabled) binding.downloadButton.performClick()
-            },
+            onTap = { if (binding.voiceWaveform.isEnabled) requestPlayback() },
         )
         binding.voiceWaveform.onScrubChanged = { started ->
             if (matches()) {
@@ -2592,15 +2601,6 @@ class MessageAdapter(
         }
     }
 }
-
-internal fun AudioTrack?.matchesAudioRow(
-    fileId: String,
-    chatId: String,
-    rowId: Long,
-    rowIndex: Int,
-    queuedVoice: Boolean,
-): Boolean = this != null && this.fileId == fileId &&
-    (!queuedVoice || (isVoice && this.chatId == chatId && this.rowId == rowId && this.rowIndex == rowIndex))
 
 /** Сначала идут голосовые самой строки, затем голосовые пересылок в порядке показа. */
 internal fun List<Shared.MessageAttachment>.forwardsWithVoiceOffsets(): List<Pair<Shared.ForwardedMessageAttachment, Int>> {

@@ -1,7 +1,5 @@
 package com.barkfluff.client.view
 
-import com.barkfluff.client.audio.AudioTrack
-import com.barkfluff.client.adapter.matchesProfileVoice
 import com.barkfluff.client.adapter.MessageItem
 import com.barkfluff.client.adapter.VoiceReveals
 import org.junit.Assert.*
@@ -18,15 +16,6 @@ class VoiceBarsTest {
         assertEquals(200, wide.size)
         assertEquals(16f, wide.max(), 0f)
         assertTrue(voiceBarHeights(301, 1f, floatArrayOf(0f)).all { it == 2f })
-    }
-
-    @Test fun profileVoiceDoesNotSelectAnotherForwardOfTheSameFile() {
-        val playing = AudioTrack("file", chatId = "chat", messageId = 8, rowId = 15)
-        assertTrue(playing.matchesProfileVoice("file", "chat", 15))
-        assertFalse(playing.matchesProfileVoice("file", "chat", 8))
-        assertFalse(playing.matchesProfileVoice("file", "other", 15))
-        assertTrue(playing.copy(rowId = 0).matchesProfileVoice("file", "chat", 8))
-        assertFalse(playing.copy(isVoice = false).matchesProfileVoice("file", "chat", 15))
     }
 
     @Test fun sendIsTheOnlyClockAcrossRebindServerReplacementAndRetry() {

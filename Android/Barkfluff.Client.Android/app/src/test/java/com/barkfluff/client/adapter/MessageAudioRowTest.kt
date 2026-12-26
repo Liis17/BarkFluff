@@ -1,5 +1,6 @@
 package com.barkfluff.client.adapter
 
+import barkfluff.messages.MessagesApiOuterClass.ChatAttachmentInfo
 import barkfluff.shared.Shared
 import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.audio.VoiceQueue
@@ -20,7 +21,7 @@ class MessageAudioRowTest {
         val queue = VoiceQueue()
         queue.start(original, voices)
 
-        fun matches(track: AudioTrack?) = track.matchesAudioRow("file", "chat", 10L, 1, queuedVoice = true)
+        fun matches(track: AudioTrack?) = track.matchesAudioRow("file", "chat", 10L, 1, voice = true)
         assertFalse(matches(queue.current))
         assertFalse(matches(first))
         assertFalse(matches(second.copy(rowId = 11L)))
@@ -34,9 +35,47 @@ class MessageAudioRowTest {
     }
 
     @Test
-    fun standalonePlaybackStillMatchesByFile() {
-        assertTrue(original.matchesAudioRow("file", "other", 10L, 1, queuedVoice = false))
-        assertFalse(original.matchesAudioRow("other", "chat", 7L, 0, queuedVoice = false))
+    fun musicStillMatchesByFileButCannotControlVoice() {
+        val music = original.copy(isVoice = false)
+        assertTrue(music.matchesAudioRow("file", "other", 10L, 1, voice = false))
+        assertFalse(music.matchesAudioRow("other", "chat", 7L, 0, voice = false))
+        assertFalse(original.matchesAudioRow("file", "chat", 7L, 0, voice = false))
+        assertFalse(music.matchesAudioRow("file", "chat", 7L, 0, voice = true))
+    }
+
+    @Test
+    fun profileAndChatSelectOnlyTheSameVoiceOccurrence() {
+        fun info(messageId: Long, type: Shared.MessageAttachmentType) = ChatAttachmentInfo.newBuilder()
+            .setMessageId(messageId)
+            .setAttachment(Shared.MessageAttachment.newBuilder().setType(type).setFileId("file"))
+            .build()
+        val voice = info(7L, Shared.MessageAttachmentType.VOICE)
+        val items = listOf(info(10L, Shared.MessageAttachmentType.VOICE), voice,
+            info(7L, Shared.MessageAttachmentType.AUDIO), voice)
+        assertEquals(0, items.profileVoiceIndex(1))
+        assertEquals(1, items.profileVoiceIndex(3))
+        val profile = original.copy(rowIndex = items.profileVoiceIndex(3))
+        assertTrue(profile.matchesAudioRow("file", "chat", 7L, 1, voice = true))
+        assertFalse(profile.matchesAudioRow("file", "chat", 7L, 0, voice = true))
+        assertFalse(profile.matchesAudioRow("file", "chat", 10L, 1, voice = true))
+        assertFalse(profile.matchesAudioRow("file", "other", 7L, 1, voice = true))
+        val legacy = original.copy(rowId = 0)
+        assertTrue(legacy.matchesAudioRow("file", "chat", 7L, 0, voice = true))
+        assertFalse(legacy.matchesAudioRow("file", "chat", 10L, 0, voice = true))
+        val forward = original.copy(rowId = 10)
+        assertTrue(forward.matchesAudioRow("file", "chat", 10L, 0, voice = true))
+        assertFalse(forward.matchesAudioRow("file", "chat", 7L, 0, voice = true))
+    }
+
+    @Test
+    fun lateDownloadsCannotTakeOverANewerSelectionOrRequest() {
+        val first = AudioRowPlaybackRequest(original)
+        assertTrue(first.isCurrent(original.copy()))
+        assertFalse(first.isCurrent(original.copy(rowIndex = 1)))
+        assertFalse(first.isCurrent(null))
+        val second = AudioRowPlaybackRequest(original)
+        assertFalse(first.isCurrent(original))
+        assertTrue(second.isCurrent(original))
     }
 
     @Test

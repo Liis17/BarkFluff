@@ -25,6 +25,7 @@ import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.ImageLoadHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -100,7 +101,7 @@ class AttachmentPreviewAdapter(
         when (holder) {
             is MediaViewHolder -> holder.bind(item)
             is FileViewHolder -> holder.bind(item)
-            is AudioViewHolder -> holder.bind(item)
+            is AudioViewHolder -> holder.bind(item, position)
         }
     }
 
@@ -250,12 +251,12 @@ class AttachmentPreviewAdapter(
         private val binding: ItemProfileVoiceBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(item: MessagesApiOuterClass.ChatAttachmentInfo) {
+        fun bind(item: MessagesApiOuterClass.ChatAttachmentInfo, position: Int) {
             val context = binding.root.context
             val fileId = item.attachment.fileId
             val voice = item.attachment.type == Shared.MessageAttachmentType.VOICE
-            fun matches(track: AudioTrack?) = if (voice) track.matchesProfileVoice(fileId, playbackChatId, item.messageId)
-                else track?.fileId == fileId
+            val rowIndex = if (voice) currentList.profileVoiceIndex(position) else 0
+            fun matches(track: AudioTrack?) = track.matchesAudioRow(fileId, playbackChatId, item.messageId, rowIndex, voice)
             binding.root.tag = item
             var cachedDuration = 0L
             var downloadState: AttachmentDownloadState = AttachmentDownloadState.Waiting
@@ -363,6 +364,7 @@ class AttachmentPreviewAdapter(
             }
             binding.playButton.setOnClickListener {
                 val state = playback.state.value
+                val request = AudioRowPlaybackRequest(state.track)
                 if (matches(state.track)) {
                     if (state.isPlaying) playback.pause() else playback.resumeSingle()
                     return@setOnClickListener
@@ -383,8 +385,12 @@ class AttachmentPreviewAdapter(
                         val sender = if (isLocalSender(item.senderId, GlobalParam(context).userId)) context.getString(R.string.voice_sender_you)
                             else withTimeoutOrNull(1_000L) { resolveSender(item.senderId) }.orEmpty()
                                 .ifBlank { context.getString(R.string.group_member_id, item.senderId) }
+                        ensureActive()
+                        if (!request.isCurrent(playback.state.value.track) || binding.root.tag !== item ||
+                            !binding.root.isAttachedToWindow) return@launch
                         playback.play(AudioTrack(fileId, playbackChatId, playbackChatTitle, sender, item.messageId, voice,
-                            playbackIsGroupChat, playbackOtherUserId), file)
+                            playbackIsGroupChat, playbackOtherUserId, rowId = if (voice) item.messageId else 0L,
+                            rowIndex = rowIndex), file)
                     } finally {
                         if (binding.root.tag === item) {
                             manualDownloading = false
@@ -415,6 +421,8 @@ class AttachmentPreviewAdapter(
     }
 }
 
-internal fun AudioTrack?.matchesProfileVoice(fileId: String, chatId: String, messageId: Long): Boolean =
-    this != null && isVoice && this.fileId == fileId && this.chatId == chatId &&
-        (if (rowId > 0L) rowId else this.messageId) == messageId
+/** The profile lists direct attachments in message order, without nested forwards. */
+internal fun List<MessagesApiOuterClass.ChatAttachmentInfo>.profileVoiceIndex(position: Int): Int {
+    val id = this[position].messageId
+    return subList(0, position).count { it.messageId == id && it.attachment.type == Shared.MessageAttachmentType.VOICE }
+}
