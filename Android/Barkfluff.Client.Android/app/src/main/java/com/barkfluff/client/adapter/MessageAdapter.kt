@@ -58,6 +58,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.WeakHashMap
 
+internal enum class MediaCellAction { DOWNLOAD, PROGRESS, PLAY, OPEN }
+
+internal fun mediaCellAction(state: AttachmentDownloadState, originalShown: Boolean, isVideo: Boolean): MediaCellAction =
+    when {
+        state is AttachmentDownloadState.Downloading -> MediaCellAction.PROGRESS
+        state !is AttachmentDownloadState.Cached && !originalShown -> MediaCellAction.DOWNLOAD
+        isVideo -> MediaCellAction.PLAY
+        else -> MediaCellAction.OPEN
+    }
+
 /**
  * Адаптер для отображения сообщений в чате с разделителями дат.
  * Поддерживает четыре типа view: отправленные сообщения, полученные сообщения,
@@ -98,6 +108,17 @@ class MessageAdapter(
     private val audioRenderer = MessageAudioRenderer(audioPlaybackController)
     private val boundMediaWidthsPx = WeakHashMap<View, Int>()
     private val mediaWidthLayoutListeners = WeakHashMap<View, View.OnLayoutChangeListener>()
+    private val pendingStickers = WeakHashMap<ImageView, Shared.MessageAttachment>()
+
+    fun recheckAttachments(fileIds: Set<String>) {
+        autoDownloadViews?.recheck(fileIds)
+    }
+
+    fun retryPendingStickers() {
+        pendingStickers.toMap().forEach { (view, attachment) ->
+            if (view.isAttachedToWindow && view.isShown) loadStickerImage(view, attachment)
+        }
+    }
 
     /** Возвращает MessageItem по позиции для обработчика свайпа (ItemTouchHelper). null если позиция вне диапазона или не сообщение. */
     fun isAttachmentCached(fileId: String): Boolean = attachmentLoader.hasCached(fileId)
@@ -107,12 +128,21 @@ class MessageAdapter(
         audioPlaybackController.remove(fileId)
         attachmentLoader.deleteCached(fileId)
         val binding = row?.let(ItemAttachmentAudioBinding::bind) ?: return
+        resetAudioRow(binding, isVoice)
+    }
+
+    private fun resetAudioRow(binding: ItemAttachmentAudioBinding, isVoice: Boolean) {
+        if (binding.playPauseButton.isEnabled) {
+            viewOperations.cancel(binding.voiceWaveform)
+            binding.voiceWaveform.resetAmplitudes()
+            binding.voiceWaveform.contentDescription = null
+        }
         binding.downloadButton.visibility = View.VISIBLE
         binding.downloadButton.isEnabled = true
         binding.downloadButton.alpha = 1f
         binding.downloadProgressBar.visibility = View.GONE
         binding.audioSeekBar.visibility = View.GONE
-        binding.voiceWaveform.resetAmplitudes()
+        binding.audioSeekBar.progress = 0
         binding.voiceWaveform.visibility = if (isVoice) View.VISIBLE else View.GONE
         binding.voiceWaveform.isEnabled = false
         binding.fileNameText.visibility = if (isVoice) View.GONE else View.VISIBLE
@@ -489,6 +519,7 @@ class MessageAdapter(
             view.removeOnLayoutChangeListener(listener)
         }
         mediaWidthLayoutListeners.clear()
+        pendingStickers.clear()
         boundMediaWidthsPx.clear()
         viewOperations.cancelAll()
         super.onDetachedFromRecyclerView(recyclerView)
@@ -505,6 +536,7 @@ class MessageAdapter(
     }
 
     private fun clearMediaImages(root: View) {
+        if (root is ImageView && pendingStickers.remove(root) != null) root.tag = null
         if (root is ImageView && root.id == R.id.thumbnailImage) {
             root.dispose()
             root.tag = null
@@ -1184,6 +1216,7 @@ class MessageAdapter(
     }
 
     private fun loadStickerImage(imageView: ImageView, attachment: Shared.MessageAttachment) {
+        pendingStickers[imageView] = attachment
         val fileId = if (attachment.previewFileId.isNotBlank()) attachment.previewFileId else attachment.fileId
         val previewUrl = attachmentRenderer.previewUrl(imageView.context, attachment)
 
@@ -1196,7 +1229,8 @@ class MessageAdapter(
         ImageLoadHelper.loadByFileId(
             imageView = imageView,
             fileId = fileId,
-            getUrlCallback = getUrl
+            getUrlCallback = getUrl,
+            onSuccess = { pendingStickers.remove(imageView) },
         )
     }
 
@@ -1694,16 +1728,38 @@ class MessageAdapter(
         sourceMessageId: Long?,
         cellCorners: FloatArray = ZERO_CORNERS
     ) {
+        applyMediaCellCorners(cellView, cellCorners)
+        val federatedVideo = attachment.isFederatedVideo()
+        bindMediaPreview(
+            cellView, attachment,
+            seeded = if (federatedVideo) null else ImageLoadHelper.peekMemory(cellView.context, attachment.fileId),
+            loadLocal = { file, onSuccess -> ImageLoadHelper.loadLocal(this, attachment, file, onSuccess = onSuccess) },
+            loadCached = { ImageLoadHelper.loadCached(this, attachment, checkOriginalFile = autoDownloadViews == null) },
+        )
+
+        // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
+        cellView.setOnClickListener {
+            attachment.toGalleryItem(anchor.messageId.coerceAtLeast(0L), sourceMessageId ?: 0L)?.let { clicked ->
+                eventSink?.onAttachmentAction(MessageAttachmentAction.OpenMedia(clicked, anchor))
+            }
+        }
+    }
+
+    internal fun bindMediaPreview(
+        cellView: View,
+        attachment: Shared.MessageAttachment,
+        seeded: android.graphics.Bitmap?,
+        loadLocal: ImageView.(File, () -> Unit) -> Unit,
+        loadCached: suspend ImageView.() -> Boolean,
+    ) {
         val thumbnail = cellView.findViewById<ImageView>(R.id.thumbnailImage)
         val videoOverlay = cellView.findViewById<View>(R.id.videoOverlay)
         val playIcon = cellView.findViewById<ImageView>(R.id.playIcon)
 
-        applyMediaCellCorners(cellView, cellCorners)
         thumbnail.setRenderEffect(null)
         thumbnail.setImageDrawable(null)
 
         val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
-        val federatedVideo = attachment.isFederatedVideo()
         videoOverlay.visibility = if (isVideo) View.VISIBLE else View.GONE
         playIcon.visibility = View.GONE
 
@@ -1711,52 +1767,60 @@ class MessageAdapter(
         val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
         progress.setOnClickListener { autoDownloadViews?.cancelDownload(cellView) }
         // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
-        val seeded = if (federatedVideo) null else ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
         if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.bg_media_placeholder)
-        downloadIcon.visibility = if (seeded != null) View.GONE else View.VISIBLE
-        cellView.contentDescription = thumbnail.context.getString(R.string.cd_download_file)
-        viewOperations.launch(thumbnail) {
-            if (ImageLoadHelper.loadCached(thumbnail, attachment)) {
-                downloadIcon.visibility = View.GONE
-                if (isVideo && progress.visibility != View.VISIBLE) playIcon.visibility = View.VISIBLE
-            }
-        }
-        val render: (AttachmentDownloadState) -> Unit = { state ->
-            when (state) {
-                is AttachmentDownloadState.Cached -> {
-                    viewOperations.cancel(thumbnail)
-                    ImageLoadHelper.loadLocal(thumbnail, attachment, state.file)
-                    downloadIcon.visibility = View.GONE
-                    progress.visibility = View.GONE
-                    playIcon.visibility = if (isVideo) View.VISIBLE else View.GONE
-                    cellView.contentDescription = thumbnail.context.getString(if (isVideo) R.string.cd_play_video else R.string.cd_open_file)
-                    cellView.stateDescription = null
-                }
+        var originalShown = seeded != null
+        var downloadState: AttachmentDownloadState? = null
+
+        fun updateControls() {
+            val action = mediaCellAction(downloadState ?: AttachmentDownloadState.Waiting, originalShown, isVideo)
+            downloadIcon.visibility = if (action == MediaCellAction.DOWNLOAD) View.VISIBLE else View.GONE
+            playIcon.visibility = if (action == MediaCellAction.PLAY) View.VISIBLE else View.GONE
+            progress.visibility = if (action == MediaCellAction.PROGRESS) View.VISIBLE else View.GONE
+            val context = thumbnail.context
+            cellView.contentDescription = context.getString(when (action) {
+                MediaCellAction.DOWNLOAD, MediaCellAction.PROGRESS -> R.string.cd_download_file
+                MediaCellAction.PLAY -> R.string.cd_play_video
+                MediaCellAction.OPEN -> R.string.cd_open_file
+            })
+            cellView.stateDescription = when (val state = downloadState) {
                 is AttachmentDownloadState.Downloading -> {
-                    downloadIcon.visibility = View.GONE
-                    progress.visibility = View.VISIBLE
-                    playIcon.visibility = View.GONE
                     progress.isIndeterminate = state.progress == 0
                     progress.progress = state.progress
-                    cellView.stateDescription = thumbnail.context.getString(R.string.cd_auto_download_progress, state.progress)
+                    context.getString(R.string.cd_auto_download_progress, state.progress)
                 }
-                AttachmentDownloadState.Waiting, AttachmentDownloadState.Failed -> {
-                    downloadIcon.visibility = View.VISIBLE
-                    progress.visibility = View.GONE
-                    playIcon.visibility = View.GONE
-                    cellView.contentDescription = thumbnail.context.getString(R.string.cd_download_file)
-                    cellView.stateDescription = if (state == AttachmentDownloadState.Failed) thumbnail.context.getString(R.string.auto_download_failed) else null
+                AttachmentDownloadState.Failed -> if (originalShown) null else context.getString(R.string.auto_download_failed)
+                else -> null
+            }
+        }
+
+        fun render(state: AttachmentDownloadState) {
+            val previous = downloadState
+            downloadState = state
+            updateControls()
+            if (originalShown) return
+            if (state is AttachmentDownloadState.Cached) {
+                viewOperations.cancel(thumbnail)
+                thumbnail.loadLocal(state.file) {
+                    originalShown = true
+                    updateControls()
+                }
+            } else if (state !is AttachmentDownloadState.Downloading || previous == null) {
+                // The viewer can populate Coil without writing the original to FileCache.
+                viewOperations.launch(thumbnail) {
+                    if (thumbnail.loadCached()) {
+                        originalShown = true
+                        updateControls()
+                    }
                 }
             }
         }
-        if (autoDownloadViews != null) autoDownloadViews.bind(cellView, attachment, render)
-        else if (!federatedVideo) attachmentLoader.cached(attachment.fileId)?.let { render(AttachmentDownloadState.Cached(it)) }
 
-        // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
-        cellView.setOnClickListener {
-            attachment.toGalleryItem(anchor.messageId.coerceAtLeast(0L), sourceMessageId ?: 0L)?.let { clicked ->
-                eventSink?.onAttachmentAction(MessageAttachmentAction.OpenMedia(clicked, anchor))
-            }
+        if (autoDownloadViews != null) {
+            updateControls()
+            autoDownloadViews.bind(cellView, attachment, replayOnLookup = true, onState = ::render)
+        } else {
+            val file = if (attachment.isFederatedVideo()) null else attachmentLoader.cached(attachment.fileId)
+            render(file?.let(AttachmentDownloadState::Cached) ?: AttachmentDownloadState.Waiting)
         }
     }
 
@@ -1895,6 +1959,7 @@ class MessageAdapter(
         binding.voiceWaveform.visibility = if (isVoice) View.VISIBLE else View.GONE
         binding.voiceWaveform.isEnabled = false
         binding.voiceWaveform.resetAmplitudes()
+        binding.playPauseButton.isEnabled = false
         var cachedDurationMillis = 0L
         binding.durationText.text = formatAudioTime(0L)
 
@@ -1951,30 +2016,13 @@ class MessageAdapter(
                 binding.audioSeekBar.isEnabled = true
             }
 
-            if (durationMs > 0) {
-                cachedDurationMillis = durationMs.toLong()
-                binding.durationText.text = formatAudioTime(cachedDurationMillis)
-            }
+            cachedDurationMillis = durationMs.toLong()
+            binding.durationText.text = formatAudioTime(cachedDurationMillis)
         }
 
         fun updateUiForNotCached() {
-            binding.downloadButton.visibility = View.VISIBLE
-            binding.downloadButton.isEnabled = true
-            binding.downloadButton.alpha = 1f
-            binding.downloadProgressBar.visibility = View.GONE
-            binding.playPauseButton.isEnabled = false
-            binding.playPauseButton.alpha = 0.4f
-
-            if (isVoice) {
-                binding.fileNameText.visibility = View.GONE
-                binding.voiceWaveform.visibility = View.VISIBLE
-                binding.voiceWaveform.isEnabled = false
-                binding.audioSeekBar.visibility = View.GONE
-            } else {
-                binding.fileNameText.visibility = View.VISIBLE
-                binding.voiceWaveform.visibility = View.GONE
-                binding.audioSeekBar.visibility = View.GONE
-            }
+            if (binding.playPauseButton.isEnabled) audioPlaybackController.clearWaveform(fileId)
+            resetAudioRow(binding, isVoice)
         }
 
         fun updateUiForDownloading() {
@@ -2051,12 +2099,16 @@ class MessageAdapter(
             updateUiForNotCached()
         }
 
-        autoDownloadViews?.bind(binding.root, attachment) { state ->
+        // The voice queue can cache a file independently of the download controller.
+        autoDownloadViews?.bind(binding.root, attachment, replayOnLookup = true) { state ->
             binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
             when (state) {
                 is AttachmentDownloadState.Cached -> {
-                    updateUiForCached(audioRenderer.duration(state.file))
-                    loadVoiceWaveform(fileId, state.file, binding)
+                    // The initial bind and a manual download already prepared the row.
+                    if (!binding.playPauseButton.isEnabled) {
+                        updateUiForCached(audioRenderer.duration(state.file))
+                        loadVoiceWaveform(fileId, state.file, binding)
+                    }
                 }
                 is AttachmentDownloadState.Downloading -> {
                     updateUiForDownloading()
@@ -2088,6 +2140,7 @@ class MessageAdapter(
                     updateUiForCached(audioRenderer.duration(file))
                     loadVoiceWaveform(fileId, file, binding)
                 }
+                if (!binding.playPauseButton.isEnabled) return@collect
                 updateAudioPlaybackUI(binding, active && state.isPlaying)
                 if (active && state.durationMillis > 0L) {
                     val progress = (state.positionMillis.toFloat() / state.durationMillis).coerceIn(0f, 1f)
@@ -2299,7 +2352,7 @@ class MessageAdapter(
             updateUiForNotCached()
         }
 
-        autoDownloadViews?.bind(binding.root, attachment) { state ->
+        autoDownloadViews?.bind(binding.root, attachment, replayOnLookup = true) { state ->
             binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
             when (state) {
                 is AttachmentDownloadState.Cached -> updateUiForCached()
@@ -2315,7 +2368,10 @@ class MessageAdapter(
 
         // Open button
         binding.docOpenButton.setOnClickListener {
-            val openFile = attachmentLoader.openable(fileId) ?: return@setOnClickListener
+            val openFile = attachmentLoader.openable(fileId) ?: run {
+                updateUiForNotCached()
+                return@setOnClickListener
+            }
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
                     attachment = attachment,

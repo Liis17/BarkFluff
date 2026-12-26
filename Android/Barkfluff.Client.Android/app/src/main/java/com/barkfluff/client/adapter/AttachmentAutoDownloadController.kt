@@ -25,11 +25,18 @@ sealed interface AttachmentDownloadState {
 internal fun Shared.MessageAttachment.isFederatedVideo(): Boolean =
     type == Shared.MessageAttachmentType.VIDEO && originServer.isNotBlank()
 
+internal fun AttachmentLoader.fileForDisplay(attachment: Shared.MessageAttachment): File? =
+    when (attachment.type) {
+        Shared.MessageAttachmentType.DOCUMENT,
+        Shared.MessageAttachmentType.MESSAGE_ATTACHMENT_TYPE_UNKNOWN -> documentFile(attachment.fileId)
+        else -> cached(attachment.fileId)
+    }
+
 /** One controller per adapter: visible consumers share downloads and two transfer slots. */
 class AttachmentAutoDownloadController(
     private val loader: AttachmentLoader,
     private val scope: CoroutineScope,
-    private val readCache: suspend (String) -> File? = { loader.cached(it) },
+    private val readCache: suspend (Shared.MessageAttachment) -> File? = { loader.fileForDisplay(it) },
 ) {
     private var settings = AutoDownloadSettings()
     private var network = AutoDownloadNetwork.UNAVAILABLE
@@ -55,7 +62,7 @@ class AttachmentAutoDownloadController(
 
         fun cancelDownload() {
             val id = attachment.fileId
-            bindings.filter { it.attachment.fileId == id }.forEach {
+            bindings.filter { it.visible && it.attachment.fileId == id && !it.attachment.isFederatedVideo() }.forEach {
                 it.stopped = true
                 it.emit(AttachmentDownloadState.Waiting)
             }
@@ -65,8 +72,12 @@ class AttachmentAutoDownloadController(
         internal var attempted: Pair<AutoDownloadSettings, AutoDownloadNetwork>? = null
         private var lastState: AttachmentDownloadState? = null
 
+        // A viewer may populate Coil or a previous decode may have failed with the same file state.
+        internal var replayOnLookup = false
+
         fun setManualDownloading(value: Boolean) {
             manualDownloading = value
+            lastState = null
             refreshFile(attachment.fileId)
         }
 
@@ -76,6 +87,7 @@ class AttachmentAutoDownloadController(
             if (!value) {
                 lookup?.cancel()
                 attempted = null
+                if (active) stopped = false
                 cancelUnobserved(attachment.fileId)
             } else tryStart(this)
         }
@@ -88,8 +100,9 @@ class AttachmentAutoDownloadController(
             if (manualDownloading) refreshFile(attachment.fileId)
         }
 
-        internal fun emit(state: AttachmentDownloadState) {
-            if (state == lastState) return
+        internal fun emit(state: AttachmentDownloadState, lookupResult: Boolean = false) {
+            if (manualDownloading || (state == lastState && !(lookupResult && replayOnLookup))) return
+            if (state is AttachmentDownloadState.Cached) attempted = null
             lastState = state
             onState(state)
         }
@@ -107,6 +120,7 @@ class AttachmentAutoDownloadController(
     }
 
     fun update(settings: AutoDownloadSettings, network: AutoDownloadNetwork) {
+        if (this.settings == settings && this.network == network) return
         this.settings = settings
         this.network = network
         refresh()
@@ -116,30 +130,47 @@ class AttachmentAutoDownloadController(
         bindings.toList().forEach(::tryStart)
     }
 
-    private fun refreshFile(fileId: String) {
-        bindings.filter { it.attachment.fileId == fileId }.forEach(::tryStart)
+    fun recheck(fileIds: Set<String>) {
+        bindings.filter { it.attachment.fileId in fileIds }.forEach(::tryStart)
     }
+
+    private fun refreshFile(fileId: String) = recheck(setOf(fileId))
 
     private fun tryStart(binding: Binding) {
         binding.lookup?.cancel()
-        if (!active || !binding.visible) return
+        if (!active || !binding.visible || binding.manualDownloading) return
         if (binding.attachment.isFederatedVideo()) {
             binding.emit(AttachmentDownloadState.Waiting)
             return
         }
         val id = binding.attachment.fileId
         binding.lookup = scope.launch {
-            val file = readCache(id)
+            val file = readCache(binding.attachment)
             if (!isActive || !binding.visible || !active) return@launch
-            if (file != null) binding.emit(AttachmentDownloadState.Cached(file))
-            else startIfAllowed(binding)
+            if (file == null) {
+                startIfAllowed(binding)
+            } else {
+                val transfer = downloads.remove(id)
+                if (transfer != null) {
+                    transfer.job?.cancel()
+                    // A temporary document may be openable only by document rows.
+                    bindings.filter { it !== binding && it.attachment.fileId == id }.forEach {
+                        it.attempted = null
+                        tryStart(it)
+                    }
+                }
+                binding.emit(AttachmentDownloadState.Cached(file), lookupResult = true)
+            }
         }
     }
 
     private fun startIfAllowed(binding: Binding) {
         val attachment = binding.attachment
         val fileId = attachment.fileId
-        if (binding.stopped) return
+        if (binding.stopped) {
+            binding.emit(AttachmentDownloadState.Waiting, lookupResult = true)
+            return
+        }
         downloads[fileId]?.let {
             if (!it.started && (!active || !hasEligibleConsumer(fileId) || isManualDownloading(fileId))) {
                 it.job?.cancel()
@@ -150,10 +181,13 @@ class AttachmentAutoDownloadController(
         if (!active || !scope.isActive || !binding.visible || fileId.isBlank() ||
             isManualDownloading(fileId) ||
             !AutoDownloadPolicy.mayStart(settings, attachment.type, attachment.attachmentSize, network)) {
-            binding.emit(AttachmentDownloadState.Waiting)
+            binding.emit(AttachmentDownloadState.Waiting, lookupResult = true)
             return
         }
-        if (binding.attempted == (settings to network)) return
+        if (binding.attempted == (settings to network)) {
+            binding.emit(AttachmentDownloadState.Failed, lookupResult = true)
+            return
+        }
 
         val transfer = Transfer()
         downloads[fileId] = transfer
@@ -166,7 +200,7 @@ class AttachmentAutoDownloadController(
                     if (!active || !hasEligibleConsumer(fileId) || isManualDownloading(fileId)) return@withPermit
                     val snapshot = settings
                     val attempt = snapshot to network
-                    bindings.filter { it.attachment.fileId == fileId }.forEach { it.attempted = attempt }
+                    bindings.filter { it.visible && it.attachment.fileId == fileId }.forEach { it.attempted = attempt }
                     transfer.started = true
                     transfer.state = AttachmentDownloadState.Downloading(0)
                     notify(fileId, transfer.state)
@@ -178,6 +212,7 @@ class AttachmentAutoDownloadController(
                             }
                         }
                     }
+                    if (!isActive || downloads[fileId] !== transfer) return@withPermit
                     transfer.state = file?.let(AttachmentDownloadState::Cached) ?: AttachmentDownloadState.Failed
                     notify(fileId, transfer.state)
                 }
@@ -185,10 +220,11 @@ class AttachmentAutoDownloadController(
                 cancelled = true
                 throw e
             } catch (_: Exception) {
+                if (!isActive || downloads[fileId] !== transfer) return@launch
                 transfer.state = AttachmentDownloadState.Failed
                 notify(fileId, transfer.state)
             } finally {
-                release(fileId, transfer, cancelled)
+                release(fileId, transfer, cancelled || !isActive)
             }
         }
         // A recycled row can cancel a scheduled coroutine before its body/finally runs.
@@ -204,7 +240,7 @@ class AttachmentAutoDownloadController(
     }
 
     private fun hasEligibleConsumer(fileId: String): Boolean = bindings.any {
-        !it.stopped && it.visible && it.attachment.fileId == fileId &&
+        !it.stopped && it.visible && !it.attachment.isFederatedVideo() && it.attachment.fileId == fileId &&
             AutoDownloadPolicy.mayStart(settings, it.attachment.type, it.attachment.attachmentSize, network)
     }
 
@@ -221,6 +257,8 @@ class AttachmentAutoDownloadController(
     }
 
     private fun cancelUnobserved(fileId: String) {
-        if (bindings.none { !it.stopped && it.visible && it.attachment.fileId == fileId }) downloads[fileId]?.job?.cancel()
+        if (bindings.none { !it.stopped && it.visible && !it.attachment.isFederatedVideo() && it.attachment.fileId == fileId }) {
+            downloads[fileId]?.job?.cancel()
+        }
     }
 }
