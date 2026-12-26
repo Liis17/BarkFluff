@@ -7,6 +7,9 @@ import android.text.Selection
 import android.text.Spannable
 import android.text.Spanned
 import android.text.style.URLSpan
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
@@ -92,6 +95,50 @@ class MessageTextSelectionInstrumentedTest {
         main { (recycler.context as MessageScrollHostActivity).onBackPressedDispatcher.onBackPressed() }
         assertFalse(controller.isActive)
         assertFalse(textView().isTextSelectable)
+    }
+
+    @Test
+    fun selectionStartsSystemActionModeWithCopy() = withMessages {
+        var activeMode: ActionMode? = null
+        main {
+            textView().customSelectionActionModeCallback = object : ActionMode.Callback {
+                override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    activeMode = mode
+                    return true
+                }
+
+                override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+                override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
+                override fun onDestroyActionMode(mode: ActionMode) { activeMode = null }
+            }
+        }
+        select(2)
+        await { activeMode?.menu?.findItem(android.R.id.copy)?.isVisible == true }
+    }
+
+    @Test
+    fun bulletMarkersSurviveOnlyInHtmlForWholeListAndFragment() = withMessages(
+        "Intro\n- **Alpha**\n- *Beta*\nEnd",
+    ) {
+        select(null)
+        main {
+            val view = textView()
+            val item = view.selectionClip().getItemAt(0)
+            assertEquals("Intro\nAlpha\nBeta\nEnd", item.text.toString())
+            val html = checkNotNull(item.htmlText)
+            assertEquals(html, 2, Regex("<li ").findAll(html).count())
+            assertTrue(html, html.indexOf("Intro") < html.indexOf("<ul"))
+            assertTrue(html, html.indexOf("</ul>") < html.indexOf("End"))
+            assertTrue(html, html.contains("<b>Alpha</b>") && html.contains("<i>Beta</i>"))
+
+            Selection.setSelection(view.text as Spannable, 8, 14)
+            val fragment = view.selectionClip().getItemAt(0)
+            assertEquals("pha\nBe", fragment.text.toString())
+            val partial = checkNotNull(fragment.htmlText)
+            assertTrue(partial, partial.startsWith("<ul") && partial.trimEnd().endsWith("</ul>"))
+            assertEquals(partial, 2, Regex("<li ").findAll(partial).count())
+            assertTrue(partial, partial.contains("<b>pha</b>") && partial.contains("<i>Be</i>"))
+        }
     }
 
     @Test

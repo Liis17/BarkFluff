@@ -10,6 +10,7 @@ import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.BulletSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
@@ -106,9 +107,17 @@ class MessageTextView @JvmOverloads constructor(
     internal fun selectionClip(): ClipData {
         val selection = checkNotNull(session).current()
         val styled = SpannableStringBuilder(text, selection.start, selection.end)
+        var option = Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE
         for (span in styled.getSpans(0, styled.length, Any::class.java)) {
             when (span) {
                 is StyleSpan, is StrikethroughSpan, is TypefaceSpan -> Unit
+                is BulletSpan -> {
+                    // В рендерере маркер заканчивается перед переносом, а Html требует весь абзац.
+                    val end = styled.getSpanEnd(span)
+                    val paragraphEnd = if (styled.getOrNull(end) == '\n') end + 1 else end
+                    styled.setSpan(span, styled.getSpanStart(span), paragraphEnd, Spanned.SPAN_PARAGRAPH)
+                    option = Html.TO_HTML_PARAGRAPH_LINES_INDIVIDUAL
+                }
                 is URLSpan -> {
                     // Html.toHtml записывает URL в атрибут href без экранирования.
                     styled.setSpan(URLSpan(TextUtils.htmlEncode(span.url)), styled.getSpanStart(span),
@@ -118,7 +127,7 @@ class MessageTextView @JvmOverloads constructor(
                 else -> styled.removeSpan(span)
             }
         }
-        return ClipData.newHtmlText("text", selection.text, Html.toHtml(styled, Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE))
+        return ClipData.newHtmlText("text", selection.text, Html.toHtml(styled, option))
     }
 
     override fun onTextContextMenuItem(id: Int): Boolean {
