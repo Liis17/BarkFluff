@@ -113,6 +113,7 @@ class MediaViewerActivity : AppCompatActivity() {
     private var controlsVisible = true
 
     private lateinit var swipeHelper: SwipeToDismissHelper
+    private var moreMenuOpen = false
 
     private val currentItem: MediaGalleryItem get() = items[binding.viewPager.currentItem]
     private val currentStream: GalleryVideoStream?
@@ -251,7 +252,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (this::swipeHelper.isInitialized && swipeHelper.onDispatchTouchEvent(ev)) return true
+        if (this::swipeHelper.isInitialized && swipeHelper.onDispatchTouchEvent(ev, moreMenuOpen)) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -542,7 +543,7 @@ class MediaViewerActivity : AppCompatActivity() {
             }
         })
 
-        binding.moreButton.setOnClickListener { showMoreMenu(it) }
+        M3ContextMenu.bindOverflow(binding.moreButton, ::showMoreMenu)
     }
 
     private fun toggleControls() {
@@ -578,7 +579,7 @@ class MediaViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMoreMenu(anchor: View) {
+    private fun showMoreMenu(anchor: View): M3ContextMenu? {
         val item = currentItem
         val items = buildList {
             if (item.messageId > 0L) add(M3ContextMenu.Item(
@@ -616,10 +617,11 @@ class MediaViewerActivity : AppCompatActivity() {
                 ))
             }
         }
-        M3ContextMenu.show(
+        return M3ContextMenu.show(
             anchor = anchor,
             items = items,
             alignEnd = true,
+            onDismiss = { moreMenuOpen = false },
             onItemSelected = { selected ->
                 when (selected.id) {
                     ACTION_SETTINGS -> { preferences.show(this); true }
@@ -645,7 +647,7 @@ class MediaViewerActivity : AppCompatActivity() {
                     else -> false
                 }
             },
-        )
+        ).also { moreMenuOpen = it != null }
     }
 
     private fun goToMessage(item: MediaGalleryItem) {

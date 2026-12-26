@@ -14,8 +14,19 @@
         app:title="@string/pinned_title"
         app:titleCentered="false"
         app:navigationIcon="@drawable/icon_back"
-        app:menu="@menu/menu_pinned_messages"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/pinnedMore"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_more_menu"
+            android:src="@drawable/icon_more"
+            app:tint="?attr/colorOnSurface" />
+
+    </com.google.android.material.appbar.MaterialToolbar>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/pinnedRecyclerView"

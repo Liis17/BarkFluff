@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.Toast
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
@@ -27,6 +26,7 @@ import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.StickerGateway
 import com.barkfluff.client.domain.model.StickerPackErrorException
 import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.view.M3ContextMenu
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -86,7 +86,7 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         }
 
         binding.stickerPackClose.setOnClickListener { dismiss() }
-        binding.stickerPackMore.setOnClickListener { showMenu(it) }
+        M3ContextMenu.bindOverflow(binding.stickerPackMore, ::showMenu)
         binding.stickerPackAddButton.setOnClickListener { if (packAdded) dismiss() else addPack() }
         binding.stickerPackRetryButton.setOnClickListener { load() }
 
@@ -165,20 +165,23 @@ class StickerPackSheet : BottomSheetDialogFragment() {
         binding.stickerPackMore.visibility = if (packAdded || shareLink(data) != null) View.VISIBLE else View.GONE
     }
 
-    private fun showMenu(anchor: View) {
-        val data = response ?: return
-        val popup = PopupMenu(requireContext(), anchor)
+    private fun showMenu(anchor: View): M3ContextMenu? {
+        val data = response ?: return null
         val link = shareLink(data)
-        if (link != null) popup.menu.add(0, MENU_COPY_LINK, 0, R.string.sticker_copy_link)
-        if (packAdded) popup.menu.add(0, MENU_REMOVE, 1, R.string.sticker_remove_pack)
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                MENU_COPY_LINK -> copyLink(link)
-                MENU_REMOVE -> removePack()
-            }
-            true
-        }
-        popup.show()
+        return M3ContextMenu.show(
+            anchor = anchor,
+            items = buildList {
+                if (link != null) add(M3ContextMenu.Item(MENU_COPY_LINK, getString(R.string.sticker_copy_link), R.drawable.icon_link))
+                if (packAdded) add(M3ContextMenu.Item(MENU_REMOVE, getString(R.string.sticker_remove_pack), R.drawable.icon_delete, danger = true))
+            },
+            alignEnd = true,
+            onItemSelected = { item ->
+                when (item.id) {
+                    MENU_COPY_LINK -> copyLink(link)
+                    MENU_REMOVE -> removePack()
+                }
+            },
+        )
     }
 
     /** Ссылка на набор по адресу ноды: https://<хост ноды>/addstickers/<short_name>. */

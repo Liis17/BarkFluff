@@ -4,8 +4,10 @@ import com.barkfluff.client.security.AppLockGate
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Point
 import android.os.Bundle
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.adapter.MessageRowEventSink
@@ -43,6 +46,7 @@ import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.MediaSessionGate
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.view.M3ContextMenu
 import com.barkfluff.client.viewer.MediaGallery
 
 /**
@@ -96,18 +100,29 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     private fun setupToolbar() {
         binding.toolbar.setNavigationOnClickListener { finish() }
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_unpin_all -> {
-                    confirmUnpinAll()
-                    true
-                }
-                else -> false
-            }
+        M3ContextMenu.bindOverflow(binding.pinnedMore) { anchor ->
+            M3ContextMenu.show(
+                anchor = anchor,
+                items = listOf(
+                    M3ContextMenu.Item(R.string.pinned_unpin_all_title, getString(R.string.pinned_unpin_all_title), R.drawable.icon_unpin),
+                ),
+                alignEnd = true,
+                onItemSelected = { confirmUnpinAll() },
+            )
         }
     }
 
     private fun setupRecyclerView() {
+        var lastTap: Point? = null
+        binding.pinnedRecyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL -> lastTap = null
+                    MotionEvent.ACTION_UP -> lastTap = Point(event.rawX.toInt(), event.rawY.toInt())
+                }
+                return false
+            }
+        })
         val attachmentLoader = FileMediaAttachmentLoader(fileMediaGateway)
         adapter = MessageAdapter(
             playback = audioPlayback,
@@ -121,7 +136,9 @@ class PinnedMessagesActivity : AppCompatActivity() {
             eventSink = object : MessageRowEventSink {
                 override fun onAttachmentAction(action: MessageAttachmentAction) { handleAttachmentAction(action) }
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
-                    showUnpinMenu(item)
+                    val point = lastTap.takeIf { bubble.isInTouchMode }
+                    lastTap = null
+                    showUnpinMenu(bubble, item, point)
                 }
             },
         )
@@ -287,15 +304,24 @@ class PinnedMessagesActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun showUnpinMenu(item: MessageItem) {
-        AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.pinned_go_to_message), getString(R.string.message_unpin))) { _, which ->
-                when (which) {
-                    0 -> openInChat(item.messageId)
-                    1 -> unpin(item.messageId)
+    private fun showUnpinMenu(bubble: View, item: MessageItem, point: Point?) {
+        M3ContextMenu.show(
+            anchor = bubble,
+            items = listOf(
+                M3ContextMenu.Item(R.string.pinned_go_to_message, getString(R.string.pinned_go_to_message), R.drawable.icon_messages),
+                M3ContextMenu.Item(R.string.message_unpin, getString(R.string.message_unpin), R.drawable.icon_unpin),
+            ),
+            alignEnd = isLocalSender(item.senderId, currentUserId),
+            highlightView = bubble,
+            touchPoint = point,
+            viewport = binding.pinnedRecyclerView,
+            onItemSelected = { action ->
+                when (action.id) {
+                    R.string.pinned_go_to_message -> openInChat(item.messageId)
+                    R.string.message_unpin -> unpin(item.messageId)
                 }
-            }
-            .show()
+            },
+        )
     }
 
     private fun unpin(messageId: Long) {

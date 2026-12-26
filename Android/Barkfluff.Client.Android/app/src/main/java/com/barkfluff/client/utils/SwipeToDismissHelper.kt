@@ -77,7 +77,12 @@ class SwipeToDismissHelper(
      * Возвращает true, если событие уже обработано жестом закрытия — в этом случае
      * дальше в `super.dispatchTouchEvent()` его передавать не нужно.
      */
-    fun onDispatchTouchEvent(ev: MotionEvent): Boolean {
+    fun onDispatchTouchEvent(ev: MotionEvent, menuOpen: Boolean): Boolean {
+        // A long press can open the menu mid-gesture. Only a fresh DOWN can start a swipe.
+        if (menuOpen) {
+            ignoreGesture = true
+            return false
+        }
         if (animating) {
             ignoreGesture = true
             return true
