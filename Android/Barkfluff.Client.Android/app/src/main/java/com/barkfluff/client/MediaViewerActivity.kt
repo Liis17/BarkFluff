@@ -8,13 +8,18 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
@@ -34,6 +39,7 @@ import com.barkfluff.client.dialog.ForwardChatPickerBottomSheet
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileSaveUtils
+import com.barkfluff.client.utils.ImageLoadHelper
 import com.barkfluff.client.utils.OfflineMediaActions
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.OfflineMediaShareFile
@@ -84,6 +90,7 @@ class MediaViewerActivity : AppCompatActivity() {
         get() = (viewModel.loadState.value as? MediaViewerLoadState.Streaming)?.stream
 
     companion object {
+        private const val EXTRA_CELL = "media_viewer_cell"
         private const val NO_PAGE = -1
         private const val ACTION_REMOVE_CACHE = 1
         private const val ACTION_SAVE_OFFLINE = 2
@@ -98,6 +105,30 @@ class MediaViewerActivity : AppCompatActivity() {
 
         fun createIntent(context: Context, gallery: MediaGallery): Intent =
             Intent(context, MediaViewerActivity::class.java).also(gallery::writeTo)
+
+        fun openFromCell(
+            context: Context,
+            launcher: ActivityResultLauncher<Intent>,
+            gallery: MediaGallery,
+            thumbnail: ImageView,
+        ) {
+            val location = IntArray(2)
+            thumbnail.getLocationOnScreen(location)
+            // Размер изображения до обрезки нужен для плавного перехода от centerCrop к fitCenter.
+            val image = RectF()
+            thumbnail.drawable?.let {
+                image.set(it.bounds)
+                thumbnail.imageMatrix.mapRect(image)
+            }
+            val cell = floatArrayOf(
+                location[0].toFloat(), location[1].toFloat(), thumbnail.width.toFloat(), thumbnail.height.toFloat(),
+                image.width(), image.height(),
+            )
+            launcher.launch(
+                createIntent(context, gallery).putExtra(EXTRA_CELL, cell),
+                ActivityOptionsCompat.makeCustomAnimation(context, 0, 0),
+            )
+        }
 
         /** Сообщение, к которому пользователь попросил перейти. Переход выполняет вызвавший экран. */
         fun messageIdFrom(result: ActivityResult): Long? =
@@ -128,9 +159,24 @@ class MediaViewerActivity : AppCompatActivity() {
             controlsVisible = state.getBoolean(STATE_CONTROLS_VISIBLE, true)
         }
 
-        swipeHelper = SwipeToDismissHelper(this, binding.rootLayout) { finish() }
+        swipeHelper = SwipeToDismissHelper(this, binding) { finish() }
         setupButtons()
         setupViewPager(startPage)
+        if (state == null) intent.getFloatArrayExtra(EXTRA_CELL)?.let { cell ->
+            binding.viewPager.doOnPreDraw {
+                val item = currentItem
+                val page = holderAt(startPage)?.itemView
+                val image = page?.findViewById<ImageView>(
+                    if (item.kind == MediaKind.VIDEO) R.id.previewImage else R.id.photoView
+                )
+                if (image != null && image.drawable == null) {
+                    val bitmap = ImageLoadHelper.peekMemory(this, item.cacheKey)
+                        ?: item.previewId?.let { ImageLoadHelper.peekMemory(this, it) }
+                    if (bitmap != null) image.setImageBitmap(bitmap)
+                }
+                swipeHelper.openFromCell(cell)
+            }
+        }
         lifecycleScope.launch {
             // В фоне видео не запускается: готовый файл дождётся возврата на экран.
             repeatOnLifecycle(Lifecycle.State.RESUMED) {

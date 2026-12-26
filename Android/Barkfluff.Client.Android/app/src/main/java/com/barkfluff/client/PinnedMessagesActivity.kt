@@ -131,9 +131,10 @@ class PinnedMessagesActivity : AppCompatActivity() {
 
     private fun handleAttachmentAction(action: MessageAttachmentAction) {
         when (action) {
-            is MessageAttachmentAction.OpenMedia -> mediaViewerLauncher.launch(MediaViewerActivity.createIntent(
-                this, MediaGallery.fromRows(adapter.currentList, action.anchor, action.clicked),
-            ))
+            is MessageAttachmentAction.OpenMedia -> MediaViewerActivity.openFromCell(
+                this, mediaViewerLauncher, MediaGallery.fromRows(adapter.currentList, action.anchor, action.clicked),
+                action.thumbnail,
+            )
             is MessageAttachmentAction.OpenDocument -> {
                 val mime = FileSaveUtils.getMimeType(action.fileName)
                 MediaGallery.fromDocument(action.attachment, mime)?.let { gallery ->

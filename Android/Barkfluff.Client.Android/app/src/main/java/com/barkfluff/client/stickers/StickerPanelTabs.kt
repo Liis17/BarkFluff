@@ -21,7 +21,7 @@ import com.google.android.material.color.MaterialColors
  */
 class StickerPanelTabs(
     private val body: LinearLayout,
-    private val main: LinearLayout,
+    private val main: ViewGroup,
     private val tabsView: RecyclerView,
     private val getFileUrl: suspend (String) -> String?,
     private val onTabClick: (String) -> Unit,
