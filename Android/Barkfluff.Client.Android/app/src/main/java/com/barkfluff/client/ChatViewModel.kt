@@ -773,9 +773,13 @@ class ChatViewModel @Inject constructor(
                 // A queue row may already own the preview when the old process died between QUEUED
                 // and clearAfterEnqueue. Clear only that generation, then render any newer records.
                 val handoffGeneration = restored.maxOf { it.generation }
-                if (outgoingMessageQueue.hasDurableHandoff(chatId, handoffGeneration)) {
+                val handedOff = outgoingMessageQueue.hasDurableHandoff(chatId, handoffGeneration)
+                val pending = if (handedOff) {
                     composerAttachmentStore.clearAfterEnqueue(scope, chatId, handoffGeneration)
-                    val remaining = composerAttachmentStore.restore(scope, chatId)
+                    composerAttachmentStore.restore(scope, chatId)
+                } else restored
+                val remaining = composerAttachmentStore.restoreVoiceWaveform(scope, chatId, pending)
+                if (handedOff) {
                     val state = _uiState.value
                     _uiState.value = if (remaining.isEmpty()) {
                         state.copy(
@@ -795,7 +799,7 @@ class ChatViewModel @Inject constructor(
                 }
 
                 val state = _uiState.value
-                val ordered = restored.sortedBy { it.attachmentIndex }
+                val ordered = remaining.sortedBy { it.attachmentIndex }
                 // Merge with a preview that completed while restore was reading Room; never let a
                 // stale restore result remove a newly accepted path.
                 val currentPaths = state.composer.attachmentPaths

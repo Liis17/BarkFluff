@@ -5,11 +5,16 @@ import android.net.Uri
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.cache.ComposerAttachment
+import com.barkfluff.client.cache.OutgoingAttachmentKind
+import com.barkfluff.client.utils.AudioWaveformExtractor
+import com.barkfluff.client.utils.VoiceWaveformCodec
 import com.google.protobuf.ByteString
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -79,6 +84,31 @@ class ComposerAttachmentStore(
             stored.filter { it.path !in validPaths }.forEach { File(it.path).delete() }
         }
         valid
+    }
+
+    /** Only during preview restoration, after excluding drafts already owned by the outbox. */
+    internal suspend fun restoreVoiceWaveform(
+        scope: CacheScope,
+        chatId: String,
+        restored: List<ComposerAttachment>,
+        extract: (File) -> ByteString = AudioWaveformExtractor::extractVoice,
+    ): List<ComposerAttachment> {
+        val voice = restored.firstOrNull { it.kind == OutgoingAttachmentKind.VOICE.name }
+            ?: return restored
+        if (VoiceWaveformCodec.isValid(voice.voiceWaveform)) return restored
+
+        // Decode outside the store mutex. Removal, replacement or rebinding can race this work.
+        try {
+            val waveform = runInterruptible(Dispatchers.IO) { extract(File(voice.path)) }
+            if (VoiceWaveformCodec.isValid(waveform)) {
+                mutex.withLock { cache.saveVoiceWaveformIfCurrent(scope, chatId, voice, waveform) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Missing optional metadata must not prevent restoring the recording.
+        }
+        return restore(scope, chatId)
     }
 
     suspend fun remove(scope: CacheScope, chatId: String, attachmentIndex: Int) = mutex.withLock {

@@ -2050,6 +2050,21 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             database().cacheDao().composerAttachments(scope.id, chatId).map { it.toComposerAttachment() }
         }
 
+    internal suspend fun saveVoiceWaveformIfCurrent(
+        scope: CacheScope,
+        chatId: String,
+        expected: ComposerAttachment,
+        waveform: ByteString,
+    ) = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            val dao = db.cacheDao()
+            val current = dao.composerAttachments(scope.id, chatId)
+                .firstOrNull { it.toComposerAttachment() == expected } ?: return@withTransaction
+            dao.upsertComposerAttachments(listOf(current.copy(voiceWaveform = waveform.toByteArray())))
+        }
+    }
+
     suspend fun saveComposerAttachments(
         scope: CacheScope,
         chatId: String,
