@@ -4,17 +4,9 @@ import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
 import java.io.File
 
-/** View-independent audio playback and waveform cache. */
+/** View-independent audio playback controls. */
 class AudioPlaybackController(private val playback: AudioPlayback) {
-    private val waveforms = mutableMapOf<String, FloatArray>()
-
-    fun waveform(fileId: String): FloatArray? = waveforms[fileId]
-    fun cacheWaveform(fileId: String, waveform: FloatArray) { waveforms[fileId] = waveform }
-    fun clearWaveform(fileId: String) { waveforms.remove(fileId) }
-    fun remove(fileId: String) {
-        playback.removeFile(fileId)
-        clearWaveform(fileId)
-    }
+    fun remove(fileId: String) = playback.removeFile(fileId)
 
     fun isActiveFile(fileId: String): Boolean = playback.state.value.track?.fileId == fileId
     fun isPlaying(): Boolean = playback.state.value.isPlaying

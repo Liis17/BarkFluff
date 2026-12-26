@@ -20,6 +20,7 @@ import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.voice.VoicePlaybackSpeed
+import com.barkfluff.client.voice.VoiceWaveforms
 import com.barkfluff.client.utils.FileMediaUrl
 import com.barkfluff.client.utils.ImageLoadHelper
 import kotlinx.coroutines.CoroutineScope
@@ -253,25 +254,39 @@ class AttachmentPreviewAdapter(
             val context = binding.root.context
             val fileId = item.attachment.fileId
             val voice = item.attachment.type == Shared.MessageAttachmentType.VOICE
-            binding.root.tag = fileId
+            fun matches(track: AudioTrack?) = if (voice) track.matchesProfileVoice(fileId, playbackChatId, item.messageId)
+                else track?.fileId == fileId
+            binding.root.tag = item
             var cachedDuration = 0L
             var downloadState: AttachmentDownloadState = AttachmentDownloadState.Waiting
             var manualDownloading = false
-            binding.audioWaveform.resetAmplitudes()
+            binding.audioWaveform.resetAmplitudes(forMusic = !voice)
+            binding.audioWaveform.isEnabled = true
+            val loadLegacyVoice = if (voice) VoiceWaveforms.shared.bind(
+                binding.audioWaveform, item.attachment.voiceWaveform,
+                FileCache.cacheKey(fileId, item.attachment.originServer), viewOperations,
+            ) else null
+            if (voice) binding.audioWaveform.bindMessage(
+                canSeek = {
+                    val state = playback.state.value
+                    matches(state.track) && state.durationMillis > 0L
+                },
+                onTap = { if (binding.playButton.isEnabled) binding.playButton.performClick() },
+            )
             binding.voiceSpeed.visibility = if (voice) View.VISIBLE else View.GONE
             binding.voiceSpeed.setOnClickListener { playback.cycleSpeed() }
             binding.audioWaveform.onScrubChanged = { started ->
-                if (playback.state.value.track?.fileId == fileId) {
+                if (matches(playback.state.value.track)) {
                     if (started) playback.beginScrub() else playback.endScrub()
                 }
             }
             binding.audioWaveform.onSeekRequested = { fraction ->
                 val state = playback.state.value
-                if (state.track?.fileId == fileId) playback.seekTo((state.durationMillis * fraction).toLong())
+                if (matches(state.track)) playback.seekTo((state.durationMillis * fraction).toLong())
             }
 
             fun render(state: com.barkfluff.client.audio.PlaybackState) {
-                val active = state.track?.fileId == fileId
+                val active = matches(state.track)
                 val playing = active && state.isPlaying
                 val duration = if (active) state.durationMillis else cachedDuration
                 val position = if (active) state.positionMillis else 0L
@@ -282,6 +297,10 @@ class AttachmentPreviewAdapter(
                 if (downloadState is AttachmentDownloadState.Downloading && !manualDownloading) {
                     binding.galleryVoiceProgress.progress = (downloadState as AttachmentDownloadState.Downloading).progress
                     binding.galleryVoiceProgress.stateDescription = context.getString(R.string.cd_auto_download_progress, (downloadState as AttachmentDownloadState.Downloading).progress)
+                }
+                if (voice) {
+                    binding.audioWaveform.isEnabled = !downloading
+                    binding.audioWaveform.setLoading(downloading)
                 }
                 binding.playButton.isEnabled = !downloading
                 binding.playIcon.visibility = if (downloading) View.INVISIBLE else View.VISIBLE
@@ -296,17 +315,19 @@ class AttachmentPreviewAdapter(
                     else -> R.string.cd_download_file
                 })
                 binding.audioDuration.text = context.getString(R.string.audio_position, time(position), time(duration))
-                if (!binding.audioWaveform.isPressed) binding.audioWaveform.setProgress(
+                if (voice || !binding.audioWaveform.isPressed) binding.audioWaveform.setProgress(
                     if (duration > 0L) position.toFloat() / duration else 0f,
                 )
-                binding.audioWaveform.contentDescription = context.getString(R.string.cd_voice_seek, time(position), time(duration))
+                binding.audioWaveform.contentDescription = if (voice && !active) binding.playButton.contentDescription
+                    else context.getString(R.string.cd_voice_seek, time(position), time(duration))
                 val speed = VoicePlaybackSpeed.label(context, state.speed)
                 binding.voiceSpeed.text = speed
                 binding.voiceSpeed.contentDescription = context.getString(R.string.cd_voice_speed, speed)
             }
 
             fun loadWaveform(file: File) {
-                viewOperations.launch(binding.audioWaveform) {
+                loadLegacyVoice?.invoke(file)
+                viewOperations.launch(binding.audioDuration) {
                     val result = withContext(Dispatchers.IO) {
                         val duration = android.media.MediaMetadataRetriever().let { retriever ->
                             try {
@@ -314,9 +335,9 @@ class AttachmentPreviewAdapter(
                                 retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                             } catch (_: Exception) { 0L } finally { retriever.release() }
                         }
-                        AudioWaveformExtractor.extract(file) to duration
+                        (if (voice) null else AudioWaveformExtractor.extract(file)) to duration
                     }
-                    binding.audioWaveform.setAmplitudes(result.first)
+                    result.first?.let(binding.audioWaveform::setAmplitudes)
                     cachedDuration = result.second
                     render(playback.state.value)
                 }
@@ -325,6 +346,11 @@ class AttachmentPreviewAdapter(
             autoDownloadViews?.bind(binding.root, item.attachment) { state ->
                 downloadState = state
                 if (state is AttachmentDownloadState.Cached) loadWaveform(state.file)
+                else if (voice) {
+                    viewOperations.cancel(binding.audioWaveform)
+                    viewOperations.cancel(binding.audioDuration)
+                    cachedDuration = 0L
+                }
                 binding.root.stateDescription = if (state == AttachmentDownloadState.Failed) context.getString(R.string.auto_download_failed) else null
                 render(playback.state.value)
             }
@@ -337,12 +363,12 @@ class AttachmentPreviewAdapter(
             }
             binding.playButton.setOnClickListener {
                 val state = playback.state.value
-                if (state.track?.fileId == fileId) {
+                if (matches(state.track)) {
                     if (state.isPlaying) playback.pause() else playback.resumeSingle()
                     return@setOnClickListener
                 }
                 val download = downloadToCache ?: return@setOnClickListener
-                manualDownloading = true
+                manualDownloading = !voice || downloadState !is AttachmentDownloadState.Cached
                 autoDownloadViews?.setManualDownloading(binding.root, true)
                 render(playback.state.value)
                 viewOperations.launch(binding.playButton) {
@@ -360,7 +386,7 @@ class AttachmentPreviewAdapter(
                         playback.play(AudioTrack(fileId, playbackChatId, playbackChatTitle, sender, item.messageId, voice,
                             playbackIsGroupChat, playbackOtherUserId), file)
                     } finally {
-                        if (binding.root.tag == fileId) {
+                        if (binding.root.tag === item) {
                             manualDownloading = false
                             autoDownloadViews?.setManualDownloading(binding.root, false)
                             render(playback.state.value)
@@ -388,3 +414,7 @@ class AttachmentPreviewAdapter(
         ): Boolean = oldItem == newItem
     }
 }
+
+internal fun AudioTrack?.matchesProfileVoice(fileId: String, chatId: String, messageId: Long): Boolean =
+    this != null && isVoice && this.fileId == fileId && this.chatId == chatId &&
+        (if (rowId > 0L) rowId else this.messageId) == messageId
