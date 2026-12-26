@@ -40,7 +40,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
-import android.webkit.MimeTypeMap
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -113,6 +112,7 @@ import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.FileSaveUtils
 import com.barkfluff.client.utils.OfflineMediaActions
 import com.barkfluff.client.utils.OfflineMediaShareFile
+import com.barkfluff.client.viewer.MediaGallery
 import com.barkfluff.client.utils.OfflineMediaSaveOutcome
 import com.barkfluff.client.utils.ImageLoadHelper
 import com.barkfluff.client.utils.MediaSessionGate
@@ -540,7 +540,10 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         } else if (newChatId == chatId && intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR) {
             val target = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L)
             if (target > 0L) {
-                setIntent(intent)
+                // Остальные параметры открытого чата нужны после пересоздания, вызывающий их не знает.
+                getIntent()
+                    .putExtra(EXTRA_TARGET_MESSAGE_ID, target)
+                    .putExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false))
                 viewModel.dispatch(ChatIntent.NavigateToMessage(target))
             }
         }
@@ -1992,29 +1995,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     /** Executes system-facing attachment actions outside the stateless message adapter. */
     private fun handleAttachmentAction(action: MessageAttachmentAction) {
         when (action) {
-            is MessageAttachmentAction.OpenImage -> {
-                startActivity(
-                    ImageViewerActivity.createIntent(
-                        this,
-                        action.fileIds,
-                        action.previewUrls,
-                        action.clickedIndex,
-                        fileNames = action.fileNames,
-                        sourceMessageIds = action.sourceMessageIds,
-                    )
+            is MessageAttachmentAction.OpenMedia -> mediaViewerLauncher.launch(
+                MediaViewerActivity.createIntent(
+                    this,
+                    MediaGallery.fromRows(messageAdapter.currentList, action.anchor, action.clicked),
                 )
-            }
-            is MessageAttachmentAction.OpenVideo -> {
-                startActivity(
-                    MediaViewerActivity.createIntent(
-                        this,
-                        action.fileId,
-                        action.fileName,
-                        action.openFile,
-                        action.originServer,
-                    )
-                )
-            }
+            )
             is MessageAttachmentAction.OpenDocument -> openDocumentAttachment(action)
             is MessageAttachmentAction.Save -> {
                 lifecycleScope.launch {
@@ -2081,33 +2067,16 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun openDocumentAttachment(action: MessageAttachmentAction.OpenDocument) {
-        val mimeType = getMimeType(action.fileName) ?: "application/octet-stream"
+        val mimeType = FileSaveUtils.getMimeType(action.fileName)
         try {
-            when {
-                mimeType.startsWith("image/") -> startActivity(
-                    ImageViewerActivity.createIntent(
-                        this,
-                        listOf(action.fileId),
-                        listOf(action.previewUrl),
-                        0,
-                        fileNames = listOf(action.fileName),
-                    )
-                )
-                mimeType.startsWith("video/") -> startActivity(
-                    MediaViewerActivity.createIntent(
-                        this,
-                        action.fileId,
-                        action.fileName,
-                        action.openFile,
-                    )
-                )
-                else -> {
+            when (val gallery = MediaGallery.fromDocument(action.attachment, mimeType)) {
+                null -> {
                     val scopeId = action.openFile.sessionToken.scopeId
                     val sessionToken = action.openFile.sessionToken
                     lifecycleScope.launch {
                         try {
                             val shareFile = OfflineMediaShareFile.providerFile(
-                                this@ChatActivity, action.openFile.file, action.fileId, action.fileName, scopeId, sessionToken,
+                                this@ChatActivity, action.openFile.file, action.attachment.fileId, action.fileName, scopeId, sessionToken,
                             )
                             OfflineMediaShareFile.withCurrent(this@ChatActivity, shareFile) { uri ->
                                 startActivity(
@@ -2127,6 +2096,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         }
                     }
                 }
+                else -> if (action.openFile.isCurrent()) startActivity(MediaViewerActivity.createIntent(this, gallery))
             }
         } catch (_: Exception) {
             Toast.makeText(this, R.string.file_open_failed, Toast.LENGTH_SHORT).show()
@@ -4367,12 +4337,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         applyOnlineStatus(statusText, isOnline)
     }
 
-    private fun getMimeType(fileName: String): String? {
-        val ext = fileName.substringAfterLast('.', "").lowercase()
-        if (ext.isEmpty()) return null
-        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-    }
-
     /**
      * Возвращает true если RecyclerView прокручен до самого низа
      * (последнее сообщение полностью видно или мы у нижней границы).
@@ -4410,6 +4374,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             val targetId = result.data?.getLongExtra(PinnedMessagesActivity.RESULT_SCROLL_TO_MESSAGE_ID, 0L) ?: 0L
             if (targetId > 0L) scrollToMessageId(targetId)
         }
+    }
+
+    private val mediaViewerLauncher = AppLockGate.registerActivityResult(this,
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        MediaViewerActivity.messageIdFrom(result)?.let(::scrollToMessageId)
     }
 
     private fun updatePinnedBar(pinnedCount: Int, pinnedPreview: String) {

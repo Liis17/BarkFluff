@@ -6,24 +6,6 @@ import org.junit.Test
 
 class MediaAlbumLayoutTest {
     @Test
-    fun `gallery index counts media positions instead of matching duplicate attachments`() {
-        val image = barkfluff.shared.Shared.MessageAttachment.newBuilder()
-            .setType(barkfluff.shared.Shared.MessageAttachmentType.IMAGE)
-            .setFileId("same-file")
-            .build()
-        val attachments = listOf(
-            barkfluff.shared.Shared.MessageAttachment.newBuilder()
-                .setType(barkfluff.shared.Shared.MessageAttachmentType.VIDEO)
-                .setFileId("video")
-                .build(),
-            image,
-            image,
-        )
-
-        assertEquals(1, imageGalleryIndex(attachments, 2))
-    }
-
-    @Test
     fun `plans one through ten media in input order within odd width`() {
         for (count in 1..10) {
             val aspects = List(count) { index ->
