@@ -261,6 +261,9 @@ android {
             )
         }
         jniLibs {
+            // Уменьшаем APK для прямого скачивания. Android распакует .so при установке.
+            useLegacyPackaging = true
+
             // libsignal-android.aar кладёт в jni/<abi>/ libsignal_jni_testing.so (~75 МБ/ABI) — не нужен в production.
             excludes += "**/libsignal_jni_testing.so"
         }
