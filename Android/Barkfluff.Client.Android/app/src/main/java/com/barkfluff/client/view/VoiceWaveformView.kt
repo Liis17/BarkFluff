@@ -3,11 +3,9 @@ package com.barkfluff.client.view
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Matrix
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.Shader
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.AttributeSet
@@ -16,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import kotlin.math.abs
@@ -51,8 +50,6 @@ class VoiceWaveformView @JvmOverloads constructor(
     private var loading = false
     private var loadingChange = 0L
     private var fromAlpha = 0f
-    private var gradient: LinearGradient? = null
-    private val transform = Matrix()
     private val visibleBounds = Rect()
     private var lifecycle: Lifecycle? = null
 
@@ -80,7 +77,6 @@ class VoiceWaveformView @JvmOverloads constructor(
     }
 
     fun setColors(played: Int, remaining: Int) {
-        gradient = null
         playedColor = played
         remainingColor = remaining
     }
@@ -174,7 +170,6 @@ class VoiceWaveformView @JvmOverloads constructor(
         if (barsWidth != contentWidth) {
             barsWidth = contentWidth
             bars = voiceBarHeights(contentWidth, density, amplitudes)
-            gradient = null
         }
 
         val now = SystemClock.uptimeMillis()
@@ -191,7 +186,7 @@ class VoiceWaveformView @JvmOverloads constructor(
         val edge = paddingLeft + contentWidth * progress
         val middle = paddingTop + contentHeight / 2f
         val first = paddingLeft + (contentWidth - (3 * bars.size - 1) * density) / 2f
-        val shimmer = if (alpha > 0f) loadingShader(contentWidth, now) else null
+        val highlight = paddingLeft + contentWidth * (now % 1200L / 600f - 0.5f)
         for (i in bars.indices) {
             val scale = if (revealAt == null) 1f else voiceBarScale(elapsed, i, bars.size)
             if (scale <= 0f) continue
@@ -213,28 +208,18 @@ class VoiceWaveformView @JvmOverloads constructor(
                     canvas.save()
                     canvas.clipRect(edge, 0f, width.toFloat(), height.toFloat())
                 }
-                paint.color = remainingColor
+                // A second fill would increase the coverage of antialiased edges.
+                paint.color = if (alpha > 0f) {
+                    val intensity = (1f - 2f * abs(x + density - highlight) / contentWidth).coerceAtLeast(0f)
+                    val color = ColorUtils.blendARGB(remainingColor, playedColor, alpha * intensity)
+                    // Sent bars use one RGB value and distinguish the two states by alpha alone.
+                    if (Color.alpha(remainingColor) != Color.alpha(playedColor)) color
+                    else ColorUtils.setAlphaComponent(color, Color.alpha(remainingColor))
+                } else remainingColor
                 canvas.drawRoundRect(x, middle - half, right, middle + half, density, density, paint)
-                if (shimmer != null) {
-                    paint.shader = shimmer
-                    paint.alpha = (alpha * 255).toInt()
-                    canvas.drawRoundRect(x, middle - half, right, middle + half, density, density, paint)
-                    paint.shader = null
-                }
                 if (split) canvas.restore()
             }
         }
-    }
-
-    private fun loadingShader(width: Int, now: Long): LinearGradient {
-        val shader = gradient ?: LinearGradient(
-            0f, 0f, width.toFloat(), 0f,
-            intArrayOf(playedColor and 0xffffff, playedColor, playedColor and 0xffffff),
-            null, Shader.TileMode.CLAMP
-        ).also { gradient = it }
-        transform.setTranslate(paddingLeft + width * (now % 1200L / 600f - 1f), 0f)
-        shader.setLocalMatrix(transform)
-        return shader
     }
 
     private fun drawMusic(canvas: Canvas, contentWidth: Int, contentHeight: Int) {

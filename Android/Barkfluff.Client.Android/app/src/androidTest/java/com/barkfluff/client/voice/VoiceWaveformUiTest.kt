@@ -1,5 +1,6 @@
 package com.barkfluff.client.voice
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -7,6 +8,8 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -57,6 +60,21 @@ class VoiceWaveformUiTest {
 
     private fun Bitmap.inkHeight(): Int = (0 until height).count { y ->
         (0 until width).any { x -> Color.alpha(getPixel(x, y)) > 127 }
+    }
+
+    private fun View.awaitImage(condition: (Bitmap) -> Boolean): Bitmap {
+        val deadline = SystemClock.uptimeMillis() + 5000L
+        do {
+            val frame = CountDownLatch(1)
+            lateinit var bitmap: Bitmap
+            postOnAnimation {
+                bitmap = image()
+                frame.countDown()
+            }
+            assertTrue("No frame drawn", frame.await(5, TimeUnit.SECONDS))
+            if (condition(bitmap)) return bitmap
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Expected waveform frame did not appear")
     }
 
     private fun View.touch(action: Int, x: Float, y: Float = height / 2f) {
@@ -117,6 +135,32 @@ class VoiceWaveformUiTest {
                 assertEquals(16 * d, image.inkHeight().toFloat(), 2f)
                 assertEquals(Color.TRANSPARENT, image.getPixel(center.toInt(), 0))
             }
+        }
+    }
+
+    @Test fun sentLoadingChangesAlphaWhenBothColorsHaveTheSameRgb() {
+        ActivityScenario.launch(MessageScrollHostActivity::class.java).use { scenario ->
+            lateinit var wave: VoiceWaveformView
+            val layout = CountDownLatch(1)
+            scenario.onActivity { activity ->
+                wave = VoiceWaveformView(activity).apply {
+                    setColors(Color.RED, Color.argb(180, 255, 0, 0))
+                    setAmplitudes(floatArrayOf(1f))
+                    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout.countDown() }
+                }
+                activity.hostContent.addView(wave, 480, 160)
+            }
+            assertTrue(layout.await(5, TimeUnit.SECONDS))
+            val before = wave.awaitImage { true }
+            scenario.onActivity { wave.setLoading(true) }
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                val moving = wave.awaitImage { !before.sameAs(it) }
+                assertFalse(before.extractAlpha().sameAs(moving.extractAlpha()))
+            } else {
+                assertTrue(before.sameAs(wave.awaitImage { true }))
+            }
+            scenario.onActivity { wave.setLoading(false) }
+            assertTrue(before.sameAs(wave.awaitImage { before.sameAs(it) }))
         }
     }
 
@@ -212,6 +256,7 @@ class VoiceWaveformUiTest {
     @Test fun realRowsBlockReplyOnlyOverWaveAndNeverDownloadUntilTap() {
         val downloads = AtomicInteger()
         val pending = CompletableDeferred<File?>()
+        var cached: File? = null
         val file = File.createTempFile("voice-ui", ".ogg", app.cacheDir)
         try {
             instrumentation.context.assets.open("voice_playback.ogg").use { input -> file.outputStream().use(input::copyTo) }
@@ -244,9 +289,15 @@ class VoiceWaveformUiTest {
                     messages = MessageAdapter(app.audioPlayback, currentUserId = 7, isGroupChat = false, queueVoices = true,
                         attachmentLoader = CallbackAttachmentLoader({ error("url") }, { _, _ ->
                             downloads.incrementAndGet()
-                            pending.await()
+                            pending.await().also { cached = it }
+                        }, cachedProvider = { cached }, deleteProvider = {
+                            check(cached?.delete() == true)
+                            cached = null
                         }, autoDownloadProvider = { _, _, _ -> error("auto") }))
                     recycler = RecyclerView(activity).apply {
+                        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+                        val top = ViewCompat.getRootWindowInsets(activity.window.decorView)?.getInsets(bars)?.top
+                        setPadding(0, top ?: (48 * resources.displayMetrics.density).toInt(), 0, 0)
                         layoutManager = LinearLayoutManager(activity)
                         itemAnimator = null
                         adapter = messages
@@ -298,6 +349,7 @@ class VoiceWaveformUiTest {
                         recycler.touch(MotionEvent.ACTION_DOWN, x, y)
                         recycler.touch(MotionEvent.ACTION_UP, x, y)
                         assertEquals(1, downloads.get())
+                        assertFalse(wave.isEnabled)
                         messages.revealVoice(recycler, "new")
                         view(1).findViewById<VoiceWaveformView>(R.id.voiceWaveform).setProgress(0.45f)
                     }
@@ -305,14 +357,34 @@ class VoiceWaveformUiTest {
                     if (InstrumentationRegistry.getArguments().getString("voice_showcase") == "true") {
                         CountDownLatch(1).await(20, TimeUnit.SECONDS)
                     }
-                    scenario.onActivity {
-                        pending.complete(file)
-                        val audio = recycler.findViewHolderForAdapterPosition(0)!!.itemView.findViewWithTag<View>("test-voice")
-                        messages.removeCachedAudio("test-voice", true, audio)
+                    if (ValueAnimator.areAnimatorsEnabled()) {
+                        val moving = wave.awaitImage { !before.sameAs(it) }
+                        assertEquals(before.inkHeight(), moving.inkHeight())
+                        assertTrue("Loading changed edge coverage", before.extractAlpha().sameAs(moving.extractAlpha()))
                     }
+                    assertTrue(pending.complete(file))
+                    instrumentation.waitForIdleSync()
+                    lateinit var audio: View
+                    scenario.onActivity {
+                        audio = recycler.findViewHolderForAdapterPosition(0)!!.itemView.findViewWithTag("test-voice")
+                        assertSame(file, cached)
+                        assertTrue(wave.isEnabled)
+                        assertTrue(audio.findViewById<View>(R.id.playPauseButton).isEnabled)
+                        assertEquals(View.GONE, audio.findViewById<View>(R.id.downloadButton).visibility)
+                        assertEquals(before.inkHeight(), wave.image().inkHeight())
+                    }
+                    val loaded = wave.awaitImage { before.sameAs(it) }
+                    assertTrue("Waveform changed after loading", before.sameAs(loaded))
+                    scenario.onActivity {
+                        messages.removeCachedAudio("test-voice", true, audio)
+                        assertNull(cached)
+                        assertEquals(View.VISIBLE, audio.findViewById<View>(R.id.downloadButton).visibility)
+                    }
+                    assertFalse(file.exists())
                     instrumentation.waitForIdleSync()
                     scenario.onActivity {
                         assertEquals(before.inkHeight(), wave.image().inkHeight())
+                        assertTrue("Waveform changed after eviction", before.sameAs(wave.image()))
                         assertEquals(1, downloads.get())
                     }
                 } finally {
