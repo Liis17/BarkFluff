@@ -432,6 +432,18 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_SEARCH = 5
         private const val AUTHORS_TIMEOUT_MS = 3_000L
 
+        internal fun canReuseChatEntry(current: Intent, incoming: Intent, scope: String?): Boolean {
+            val chatId = incoming.getStringExtra(EXTRA_CHAT_ID)
+            return !chatId.isNullOrBlank() && current.getStringExtra(EXTRA_CHAT_ID) == chatId &&
+                !scope.isNullOrBlank() && current.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID) == scope &&
+                incoming.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID) == scope &&
+                current.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR &&
+                pendingNotificationMessageId(
+                    current.getStringExtra(NotificationHelper.EXTRA_EVENT_ID),
+                    current.getBooleanExtra(EXTRA_OPENING_HANDLED, false),
+                ) == 0L
+        }
+
         fun voiceMessageIntent(context: Context, chatId: String, title: String, messageId: Long,
             isGroupChat: Boolean = false, otherUserId: Long = 0L): Intent =
             Intent(context, ChatActivity::class.java).apply {
@@ -549,11 +561,26 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     override fun onNewIntent(intent: Intent) {
+        val scope = CacheScope.from(GlobalParam(this))?.id
         val expectedScope = intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID)
-        if (expectedScope != null && expectedScope != CacheScope.from(GlobalParam(this))?.id) return
+        if (expectedScope != null && expectedScope != scope) return
         captureOpening(intent)
-        if (AppLockGate.deferNewIntent(this, intent)) {
-            intent.putExtra(EXTRA_REPLACEMENT_ENTRY, true)
+        val newChatId = intent.getStringExtra(EXTRA_CHAT_ID)
+        val regular = intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR
+        val target = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L)
+        val fromLocalCache = intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false)
+        val replaceEntry = regular && (target <= 0L || federatedScope?.id != scope ||
+            (regularChatInitialized && viewModel.state.value.timeline.opening.awaitingNotification) ||
+            !canReuseChatEntry(getIntent(), intent, scope))
+
+        // AppLockController installs the deferred intent before dispatching it again after unlock.
+        val entry = if (regular && !replaceEntry && newChatId == chatId && isRegularChat) {
+            getIntent()
+                .putExtra(EXTRA_TARGET_MESSAGE_ID, target)
+                .putExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, fromLocalCache)
+        } else intent
+        if (AppLockGate.deferNewIntent(this, entry)) {
+            entry.putExtra(EXTRA_REPLACEMENT_ENTRY, true)
             replacingChat = true
             hideChat()
             return
@@ -561,11 +588,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         super.onNewIntent(intent)
         intent.removeExtra(EXTRA_REPLACEMENT_ENTRY)
         replacingChat = false
-        val newChatId = intent.getStringExtra(EXTRA_CHAT_ID)
-        val regular = intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR
-        val target = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L)
-        val replaceEntry = regular && (target <= 0L ||
-            (regularChatInitialized && viewModel.state.value.timeline.opening.awaitingNotification))
         if (!newChatId.isNullOrBlank() && (newChatId != chatId || regular != isRegularChat || replaceEntry)) {
             // A new entry, even into the same chat, needs its own load, adapter and receipt gate.
             replacingChat = true
@@ -575,11 +597,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             viewModelStore.clear()
             recreate()
         } else if (newChatId == chatId && regular && target > 0L) {
-            // Остальные параметры открытого чата нужны после пересоздания, вызывающий их не знает.
-            val fromLocalCache = intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false)
-            getIntent()
-                .putExtra(EXTRA_TARGET_MESSAGE_ID, target)
-                .putExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, fromLocalCache)
             viewModel.dispatch(ChatIntent.NavigateToMessage(target, fromLocalCache))
         }
     }

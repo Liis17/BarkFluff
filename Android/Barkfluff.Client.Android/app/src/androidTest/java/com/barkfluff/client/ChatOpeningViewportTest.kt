@@ -1,5 +1,6 @@
 package com.barkfluff.client
 
+import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -10,14 +11,31 @@ import androidx.test.platform.app.InstrumentationRegistry
 import barkfluff.shared.Shared
 import com.barkfluff.client.cache.ChatCacheDatabase
 import com.barkfluff.client.cache.PendingMessageReadEntity
+import com.barkfluff.client.notifications.NotificationHelper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ChatOpeningViewportTest {
+    @Test fun deferredGalleryTargetCanOnlyReuseTheSameChatAndScopeAfterOpening() {
+        fun route(scope: String, chat: String) = Intent()
+            .putExtra(NotificationHelper.EXTRA_SCOPE_ID, scope)
+            .putExtra("chat_id", chat)
+        val target = route("account", "chat").putExtra(ChatActivity.EXTRA_TARGET_MESSAGE_ID, 7L)
+        val entry = route("account", "chat").putExtra(NotificationHelper.EXTRA_EVENT_ID, "50")
+        assertFalse(ChatActivity.canReuseChatEntry(entry, target, "account"))
+        entry.putExtra("chat_opening_handled", true)
+        assertTrue(ChatActivity.canReuseChatEntry(entry, target, "account"))
+        assertFalse(ChatActivity.canReuseChatEntry(entry, target, "other"))
+        assertFalse(ChatActivity.canReuseChatEntry(route("other", "chat"), target, "account"))
+        assertFalse(ChatActivity.canReuseChatEntry(entry, route("other", "chat"), "account"))
+        assertFalse(ChatActivity.canReuseChatEntry(entry, route("account", "other"), "account"))
+    }
+
     @Test fun onlySevenVisibleIncomingIdsReachTheQueueAfterFirstUnreadLayout() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
