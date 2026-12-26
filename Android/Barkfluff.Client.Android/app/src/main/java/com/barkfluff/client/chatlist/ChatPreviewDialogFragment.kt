@@ -24,6 +24,7 @@ import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.AppearanceStore
 import com.barkfluff.client.databinding.DialogChatPreviewBinding
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
 import com.barkfluff.client.domain.model.ChatSummary
@@ -163,6 +164,7 @@ class ChatPreviewDialogFragment : DialogFragment() {
             ),
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            appearance = AppearanceStore(requireContext()).forChat(scope.id, chat.id),
             eventSink = object : MessageRowEventSink {
                 override fun senderInfo(senderId: Long): Pair<String?, String?> = senderName(senderId) to null
             },

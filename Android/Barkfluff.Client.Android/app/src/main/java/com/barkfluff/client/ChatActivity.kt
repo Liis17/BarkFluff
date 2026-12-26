@@ -441,6 +441,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val CHAT_MENU_SECRET_CHAT = 3
         private const val CHAT_MENU_DATE = 4
         private const val CHAT_MENU_SEARCH = 5
+        private const val CHAT_MENU_COLORS = 6
         private const val AUTHORS_TIMEOUT_MS = 3_000L
 
         internal fun canReuseChatEntry(current: Intent, incoming: Intent, scope: String?): Boolean {
@@ -1298,6 +1299,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             isGroupChat = false,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            appearance = currentAppearance(),
             allowOfflineActions = false,
         )
         messageAdapter = e2eAdapter
@@ -1700,6 +1702,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         get() = !isGroupChat && intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR && otherUserId > 0 && otherUserId == currentUserId
 
     private fun loadChatAvatar() {
+        val shape = AppearanceStore(this).style.avatar
+        shape.bind(binding.chatAvatar, binding.chatAvatarPlaceholder)
         if (isSavedMessages) {
             com.barkfluff.client.utils.showSavedMessagesAvatar(binding.chatAvatar, binding.chatAvatarPlaceholder)
             return
@@ -1714,6 +1718,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 fileId = fileId,
                 displayName = chatTitle,
                 userId = chatId.hashCode().toLong(),
+                circleCrop = shape == AvatarShape.CIRCLE,
                 size = 80
             ) {
                 fileMediaGateway.downloadUrl(fileId).getOrNull()
@@ -1972,6 +1977,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             inlineTextSelection = true,
             messageCornerRadiusDp = globalParam.chatMessageCornerRadius,
             stickerSizeDp = globalParam.chatStickerSizeDp,
+            appearance = currentAppearance(),
             eventSink = object : MessageRowEventSink {
                 override fun onMessageTextAttached(item: MessageItem, row: View) {
                     textSelection.onRowAttached(item, row)
@@ -4498,6 +4504,24 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         picker.show(supportFragmentManager, "historyDates")
     }
 
+    private fun currentAppearance(): ChatAppearance {
+        val store = AppearanceStore(this)
+        return if (isRegularChat) store.forChat(CacheScope.from(globalParam)?.id, chatId) else store.style
+    }
+
+    private fun chooseChatColors() {
+        val scope = CacheScope.from(globalParam)?.id ?: return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.appearance_colors)
+            .setSingleChoiceItems(R.array.appearance_palettes, messageAdapter.appearance.palette.ordinal) { dialog, index ->
+                val palette = ChatPalette.entries[index]
+                AppearanceStore(this).setPalette(scope, chatId, palette)
+                messageAdapter.appearance = messageAdapter.appearance.copy(palette = palette)
+                messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)
+                dialog.dismiss()
+            }.show()
+    }
+
     private fun showChatMenu(anchor: View) {
         val muteTitle = if (isChatMuted) getString(R.string.chat_menu_unmute) else getString(R.string.chat_menu_mute)
         val items = buildList {
@@ -4509,6 +4533,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 title = muteTitle,
                 icon = if (isChatMuted) R.drawable.icon_notifications else R.drawable.icon_mute_chat,
             ))
+            if (isRegularChat && chatId.isNotBlank() && CacheScope.from(globalParam) != null) {
+                add(M3ContextMenu.Item(CHAT_MENU_COLORS, getString(R.string.appearance_colors), R.drawable.icon_personalization))
+            }
             if (messageAdapter.currentList.any { it.type == MessageType.DATE_SEPARATOR }) {
                 add(M3ContextMenu.Item(CHAT_MENU_DATE, getString(R.string.chat_history_dates), R.drawable.icon_history))
             }
@@ -4526,6 +4553,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             onItemSelected = { item ->
                 when (item.id) {
                     CHAT_MENU_SEARCH -> openChatSearch()
+                    CHAT_MENU_COLORS -> chooseChatColors()
                     CHAT_MENU_MUTE -> toggleChatMute()
                     CHAT_MENU_DATE -> showHistoryDates()
                     CHAT_MENU_PRIVATE_CHAT -> NewEncryptedChatActivity.start(this, NewPrivateChatActivity::class.java, otherUserId)
@@ -4881,7 +4909,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (::messageAdapter.isInitialized) {
             val radius = globalParam.chatMessageCornerRadius
             val stickerSize = globalParam.chatStickerSizeDp
-            if (messageAdapter.messageCornerRadiusDp != radius || messageAdapter.stickerSizeDp != stickerSize) {
+            val style = currentAppearance()
+            if (messageAdapter.appearance != style || messageAdapter.messageCornerRadiusDp != radius ||
+                messageAdapter.stickerSizeDp != stickerSize) {
+                if (isRegularChat && messageAdapter.appearance.avatar != style.avatar) loadChatAvatar()
+                messageAdapter.appearance = style
                 messageAdapter.messageCornerRadiusDp = radius
                 messageAdapter.stickerSizeDp = stickerSize
                 messageAdapter.notifyItemRangeChanged(0, messageAdapter.itemCount)

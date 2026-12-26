@@ -1,0 +1,30 @@
+<resources>
+    <string name="appearance_avatar">Avatar shape · %1$s</string>
+    <string name="appearance_tails">Message tails</string>
+    <string name="appearance_replies">Colored replies</string>
+    <string name="appearance_group">Group avatars</string>
+    <string name="appearance_compact">Compact chats and messages</string>
+    <string name="appearance_seconds">Show seconds in message times</string>
+    <string name="appearance_menu">Tab order</string>
+    <string name="appearance_icons">Alternate chat and profile icons</string>
+    <string name="appearance_colors">Chat colors</string>
+    <string name="appearance_transfer">Transfer appearance</string>
+    <string name="appearance_hint">Copy this code or paste another one. It includes message appearance, sticker size, folder style and main tabs. Backgrounds and individual chat colors stay on this device.</string>
+    <string name="appearance_invalid">Check the appearance code</string>
+    <string name="appearance_reset">Reset appearance</string>
+    <string name="appearance_confirm">Restore message appearance, sticker size, folder style and main tabs? Backgrounds and individual chat colors will stay unchanged.</string>
+    <string name="appearance_apply">Apply</string>
+    <string name="appearance_name">Anna</string>
+    <string name="appearance_reply">Anna · Hi! How are you?</string>
+    <string-array name="appearance_shapes">
+        <item>Circle</item>
+        <item>Rounded square</item>
+        <item>Square</item>
+    </string-array>
+    <string-array name="appearance_palettes">
+        <item>Default</item>
+        <item>Ocean</item>
+        <item>Forest</item>
+        <item>Berry</item>
+    </string-array>
+</resources>

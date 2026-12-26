@@ -50,6 +50,11 @@ import com.barkfluff.client.utils.ImageLoadHelper
 import com.barkfluff.client.viewer.MediaCellAnchor
 import com.barkfluff.client.viewer.toGalleryItem
 import com.barkfluff.client.utils.AvatarLoader
+import com.barkfluff.client.ChatAppearance
+import com.barkfluff.client.AvatarShape
+import com.barkfluff.client.bind
+import com.barkfluff.client.bindBubble
+import com.barkfluff.client.replyColor
 import com.barkfluff.client.view.M3ContextMenu
 import barkfluff.shared.Shared
 import android.content.res.ColorStateList
@@ -87,6 +92,7 @@ class MessageAdapter(
     var messageCornerRadiusDp: Int = 28,
     /** Размер стикеров в чате в dp. */
     var stickerSizeDp: Int = GlobalParam.DEFAULT_STICKER_SIZE_DP,
+    var appearance: ChatAppearance = ChatAppearance(),
     /** Единственная граница событий строки; adapter не знает о навигации и domain side effects. */
     private val eventSink: MessageRowEventSink? = null,
     private val autoDownloadViews: AttachmentAutoDownloadViews? = null,
@@ -350,8 +356,6 @@ class MessageAdapter(
             else MergedPayload(flags = flags, senderInfoChanged = senderInfoChanged)
         }
 
-        /** «Хвостик» последнего пузыря в серии. */
-        private const val BUBBLE_TAIL_CORNER_DP = 8f
         /** Отступ между сериями сообщений. */
         private const val BUBBLE_GROUP_GAP_DP = 8
         /** Отступ между сообщениями внутри одной серии. */
@@ -419,7 +423,7 @@ class MessageAdapter(
 
     private fun messageTimeText(item: MessageItem, context: Context): String =
         if (item.isWaitingForNetwork) context.getString(R.string.message_waiting_for_network)
-        else contentRenderer.formatTime(item.timestamp)
+        else contentRenderer.formatTime(item.timestamp, appearance.timePattern)
 
     private fun applyOutgoingStatusIcon(view: ImageView, item: MessageItem, useLightTint: Boolean = false) {
         if (item.isWaitingForNetwork) view.visibility = View.GONE
@@ -586,24 +590,7 @@ class MessageAdapter(
      */
     /** Радиусы углов пузыря [topLeft, topRight, bottomRight, bottomLeft] в px, по той же логике, что и облачко. */
     private fun computeBubbleCorners(density: Float, group: GroupPosition, isSentByMe: Boolean): FloatArray {
-        val big = messageCornerRadiusDp * density
-        val mid = big / 2f
-        val small = minOf(BUBBLE_TAIL_CORNER_DP * density, mid)
-        return if (isSentByMe) {
-            floatArrayOf(
-                big,
-                if (group.isFirst) big else mid,
-                if (group.isLast) small else mid,
-                big
-            )
-        } else {
-            floatArrayOf(
-                if (group.isFirst) big else mid,
-                big,
-                big,
-                if (group.isLast) small else mid
-            )
-        }
+        return appearance.corners(messageCornerRadiusDp.toFloat(), density, group.isFirst, group.isLast, isSentByMe)
     }
 
     /**
@@ -649,17 +636,7 @@ class MessageAdapter(
     private fun applyBubbleShape(card: MaterialCardView, group: GroupPosition, isSentByMe: Boolean) {
         val density = card.resources.displayMetrics.density
         val c = computeBubbleCorners(density, group, isSentByMe)
-        // Однострочный пузырь ниже двух радиусов из настроек: без ограничения соседние углы
-        // перекрываются и форма рисуется с «шипом» сбоку.
-        fun clamped(px: Float) = com.google.android.material.shape.CornerSize { bounds ->
-            minOf(px, bounds.height() / 2f, bounds.width() / 2f)
-        }
-        card.shapeAppearanceModel = ShapeAppearanceModel.builder()
-            .setTopLeftCornerSize(clamped(c[0]))
-            .setTopRightCornerSize(clamped(c[1]))
-            .setBottomRightCornerSize(clamped(c[2]))
-            .setBottomLeftCornerSize(clamped(c[3]))
-            .build()
+        appearance.bindBubble(card, isSentByMe, c)
     }
 
     /** Сообщения внутри серии стоят плотнее, чем соседние серии. */
@@ -667,7 +644,7 @@ class MessageAdapter(
         val density = root.resources.displayMetrics.density
         val spacing = if (group.isLast) BUBBLE_GROUP_GAP_DP else BUBBLE_INNER_GAP_DP
         root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = (spacing * density).toInt()
+            bottomMargin = (spacing * density * if (appearance.compact) .5f else 1f).toInt()
         }
     }
 
@@ -931,6 +908,14 @@ class MessageAdapter(
             binding.senderNameTextView.text = senderName
             PrimaryBadgeView.bind(binding.senderPrimaryBadge, item.senderId)
 
+            if (!appearance.groupAvatars) {
+                binding.senderAvatarImageView.tag = null
+                binding.senderAvatarPlaceholder.tag = null
+                binding.senderAvatarImageView.visibility = View.GONE
+                binding.senderAvatarPlaceholder.visibility = View.GONE
+                return
+            }
+            appearance.avatar.bind(binding.senderAvatarImageView, binding.senderAvatarPlaceholder)
             if (!senderAvatarFileId.isNullOrBlank()) {
                 AvatarLoader.loadByFileId(
                     imageView = binding.senderAvatarImageView,
@@ -938,7 +923,8 @@ class MessageAdapter(
                     fileId = senderAvatarFileId,
                     displayName = senderName ?: "",
                     userId = item.senderId,
-                    size = 48
+                    size = 48,
+                    circleCrop = appearance.avatar == AvatarShape.CIRCLE
                 ) {
                     attachmentLoader.url(senderAvatarFileId)
                 }
@@ -1010,7 +996,7 @@ class MessageAdapter(
                 loadStickerImage(binding.stickerImageView, attachment)
                 bindStickerInteractions(binding.stickerContainer, attachment.fileId, bubbleClickListener)
 
-                binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp)
+                binding.stickerTimeTextView.text = contentRenderer.formatTime(item.timestamp, appearance.timePattern)
             } else {
                 // Обычное сообщение с облачком
                 binding.messageCard.visibility = View.VISIBLE
@@ -1041,7 +1027,7 @@ class MessageAdapter(
                     )
                 }
 
-                binding.timeTextView.text = contentRenderer.formatTime(item.timestamp)
+                binding.timeTextView.text = contentRenderer.formatTime(item.timestamp, appearance.timePattern)
                 binding.editedLabelTextView.visibility = if (item.isEdited) View.VISIBLE else View.GONE
 
                 val showMediaTimeOverlay = item.text.isBlank() && displayedAttachments.isPureMedia()
@@ -1162,6 +1148,9 @@ class MessageAdapter(
         quote.replyView.visibility = View.VISIBLE
         quote.forwardView.visibility = View.GONE
 
+        val color = appearance.replyColor(quote.replyView, if (data.isDeleted) 0 else data.senderId)
+        quote.replyStripe.setBackgroundColor(color)
+        quote.replyAuthorTextView.setTextColor(color)
         if (data.isDeleted) {
             // Сервер не отдаёт ни текст, ни автора удалённого оригинала — цитата не должна
             // оставаться способом прочитать удалённое сообщение.

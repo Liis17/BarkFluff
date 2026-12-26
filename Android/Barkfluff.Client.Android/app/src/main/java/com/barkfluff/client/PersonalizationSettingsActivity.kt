@@ -12,6 +12,11 @@ import android.graphics.Shader
 import android.util.Log
 import android.view.View
 import android.widget.GridLayout
+import android.widget.EditText
+import android.widget.CompoundButton
+import android.view.ViewGroup
+import androidx.core.view.updateLayoutParams
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -39,17 +44,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/**
- * Экран настроек персонализации (редизайн).
- *
- * Структура (сверху вниз):
- *  1. Блок превью — 260dp, 5 пузырей, фон + затемнение + блюр
- *  2. Блок настроек отображения:
- *       - Слайдер закругления (0..30 dp)
- *       - Тогл размытия + слайдер силы (1..25, скрыт если тогл выкл)
- *       - Слайдер затемнения (0..100 %)
- *  3. Блок фонов чата — сетка 3 колонки + кнопка добавить
- */
 @AndroidEntryPoint
 class PersonalizationSettingsActivity : AppCompatActivity() {
 
@@ -60,14 +54,8 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
     @javax.inject.Inject lateinit var fileMediaGateway: FileMediaGateway
     private lateinit var backgroundAdapter: ChatBackgroundAdapter
 
-    /** Список всех пузырей превью для пакетного обновления радиуса */
-    private val previewBubbles get() = listOf(
-        binding.previewMsg1,
-        binding.previewMsg2,
-        binding.previewMsg3,
-        binding.previewMsg4,
-        binding.previewMsg5
-    )
+    private val appearanceStore by lazy { AppearanceStore(this) }
+    private var style = ChatAppearance()
 
     /** Локальный список fileId фонов (синхронизируется с сервером) */
     private val backgroundFileIds = mutableListOf<String>()
@@ -130,6 +118,7 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
         setupToolbar()
         setupPoster()
+        setupAppearance()
         setupCornerRadiusSlider()
         setupBlurToggle()
         setupDimSlider()
@@ -411,13 +400,117 @@ class PersonalizationSettingsActivity : AppCompatActivity() {
 
     // ─── Блок 1: обновление превью ──────────────────────────────────────
 
-    /** Устанавливает радиус у всех 5 пузырей превью */
-    private fun updatePreviewCorners(dp: Float) {
-        val px = dp * resources.displayMetrics.density
-        previewBubbles.forEach { it.radius = px }
+    private fun setupAppearance() = with(binding) {
+        style = appearanceStore.style
+        updatePreviewStyle()
+        fun toggle(button: CompoundButton, checked: Boolean, change: (Boolean) -> ChatAppearance) {
+            button.setOnCheckedChangeListener(null)
+            button.isChecked = checked
+            button.setOnCheckedChangeListener { _, value -> saveStyle(change(value)) }
+        }
+        toggle(appearanceTails, style.tails) { style.copy(tails = it) }
+        toggle(appearanceReplies, style.coloredReplies) { style.copy(coloredReplies = it) }
+        toggle(appearanceGroup, style.groupAvatars) { style.copy(groupAvatars = it) }
+        toggle(appearanceCompact, style.compact) { style.copy(compact = it) }
+        toggle(appearanceSeconds, style.seconds) { style.copy(seconds = it) }
+        toggle(appearanceIcons, style.alternateIcons) { style.copy(alternateIcons = it) }
+        appearanceAvatar.setOnClickListener {
+            MaterialAlertDialogBuilder(this@PersonalizationSettingsActivity)
+                .setSingleChoiceItems(R.array.appearance_shapes, style.avatar.ordinal) { dialog, index ->
+                    saveStyle(style.copy(avatar = AvatarShape.entries[index]))
+                    dialog.dismiss()
+                }.show()
+        }
+        appearanceMenu.setOnClickListener {
+            val names = listOf(R.string.nav_chats, R.string.nav_calls, R.string.nav_profile)
+            val calls = globalParam.mainTabCallsVisible
+            val orders = if (calls) ChatAppearance.orders else listOf(style.menuOrder, style.menuOrder.reversed())
+            val labels = orders.map { order ->
+                style.copy(menuOrder = order).visibleTabs(calls).joinToString(" · ") { getString(names[it]) }
+            }
+            MaterialAlertDialogBuilder(this@PersonalizationSettingsActivity)
+                .setTitle(R.string.appearance_menu)
+                .setSingleChoiceItems(labels.toTypedArray(), orders.indexOf(style.menuOrder)) { dialog, index ->
+                    saveStyle(style.copy(menuOrder = orders[index]))
+                    dialog.dismiss()
+                }.show()
+        }
+        appearanceTransfer.setOnClickListener { transferAppearance() }
+        appearanceReset.setOnClickListener {
+            MaterialAlertDialogBuilder(this@PersonalizationSettingsActivity)
+                .setMessage(R.string.appearance_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.appearance_reset) { _, _ -> applyPreset(AppearancePreset()) }
+                .show()
+        }
     }
 
-    /** Фоны превью чата и превью стикера: оба показывают выбранный фон чатов. */
+    private fun saveStyle(value: ChatAppearance) {
+        style = value
+        appearanceStore.style = value
+        updatePreviewStyle()
+        updatePreviewCorners(binding.cornerRadiusSlider.value)
+    }
+
+    private fun transferAppearance() {
+        val preset = AppearancePreset(style, globalParam.chatMessageCornerRadius, globalParam.chatStickerSizeDp,
+            globalParam.folderTabStyle, globalParam.mainTabCallsVisible)
+        val input = EditText(this).apply {
+            setText(preset.encode())
+            setSelectAllOnFocus(true)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(128))
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.appearance_transfer)
+            .setMessage(R.string.appearance_hint)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.appearance_apply, null)
+            .show()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val imported = AppearancePreset.decode(input.text.toString().trim())
+            if (imported == null) input.error = getString(R.string.appearance_invalid)
+            else {
+                dialog.dismiss()
+                applyPreset(imported)
+            }
+        }
+    }
+
+    private fun applyPreset(preset: AppearancePreset) {
+        appearanceStore.style = preset.style
+        globalParam.chatMessageCornerRadius = preset.radius
+        globalParam.chatStickerSizeDp = preset.sticker
+        globalParam.folderTabStyle = preset.folders
+        globalParam.mainTabCallsVisible = preset.calls
+        setupAppearance()
+        binding.switchMainTabCalls.isChecked = preset.calls
+        binding.cornerRadiusSlider.value = preset.radius.toFloat()
+        binding.stickerSizeSlider.value = preset.sticker.toFloat()
+        renderFolderTabStyleOptions()
+        updatePreviewCorners(preset.radius.toFloat())
+    }
+
+    private fun updatePreviewStyle() = with(binding) {
+        val density = resources.displayMetrics.density
+        val shape = resources.getStringArray(R.array.appearance_shapes)[style.avatar.ordinal]
+        appearanceAvatar.text = getString(R.string.appearance_avatar, shape)
+        previewAvatar.setTag(R.id.appearance_avatar_shape, style.avatar)
+        AvatarLoader.showPlaceholder(previewAvatar, getString(R.string.appearance_name), 1L)
+        previewAvatar.visibility = if (style.groupAvatars) View.VISIBLE else View.GONE
+        previewReply.setTextColor(style.replyColor(previewReply, 1L))
+        previewTime.text = if (style.seconds) "18:42:07" else "18:42"
+        previewMsg1.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = ((if (style.compact) 4 else 8) * density).toInt()
+        }
+    }
+
+    private fun updatePreviewCorners(dp: Float) = with(binding) {
+        val density = resources.displayMetrics.density
+        style.bindBubble(previewMsg1, false, style.corners(dp, density, true, true, false))
+        style.bindBubble(previewMsg2, true, style.corners(dp, density, true, true, true))
+    }
+
     private val previewBackgroundImages get() =
         listOf(binding.previewBackgroundImage, binding.stickerPreviewBackgroundImage)
 

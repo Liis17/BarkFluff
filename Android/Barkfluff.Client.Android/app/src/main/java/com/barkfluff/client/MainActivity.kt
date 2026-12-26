@@ -589,9 +589,27 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         binding.createChatFab.visibility = if (currentTabIndex == TAB_CHATS) android.view.View.VISIBLE else android.view.View.GONE
     }
 
+    private var navigationStyle = ChatAppearance()
+
     private fun applyBottomNavigationVisibility() {
+        navigationStyle = AppearanceStore(this).style
         val visibleTabs = visibleTabIndices()
         if (isPhoneFloatingNavigation()) {
+            val container = findViewById<LinearLayout>(R.id.floatingNavTabs)
+            val tabs = listOf(R.id.chatNavTab, R.id.callsNavTab, R.id.profileNavTab).map { findViewById<View>(it) }
+            navigationStyle.visibleTabs(true).forEachIndexed { position, index ->
+                val tab = tabs[index]
+                val params = tab.layoutParams as LinearLayout.LayoutParams
+                val margin = if (index == visibleTabs.first()) 0 else dpToPx(8)
+                if (params.marginStart != margin) {
+                    params.marginStart = margin
+                    tab.layoutParams = params
+                }
+                if (container.indexOfChild(tab) != position) {
+                    container.removeView(tab)
+                    container.addView(tab, position)
+                }
+            }
             findViewById<View>(R.id.callsNavTab).visibility =
                 if (visibleTabs.contains(TAB_CALLS)) View.VISIBLE else View.GONE
             if (!visibleTabs.contains(currentTabIndex)) {
@@ -601,6 +619,18 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             return
         }
 
+        val menu = binding.bottomNavigation.menu
+        val order = navigationStyle.visibleTabs(true)
+        if (order.indices.any { menu.getItem(it).itemId != tabIndexToMenuId(order[it]) }) {
+            val labels = listOf(R.string.nav_chats, R.string.nav_calls, R.string.nav_profile)
+            menu.clear()
+            order.forEachIndexed { position, index ->
+                menu.add(0, tabIndexToMenuId(index), position, labels[index])
+            }
+        }
+        menu.findItem(R.id.navigation_chats).setIcon(chatTabIcon())
+        menu.findItem(R.id.navigation_calls).setIcon(R.drawable.icon_calls)
+        menu.findItem(R.id.navigation_profile).setIcon(if (navigationStyle.alternateIcons) R.drawable.icon_personal else R.drawable.icon_info)
         binding.bottomNavigation.menu.findItem(R.id.navigation_chats).isVisible = visibleTabs.contains(TAB_CHATS)
         binding.bottomNavigation.menu.findItem(R.id.navigation_calls).isVisible = visibleTabs.contains(TAB_CALLS)
         binding.bottomNavigation.menu.findItem(R.id.navigation_profile).isVisible = visibleTabs.contains(TAB_PROFILE)
@@ -610,14 +640,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
-    private fun visibleTabIndices(): List<Int> {
-        val globalParam = GlobalParam(this)
-        val tabs = mutableListOf<Int>()
-        tabs.add(TAB_CHATS)
-        if (globalParam.mainTabCallsVisible) tabs.add(TAB_CALLS)
-        tabs.add(TAB_PROFILE)
-        return tabs
-    }
+    private fun chatTabIcon() = if (navigationStyle.alternateIcons) R.drawable.icon_all_chats else R.drawable.icon_messages
+
+    private fun visibleTabIndices(): List<Int> = navigationStyle.visibleTabs(GlobalParam(this).mainTabCallsVisible)
 
     private fun switchTab(newTabIndex: Int) {
         if (!visibleTabIndices().contains(newTabIndex)) return
@@ -741,7 +766,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             button = findViewById(R.id.chatNavButton),
             tabIndex = TAB_CHATS,
             label = getString(R.string.nav_chats),
-            iconRes = R.drawable.icon_messages,
+            iconRes = chatTabIcon(),
             selected = currentTabIndex == TAB_CHATS
         )
         renderFloatingTab(
@@ -755,7 +780,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             button = findViewById(R.id.profileNavButton),
             tabIndex = TAB_PROFILE,
             label = getString(R.string.nav_profile),
-            iconRes = R.drawable.icon_personal,
+            iconRes = if (navigationStyle.alternateIcons) R.drawable.icon_info else R.drawable.icon_personal,
             selected = currentTabIndex == TAB_PROFILE
         )
 

@@ -1,0 +1,30 @@
+<resources>
+    <string name="appearance_avatar">头像形状 · %1$s</string>
+    <string name="appearance_tails">消息气泡尾巴</string>
+    <string name="appearance_replies">彩色回复</string>
+    <string name="appearance_group">群聊头像</string>
+    <string name="appearance_compact">紧凑的聊天和消息</string>
+    <string name="appearance_seconds">消息时间显示秒数</string>
+    <string name="appearance_menu">标签顺序</string>
+    <string name="appearance_icons">替换聊天和个人资料图标</string>
+    <string name="appearance_colors">聊天颜色</string>
+    <string name="appearance_transfer">迁移外观</string>
+    <string name="appearance_hint">复制此代码或粘贴其他代码。代码包含消息外观、贴纸大小、文件夹样式和主菜单。背景和各聊天的颜色保持不变。</string>
+    <string name="appearance_invalid">请检查外观代码</string>
+    <string name="appearance_reset">重置外观</string>
+    <string name="appearance_confirm">恢复默认消息外观、贴纸大小、文件夹样式和主菜单？背景和各聊天的颜色保持不变。</string>
+    <string name="appearance_apply">应用</string>
+    <string name="appearance_name">安娜</string>
+    <string name="appearance_reply">安娜 · 你好，最近怎么样？</string>
+    <string-array name="appearance_shapes">
+        <item>圆形</item>
+        <item>圆角方形</item>
+        <item>方形</item>
+    </string-array>
+    <string-array name="appearance_palettes">
+        <item>默认</item>
+        <item>海洋</item>
+        <item>森林</item>
+        <item>莓果</item>
+    </string-array>
+</resources>

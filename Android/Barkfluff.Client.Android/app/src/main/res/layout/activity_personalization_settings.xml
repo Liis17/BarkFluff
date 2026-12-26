@@ -165,7 +165,8 @@
                 <FrameLayout
                     android:id="@+id/chatPreviewLayout"
                     android:layout_width="match_parent"
-                    android:layout_height="260dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="210dp"
                     android:clipChildren="true"
                     android:clipToPadding="true">
 
@@ -185,16 +186,36 @@
                         android:layout_height="match_parent"
                         android:background="#00000000" />
 
-                    <!-- 5 пузырей, прибитых к низу -->
+                    <!-- Диалог для предпросмотра -->
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
                         android:orientation="vertical"
                         android:paddingHorizontal="14dp"
                         android:paddingVertical="14dp"
                         android:gravity="bottom">
 
-                        <!-- Входящее 1 -->
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:id="@+id/previewAvatar"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginEnd="8dp"
+                                android:gravity="center" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/appearance_name"
+                                android:textColor="?attr/colorPrimary" />
+                        </LinearLayout>
+
                         <com.google.android.material.card.MaterialCardView
                             android:id="@+id/previewMsg1"
                             android:layout_width="wrap_content"
@@ -225,74 +246,35 @@
                             app:cardCornerRadius="@dimen/shape_corner_large_increased"
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp">
-                            <TextView
+                            <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="8dp"
-                                android:text="@string/personalization_chat_preview_2"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnPrimaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
+                                android:orientation="vertical"
+                                android:paddingHorizontal="16dp"
+                                android:paddingVertical="8dp">
 
-                        <!-- Входящее 2 -->
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/previewMsg3"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="5dp"
-                            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="@dimen/shape_corner_large_increased"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="8dp"
-                                android:text="@string/personalization_chat_preview_3"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurface" />
-                        </com.google.android.material.card.MaterialCardView>
+                                <TextView
+                                    android:id="@+id/previewReply"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/appearance_reply"
+                                    android:textAppearance="?attr/textAppearanceLabelMedium" />
 
-                        <!-- Исходящее 2 -->
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/previewMsg4"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="end"
-                            android:layout_marginBottom="5dp"
-                            app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                            app:cardCornerRadius="@dimen/shape_corner_large_increased"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="8dp"
-                                android:text="@string/personalization_chat_preview_4"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnPrimaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/personalization_chat_preview_2"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:textColor="?attr/colorOnPrimaryContainer" />
 
-                        <!-- Входящее 3 -->
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/previewMsg5"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="@dimen/shape_corner_large_increased"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="8dp"
-                                android:text="@string/personalization_chat_preview_5"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurface" />
+                                <TextView
+                                    android:id="@+id/previewTime"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_gravity="end"
+                                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                                    android:textColor="?attr/colorOnPrimaryContainer" />
+                            </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
                     </LinearLayout>
@@ -361,6 +343,71 @@
                     android:value="20" />
 
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/appearanceAvatar"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start|center_vertical"
+                android:text="@string/appearance_avatar"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceTails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_tails"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceReplies"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_replies"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_group"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceCompact"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_compact"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceSeconds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_seconds"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
 
             <android.widget.Space
                 android:layout_width="match_parent"
@@ -727,6 +774,27 @@
 
             </LinearLayout>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/appearanceMenu"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start|center_vertical"
+                android:text="@string/appearance_menu"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/appearanceIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/appearance_icons"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                app:thumbTint="@color/settings_switch_thumb"
+                app:trackTint="@color/settings_switch_track" />
+
+
             <android.widget.Space
                 android:layout_width="match_parent"
                 android:layout_height="20dp" />
@@ -1069,6 +1137,24 @@
                     app:cornerRadius="@dimen/shape_corner_full" />
 
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/appearanceTransfer"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start|center_vertical"
+                android:text="@string/appearance_transfer"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/appearanceReset"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="start|center_vertical"
+                android:text="@string/appearance_reset"
+                android:textAllCaps="false" />
 
         </LinearLayout>
 

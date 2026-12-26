@@ -27,6 +27,10 @@ import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.chat.isLocalSender
 import com.barkfluff.client.chatlist.canPreviewChat
 import com.barkfluff.client.utils.AvatarLoader
+import com.barkfluff.client.ChatAppearance
+import com.barkfluff.client.AvatarShape
+import com.barkfluff.client.bind
+import com.barkfluff.client.AppearanceStore
 import com.barkfluff.client.utils.MarkdownRenderer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -59,6 +63,13 @@ class ChatAdapter(
 ) : ListAdapter<ChatAdapter.ChatDisplayItem, RecyclerView.ViewHolder>(ChatDiffCallback()) {
 
     var currentUserId: Long = 0
+    private var appearance: ChatAppearance? = null
+
+    fun refreshAppearance(style: ChatAppearance) {
+        if (appearance == style) return
+        appearance = style
+        notifyItemRangeChanged(0, itemCount)
+    }
 
     /** Элемент списка по позиции для жестов и меню (без спейсера). */
     fun displayItemAt(position: Int): ChatDisplayItem = getItem(position)
@@ -183,6 +194,10 @@ class ChatAdapter(
         }
 
         fun bind(item: ChatDisplayItem) {
+            val style = appearance ?: AppearanceStore(binding.root.context).style.also { appearance = it }
+            style.avatar.bind(binding.chatAvatar, binding.chatAvatarPlaceholder)
+            val padding = ((if (style.compact) 5 else 12) * binding.root.resources.displayMetrics.density + .5f).toInt()
+            binding.chatRow.run { setPaddingRelative(paddingStart, padding, paddingEnd, padding) }
             val secret = item.secret
             bindPreviewAction(item.chatData.takeIf { secret == null })
             if (secret != null) {
@@ -218,7 +233,8 @@ class ChatAdapter(
                 displayName = item.displayTitle,
                 userId = item.otherUserId.takeIf { it != 0L }
                     ?: chat.id.hashCode().toLong(),
-                size = 128
+                size = 128,
+                circleCrop = style.avatar == AvatarShape.CIRCLE
             ) {
                 // Callback для получения URL по fileId
                 getFileUrl(item.displayAvatarFileId ?: "")
@@ -461,7 +477,7 @@ class ChatAdapter(
                 // Сегодня — показываем время
                 now.get(Calendar.YEAR) == messageDate.get(Calendar.YEAR) &&
                     now.get(Calendar.DAY_OF_YEAR) == messageDate.get(Calendar.DAY_OF_YEAR) -> {
-                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+                    SimpleDateFormat(appearance?.timePattern ?: "HH:mm", Locale.getDefault()).format(date)
                 }
                 // Вчера
                 now.get(Calendar.YEAR) == messageDate.get(Calendar.YEAR) &&

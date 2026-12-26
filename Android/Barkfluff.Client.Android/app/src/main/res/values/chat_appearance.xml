@@ -1,0 +1,31 @@
+<resources>
+    <item name="appearance_avatar_shape" type="id" />
+    <string name="appearance_avatar">Форма аватаров · %1$s</string>
+    <string name="appearance_tails">Хвостики сообщений</string>
+    <string name="appearance_replies">Цветные ответы</string>
+    <string name="appearance_group">Аватары в группах</string>
+    <string name="appearance_compact">Компактные чаты и сообщения</string>
+    <string name="appearance_seconds">Секунды во времени сообщений</string>
+    <string name="appearance_menu">Порядок вкладок</string>
+    <string name="appearance_icons">Другие значки чатов и профиля</string>
+    <string name="appearance_colors">Цвета чата</string>
+    <string name="appearance_transfer">Перенести оформление</string>
+    <string name="appearance_hint">Скопируйте этот код или вставьте другой. В него входят вид сообщений, размер стикеров, стиль папок и главное меню. Фоны и цвета отдельных чатов сохраняются отдельно.</string>
+    <string name="appearance_invalid">Проверьте код оформления</string>
+    <string name="appearance_reset">Сбросить оформление</string>
+    <string name="appearance_confirm">Восстановить вид сообщений, размер стикеров, стиль папок и главное меню? Фоны и цвета отдельных чатов сохранятся.</string>
+    <string name="appearance_apply">Применить</string>
+    <string name="appearance_name">Анна</string>
+    <string name="appearance_reply">Анна · Привет! Как дела?</string>
+    <string-array name="appearance_shapes">
+        <item>Круг</item>
+        <item>Скруглённый квадрат</item>
+        <item>Квадрат</item>
+    </string-array>
+    <string-array name="appearance_palettes">
+        <item>По умолчанию</item>
+        <item>Океан</item>
+        <item>Лес</item>
+        <item>Ягоды</item>
+    </string-array>
+</resources>
