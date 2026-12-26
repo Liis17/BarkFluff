@@ -248,6 +248,9 @@ android {
         compose = true
     }
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             // libsignal-client desktop JAR кладёт desktop-нативки в корень JAR; выпиливаем их из APK.
             excludes += setOf(
@@ -261,6 +264,9 @@ android {
             )
         }
         jniLibs {
+            // Уменьшаем APK для прямого скачивания. Android распакует .so при установке.
+            useLegacyPackaging = true
+
             // libsignal-android.aar кладёт в jni/<abi>/ libsignal_jni_testing.so (~75 МБ/ABI) — не нужен в production.
             excludes += "**/libsignal_jni_testing.so"
         }

@@ -27,6 +27,7 @@
         var renderedWidth = grid.offsetWidth || (grid.getBoundingClientRect ? grid.getBoundingClientRect().width : 0);
         if (renderedWidth > 0) width = Math.min(width, renderedWidth);
         var height = Math.max(120, Math.min(width / ratio, width + 100));
+        width = Math.min(width, height * ratio);
         grid.style.width = width + 'px';
         grid.style.height = height + 'px';
         grid.style.aspectRatio = width + ' / ' + height;
@@ -240,9 +241,6 @@
             return {
                 kind: widePair ? 'two-stack' : 'two-side',
                 ratios: ratios,
-                columns: widePair ? 1 : 2,
-                rowCount: widePair ? 2 : 1,
-                height: widePair ? 300 : 200,
                 positions: [{ column: 1, row: 1 }, { column: widePair ? 1 : 2, row: widePair ? 2 : 1 }]
             };
         }
@@ -251,9 +249,6 @@
             return {
                 kind: portraitFirst ? 'three-left' : 'three-top',
                 ratios: ratios,
-                columns: 2,
-                rowCount: 2,
-                height: 280,
                 positions: portraitFirst
                     ? [{ column: 1, row: 1, rowSpan: 2 }, { column: 2, row: 1 }, { column: 2, row: 2 }]
                     : [{ column: 1, row: 1, columnSpan: 2 }, { column: 1, row: 2 }, { column: 2, row: 2 }]
@@ -263,9 +258,6 @@
         return {
             kind: wideFirst ? 'four-top' : 'four-left',
             ratios: ratios,
-            columns: wideFirst ? 3 : 2,
-            rowCount: wideFirst ? 2 : 3,
-            height: wideFirst ? 300 : 330,
             positions: wideFirst
                 ? [{ column: 1, row: 1, columnSpan: 3 }, { column: 1, row: 2 }, { column: 2, row: 2 }, { column: 3, row: 2 }]
                 : [{ column: 1, row: 1, rowSpan: 3 }, { column: 2, row: 1 }, { column: 2, row: 2 }, { column: 2, row: 3 }]
@@ -338,45 +330,116 @@
         return item;
     }
 
-    function renderMediaGrid(media, container, onMediaClick) {
-        var layout = getMediaLayout(media);
-        var grid = document.createElement('div');
-        grid.className = 'attach-media-grid layout-' + layout.kind;
-        if (layout.kind === 'single') {
-            var attachment = media[0];
-            var ratio = layout.ratios[0];
-            grid.dataset.mediaRatio = ratio;
-            grid.dataset.mediaNaturalWidth = Number(attachment.imageWidth) || 0;
-            bindSingleMediaResize();
-            updateSingleMediaGridSize(grid);
-            grid.appendChild(renderMediaTile(attachment, 0, onMediaClick));
-        } else if (layout.kind === 'rows') {
-            layout.rows.forEach(function (indices) {
-                var row = document.createElement('div');
-                var sum = indices.reduce(function (total, index) { return total + layout.ratios[index]; }, 0);
-                row.className = 'attach-media-row';
-                row.style.gridTemplateColumns = 'repeat(' + indices.length + ', minmax(0, 1fr))';
-                row.style.aspectRatio = sum + ' / 1';
-                indices.forEach(function (index) {
-                    row.appendChild(renderMediaTile(media[index], index, onMediaClick));
-                });
-                grid.appendChild(row);
-            });
+    function mediaTracks(weights) {
+        // A total below 1fr leaves part of the grid unused.
+        var unit = Math.min.apply(null, weights);
+        return weights.map(function (weight) { return 'minmax(0, ' + (weight / unit) + 'fr)'; }).join(' ');
+    }
+
+    function sumRatios(ratios) {
+        return ratios.reduce(function (sum, ratio) { return sum + ratio; }, 0);
+    }
+
+    function sizeMediaGroup(grid, layout) {
+        var ratios = layout.ratios.map(function (ratio) { return Math.max(0.5, Math.min(2, ratio)); });
+        var rest = ratios.slice(1);
+        var columns, rows, aspect;
+        if (layout.kind === 'two-side') {
+            columns = ratios;
+            rows = [1];
+            aspect = sumRatios(columns);
+        } else if (layout.kind === 'two-stack') {
+            columns = [1];
+            rows = ratios.map(function (ratio) { return 1 / ratio; });
+            aspect = 1 / sumRatios(rows);
+        } else if (layout.kind === 'three-top' || layout.kind === 'four-top') {
+            columns = rest;
+            rows = [1 / ratios[0], 1 / sumRatios(rest)];
+            aspect = 1 / sumRatios(rows);
         } else {
-            grid.style.gridTemplateColumns = 'repeat(' + layout.columns + ', minmax(0, 1fr))';
-            grid.style.gridTemplateRows = 'repeat(' + layout.rowCount + ', minmax(0, 1fr))';
-            grid.style.height = layout.height + 'px';
+            // При одинаковой ширине правых плиток их высоты обратно пропорциональны формату.
+            rows = rest.map(function (ratio) { return 1 / ratio; });
+            columns = [ratios[0], 1 / sumRatios(rows)];
+            aspect = sumRatios(columns);
+        }
+        grid.style.gridTemplateColumns = mediaTracks(columns);
+        grid.style.gridTemplateRows = mediaTracks(rows);
+        grid.style.aspectRatio = Math.max(0.75, Math.min(3, aspect)) + ' / 1';
+    }
+
+    function renderMediaGrid(media, container, onMediaClick) {
+        var grid = document.createElement('div');
+        var sizes = media.slice();
+        var tiles = media.map(function (attachment, index) {
+            return renderMediaTile(attachment, index, onMediaClick);
+        });
+
+        function arrange() {
+            var layout = getMediaLayout(sizes);
+            grid.className = 'attach-media-grid layout-' + layout.kind;
+            if (layout.kind === 'single') {
+                grid.dataset.mediaRatio = layout.ratios[0];
+                grid.dataset.mediaNaturalWidth = Number(sizes[0].imageWidth) || 0;
+                updateSingleMediaGridSize(grid);
+                return;
+            }
+            if (layout.kind === 'rows') {
+                grid.style.gridTemplateColumns = grid.style.gridTemplateRows = grid.style.aspectRatio = '';
+                grid.replaceChildren();
+                layout.rows.forEach(function (indices) {
+                    var row = document.createElement('div');
+                    var ratios = indices.map(function (index) { return Math.max(0.5, Math.min(3, layout.ratios[index])); });
+                    row.className = 'attach-media-row';
+                    row.style.gridTemplateColumns = mediaTracks(ratios);
+                    row.style.aspectRatio = sumRatios(ratios) + ' / 1';
+                    indices.forEach(function (index) {
+                        tiles[index].style.gridColumn = tiles[index].style.gridRow = '';
+                        row.appendChild(tiles[index]);
+                    });
+                    grid.appendChild(row);
+                });
+                return;
+            }
+            if (grid.children[0] !== tiles[0]) grid.replaceChildren.apply(grid, tiles);
+            sizeMediaGroup(grid, layout);
             layout.positions.forEach(function (position, index) {
-                var item = renderMediaTile(media[index], index, onMediaClick);
+                var item = tiles[index];
                 item.style.gridColumn = position.column + (position.columnSpan ? ' / span ' + position.columnSpan : '');
                 item.style.gridRow = position.row + (position.rowSpan ? ' / span ' + position.rowSpan : '');
-                grid.appendChild(item);
             });
         }
-        container.appendChild(grid);
-        if (layout.kind === 'single' && window.requestAnimationFrame) {
-            window.requestAnimationFrame(function () { updateSingleMediaGridSize(grid); });
+
+        if (media.length === 1) {
+            bindSingleMediaResize();
+            grid.appendChild(tiles[0]);
         }
+        container.appendChild(grid);
+        arrange();
+        var scheduled = false;
+        function scheduleLayout() {
+            if (scheduled) return;
+            scheduled = true;
+            window.requestAnimationFrame(function () {
+                scheduled = false;
+                arrange();
+            });
+        }
+        if (media.length === 1) scheduleLayout();
+        media.forEach(function (attachment, index) {
+            if (attachment.imageWidth > 0 && attachment.imageHeight > 0) return;
+            var element = tiles[index].children[0];
+            var event = attachment.type === 'VIDEO' ? 'loadedmetadata' : 'load';
+            function readSize() {
+                var width = element.naturalWidth || element.videoWidth;
+                var height = element.naturalHeight || element.videoHeight;
+                if (!(width > 0 && height > 0)) return;
+                element.removeEventListener(event, readSize);
+                sizes[index] = { type: attachment.type, imageWidth: width, imageHeight: height };
+                scheduleLayout();
+            }
+            element.addEventListener(event, readSize);
+            readSize();
+        });
     }
 
     // Картинка, которая ещё грузится, прячется и плавно появляется над фоном контейнера. Готовая картинка

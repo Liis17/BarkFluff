@@ -151,7 +151,7 @@ async function main() {
         const bubble = new FakeElement('div');
         messages.renderAttachments([media('IMAGE', 1.2, 'image-1'), media('VIDEO', 1.21, 'video-2')], bubble, () => {});
         const grid = bubble.children[0].children[0];
-        assert.equal(grid.style.gridTemplateRows, 'repeat(1, minmax(0, 1fr))');
+        assert.equal(grid.style.gridTemplateRows, 'minmax(0, 1fr)');
         assert.deepEqual(
             grid.children.map((item) => [item.style.gridColumn, item.style.gridRow]),
             [
@@ -280,6 +280,57 @@ async function main() {
         assert.deepEqual(clicks, [['video', 'https://files.test/video-2', 'video-2']]);
     });
 
+    await test('missing dimensions are replaced by the loaded photo or video proportions', async function () {
+        for (const type of ['IMAGE', 'VIDEO']) {
+            const bubble = new FakeElement('div');
+            messages.renderAttachments([{ type, fileId: 'old' }], bubble, () => {});
+            const grid = bubble.children[0].children[0];
+            const tile = grid.children[0];
+            const element = tile.children[0];
+            if (type === 'IMAGE') {
+                Object.assign(element, { naturalWidth: 750, naturalHeight: 1000 });
+                element.listeners.load();
+            } else {
+                Object.assign(element, { videoWidth: 900, videoHeight: 1600 });
+                element.listeners.loadedmetadata();
+            }
+            assert.equal(grid.children[0], tile);
+            assert.equal(
+                parseFloat(grid.style.width) / parseFloat(grid.style.height),
+                type === 'IMAGE' ? 0.75 : 0.5625
+            );
+        }
+    });
+
+    await test('three landscape photos give the top photo twice the height of the bottom row', async function () {
+        const bubble = new FakeElement('div');
+        messages.renderAttachments(
+            [1, 2, 3].map((id) => media('IMAGE', 1.6, id)),
+            bubble,
+            () => {}
+        );
+        const grid = bubble.children[0].children[0];
+        const weights = Array.from(grid.style.gridTemplateRows.matchAll(/([\d.]+)fr/g), (m) => Number(m[1]));
+        assert.equal(weights[0] / weights[1], 2);
+        assert.ok(weights[0] + weights[1] >= 1, 'the tracks must fill the whole grid');
+        assert.ok(Math.abs(parseFloat(grid.style.aspectRatio) - 1.6 / 1.5) < 0.001);
+    });
+
+    await test('a late portrait preview changes the layout without replacing any tiles', async function () {
+        const bubble = new FakeElement('div');
+        const first = { type: 'IMAGE', fileId: 'old' };
+        messages.renderAttachments([first, media('IMAGE', 1.5), media('VIDEO', 1.5)], bubble, () => {});
+        const grid = bubble.children[0].children[0];
+        const tiles = grid.children.slice();
+        const photo = tiles[0].children[0];
+        assert.equal(tiles[0].style.gridColumn, '1 / span 2');
+        Object.assign(photo, { naturalWidth: 450, naturalHeight: 800 });
+        photo.listeners.load();
+        assert.equal(tiles[0].style.gridRow, '1 / span 2');
+        tiles.forEach((tile, i) => assert.equal(grid.children[i], tile));
+        assert.equal(first.imageWidth, undefined);
+    });
+
     await test('single portrait media is capped by the mobile width and uses the single-item box', async function () {
         const mobile = createHarness(390);
         const bubble = new FakeElement('div');
@@ -289,13 +340,13 @@ async function main() {
         const portraitWidthLimit = (390 - 64) * 0.7;
         const width = parseFloat(grid.style.width);
         const height = parseFloat(grid.style.height);
-        assert.ok(Math.abs(width - portraitWidthLimit) < 0.01);
-        assert.equal(height, width + 100);
+        assert.ok(width <= portraitWidthLimit);
+        assert.ok(Math.abs(width / height - 0.3) < 0.001);
         assert.ok(height >= 120);
-        assert.ok(height <= width + 100);
+        assert.ok(height <= portraitWidthLimit + 100);
         mobile.__testSetWidth(800);
         mobile.__testResize();
-        assert.equal(parseFloat(grid.style.width), 280);
+        assert.equal(parseFloat(grid.style.width), 114);
         assert.equal(parseFloat(grid.style.height), 380);
     });
 
