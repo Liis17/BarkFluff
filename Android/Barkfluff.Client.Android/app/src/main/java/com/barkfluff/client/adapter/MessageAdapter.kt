@@ -249,12 +249,11 @@ class MessageAdapter(
         oldAnimator?.cancel()
         if (!selected && existing == null) return
 
-        val drawable = existing ?: ColorDrawable().also {
+        val drawable = existing ?: ColorDrawable(MaterialColors.getColor(root, androidx.appcompat.R.attr.colorPrimary)).also {
             it.alpha = 0
             root.setTag(R.id.tag_message_selection_background, it)
             root.foreground = it
         }
-        drawable.color = MaterialColors.getColor(root, androidx.appcompat.R.attr.colorPrimary)
         if (root.foreground !== drawable) root.foreground = drawable
         val targetAlpha = if (selected) SELECTION_BACKGROUND_ALPHA else 0
         if (!ValueAnimator.areAnimatorsEnabled()) {

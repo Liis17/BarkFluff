@@ -1409,7 +1409,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             )
             val inputRowBandPx = maxOf(inputRowBandBasePx, inputContentHeight)
             val recycler = binding.messagesRecyclerView
-            val newBottom = recyclerBasePaddingBottom + inputRowBandPx + lastBottomInset
+            val previewHeight = if (binding.inputBar.visibility == View.GONE) 0 else
+                (binding.inputRowBarrier.top - binding.composerTop.top).coerceAtLeast(0)
+            val newBottom = recyclerBasePaddingBottom + inputRowBandPx + previewHeight + lastBottomInset
             val delta = newBottom - recycler.paddingBottom
             if (delta == 0) return
             // Смена нижнего отступа (клавиатура, многострочный ввод) сама не удерживает сообщения
@@ -1469,7 +1471,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             insets
         }
 
-        binding.inputBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        // Обе границы превью известны после раскладки всех дочерних элементов чата.
+        binding.chatRootLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateRecyclerBottomPadding()
         }
 
@@ -3078,6 +3081,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun showStickerPanelView() {
         binding.stickerPanelContainer.visibility = View.VISIBLE
         stickerPanelTabs.applyLayout(globalParam.stickerTabsLayout)
+        binding.stickerSearchBar.setExpanded(true, false)
         binding.stickerSearchInput.setText("")
         stickerTabScrollTarget = null
         ViewCompat.requestApplyInsets(binding.chatRootLayout)

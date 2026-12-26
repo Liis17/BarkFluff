@@ -117,6 +117,7 @@
             android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_chat_header_group"
+            android:clipToOutline="true"
             android:foreground="?attr/selectableItemBackground"
             android:clickable="true"
             android:focusable="true"
@@ -450,10 +451,15 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Кнопка прокрутки вниз — закреплена над панелью reply, которая в свою очередь
-         якорится к attachmentPreviewBar → inputRowBarrier. Это создаёт цепочку gone-fallback:
-         когда обе панели скрыты, кнопка оказывается над input; когда панели появляются,
-         кнопка автоматически поднимается. -->
+    <!-- Кнопки навигации всегда выше видимых панелей ввода. -->
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/composerTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="top"
+        app:barrierAllowsGoneWidgets="false"
+        app:constraint_referenced_ids="editPreviewBar,replyPreviewBar,attachmentPreviewBar,inputBar,sendButton" />
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/returnToQuote"
         style="@style/Widget.Material3.Button.TonalButton"
@@ -465,7 +471,7 @@
         android:visibility="gone"
         app:icon="@drawable/icon_back"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar" />
+        app:layout_constraintBottom_toTopOf="@id/composerTop" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/scrollToBottomButton"
@@ -478,7 +484,7 @@
         android:elevation="6dp"
         app:fabCustomSize="48dp"
         app:srcCompat="@drawable/icon_arrow_down"
-        app:layout_constraintBottom_toTopOf="@id/attachmentPreviewBar"
+        app:layout_constraintBottom_toTopOf="@id/composerTop"
         app:layout_constraintEnd_toEndOf="parent" />
 
     <TextView
@@ -522,7 +528,7 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp">
+            android:paddingVertical="2dp">
 
             <ImageView
                 android:layout_width="20dp"
@@ -605,7 +611,7 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp">
+            android:paddingVertical="2dp">
 
             <View
                 android:layout_width="3dp"
@@ -947,43 +953,53 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <LinearLayout
+            <androidx.coordinatorlayout.widget.CoordinatorLayout
                 android:id="@+id/stickerPanelMain"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:layout_weight="1">
 
-                <EditText
-                    android:id="@+id/stickerSearchInput"
+                <com.google.android.material.appbar.AppBarLayout
+                    android:id="@+id/stickerSearchBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="12dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_sticker_search"
-                    android:hint="@string/sticker_search_hint"
-                    android:imeOptions="actionSearch"
-                    android:drawableStart="@drawable/icon_search"
-                    android:drawablePadding="8dp"
-                    android:drawableTint="?attr/colorOnSurfaceVariant"
-                    android:importantForAutofill="no"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="8dp"
-                    android:singleLine="true"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    android:background="@android:color/transparent"
+                    android:stateListAnimator="@null"
+                    app:elevation="0dp">
+
+                    <EditText
+                        android:id="@+id/stickerSearchInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="12dp"
+                        android:layout_marginVertical="8dp"
+                        android:background="@drawable/bg_sticker_search"
+                        android:hint="@string/sticker_search_hint"
+                        android:imeOptions="actionSearch"
+                        android:drawableStart="@drawable/icon_search"
+                        android:drawablePadding="8dp"
+                        android:drawableTint="?attr/colorOnSurfaceVariant"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp"
+                        android:singleLine="true"
+                        app:layout_scrollFlags="scroll"
+                        android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                </com.google.android.material.appbar.AppBarLayout>
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/stickerPanelRecyclerView"
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:layout_height="match_parent"
                     android:clipToPadding="false"
                     android:paddingHorizontal="4dp"
-                    android:paddingBottom="4dp" />
+                    android:paddingBottom="4dp"
+                    app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
-            </LinearLayout>
+            </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/stickerTabsRecyclerView"
