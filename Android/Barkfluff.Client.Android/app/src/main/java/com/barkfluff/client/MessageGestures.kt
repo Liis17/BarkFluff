@@ -22,9 +22,7 @@ internal enum class MessageGesture(val label: Int) {
 }
 
 internal fun ComposerState.allowsGestureEdit(): Boolean =
-    text.isEmpty() && pendingReply == null && pendingEdit == null &&
-        attachmentPaths.isEmpty() && voiceSourcePath == null && !isVoiceStaging &&
-        !isRestoring && !isRestoringAttachments && !isSending
+    pendingReply == null && allowsQuickMedia()
 
 internal data class MessageGestures(
     val swipe: List<MessageGesture> = MessageGesture.entries,

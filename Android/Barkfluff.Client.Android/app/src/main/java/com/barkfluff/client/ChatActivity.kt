@@ -2912,13 +2912,15 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         else viewModel.dispatch(ChatIntent.Send(binding.messageEditText.text?.toString().orEmpty()))
     }
 
-    private fun canSendQuickMedia(): Boolean {
-        val state = viewModel.state.value
-        return regularChatInitialized && !replacingChat && currentUserId == globalParam.userId && canQuote() &&
-            !isChatSearchOpen && !state.selection.isActive && state.composer.allowsQuickMedia() &&
+    private fun canUseComposerGesture(): Boolean =
+        isRegularChat && regularChatInitialized && !replacingChat && !isFinishing &&
+            currentUserId == globalParam.userId && canQuote() && binding.messageEditText.isEnabled &&
             binding.messageEditText.text.isNullOrEmpty() && !pendingAttachmentsAwaitingOutbox &&
             !hasPendingAttachments() && pendingCropQueue.isEmpty()
-    }
+
+    private fun canSendQuickMedia(): Boolean =
+        !isChatSearchOpen && !viewModel.state.value.selection.isActive &&
+            canUseComposerGesture() && viewModel.state.value.composer.allowsQuickMedia()
 
     private fun pickImages() {
         if (!isGroupChat && peerAccountStatus != AccountStatus.ACTIVE) return
@@ -3655,12 +3657,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         messageActionsOverlay.isShowing || supportFragmentManager.isStateSaved
 
     private fun canEditByGesture(): Boolean =
-        isRegularChat && regularChatInitialized && !replacingChat && !isFinishing &&
-            (isGroupChat || peerAccountStatus == AccountStatus.ACTIVE) &&
-            !messageActionRequiresNetwork((application as BarkFluffApplication).networkAvailability.value) &&
-            binding.messageEditText.isEnabled && binding.messageEditText.text.isNullOrEmpty() &&
-            !hasPendingAttachments() && !pendingAttachmentsAwaitingOutbox &&
-            !voiceRecording.state.value.isActive && viewModel.state.value.composer.allowsGestureEdit()
+        canUseComposerGesture() && viewModel.state.value.composer.allowsGestureEdit() &&
+            !messageActionRequiresNetwork((application as BarkFluffApplication).networkAvailability.value)
 
     private fun performMessageGesture(item: MessageItem, action: MessageGesture) {
         if (gesturesBlocked() || !action.available(item, currentUserId)) return
