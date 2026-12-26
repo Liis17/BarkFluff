@@ -113,6 +113,7 @@ class MediaViewerActivity : AppCompatActivity() {
     private var controlsVisible = true
 
     private lateinit var swipeHelper: SwipeToDismissHelper
+    private var moreMenuOpen = false
 
     private val currentItem: MediaGalleryItem get() = items[binding.viewPager.currentItem]
     private val currentStream: GalleryVideoStream?
@@ -251,7 +252,7 @@ class MediaViewerActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (this::swipeHelper.isInitialized && swipeHelper.onDispatchTouchEvent(ev)) return true
+        if (this::swipeHelper.isInitialized && swipeHelper.onDispatchTouchEvent(ev, moreMenuOpen)) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -620,6 +621,7 @@ class MediaViewerActivity : AppCompatActivity() {
             anchor = anchor,
             items = items,
             alignEnd = true,
+            onDismiss = { moreMenuOpen = false },
             onItemSelected = { selected ->
                 when (selected.id) {
                     ACTION_SETTINGS -> { preferences.show(this); true }
@@ -645,7 +647,7 @@ class MediaViewerActivity : AppCompatActivity() {
                     else -> false
                 }
             },
-        )
+        ).also { moreMenuOpen = it != null }
     }
 
     private fun goToMessage(item: MediaGalleryItem) {

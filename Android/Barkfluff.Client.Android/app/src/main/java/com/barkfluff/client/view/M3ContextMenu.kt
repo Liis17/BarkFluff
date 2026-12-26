@@ -183,7 +183,7 @@ class M3ContextMenu private constructor(
 
             val context = anchor.context
             val density = context.resources.displayMetrics.density
-            fun dp(value: Int) = (value * density).toInt()
+            fun dp(value: Int) = (value * density).roundToInt()
             val overlay = MenuOverlay(anchor, highlightView, alignEnd, touchPoint, viewport)
             val handle = M3ContextMenu(overlay, onDismiss)
             fun select(item: Item) {
@@ -193,9 +193,7 @@ class M3ContextMenu private constructor(
             }
 
             val barWidth = barItems.size * dp(48) + dp(8)
-            val showBar = barItems.isNotEmpty() && barWidth <= minOf(dp(280), overlay.availableWidth) &&
-                overlay.availableHeight >= dp(120)
-            if (showBar) {
+            if (barItems.isNotEmpty()) {
                 val buttons = LinearLayout(context).apply {
                     setPadding(dp(4), dp(4), dp(4), dp(4))
                     barItems.forEach { item ->
@@ -203,11 +201,11 @@ class M3ContextMenu private constructor(
                             LinearLayout.LayoutParams(0, dp(48), 1f))
                     }
                 }
-                overlay.addPanel(buttons)
+                overlay.addBar(buttons)
             }
 
             val rows = overlay.rows
-            val listItems = if (showBar) items else barItems + items
+            val listItems = barItems + items
             listItems.forEachIndexed { index, item ->
                 val row = buildRow(context, item, ::dp) { select(item) }
                 row.tag = item
@@ -219,7 +217,7 @@ class M3ContextMenu private constructor(
                 })
             }
             rows.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            overlay.desiredWidth = maxOf(rows.measuredWidth, if (showBar) barWidth else 0, dp(200))
+            overlay.desiredWidth = maxOf(rows.measuredWidth, barWidth, dp(200))
                 .coerceAtMost(dp(280))
             val scroll = ScrollView(context).apply {
                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -335,9 +333,9 @@ private class MenuOverlay(
     }
     private var fromBottom = false
     private var progress = 1f
-    private var safe = safeBounds(anchor.rootView.width, anchor.rootView.height)
-    val availableWidth get() = safe.right - safe.left
-    val availableHeight get() = safe.bottom - safe.top
+    private lateinit var safe: MenuBounds
+    private var firstRow = 0
+    private var bar: LinearLayout? = null
     val closeOffset get() = dp(if (fromBottom) 5 else -5).toFloat()
     var desiredWidth = 0
     var onDetached: (() -> Unit)? = null
@@ -353,7 +351,7 @@ private class MenuOverlay(
     val visibleRows: Int
         get() {
             val viewport = menu.getChildAt(menu.childCount - 1).height
-            return (0 until rows.childCount).count { rows.getChildAt(it).top < viewport }
+            return (firstRow until rows.childCount).count { rows.getChildAt(it).top < viewport }
         }
 
     init {
@@ -365,6 +363,11 @@ private class MenuOverlay(
             requestLayout()
             insets
         }
+    }
+
+    fun addBar(buttons: LinearLayout) {
+        bar = buttons
+        addPanel(buttons)
     }
 
     fun addPanel(panel: View) {
@@ -381,7 +384,7 @@ private class MenuOverlay(
         }
         menu.addView(panel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { if (menu.childCount > 0) topMargin = dp(6) })
+        ).apply { if (panel == bar) bottomMargin = dp(6) })
     }
 
     fun rowAt(x: Int, y: Int, bounds: Rect, location: IntArray): View? {
@@ -423,8 +426,19 @@ private class MenuOverlay(
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
         safe = safeBounds(w, h)
+        val width = minOf(desiredWidth, safe.right - safe.left)
+        val availableHeight = safe.bottom - safe.top
+        // Keep every action reachable if the IME or a split-screen resize shrinks an open menu.
+        bar?.let { buttons ->
+            val fits = availableHeight >= dp(120) && width >= buttons.childCount * dp(48) + dp(8)
+            buttons.visibility = if (fits) VISIBLE else GONE
+            firstRow = if (fits) buttons.childCount else 0
+            for (i in 0 until buttons.childCount) {
+                rows.getChildAt(i).visibility = if (fits) GONE else VISIBLE
+            }
+        }
         menu.measure(
-            MeasureSpec.makeMeasureSpec(minOf(desiredWidth, availableWidth), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(availableHeight, MeasureSpec.AT_MOST),
         )
     }
@@ -477,11 +491,11 @@ private class MenuOverlay(
         menu.scaleX = 0.94f + 0.06f * fraction
         for (i in 0 until menu.childCount) menu.getChildAt(i).invalidateOutline()
         val visible = visibleRows
-        for (i in 0 until rows.childCount) {
+        for (i in 0 until rows.childCount - firstRow) {
             val index = if (fromBottom) visible - 1 - i else i
             val step = if (i >= visible || fraction == 1f) 1f else
                 (fraction * (1f + (visible - 1) * 0.1f) - index * 0.1f).coerceIn(0f, 1f)
-            val row = rows.getChildAt(i)
+            val row = rows.getChildAt(firstRow + i)
             row.alpha = step
             row.translationY = (1f - step) * dp(if (fromBottom) 6 else -6)
         }

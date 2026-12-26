@@ -4,8 +4,10 @@ import com.barkfluff.client.security.AppLockGate
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Point
 import android.os.Bundle
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.adapter.FileMediaAttachmentLoader
 import com.barkfluff.client.adapter.MessageRowEventSink
@@ -110,6 +113,16 @@ class PinnedMessagesActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerView() {
+        var lastTap: Point? = null
+        binding.pinnedRecyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL -> lastTap = null
+                    MotionEvent.ACTION_UP -> lastTap = Point(event.rawX.toInt(), event.rawY.toInt())
+                }
+                return false
+            }
+        })
         val attachmentLoader = FileMediaAttachmentLoader(fileMediaGateway)
         adapter = MessageAdapter(
             playback = audioPlayback,
@@ -123,7 +136,9 @@ class PinnedMessagesActivity : AppCompatActivity() {
             eventSink = object : MessageRowEventSink {
                 override fun onAttachmentAction(action: MessageAttachmentAction) { handleAttachmentAction(action) }
                 override fun onMessageActionRequested(bubble: View, item: MessageItem) {
-                    showUnpinMenu(bubble, item)
+                    val point = lastTap.takeIf { bubble.isInTouchMode }
+                    lastTap = null
+                    showUnpinMenu(bubble, item, point)
                 }
             },
         )
@@ -289,7 +304,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun showUnpinMenu(bubble: View, item: MessageItem) {
+    private fun showUnpinMenu(bubble: View, item: MessageItem, point: Point?) {
         M3ContextMenu.show(
             anchor = bubble,
             items = listOf(
@@ -298,6 +313,7 @@ class PinnedMessagesActivity : AppCompatActivity() {
             ),
             alignEnd = isLocalSender(item.senderId, currentUserId),
             highlightView = bubble,
+            touchPoint = point,
             viewport = binding.pinnedRecyclerView,
             onItemSelected = { action ->
                 when (action.id) {

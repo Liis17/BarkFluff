@@ -11,6 +11,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.barkfluff.client.R
+import com.barkfluff.client.databinding.ActivityMediaViewerBinding
+import com.barkfluff.client.utils.SwipeToDismissHelper
 import com.barkfluff.client.view.M3ContextMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,26 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ContextMenuInstrumentedTest {
+    @Test fun openMenuOwnsRemainderOfMediaSwipeUntilANewDown() {
+        ActivityScenario.launch(MessageScrollHostActivity::class.java).use { host ->
+            host.onActivity { activity ->
+                val binding = ActivityMediaViewerBinding.inflate(activity.layoutInflater)
+                val swipe = SwipeToDismissHelper(activity, binding, { error("Unexpected PiP") }) {
+                    error("Unexpected dismissal")
+                }
+                fun dispatch(action: Int, y: Float, open: Boolean) {
+                    val event = MotionEvent.obtain(0, 1, action, 0f, y, 0)
+                    try { assertFalse(swipe.onDispatchTouchEvent(event, open)) } finally { event.recycle() }
+                }
+                dispatch(MotionEvent.ACTION_DOWN, 0f, false)
+                dispatch(MotionEvent.ACTION_MOVE, 80f, true)
+                dispatch(MotionEvent.ACTION_MOVE, 160f, false)
+                dispatch(MotionEvent.ACTION_UP, 160f, false)
+                assertEquals(0f, binding.viewPager.translationY, 0f)
+            }
+        }
+    }
+
     @Test fun slideFromOverflowOnlyDispatchesSafeCommands() {
         ActivityScenario.launch(MessageScrollHostActivity::class.java).use { host ->
             val selected = mutableListOf<Int>()
@@ -90,6 +112,16 @@ class ContextMenuInstrumentedTest {
                 val first = root.descendants.filterIsInstance<TextView>().first { it.text == "Action 1" }
                 val list = root.descendants.filterIsInstance<ScrollView>().first { first in it.descendants }
                 assertTrue(list.height > 0 && list.canScrollVertically(1))
+                val reply = root.descendants.filterIsInstance<TextView>().first { it.text == "Reply" }
+                val layer = root.getChildAt(root.childCount - 1)
+                val shortHeight = (activity.resources.displayMetrics.density * 58).toInt()
+                layer.measure(
+                    View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(shortHeight, View.MeasureSpec.EXACTLY),
+                )
+                layer.layout(0, 0, root.width, shortHeight)
+                assertTrue(list.height > 0)
+                assertTrue(reply.isShown)
                 val row = first.parent as ViewGroup
                 row.performClick()
                 row.performClick()
