@@ -20,7 +20,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,18 +66,40 @@ object NotificationCoordinator {
         action: suspend Session.() -> Unit,
     ) {
         val app = context.applicationContext as BarkFluffApplication
-        submit(wait, done) {
-            if (scopeId.isBlank() || CacheScope.from(GlobalParam(app))?.id != scopeId) return@submit
-            val current = session?.takeIf { it.scope == scopeId } ?: run {
-                session?.stop()
-                published = emptyMap()
-                Session(app, scopeId).also {
-                    it.restore()
-                    session = it
-                }
-            }
-            current.action()
+        submit(wait, done) { sessionFor(app, scopeId)?.action() }
+    }
+
+    private suspend fun sessionFor(app: BarkFluffApplication, scopeId: String): Session? {
+        if (scopeId.isBlank() || CacheScope.from(GlobalParam(app))?.id != scopeId) return null
+        session?.takeIf { it.scope == scopeId }?.let { return it }
+        session?.stop()
+        session = null
+        published = emptyMap()
+        return Session(app, scopeId).also {
+            it.restore()
+            session = it
         }
+    }
+
+    // A flush only waits for the queue. A scan needs the result of its own command,
+    // including failures while opening the session, without changing FCM's contract.
+    private suspend fun <T> awaitUpdate(
+        context: Context, scopeId: String, current: () -> Boolean, action: suspend Session.() -> T,
+    ): T? {
+        val app = context.applicationContext as BarkFluffApplication
+        val caller = currentCoroutineContext()
+        val reply = CompletableDeferred<T?>()
+        submit {
+            try {
+                caller.ensureActive()
+                val target = if (current()) sessionFor(app, scopeId) else null
+                caller.ensureActive()
+                reply.complete(if (target != null && current()) target.action() else null)
+            } catch (error: Exception) {
+                reply.completeExceptionally(error)
+            }
+        }
+        return reply.await()
     }
 
     internal fun start(context: Context) {
@@ -135,11 +159,26 @@ object NotificationCoordinator {
     }
 
     /** Take both sets in one command so a timer cannot move a message between two reads. */
-    internal fun reconciliationTargets(context: Context, scopeId: String): Map<String, Map<Long, Long?>> {
-        check(Looper.myLooper() != Looper.getMainLooper())
-        var snapshot = emptyMap<String, Map<Long, Long?>>()
-        update(context, scopeId, wait = true) { snapshot = targets() }
-        return snapshot
+    internal suspend fun reconciliationTargets(
+        context: Context, scopeId: String, current: () -> Boolean = { true },
+    ): Map<String, Map<Long, Long?>> = awaitUpdate(context, scopeId, current) { targets() }.orEmpty()
+
+    internal suspend fun applyReconciliation(
+        context: Context, scopeId: String, chatId: String, stillCurrent: () -> Boolean,
+        removed: Set<Long>, hiddenAt: Long = 0, edits: List<RegularNotificationInput> = emptyList(),
+    ) {
+        if (removed.isEmpty() && hiddenAt <= 0 && edits.isEmpty()) return
+        val caller = currentCoroutineContext()
+        awaitUpdate(context, scopeId, stillCurrent) {
+            if (hiddenAt > 0) hide(chatId, hiddenAt)
+            caller.ensureActive()
+            if (removed.isNotEmpty() && stillCurrent()) remove(chatId, removed)
+            for (input in edits) {
+                caller.ensureActive()
+                if (!stillCurrent()) break
+                edit(input.bounded())
+            }
+        }
     }
 
     internal fun dismiss(context: Context, target: MessageNotificationTarget, done: () -> Unit = {}) =
@@ -453,10 +492,12 @@ object NotificationCoordinator {
 
         suspend fun remove(chat: String, exact: Set<Long>) {
             if (chat.isBlank()) return
-            cancelPending(chat) { it.messageId in exact }
             val old = card(chat)
             val next = old.remove(exact, System.currentTimeMillis())
             applyCard(next, extraMarkers = exact - old.ids.keys)
+            // Timer delivery is serialized behind this command. Keep pending IDs
+            // available for a retry if the transaction fails.
+            cancelPending(chat) { it.messageId in exact }
         }
 
         suspend fun hide(chat: String, hiddenAt: Long) {
@@ -464,13 +505,13 @@ object NotificationCoordinator {
             val old = card(chat)
             val next = old.hideThrough(hiddenAt, System.currentTimeMillis())
             if (next === old) return
-            cancelPending(chat) { it.timestampMillis <= hiddenAt }
             // persist revokes media only when the selected attachment actually changes.
             if (old.visible && old.ids.size == next.ids.size && old.history.size == next.history.size) {
                 persist(old, next)
             } else {
                 applyCard(next)
             }
+            cancelPending(chat) { it.timestampMillis <= hiddenAt }
         }
 
         suspend fun dismiss(chat: String?, generation: Long, cutoff: Long) {

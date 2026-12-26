@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One consumer for FCM loss and all Updates subscriptions. While an RPC is in progress,
@@ -52,20 +51,12 @@ class NotificationSync(
     }
 
     /** A worker from a previous login must not act on the new owner's notifications. */
-    internal suspend fun reconcile(expectedId: String? = null): Boolean = try {
-        reconciliation.run(expectedId)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Log.w("NotificationSync", "Reconciliation failed: ${error.javaClass.simpleName}")
-        false
-    }
+    internal suspend fun reconcile(expectedId: String? = null): Boolean =
+        reconciliation.runForOwner(expectedId) { PushRegistration.current(params) }
 
     private suspend fun scan(registration: PushRegistration): Boolean {
         val scope = registration.owner.scopeId
-        val active = runInterruptible(Dispatchers.IO) {
-            NotificationCoordinator.reconciliationTargets(context, scope)
-        }
+        val active = NotificationCoordinator.reconciliationTargets(context, scope) { registration.isCurrent(params) }
         if (active.isEmpty() || !registration.isCurrent(params)) return true
         when (withTimeoutOrNull(4_000) { tokens.validity() }) {
             TokenValidity.VALID -> Unit
@@ -76,9 +67,6 @@ class NotificationSync(
         for ((chatId, targets) in active) {
             if (!registration.isCurrent(params)) return true
             if (!reconcileChat(registration, chatId, targets)) complete = false
-        }
-        if (registration.isCurrent(params)) {
-            runInterruptible(Dispatchers.IO) { NotificationCoordinator.flush(context, scope) }
         }
         return complete
     }
@@ -97,30 +85,28 @@ class NotificationSync(
         if (!current()) return true
         if (states?.unavailable == true) {
             // Only retire IDs from this request. A newer message may already have restored access.
-            NotificationCoordinator.read(context, owner.scopeId, chatId, ids)
+            NotificationCoordinator.applyReconciliation(context, owner.scopeId, chatId, ::current, ids)
             return true
         }
         if (states != null) {
-            if (states.hiddenAtMillis > 0) NotificationCoordinator.hidden(context, owner.scopeId, chatId, states.hiddenAtMillis)
-            if (states.read.isNotEmpty()) NotificationCoordinator.read(context, owner.scopeId, chatId, states.read)
-            for (id in states.missing) {
-                if (!current()) return true
-                NotificationCoordinator.deleted(context, owner.scopeId, chatId, id)
-            }
+            // Apply receipts before fetching text, while realtime timers may still be pending.
+            NotificationCoordinator.applyReconciliation(
+                context, owner.scopeId, chatId, ::current, states.read + states.missing, states.hiddenAtMillis,
+            )
         }
-        val read = mutableSetOf<Long>()
+        val removed = mutableSetOf<Long>()
+        val edits = mutableListOf<RegularNotificationInput>()
         val complete = reconcileNotificationContent(targets, states, ::current, { anchor, before ->
             chats.loadMessages(chatId, anchor, offsetBefore = before).getOrNull()
         }) { message ->
             when {
-                message.isDeleted -> NotificationCoordinator.deleted(context, owner.scopeId, chatId, message.id)
-                owner.userId in message.readByList -> read += message.id
+                message.isDeleted || owner.userId in message.readByList -> removed += message.id
                 states != null && states.hiddenAtMillis > 0 && message.sentAt.notificationMillis() <= states.hiddenAtMillis -> Unit
                 message.isEdited || message.hasEditedAt() || message.historyRevision > 0 ->
-                    NotificationCoordinator.edited(context, message.notificationInput(context, owner.scopeId, chatId))
+                    edits += message.notificationInput(context, owner.scopeId, chatId)
             }
         }
-        if (read.isNotEmpty() && current()) NotificationCoordinator.read(context, owner.scopeId, chatId, read)
+        NotificationCoordinator.applyReconciliation(context, owner.scopeId, chatId, ::current, removed, edits = edits)
         return complete && (states == null || states.read.size + states.missing.size + states.unread.size == ids.size)
     }
 
@@ -145,5 +131,27 @@ class NotificationSync(
                 (states == null || states.hiddenAtMillis == 0L || it.sentAt.notificationMillis() > states.hiddenAtMillis) &&
                 owner.userId !in it.readByList && it.senderId != owner.userId && current()
         }
+    }
+}
+
+/** A timeout or exception can bypass the normal ownership check at the end of a scan. */
+internal suspend fun NotificationReconciliation.runForOwner(
+    expectedId: String?, current: () -> PushRegistration?,
+): Boolean {
+    val complete = try {
+        run(expectedId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w("NotificationSync", "Reconciliation failed: ${error.javaClass.simpleName}")
+        false
+    }
+    if (complete || expectedId == null) return complete
+    return try {
+        current()?.id != expectedId
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false // Ownership could not be verified. Let the worker check again.
     }
 }

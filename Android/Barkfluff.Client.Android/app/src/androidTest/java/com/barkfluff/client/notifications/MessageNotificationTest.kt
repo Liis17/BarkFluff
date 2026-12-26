@@ -35,8 +35,12 @@ import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.MainActivity
 import com.barkfluff.client.R
 import com.barkfluff.client.cache.CacheScope
+import com.barkfluff.client.cache.NotificationIdEntity
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.NotificationOwner
 import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.data.PushRegistration
+import com.barkfluff.client.history.NotificationReconciliation
 import com.barkfluff.client.ChatActivity
 import com.barkfluff.client.domain.gateway.FileMediaGateway
 import com.barkfluff.client.domain.gateway.ChatDirectoryGateway
@@ -66,6 +70,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import io.grpc.Metadata
 import io.grpc.Status
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -222,10 +227,92 @@ class MessageNotificationTest {
     }
 
     @Test
+    fun failedRestoreRetriesInsteadOfAcknowledgingAnEmptySnapshot() = runBlocking {
+        val scopeId = scope().id
+        val registration = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        val cache = application.chatCacheRepository
+        cache.notificationTransaction {
+            save(NotificationCard(scopeId, CHAT).entity().copy(history = "["))
+        }
+        var snapshots = 0
+        val sync = NotificationReconciliation({ registration }) {
+            val targets = NotificationCoordinator.reconciliationTargets(context, scopeId)
+            snapshots++
+            targets.isEmpty()
+        }
+        assertFalse(sync.runForOwner(registration.id) { registration })
+        assertEquals(0, snapshots)
+        cache.clearNotificationScope(scopeId)
+        assertTrue(sync.runForOwner(registration.id) { registration })
+        assertEquals(1, snapshots)
+        showRegular(41)
+        assertEquals(setOf(41L), NotificationCoordinator.activeIds(context, scopeId)[CHAT])
+    }
+
+    @Test
+    fun failedEditTransactionIsRetriedAndAcknowledgedOnlyAfterPersistence() = runBlocking {
+        val scopeId = scope().id
+        val registration = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        val cache = application.chatCacheRepository
+        val input = RegularNotificationInput(scopeId, CHAT, 42, 7, "Ada", "Chat", false, 42_000, "edited",
+            historyRevision = 2)
+        showRegular(41)
+        // Fail the read/merge/write transaction for an edit arriving before its message.
+        cache.notificationTransaction {
+            saveIds(listOf(NotificationIdEntity(scopeId, CHAT, 42, 0, 0, Long.MAX_VALUE, edit = "{")))
+        }
+        val sync = NotificationReconciliation({ registration }) {
+            NotificationCoordinator.applyReconciliation(
+                context, scopeId, CHAT, { true }, setOf(41), hiddenAt = 1_000, edits = listOf(input),
+            )
+            true
+        }
+        assertFalse(sync.runForOwner(registration.id) { registration })
+        cache.notificationTransaction {
+            assertEquals(1_000L, cards(scopeId).single().hiddenAt)
+            assertNotNull(marker(scopeId, CHAT, 41, System.currentTimeMillis()))
+            assertEquals("{", marker(scopeId, CHAT, 42, System.currentTimeMillis())?.edit)
+            saveIds(listOf(NotificationIdEntity(scopeId, CHAT, 42, 0, 0, Long.MAX_VALUE,
+                edit = input.copy(text = "prior", historyRevision = 1).json().toString())))
+        }
+        assertTrue(sync.runForOwner(registration.id) { registration })
+        val saved = cache.notificationTransaction { marker(scopeId, CHAT, 42, System.currentTimeMillis())?.edit }
+        assertEquals("edited", org.json.JSONObject(requireNotNull(saved)).getString("text"))
+        postRegular(input.copy(text = "original", historyRevision = 1))
+        await { regular()?.let { NotificationHelper.messagingHistoryFromNotification(it).singleOrNull()?.text } == "edited" }
+    }
+
+    @Test
+    fun staleFailedScanFinishesAndCancellationEscapesWithoutStoppingTheQueue() = runBlocking {
+        val scopeId = scope().id
+        val original = PushRegistration(NotificationOwner(scopeId, global.userId, "device"), "first", false)
+        var owner = original
+        showRegular(41)
+        val stale = NotificationReconciliation({ owner }) {
+            owner = original.copy(id = "new")
+            NotificationCoordinator.applyReconciliation(context, scopeId, CHAT, { owner == it }, setOf(41))
+            throw IOException("expired registration")
+        }
+        assertTrue(stale.runForOwner(original.id) { owner })
+        assertNotEquals(original, owner)
+        val cancelled = NotificationReconciliation({ owner }) {
+            NotificationCoordinator.reconciliationTargets(context, scopeId) { throw CancellationException("cancel scan") }
+            true
+        }
+        try {
+            cancelled.runForOwner(owner.id) { owner }
+            fail("Cancellation must reach the worker")
+        } catch (expected: CancellationException) {
+            assertEquals("cancel scan", expected.message)
+        }
+        assertEquals(setOf(41L), NotificationCoordinator.reconciliationTargets(context, scopeId)[CHAT]?.keys)
+    }
+
+    @Test
     fun reconciliationIncludesDelayedMessagesAndReceiptsSuppressTheirAlerts() = runBlocking {
         val scopeId = scope().id
         fun input(id: Long) = RegularNotificationInput(scopeId, CHAT, id, 7, "Ada", "Chat", false, id * 1000, "original")
-        fun snapshot() = NotificationCoordinator.reconciliationTargets(context, scopeId)
+        suspend fun snapshot() = NotificationCoordinator.reconciliationTargets(context, scopeId)
         for (id in 1L..3L) NotificationCoordinator.incoming(context, input(id), false) { true }
         val other = input(4).copy(chatId = "other", historyRevision = 2)
         NotificationCoordinator.incoming(context, other, false) { true }
