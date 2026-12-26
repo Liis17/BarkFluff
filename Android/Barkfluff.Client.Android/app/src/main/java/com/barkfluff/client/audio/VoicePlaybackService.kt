@@ -2,8 +2,6 @@ package com.barkfluff.client.audio
 
 import android.app.PendingIntent
 import android.content.Intent
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -15,11 +13,12 @@ import com.barkfluff.client.R
 class VoicePlaybackService : MediaSessionService() {
     @javax.inject.Inject lateinit var playback: AudioPlayback
     private var session: MediaSession? = null
+    private var earpiece: VoiceEarpieceController? = null
 
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
+            .setAudioAttributes(SPEAKER_AUDIO_ATTRIBUTES, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.addListener(object : Player.Listener {
@@ -39,6 +38,7 @@ class VoicePlaybackService : MediaSessionService() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
         })
+        earpiece = VoiceEarpieceController(this, player)
         session = MediaSession.Builder(this, player).build()
         setMediaNotificationProvider(androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
             .setChannelId("voice_playback")
@@ -50,6 +50,8 @@ class VoicePlaybackService : MediaSessionService() {
         session.takeIf { controllerInfo.packageName == packageName || controllerInfo.isTrusted }
 
     override fun onDestroy() {
+        earpiece?.release()
+        earpiece = null
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()

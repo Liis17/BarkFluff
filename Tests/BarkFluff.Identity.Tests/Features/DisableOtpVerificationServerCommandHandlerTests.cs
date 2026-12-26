@@ -78,6 +78,27 @@ public class DisableOtpVerificationServerCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_TelegramType_DisablesOnlyTelegramSecondFactor()
+    {
+        _context.AuthUserProperties.Add(new AuthUserProperty
+        { UserId = 1, TelegramId = 7, TelegramEnabled = true, TelegramOtpEnabled = true });
+        await _context.SaveChangesAsync();
+        var status = new ListOtpVerificationServerCommandHandler(
+            _authPropsStorage, Mock.Of<ILogger<ListOtpVerificationServerCommandHandler>>());
+        Assert.True((await status.Handle(new ListOtpVerificationServerCommand { UserId = 1 }, CancellationToken.None)).TelegramEnabled);
+
+        await CreateHandler().Handle(
+            new DisableOtpVerificationServerCommand { UserId = 1, OtpType = BarkFluff.Proto.Identity.OtpTypeId.Telegram },
+            CancellationToken.None);
+
+        var props = await _context.AuthUserProperties.SingleAsync();
+        Assert.False(props.TelegramOtpEnabled);
+        Assert.True(props.TelegramEnabled);
+        Assert.Equal(7, props.TelegramId);
+        Assert.False((await status.Handle(new ListOtpVerificationServerCommand { UserId = 1 }, CancellationToken.None)).TelegramEnabled);
+    }
+
+    [Fact]
     public async Task Handle_DeletedAccount_RejectsBeforeDisablingOtp()
     {
         _context.AuthUserProperties.Add(new AuthUserProperty { UserId = 1, OtpEnabled = true });
