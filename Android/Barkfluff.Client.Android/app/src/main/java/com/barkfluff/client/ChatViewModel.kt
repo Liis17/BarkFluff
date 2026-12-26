@@ -876,6 +876,8 @@ class ChatViewModel @Inject constructor(
     private fun applyChunkWindow(snapshot: HistoryWindowSnapshot<Shared.Message>) {
         chunkWindow = snapshot
         applyChunkWindowRows(snapshot)
+        val removedIds = snapshot.messages.filter { it.isDeleted }.mapTo(mutableSetOf()) { it.id }
+        if (removedIds.isNotEmpty()) viewModelScope.launch { notifyMessagesRemoved(removedIds) }
     }
 
     /** Строки окна: прочтения и превью из памяти; отметки удаления остаются в окне для пагинации. */
@@ -1581,6 +1583,7 @@ class ChatViewModel @Inject constructor(
             Log.d(TAG, "syncRecentMessages: removing locally known but server-missing messageId=$id")
             removeMessageById(id)
         }
+        if (deletedIds.isNotEmpty()) notifyMessagesRemoved(deletedIds.toSet())
 
         for (item in visibleMessages) {
             val server = serverById[item.messageId] ?: continue
@@ -1786,6 +1789,11 @@ class ChatViewModel @Inject constructor(
 
     private fun emitMessageActionNetworkRequired() {
         emitEffect(ChatEffect.ToastRes(R.string.message_action_requires_network))
+    }
+
+    /** Удаления, найденные при синхронизации: мимо [ChatCacheRepository.deleteMessage] о них узнаёт плеер голосовых. */
+    private suspend fun notifyMessagesRemoved(messageIds: Set<Long>) {
+        chatCacheRepository.notifyMessagesRemoved(cacheScope ?: return, chatId, messageIds)
     }
 
     suspend fun applyConfirmedMessageDeletion(messageId: Long) {
