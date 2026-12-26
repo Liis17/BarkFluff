@@ -9,6 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatOpeningTest {
+    @Test fun consumedNotificationDoesNotOverrideRestoredGalleryNavigation() {
+        assertEquals(0L, pendingNotificationMessageId("50", handled = true))
+        assertEquals(50L, pendingNotificationMessageId("50", handled = false))
+        assertEquals(0L, pendingNotificationMessageId(null, handled = false))
+    }
+
     @Test fun cachedTailAndPendingDiffNeverContributeToFiftyUnread() {
         val unread = (1L..50L).toMutableSet()
         fun report(opening: ChatOpening, first: Int) {

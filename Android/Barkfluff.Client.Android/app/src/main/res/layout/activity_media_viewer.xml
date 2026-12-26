@@ -8,13 +8,11 @@
     android:background="@android:color/black"
     android:fitsSystemWindows="true">
 
-    <!-- Видео плеер -->
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/playerView"
+    <!-- Листание фото, GIF и видео -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/viewPager"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:use_controller="false"
-        app:resize_mode="fit" />
+        android:layout_height="match_parent" />
 
     <!-- Верхняя панель — M3 scrim 32% -->
     <LinearLayout
@@ -39,10 +37,14 @@
             app:icon="@drawable/icon_back"
             app:iconTint="@android:color/white" />
 
-        <View
+        <TextView
+            android:id="@+id/counterTextView"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="@android:color/white" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/moreButton"
@@ -118,14 +120,50 @@
 
     </com.google.android.material.floatingtoolbar.FloatingToolbarLayout>
 
-    <!-- Прогресс загрузки (центр) -->
-    <com.google.android.material.loadingindicator.LoadingIndicator
-        android:id="@+id/loadingProgress"
+    <!-- M3 Expressive Floating Toolbar — контекстные действия с изображением -->
+    <com.google.android.material.floatingtoolbar.FloatingToolbarLayout
+        android:id="@+id/actionsToolbarCard"
+        style="@style/Widget.Material3.FloatingToolbar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:visibility="gone"
-        app:indicatorColor="@android:color/white"
-        app:indicatorSize="56dp" />
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/saveButton"
+                style="@style/Widget.Material3.FloatingToolbar.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/msg_action_save_image"
+                app:icon="@drawable/icon_save" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/copyButton"
+                style="@style/Widget.Material3.FloatingToolbar.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="9dp"
+                android:contentDescription="@string/msg_action_copy_image"
+                app:icon="@drawable/icon_copy_plain" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/forwardButton"
+                style="@style/Widget.Material3.FloatingToolbar.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/msg_action_forward"
+                app:icon="@drawable/icon_forward" />
+
+        </LinearLayout>
+
+    </com.google.android.material.floatingtoolbar.FloatingToolbarLayout>
 
 </FrameLayout>

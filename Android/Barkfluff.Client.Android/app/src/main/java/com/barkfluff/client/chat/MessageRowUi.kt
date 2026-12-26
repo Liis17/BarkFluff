@@ -75,3 +75,8 @@ fun isLocalSender(senderId: Long, currentUserId: Long): Boolean =
 typealias MessageItem = MessageRowUi
 
 enum class ReadStatus { NONE, SENDING, SENT, DELIVERED, READ, FAILED }
+
+internal fun List<Shared.MessageAttachment>.orderedForwards(): List<Shared.ForwardedMessageAttachment> =
+    filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
+        .map { it.forwardedMessage }
+        .sortedBy { it.order }

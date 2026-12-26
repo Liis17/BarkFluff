@@ -30,7 +30,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.barkfluff.client.databinding.ItemAttachmentDocumentBinding
-import com.barkfluff.client.databinding.ItemAttachmentVideoBinding
 import com.barkfluff.client.databinding.ItemMessageDateSeparatorBinding
 import com.barkfluff.client.databinding.ItemMessageReceivedBinding
 import com.barkfluff.client.databinding.ItemMessageSentBinding
@@ -40,10 +39,13 @@ import com.barkfluff.client.audio.AudioTrack
 import com.barkfluff.client.utils.AudioWaveformExtractor
 import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.chat.isOwnMessage
+import com.barkfluff.client.chat.orderedForwards
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
 import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.viewer.MediaCellAnchor
+import com.barkfluff.client.viewer.toGalleryItem
 import com.barkfluff.client.utils.AvatarLoader
 import com.barkfluff.client.view.M3ContextMenu
 import barkfluff.shared.Shared
@@ -1100,9 +1102,9 @@ class MessageAdapter(
         // иначе часть пересланного просто не будет показана.
         val inflater = LayoutInflater.from(forwardContainer.context)
         val maxMediaWidthPx = (calcMediaWidthPx(messageRow) * 0.85f).toInt()
-        for ((data, voiceOffset) in forwarded) {
+        forwarded.forEachIndexed { index, (data, voiceOffset) ->
             val quote = ViewMessageQuoteBinding.inflate(inflater, forwardContainer, false)
-            renderForward(quote, data, maxMediaWidthPx, rowId, voiceOffset)
+            renderForward(quote, data, maxMediaWidthPx, rowId, voiceOffset, mediaBlock = index + 1)
             forwardContainer.addView(quote.root)
         }
         forwardContainer.visibility = View.VISIBLE
@@ -1163,6 +1165,7 @@ class MessageAdapter(
         maxMediaWidthPx: Int,
         rowId: Long,
         voiceOffset: Int,
+        mediaBlock: Int,
     ) {
         quote.quoteContainer.visibility = View.VISIBLE
         quote.replyView.visibility = View.GONE
@@ -1183,6 +1186,7 @@ class MessageAdapter(
                 sourceMessageId = data.originalMessageId,
                 rowId = rowId,
                 voiceOffset = voiceOffset,
+                mediaBlock = mediaBlock,
             )
             quote.forwardAttachmentsContainer.visibility = View.VISIBLE
         } else {
@@ -1322,6 +1326,7 @@ class MessageAdapter(
         roundMediaBottom: Boolean = false,
         rowId: Long? = sourceMessageId,
         voiceOffset: Int = 0,
+        mediaBlock: Int = 0,
     ) {
         container.removeAllViews()
 
@@ -1357,7 +1362,7 @@ class MessageAdapter(
             val effectiveRoundBottom = roundMediaBottom &&
                 stickers.isEmpty() && audios.isEmpty() && docs.isEmpty()
             val mediaGrid = buildMediaGrid(
-                context, mediaItems, mediaWidthPx, sourceMessageId,
+                context, mediaItems, mediaWidthPx, sourceMessageId, rowId ?: 0L, mediaBlock,
                 mediaCorners, roundMediaTop, effectiveRoundBottom
             )
             if (mediaItems.size == 1 && stickers.isEmpty() && audios.isEmpty() && docs.isEmpty()) {
@@ -1412,6 +1417,8 @@ class MessageAdapter(
         mediaItems: List<Shared.MessageAttachment>,
         maxWidth: Int,
         sourceMessageId: Long?,
+        rowMessageId: Long,
+        mediaBlock: Int,
         bubbleCorners: FloatArray = ZERO_CORNERS,
         roundTop: Boolean = false,
         roundBottom: Boolean = false,
@@ -1425,7 +1432,7 @@ class MessageAdapter(
             roundTop = roundTop,
             roundBottom = roundBottom,
         ) { cell, index, corners ->
-            bindMediaCell(cell, capped[index], capped, index, sourceMessageId, corners)
+            bindMediaCell(cell, capped[index], MediaCellAnchor(rowMessageId, mediaBlock, index), sourceMessageId, corners)
         }
     }
 
@@ -1717,13 +1724,11 @@ class MessageAdapter(
     private fun bindMediaCell(
         cellView: View,
         attachment: Shared.MessageAttachment,
-        allMedia: List<Shared.MessageAttachment>,
-        position: Int,
+        anchor: MediaCellAnchor,
         sourceMessageId: Long?,
         cellCorners: FloatArray = ZERO_CORNERS
     ) {
         applyMediaCellCorners(cellView, cellCorners)
-        val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
         val federatedVideo = attachment.isFederatedVideo()
         bindMediaPreview(
             cellView, attachment,
@@ -1733,37 +1738,10 @@ class MessageAdapter(
         )
 
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
-        if (isVideo) {
-            cellView.setOnClickListener {
-                eventSink?.onAttachmentAction(
-                    MessageAttachmentAction.OpenVideo(
-                        fileId = attachment.fileId,
-                        fileName = attachment.fileName.ifBlank { "video" },
-                        openFile = if (federatedVideo) null else attachmentLoader.openable(attachment.fileId),
-                        originServer = attachment.originServer,
-                    )
-                )
+        cellView.setOnClickListener {
+            attachment.toGalleryItem(anchor.messageId.coerceAtLeast(0L), sourceMessageId ?: 0L)?.let { clicked ->
+                eventSink?.onAttachmentAction(MessageAttachmentAction.OpenMedia(clicked, anchor))
             }
-        } else {
-            cellView.setOnClickListener {
-                val imageItems = allMedia.filter {
-                    it.type == Shared.MessageAttachmentType.IMAGE ||
-                    it.type == Shared.MessageAttachmentType.GIF
-                }
-                val clickedIndex = imageGalleryIndex(allMedia, position)
-                val allFileIds    = imageItems.map { it.fileId }
-                val allPreviewUrls = imageItems.map { attachmentRenderer.previewUrl(cellView.context, it) }
-                eventSink?.onAttachmentAction(
-                    MessageAttachmentAction.OpenImage(
-                        fileIds = allFileIds,
-                        previewUrls = allPreviewUrls,
-                        clickedIndex = clickedIndex,
-                        fileNames = imageItems.map { it.fileName },
-                        sourceMessageIds = List(imageItems.size) { sourceMessageId ?: 0L },
-                    )
-                )
-            }
-
         }
     }
 
@@ -2295,87 +2273,6 @@ class MessageAdapter(
         binding.playPauseButton.contentDescription = binding.root.context.getString(if (isPlaying) R.string.cd_pause else R.string.cd_play)
     }
 
-    // ─── Video Row ────────────────────────────────────────────────────────────
-
-    private fun inflateVideoRow(container: ViewGroup, attachment: Shared.MessageAttachment): View {
-        val binding = ItemAttachmentVideoBinding.inflate(
-            LayoutInflater.from(container.context), container, false
-        )
-        val fileId = attachment.fileId
-        val fileName = attachment.fileName.ifBlank { "video" }
-
-        // Load thumbnail
-        val thumbnailFileId = attachment.previewFileId.ifBlank { "" }
-        val thumbnailUrl = attachmentRenderer.previewUrl(binding.root.context, attachment)
-
-        if (thumbnailUrl.isNotBlank()) {
-            ImageLoadHelper.loadByFileId(
-                imageView = binding.videoThumbnail,
-                fileId = thumbnailFileId.ifBlank { fileId },
-                getUrlCallback = { thumbnailUrl },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.bg_media_placeholder) }
-            )
-        } else if (thumbnailFileId.isNotBlank()) {
-            ImageLoadHelper.loadByFileId(
-                imageView = binding.videoThumbnail,
-                fileId = thumbnailFileId,
-                getUrlCallback = { attachmentLoader.url(thumbnailFileId) },
-                onError = { binding.videoThumbnail.setImageResource(R.drawable.bg_media_placeholder) }
-            )
-        }
-
-        if (attachmentLoader.hasCached(fileId)) {
-            binding.videoDownloadButton.visibility = View.GONE
-            binding.videoPlayButton.alpha = 1f
-            binding.videoPlayButton.isEnabled = true
-        } else {
-            binding.videoDownloadButton.visibility = View.VISIBLE
-            binding.videoPlayButton.alpha = 0.4f
-            binding.videoPlayButton.isEnabled = false
-        }
-
-        // Download button
-        binding.videoDownloadProgress.setOnClickListener {
-            viewOperations.cancel(binding.root)
-            binding.videoDownloadProgress.visibility = View.GONE
-            binding.videoDownloadButton.visibility = View.VISIBLE
-        }
-        binding.videoDownloadButton.setOnClickListener {
-            binding.videoDownloadProgress.isIndeterminate = true
-            binding.videoDownloadButton.visibility = View.GONE
-            binding.videoDownloadProgress.visibility = View.VISIBLE
-
-            viewOperations.launch(binding.root) {
-                val file = attachmentLoader.download(fileId) { value ->
-                    binding.videoDownloadProgress.post {
-                        binding.videoDownloadProgress.isIndeterminate = value == 0
-                        binding.videoDownloadProgress.progress = value
-                    }
-                }
-                binding.videoDownloadProgress.visibility = View.GONE
-                if (file != null) {
-                    binding.videoPlayButton.alpha = 1f
-                    binding.videoPlayButton.isEnabled = true
-                } else {
-                    binding.videoDownloadButton.visibility = View.VISIBLE
-                }
-            }
-        }
-
-        // Play button
-        binding.videoPlayButton.setOnClickListener {
-            eventSink?.onAttachmentAction(
-                MessageAttachmentAction.OpenVideo(
-                    fileId = fileId,
-                    fileName = fileName,
-                    openFile = attachmentLoader.openable(fileId),
-                )
-            )
-        }
-
-        return binding.root
-    }
-
     // ─── Document Row ─────────────────────────────────────────────────────────
 
     private fun inflateDocRow(
@@ -2390,7 +2287,6 @@ class MessageAdapter(
         val context = container.context
         val fileId = attachment.fileId
         val fileName = attachment.fileName.ifBlank { context.getString(R.string.attachment_file) }
-        val previewUrl = attachmentRenderer.previewUrl(context, attachment)
 
         binding.docFileName.text = fileName
         binding.root.tag = fileId
@@ -2478,11 +2374,10 @@ class MessageAdapter(
             }
             eventSink?.onAttachmentAction(
                 MessageAttachmentAction.OpenDocument(
-                    fileId = fileId,
+                    attachment = attachment,
                     fileName = fileName,
                     cachedFile = openFile.file,
                     openFile = openFile,
-                    previewUrl = previewUrl,
                 )
             )
         }
@@ -2665,9 +2560,7 @@ internal fun AudioTrack?.matchesAudioRow(
 
 /** Сначала идут голосовые самой строки, затем голосовые пересылок в порядке показа. */
 internal fun List<Shared.MessageAttachment>.forwardsWithVoiceOffsets(): List<Pair<Shared.ForwardedMessageAttachment, Int>> {
-    val forwards = filter { it.type == Shared.MessageAttachmentType.FORWARDED_MESSAGE && it.hasForwardedMessage() }
-        .map { it.forwardedMessage }
-        .sortedBy { it.order }
+    val forwards = orderedForwards()
     if (forwards.isEmpty()) return emptyList()
     var offset = count { it.type == Shared.MessageAttachmentType.VOICE }
     return forwards.map { data ->

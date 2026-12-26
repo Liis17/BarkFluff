@@ -226,6 +226,11 @@ object AppModule {
     fun provideFileMediaGateway(chatRepository: ChatRepository): FileMediaGateway =
         GrpcFileMediaGateway(chatRepository)
 
+    /** Без scope: у каждого просмотрщика своя зафиксированная сессия. */
+    @Provides
+    fun provideGalleryFileSource(source: com.barkfluff.client.viewer.SessionGalleryFileSource): com.barkfluff.client.viewer.GalleryFileSource =
+        source
+
     @Provides
     @Singleton
     fun provideStickerGateway(transport: GrpcApiTransport): StickerGateway =

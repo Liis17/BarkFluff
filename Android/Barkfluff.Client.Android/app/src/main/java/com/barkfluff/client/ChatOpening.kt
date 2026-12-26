@@ -19,6 +19,10 @@ sealed interface ChatOpening {
     fun canRead(navigationPending: Boolean): Boolean = this == Positioned && !navigationPending
 }
 
+/** After recreation a consumed notification must not override a gallery or search target. */
+internal fun pendingNotificationMessageId(eventId: String?, handled: Boolean): Long =
+    if (handled) 0L else eventId?.toLongOrNull() ?: 0L
+
 internal fun openingAnchors(firstUnread: Long, event: Long): List<Long> =
     listOf(firstUnread, event).filter { it > 0 }.distinct()
 
