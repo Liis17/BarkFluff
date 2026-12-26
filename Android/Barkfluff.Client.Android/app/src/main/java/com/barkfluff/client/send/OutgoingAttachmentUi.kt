@@ -3,6 +3,7 @@ package com.barkfluff.client.send
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.cache.OutgoingMessageRecord
 import com.barkfluff.client.cache.OutgoingMessageState
+import com.google.protobuf.ByteString
 import java.io.File
 import kotlin.math.floor
 
@@ -20,6 +21,7 @@ data class OutgoingAttachmentUi(
     val fileId: String? = null,
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
+    val voiceWaveform: ByteString = ByteString.EMPTY,
 )
 
 enum class OutgoingAttachmentUploadState { WAITING, PREPARING, UPLOADING, DONE }
@@ -53,6 +55,7 @@ fun buildOutgoingAttachmentUi(
         OutgoingAttachmentUi(
             index = attachment.attachmentIndex,
             kind = attachment.kind,
+            voiceWaveform = attachment.voiceWaveform,
             fileName = attachment.fileName.orEmpty(),
             mimeType = attachment.mimeType.orEmpty(),
             previewPath = attachment.previewPath,

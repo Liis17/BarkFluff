@@ -94,6 +94,8 @@ public static class FederatedForwardImporter
             imported.Add(new Domain.ForwardedMessageAttachment
             {
                 Type = (Domain.MessageAttachmentType)attachment.AttachmentType,
+                VoiceWaveform = Domain.VoiceWaveform.FromSnapshot(
+                    (Domain.MessageAttachmentType)attachment.AttachmentType, attachment.VoiceWaveform.Span),
                 FileId = attachment.FileId,
                 FileSize = attachment.SizeBytes,
                 OriginServer = attachment.OriginServer,

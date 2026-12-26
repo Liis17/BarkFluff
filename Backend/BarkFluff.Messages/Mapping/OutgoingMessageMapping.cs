@@ -29,10 +29,23 @@ public static class OutgoingMessageMapping
         if (legacyForwardId.HasValue && (replyToMessageId.HasValue || forwardedMessageIds is not null))
             throw new ConflictingForwardFieldsException();
 
+        var fileIds = message.FilesIds.Select(Guid.Parse).ToList();
+        Dictionary<Guid, byte[]>? waveforms = null;
+        if (message.VoiceWaveforms.Count > 0)
+        {
+            var requested = fileIds.ToHashSet();
+            foreach (var (key, bytes) in message.VoiceWaveforms)
+            {
+                if (Guid.TryParse(key, out var id) && requested.Contains(id) && Domain.VoiceWaveform.IsValid(bytes.Span))
+                    (waveforms ??= []).TryAdd(id, bytes.ToByteArray());
+            }
+        }
+
         return new OutgoingMessage
         {
             Text = message.Text,
-            FileIds = message.FilesIds?.Select(Guid.Parse).ToList(),
+            FileIds = fileIds,
+            VoiceWaveforms = waveforms,
             ReplyToMessageId = replyToMessageId,
             ReplyQuote = message.ReplyQuote.ToDomain(),
             ForwardedMessageIds = forwardedMessageIds ?? (legacyForwardId.HasValue ? [legacyForwardId.Value] : null)

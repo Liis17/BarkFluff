@@ -40,6 +40,8 @@ import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.repository.ChatRepository.UploadHttpException
 import com.barkfluff.client.utils.ImageCompressor
 import com.barkfluff.client.utils.ImageLoadHelper
+import com.barkfluff.client.utils.VoiceWaveformCodec
+import com.google.protobuf.ByteString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -71,6 +73,14 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
 typealias OperationId = String
+
+internal fun OutgoingMessageRecord.voiceWaveforms(): Map<String, ByteString> = buildMap {
+    for (attachment in attachments) {
+        if (attachment.kind != OutgoingAttachmentKind.VOICE) continue
+        val id = attachment.finalFileId?.takeIf(String::isNotBlank) ?: continue
+        if (VoiceWaveformCodec.isValid(attachment.voiceWaveform)) put(id, attachment.voiceWaveform)
+    }
+}
 
 /** UI-safe view of one durable outgoing operation. Paths point only into app-private storage. */
 data class OutgoingMessageSnapshot(
@@ -114,9 +124,12 @@ class OutgoingMessageQueue(
     private val tokenCoordinator: TokenCoordinator,
     private val composerAttachmentStore: ComposerAttachmentStore? = null,
     private val sendMessageCall: suspend (
-        String, String, List<String>, Long, String, barkfluff.shared.Shared.ReplyQuote?,
-    ) -> Result<barkfluff.shared.Shared.Message> = { chatId, text, fileIds, replyToMessageId, operationId, replyQuote ->
-        chatRepository.sendMessage(chatId, text, fileIds, replyToMessageId, clientOperationId = operationId, replyQuote = replyQuote)
+        String, String, List<String>, Long, String, barkfluff.shared.Shared.ReplyQuote?, Map<String, ByteString>,
+    ) -> Result<barkfluff.shared.Shared.Message> = { chatId, text, fileIds, replyToMessageId, operationId, replyQuote, waveforms ->
+        chatRepository.sendMessage(
+            chatId, text, fileIds, replyToMessageId, clientOperationId = operationId,
+            replyQuote = replyQuote, voiceWaveforms = waveforms,
+        )
     },
     private val markChatReadRangeCall: suspend (String, Long) -> Result<Boolean> =
         { chatId, cutoff -> chatRepository.markChatAsReadUpTo(chatId, cutoff) },
@@ -887,6 +900,7 @@ class OutgoingMessageQueue(
                 record.replyToMessageId,
                 record.operationId,
                 record.replyQuote,
+                record.voiceWaveforms(),
             ).getOrElse { throw it }
             if (cancellationRequests.containsKey(record.operationId) || currentScopeOrNull() != scope) return
             if (!cache.completeOutgoingSend(
@@ -1149,6 +1163,7 @@ class OutgoingMessageQueue(
             finalFileId = null,
             trimStartMs = trimStart,
             trimEndMs = trimEnd,
+            voiceWaveform = (spec as? AttachmentSpec.StagedFile)?.voiceWaveform ?: ByteString.EMPTY,
             compressTo480p = compress
         )
     }

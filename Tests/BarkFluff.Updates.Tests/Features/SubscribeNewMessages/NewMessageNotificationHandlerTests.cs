@@ -4,6 +4,7 @@ using BarkFluff.Proto.Updates;
 using BarkFluff.Updates.Features.SubscribeNewMessages;
 using BarkFluff.Updates.Features.SubscribeNewMessages.Handlers;
 
+using Google.Protobuf;
 using Grpc.Core;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,24 @@ namespace BarkFluff.Updates.Tests.Features.SubscribeNewMessages;
 
 public class NewMessageNotificationHandlerTests
 {
+    [Fact]
+    public async Task Handle_BroadcastsVoiceWaveformFromSerializedMessage()
+    {
+        var subscriptions = new StreamSubscriptionsManager();
+        var stream = new BlockingStream();
+        stream.ReleaseFirstWrite();
+        subscriptions.RegisterSubscription(1, stream);
+        var handler = new NewMessageNotificationHandler(
+            subscriptions, NullLogger<NewMessageNotificationHandler>.Instance, new MetricsCollector());
+        var wave = ByteString.CopyFrom(new byte[63]);
+        var message = new Message { Content = new MessageContent() };
+        message.Content.Attachments.Add(new MessageAttachment { Type = MessageAttachmentType.Voice, VoiceWaveform = wave });
+
+        await handler.Handle(new NewMessageNotification(Message.Parser.ParseFrom(message.ToByteArray()), [1], Guid.NewGuid()), default);
+
+        stream.Writes.Single().Message.Content.Attachments.Single().VoiceWaveform.ToByteArray().Should().Equal(wave.ToByteArray());
+    }
+
     [Fact]
     public async Task Handle_SerializesWritesToTheSameUserStream()
     {

@@ -563,6 +563,8 @@ message OutgoingMessage {
   repeated int64 forwarded_message_ids = 5; // Пересылаемые сообщения (до 20), порядок сохраняется
 
   barkfluff.shared.ReplyQuote reply_quote = 6; // Цитируемый фрагмент; только вместе с reply_to_message_id. Не найден в оригинале => обычный ответ
+
+  map<string, bytes> voice_waveforms = 7; // Итоговый GUID из files_ids → voice_waveform для VOICE
 }
 
 message GetPersonChatIdRequest {
@@ -1151,6 +1153,7 @@ message FederatedFileRefFlat {
   string preview_file_id = 6;
   int32 image_width = 7;
   int32 image_height = 8;
+  bytes voice_waveform = 9;
 }
 
 // Одно событие истории федеративного чата (для ExportChatEvents).

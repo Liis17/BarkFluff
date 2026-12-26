@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.cache.CacheScope
+import com.google.protobuf.ByteString
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,52 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VoiceDraftStoreTest {
+    @Test
+    fun missingVoiceWaveformIsRestoredOnceAndSurvivesRebinding() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BarkFluffApplication
+        val scope = CacheScope("voice-wave-${UUID.randomUUID()}|1")
+        val store = ComposerAttachmentStore(app, app.chatCacheRepository)
+        val wave = ByteString.copyFrom(ByteArray(63) { 1 })
+        var decodes = 0
+        val extract: (File) -> ByteString = {
+            decodes++
+            wave
+        }
+        try {
+            store.stageBytes(scope, "chat", byteArrayOf(1), 7L, "VOICE", "voice.ogg", "audio/ogg")
+            val restored = store.restoreVoiceWaveform(scope, "chat", store.restore(scope, "chat"), extract)
+            assertEquals(wave, restored.single().voiceWaveform)
+
+            val reopened = ComposerAttachmentStore(app, app.chatCacheRepository)
+            val saved = reopened.restore(scope, "chat")
+            assertEquals(wave, reopened.restoreVoiceWaveform(scope, "chat", saved, extract).single().voiceWaveform)
+            assertEquals(1, decodes)
+            assertEquals(wave, reopened.rebindGeneration(scope, "chat", 8L).single().voiceWaveform)
+        } finally {
+            store.clearScope(scope)
+        }
+    }
+
+    @Test
+    fun staleWaveformCannotOverwriteReboundOrDeletedDraft() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BarkFluffApplication
+        val scope = CacheScope("voice-stale-${UUID.randomUUID()}|1")
+        val store = ComposerAttachmentStore(app, app.chatCacheRepository)
+        val wave = ByteString.copyFrom(ByteArray(63))
+        try {
+            store.stageBytes(scope, "chat", byteArrayOf(1), 7L, "VOICE", "voice.ogg", "audio/ogg")
+            val original = store.restore(scope, "chat")
+            store.rebindGeneration(scope, "chat", 8L)
+            val current = store.restoreVoiceWaveform(scope, "chat", original) { wave }
+            assertEquals(8L, current.single().generation)
+            assertEquals(ByteString.EMPTY, current.single().voiceWaveform)
+            store.clear(scope, "chat")
+            assertEquals(emptyList<Any>(), store.restoreVoiceWaveform(scope, "chat", current) { wave })
+        } finally {
+            store.clearScope(scope)
+        }
+    }
+
     @Test
     fun completedVoiceSurvivesStoreRecreationAndIsIsolatedByAccountAndChat() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BarkFluffApplication

@@ -311,6 +311,7 @@ public sealed class DeliverEventsHandler(
             PreviewFileId = r.PreviewFileId,
             ImageWidth = r.ImageWidth,
             ImageHeight = r.ImageHeight,
+            VoiceWaveform = r.VoiceWaveform,
         });
 
     // FederatedForward (S2S-контракт) → FederatedForwardFlat (внутренний контракт Messages),

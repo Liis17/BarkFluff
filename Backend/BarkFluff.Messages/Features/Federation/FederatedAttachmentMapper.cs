@@ -47,6 +47,7 @@ public static class FederatedAttachmentMapper
                 FileName = fileInfo?.FileName,
                 SizeBytes = attachment.FileSize,
                 AttachmentType = (int)attachment.Type,
+                VoiceWaveform = attachment.VoiceWaveform,
                 PreviewFileId = string.IsNullOrEmpty(fileInfo?.PreviewFileId) ? null : fileInfo.PreviewFileId,
                 // 0 в proto означает «не изображение» — в снапшоте это null.
                 ImageWidth = fileInfo is { ImageWidth: > 0 } ? fileInfo.ImageWidth : null,

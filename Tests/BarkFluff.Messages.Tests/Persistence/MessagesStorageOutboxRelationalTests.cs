@@ -16,6 +16,18 @@ namespace BarkFluff.Messages.Tests.Persistence;
 public class MessagesStorageOutboxRelationalTests
 {
     [Fact]
+    public void VoiceMigration_AddsNullableColumnsWithoutRewritingOldAttachments()
+    {
+        using var context = new MessagesContext(new DbContextOptionsBuilder<MessagesContext>()
+            .UseNpgsql("Host=127.0.0.1;Database=voice_migration_validation;Username=unused;Password=unused").Options);
+        var sql = context.GetService<IMigrator>().GenerateScript("20261206031454_AddChatMemberListState",
+            "20261226120000_AddVoiceWaveforms");
+        sql.Should().Contain("ALTER TABLE \"MessageAttachments\" ADD \"VoiceWaveform\" bytea;")
+            .And.Contain("ALTER TABLE \"ForwardedMessageAttachment\" ADD \"VoiceWaveform\" bytea;")
+            .And.NotContain("DROP TABLE");
+    }
+
+    [Fact]
     public void TraceMigration_MatchesModelAndGeneratesAdditiveSqlWithoutConnecting()
     {
         using var context = new MessagesContext(new DbContextOptionsBuilder<MessagesContext>()

@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.barkfluff.client.R
+import com.barkfluff.client.view.VoiceWaveformView
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -149,7 +150,7 @@ class ReplySwipeTableTouchGate(
     override fun onInterceptTouchEvent(recyclerView: RecyclerView, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                swipeCallback.isReplySwipeBlocked = isTouchOnScrollableTable(recyclerView, event)
+                swipeCallback.isReplySwipeBlocked = blocksReply(recyclerView, event)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 swipeCallback.isReplySwipeBlocked = false
@@ -158,17 +159,18 @@ class ReplySwipeTableTouchGate(
         return false
     }
 
-    private fun isTouchOnScrollableTable(recyclerView: RecyclerView, event: MotionEvent): Boolean {
+    private fun blocksReply(recyclerView: RecyclerView, event: MotionEvent): Boolean {
         val itemView = recyclerView.findChildViewUnder(event.x, event.y) ?: return false
         val recyclerLocation = IntArray(2)
         recyclerView.getLocationOnScreen(recyclerLocation)
         val touchX = (recyclerLocation[0] + event.x).toInt()
         val touchY = (recyclerLocation[1] + event.y).toInt()
-        return findScrollableTableAt(itemView, touchX, touchY)
+        return findGestureTargetAt(itemView, touchX, touchY)
     }
 
-    private fun findScrollableTableAt(view: View, touchX: Int, touchY: Int): Boolean {
-        if (view is HorizontalScrollView &&
+    private fun findGestureTargetAt(view: View, touchX: Int, touchY: Int): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        if (view is VoiceWaveformView || view is HorizontalScrollView &&
             (view.canScrollHorizontally(-1) || view.canScrollHorizontally(1))
         ) {
             val location = IntArray(2)
@@ -181,7 +183,7 @@ class ReplySwipeTableTouchGate(
         }
         if (view !is ViewGroup) return false
         for (index in 0 until view.childCount) {
-            if (findScrollableTableAt(view.getChildAt(index), touchX, touchY)) return true
+            if (findGestureTargetAt(view.getChildAt(index), touchX, touchY)) return true
         }
         return false
     }

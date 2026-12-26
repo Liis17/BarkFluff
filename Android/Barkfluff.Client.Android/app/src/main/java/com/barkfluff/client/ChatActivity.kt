@@ -1125,6 +1125,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 }
                 if (previousComposerAttachments != state.composer.attachmentPaths ||
                     previousState?.composer?.voiceSourcePath != state.composer.voiceSourcePath ||
+                    previousState?.composer?.voiceWaveform != state.composer.voiceWaveform ||
                     previousState?.composer?.isVoiceStaging != state.composer.isVoiceStaging ||
                     previousState?.composer?.isSending != state.composer.isSending ||
                     previousState?.composer?.isRestoring != state.composer.isRestoring ||
@@ -1177,6 +1178,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                         updateAttachmentPreview()
                     }
                     is ChatEffect.SendAccepted -> {
+                        event.voiceOperationId?.let { operationId ->
+                            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                                messageAdapter.revealVoice(binding.messagesRecyclerView, operationId)
+                            }
+                        }
                         if (pendingAttachmentsAwaitingOutbox) {
                             pendingAttachmentsAwaitingOutbox = false
                             pendingPastedImages.clear()
@@ -3320,7 +3326,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val voiceIndex = composer.attachmentKinds.indexOf(com.barkfluff.client.cache.OutgoingAttachmentKind.VOICE.name)
         val voicePath = composer.voiceSourcePath ?: composer.attachmentPaths.getOrNull(voiceIndex)
         binding.clearReplyButton.isEnabled = !voiceRecording.state.value.isActive && !composer.isVoiceStaging && !composer.isSending
-        voicePreview?.bind(voicePath, composer.isVoiceStaging || composer.isSending || composer.isRestoring || composer.isRestoringAttachments)
+        voicePreview?.bind(
+            voicePath,
+            composer.isVoiceStaging || composer.isSending || composer.isRestoring || composer.isRestoringAttachments,
+            composer.isVoiceStaging,
+            composer.voiceWaveform,
+        )
         binding.attachmentSummaryRow.visibility = if (voicePath == null) View.VISIBLE else View.GONE
         binding.attachButton.isEnabled = voicePath == null && !composer.isVoiceStaging && !composer.isSending
         binding.stickerButton.isEnabled = binding.attachButton.isEnabled

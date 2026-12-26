@@ -12,14 +12,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.barkfluff.client.R
 import com.barkfluff.client.databinding.ViewVoiceDraftBinding
 import com.barkfluff.client.audio.AudioPlayback
-import com.barkfluff.client.utils.AudioWaveformExtractor
+import com.barkfluff.client.utils.VoiceWaveformCodec
+import com.google.protobuf.ByteString
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Local-only preview. Its owner explicitly pauses/releases it with the chat lifecycle. */
 class VoiceDraftPreview(
@@ -35,7 +34,7 @@ class VoiceDraftPreview(
         .setHandleAudioBecomingNoisy(true).build()
     private var path: String? = null
     private var progressJob: Job? = null
-    private var waveformJob: Job? = null
+    private var waveform = ByteString.EMPTY
 
     init {
         binding.voicePreviewPlay.setOnClickListener {
@@ -88,25 +87,27 @@ class VoiceDraftPreview(
         })
     }
 
-    fun bind(filePath: String?, busy: Boolean) {
+    fun bind(filePath: String?, busy: Boolean, staging: Boolean, samples: ByteString) {
         binding.root.visibility = if (filePath == null) android.view.View.GONE else android.view.View.VISIBLE
         binding.voicePreviewPlay.isEnabled = !busy
+        binding.voicePreviewWaveform.isEnabled = !busy
         binding.voicePreviewSend.isEnabled = !busy
         binding.voicePreviewDelete.isEnabled = !busy
         binding.voicePreviewStatus.setText(if (busy) R.string.voice_draft_saving else R.string.voice_draft_title)
-        if (filePath == path) return
-        path = filePath
-        waveformJob?.cancel()
-        player.stop()
-        player.clearMediaItems()
+        val readyPath = filePath.takeUnless { staging }
+        if (path == readyPath && waveform == samples) return
+        waveform = samples
         binding.voicePreviewWaveform.resetAmplitudes()
-        if (filePath == null) return
-        player.playbackParameters = PlaybackParameters(VoicePlaybackSpeed.read(context), 1f)
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(filePath))))
-        player.prepare()
-        waveformJob = scope.launch {
-            val waveform = withContext(Dispatchers.IO) { AudioWaveformExtractor.extract(File(filePath)) }
-            if (path == filePath) binding.voicePreviewWaveform.setAmplitudes(waveform)
+        VoiceWaveformCodec.unpack(samples)?.let(binding.voicePreviewWaveform::setAmplitudes)
+        if (readyPath != path) {
+            path = readyPath
+            player.stop()
+            player.clearMediaItems()
+            if (readyPath != null) {
+                player.playbackParameters = PlaybackParameters(VoicePlaybackSpeed.read(context), 1f)
+                player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(readyPath))))
+                player.prepare()
+            }
         }
         render()
     }
@@ -119,7 +120,7 @@ class VoiceDraftPreview(
     }
 
     fun pause() { player.pause(); progressJob?.cancel(); render() }
-    fun release() { progressJob?.cancel(); waveformJob?.cancel(); player.release() }
+    fun release() { progressJob?.cancel(); binding.voicePreviewWaveform.onScrubChanged = null; player.release() }
 
     private fun render() {
         val speedPreference = VoicePlaybackSpeed.read(context)

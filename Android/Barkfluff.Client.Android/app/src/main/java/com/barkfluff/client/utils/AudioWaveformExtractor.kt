@@ -5,7 +5,9 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
+import com.google.protobuf.ByteString
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -18,6 +20,106 @@ object AudioWaveformExtractor {
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val MAX_CODEC_LOOPS = 4_000
     private const val MIN_USEFUL_PEAK = 0.001f
+
+    /** Only for final, normalized Ogg/Opus recordings. Never infer voice levels from compressed bytes. */
+    fun extractVoice(file: File): ByteString = try {
+        val peaks = VoicePcmPeaks(voiceFrameCount(file))
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val track = (0 until extractor.trackCount).first {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_OPUS
+            }
+            extractor.selectTrack(track)
+            val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+            try {
+                decoder.configure(extractor.getTrackFormat(track), null, null, 0)
+                decoder.start()
+                decodeVoice(extractor, decoder, peaks)
+                peaks.finish()
+            } finally {
+                decoder.release()
+            }
+        } finally {
+            extractor.release()
+        }
+    } catch (_: Exception) {
+        ByteString.EMPTY
+    }
+
+    // RFC 7845 sections 4.3-4.4. The repaired granule includes end trimming, even when
+    // MediaExtractor omits KEY_DURATION. Only the header and at most one page need reading.
+    internal fun voiceFrameCount(file: File): Long = RandomAccessFile(file, "r").use { input ->
+        input.seek(26)
+        val firstPacket = 27L + input.readUnsignedByte()
+        input.seek(firstPacket)
+        val magic = ByteArray(8).also(input::readFully)
+        require(String(magic, Charsets.US_ASCII) == "OpusHead")
+        input.seek(firstPacket + 10) // Skip version and channel count.
+        val preSkip = input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
+
+        val tail = ByteArray(minOf(input.length(), 27L + 255 + 255 * 255).toInt())
+        input.seek(input.length() - tail.size)
+        input.readFully(tail)
+        val page = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+        for (offset in tail.size - 27 downTo 0) {
+            if (page.getInt(offset) != 0x5367674f) continue // OggS
+            val segments = tail[offset + 26].toInt() and 255
+            val body = offset + 27 + segments
+            if (body > tail.size) continue
+            val size = (offset + 27 until body).sumOf { tail[it].toInt() and 255 }
+            if (body + size == tail.size) return@use page.getLong(offset + 6) - preSkip
+        }
+        error("Missing final Ogg page")
+    }
+
+    private fun decodeVoice(extractor: MediaExtractor, decoder: MediaCodec, peaks: VoicePcmPeaks) {
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var lastProgress = System.nanoTime()
+        while (true) {
+            check(!Thread.currentThread().isInterrupted)
+            check(System.nanoTime() - lastProgress < 5_000_000_000L) { "Stalled Opus decoder" }
+            var fed = false
+            if (!inputDone) {
+                val index = decoder.dequeueInputBuffer(0)
+                if (index >= 0) {
+                    val input = checkNotNull(decoder.getInputBuffer(index))
+                    input.clear()
+                    val size = extractor.readSampleData(input, 0)
+                    if (size < 0) {
+                        decoder.queueInputBuffer(index, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        decoder.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
+                    }
+                    fed = true
+                    lastProgress = System.nanoTime()
+                }
+            }
+            val index = decoder.dequeueOutputBuffer(info, if (fed) 0L else CODEC_TIMEOUT_US)
+            if (index < 0) continue
+            try {
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    val format = decoder.getOutputFormat(index)
+                    check(outputEncoding(format) == AudioFormat.ENCODING_PCM_16BIT && info.size % 2 == 0)
+                    check(format.getInteger(MediaFormat.KEY_SAMPLE_RATE) == 48_000)
+                    val pcm = checkNotNull(decoder.getOutputBuffer(index))
+                    pcm.position(info.offset)
+                    pcm.limit(info.offset + info.size)
+                    peaks.append(pcm.order(ByteOrder.nativeOrder()).asShortBuffer(), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
+                    lastProgress = System.nanoTime()
+                }
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                    check(inputDone)
+                    return
+                }
+            } finally {
+                decoder.releaseOutputBuffer(index, false)
+            }
+        }
+    }
 
     fun extract(file: File, barCount: Int = DEFAULT_BAR_COUNT): FloatArray {
         val count = barCount.coerceAtLeast(1)

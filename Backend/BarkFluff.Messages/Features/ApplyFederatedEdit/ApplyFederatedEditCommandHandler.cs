@@ -125,14 +125,12 @@ public class ApplyFederatedEditCommandHandler : IRequestHandler<ApplyFederatedEd
         message.Content ??= new MessageContent();
         message.Content.Text = r.NewText;
 
-        // Список вложений пересоздаётся целиком (docs/rearch/05-chat-replication.md, «Правка»):
-        // очистка in-place — EF сделает delete+insert, как на локальном пути правки.
-        message.Content.Attachments ??= new List<Domain.MessageAttachment>();
-        message.Content.Attachments.Clear();
-        foreach (var attachment in attachments)
-        {
-            message.Content.Attachments.Add(attachment);
-        }
+        // MessageEditedPayload содержит только файлы. Снапшоты пересылок неизменяемы,
+        // а старая нода может прислать прежний VOICE без волны.
+        var existing = message.Content.Attachments ??= [];
+        VoiceWaveform.PreserveOnEdit(existing, attachments);
+        existing.RemoveAll(a => a.Type != MessageAttachmentType.ForwardedMessage || !string.IsNullOrEmpty(a.FileId));
+        existing.AddRange(attachments);
 
         message.IsEdited = true;
         message.EditedAt = originTs;

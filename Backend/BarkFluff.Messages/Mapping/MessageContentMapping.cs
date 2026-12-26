@@ -2,6 +2,7 @@ namespace BarkFluff.Messages.Mapping;
 
 using BarkFluff.Proto.Files;
 
+using Google.Protobuf;
 using Proto.Shared;
 
 public static class MessageContentMapping
@@ -32,6 +33,7 @@ public static class MessageContentMapping
                 FileId = attachment.FileId ?? string.Empty,
                 PreviewUrl = attachment.PreviewUrl ?? string.Empty,
                 AttachmentSize = attachment.FileSize,
+                VoiceWaveform = attachment.VoiceWaveform is { } waveform ? ByteString.CopyFrom(waveform) : ByteString.Empty,
             };
 
             if (attachment.Type == Domain.MessageAttachmentType.ForwardedMessage)
@@ -66,6 +68,7 @@ public static class MessageContentMapping
                             FileId = fa.FileId,
                             PreviewUrl = fa.PreviewUrl ?? string.Empty,
                             AttachmentSize = fa.FileSize,
+                            VoiceWaveform = fa.VoiceWaveform is { } nested ? ByteString.CopyFrom(nested) : ByteString.Empty,
                             PreviewFileId = faFileInfo?.PreviewFileId ?? string.Empty,
                             FileName = faFileInfo?.FileName ?? string.Empty,
                             // Колонка заведена на этапе 3.3 ради проверки доступа, но наружу не

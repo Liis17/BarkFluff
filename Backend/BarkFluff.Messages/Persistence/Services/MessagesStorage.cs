@@ -1446,6 +1446,7 @@ public class MessagesStorage
                 FileName = x.attachment.FileName,
                 PreviewFileId = x.attachment.PreviewFileId,
                 ImageWidth = x.attachment.ImageWidth,
+                VoiceWaveform = x.attachment.VoiceWaveform,
                 ImageHeight = x.attachment.ImageHeight
             })
             .ToListAsync();

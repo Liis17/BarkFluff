@@ -126,6 +126,65 @@ public class ApplyFederatedEditCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_LegacyEditPreservesForwardAndOnlyMatchingVoice_ThenIgnoresReplayAndStaleEdit()
+    {
+        var remote = Guid.NewGuid();
+        var chat = await _h.SeedFederatedChat(1, Guid.NewGuid(), remote, "remote.test");
+        var id = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var message = await _h.SeedFederatedMessage(chat.Id, id, senderUuid: remote, lastChangeAt: now.AddMinutes(-2));
+        var file = Guid.NewGuid().ToString();
+        var wave = new byte[63];
+        wave[0] = 137;
+        message.Content!.Attachments =
+        [
+            new() { Type = MessageAttachmentType.Voice, FileId = file, OriginServer = "remote.test", VoiceWaveform = wave },
+            new()
+            {
+                Type = MessageAttachmentType.ForwardedMessage, ForwardedText = "snapshot",
+                ForwardedAttachments = [new() { FileId = file, Type = MessageAttachmentType.Voice, VoiceWaveform = wave }]
+            }
+        ];
+        await _h.DbContext.SaveChangesAsync();
+        _h.DbContext.ChangeTracker.Clear();
+
+        var request = BuildRequest(chat.Id, id, "edited", "remote.test", now);
+        request.Attachments.Add(new FederatedFileRefFlat
+        {
+            OriginServer = "REMOTE.test", FileId = file.ToUpperInvariant(), AttachmentType = (int)MessageAttachmentType.Voice
+        });
+        var otherNode = request.Attachments[0].Clone();
+        otherNode.OriginServer = "other.test";
+        request.Attachments.Add(otherNode);
+        var otherFile = request.Attachments[0].Clone();
+        otherFile.FileId = Guid.NewGuid().ToString();
+        request.Attachments.Add(otherFile);
+        var otherType = request.Attachments[0].Clone();
+        otherType.AttachmentType = (int)MessageAttachmentType.Audio;
+        request.Attachments.Add(otherType);
+
+        var handler = CreateHandler();
+        var command = new ApplyFederatedEditCommand(request);
+        (await handler.Handle(command, default)).Applied.Should().BeTrue();
+        (await handler.Handle(command, default)).Applied.Should().BeFalse();
+        var stale = BuildRequest(chat.Id, id, "old", "remote.test", now.AddMinutes(-1));
+        (await handler.Handle(new ApplyFederatedEditCommand(stale), default)).Applied.Should().BeFalse();
+
+        _h.DbContext.ChangeTracker.Clear();
+        var updated = await _h.MessagesStorage.GetByFederatedIdAsync(chat.Id, id);
+        var attachments = updated!.Content!.Attachments!;
+        attachments.Should().HaveCount(5);
+        var preserved = attachments.Single(a => a.VoiceWaveform != null);
+        preserved.OriginServer.Should().Be("REMOTE.test");
+        preserved.FileId.Should().Be(file.ToUpperInvariant());
+        preserved.Type.Should().Be(MessageAttachmentType.Voice);
+        preserved.VoiceWaveform.Should().Equal(wave);
+        attachments.Single(a => a.ForwardedText == "snapshot").ForwardedAttachments!.Single().VoiceWaveform.Should().Equal(wave);
+        _h.PublishEndpointMock.Verify(
+            p => p.Publish(It.IsAny<Shared.Queue.Messages.MessageEditedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_ValidEdit_AppliesAndPublishesEditedEvent()
     {
         var remoteUuid = Guid.NewGuid();

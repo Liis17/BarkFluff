@@ -56,6 +56,7 @@ public static class FederatedForwardMapper
                     PreviewFileId = file.PreviewFileId,
                     ImageWidth = file.ImageWidth,
                     ImageHeight = file.ImageHeight,
+                    VoiceWaveform = file.VoiceWaveform,
                 });
             }
 

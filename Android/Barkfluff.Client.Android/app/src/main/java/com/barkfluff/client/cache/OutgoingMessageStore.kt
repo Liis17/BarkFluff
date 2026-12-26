@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import barkfluff.shared.Shared
+import com.google.protobuf.ByteString
 import kotlinx.coroutines.flow.Flow
 
 /** Persistent lifecycle of one logical regular-chat send operation. */
@@ -97,7 +98,8 @@ data class OutgoingAttachmentEntity(
     val finalFileId: String?,
     val trimStartMs: Long,
     val trimEndMs: Long,
-    val compressTo480p: Boolean
+    val compressTo480p: Boolean,
+    val voiceWaveform: ByteArray? = null,
 )
 
 data class OutgoingAttachmentRecord(
@@ -114,7 +116,8 @@ data class OutgoingAttachmentRecord(
     val finalFileId: String?,
     val trimStartMs: Long,
     val trimEndMs: Long,
-    val compressTo480p: Boolean
+    val compressTo480p: Boolean,
+    val voiceWaveform: ByteString = ByteString.EMPTY,
 )
 
 data class OutgoingMessageRecord(

@@ -796,6 +796,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
                                     b2.Property<int>("Type")
                                         .HasColumnType("integer");
 
+                                    b2.Property<byte[]>("VoiceWaveform")
+                                        .HasColumnType("bytea");
+
                                     b2.HasKey("Id");
 
                                     b2.HasIndex("FileId");
@@ -833,6 +836,9 @@ namespace BarkFluff.Messages.Persistence.Migrations
 
                                             b3.Property<int>("Type")
                                                 .HasColumnType("integer");
+
+                                            b3.Property<byte[]>("VoiceWaveform")
+                                                .HasColumnType("bytea");
 
                                             b3.HasKey("Id");
 

@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -36,13 +37,15 @@ import com.barkfluff.client.databinding.ItemMessageSentBinding
 import com.barkfluff.client.databinding.ViewMessageQuoteBinding
 import com.barkfluff.client.audio.AudioPlayback
 import com.barkfluff.client.audio.AudioTrack
-import com.barkfluff.client.utils.AudioWaveformExtractor
+import com.barkfluff.client.view.VoiceWaveformView
+import com.barkfluff.client.voice.VoiceWaveforms
 import com.barkfluff.client.cache.OutgoingMessageState
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.chat.orderedForwards
 import com.barkfluff.client.cache.OutgoingAttachmentKind
 import com.barkfluff.client.send.OutgoingAttachmentUi
 import com.barkfluff.client.send.OutgoingAttachmentUploadState
+import com.barkfluff.client.utils.FileCache
 import com.barkfluff.client.utils.ImageLoadHelper
 import com.barkfluff.client.viewer.MediaCellAnchor
 import com.barkfluff.client.viewer.toGalleryItem
@@ -52,9 +55,8 @@ import barkfluff.shared.Shared
 import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.WeakHashMap
 
@@ -92,6 +94,7 @@ class MessageAdapter(
     /** После голосового включать следующие голосовые списка. */
     private val queueVoices: Boolean = false,
     private val inlineTextSelection: Boolean = false,
+    private val playAudio: (AudioTrack, File, List<AudioTrack>) -> Unit = playback::play,
 ) : ListAdapter<MessageItem, RecyclerView.ViewHolder>(MessageDiffCallback()) {
 
     /** Запрос поиска по чату, совпадения с которым подсвечены в пузырях. */
@@ -101,6 +104,18 @@ class MessageAdapter(
             field = value
             notifyItemRangeChanged(0, itemCount, PAYLOAD_SEARCH)
         }
+
+    private val voiceReveals = VoiceReveals()
+
+    internal fun revealVoice(recycler: RecyclerView, operationId: String) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        voiceReveals.accepted(operationId, SystemClock.uptimeMillis())
+        // The list can commit before or after SendAccepted.
+        for (index in 0 until recycler.childCount) {
+            val holder = recycler.getChildViewHolder(recycler.getChildAt(index))
+            if (holder is SentMessageViewHolder) getMessageAt(holder.bindingAdapterPosition)?.let(holder::revealVoice)
+        }
+    }
 
     private val audioPlaybackController = AudioPlaybackController(playback)
     private val viewOperations = ViewBoundOperationController()
@@ -133,10 +148,11 @@ class MessageAdapter(
     }
 
     private fun resetAudioRow(binding: ItemAttachmentAudioBinding, isVoice: Boolean) {
-        if (binding.playPauseButton.isEnabled) {
+        if (isVoice) {
             viewOperations.cancel(binding.voiceWaveform)
-            binding.voiceWaveform.resetAmplitudes()
-            binding.voiceWaveform.contentDescription = null
+            binding.voiceWaveform.setProgress(0f)
+            binding.voiceWaveform.setLoading(false)
+            binding.voiceWaveform.contentDescription = binding.root.context.getString(R.string.cd_play)
         }
         binding.downloadButton.visibility = View.VISIBLE
         binding.downloadButton.isEnabled = true
@@ -145,7 +161,7 @@ class MessageAdapter(
         binding.audioSeekBar.visibility = View.GONE
         binding.audioSeekBar.progress = 0
         binding.voiceWaveform.visibility = if (isVoice) View.VISIBLE else View.GONE
-        binding.voiceWaveform.isEnabled = false
+        binding.voiceWaveform.isEnabled = isVoice
         binding.fileNameText.visibility = if (isVoice) View.GONE else View.VISIBLE
         binding.playPauseButton.isEnabled = false
         binding.playPauseButton.alpha = 0.4f
@@ -452,7 +468,10 @@ class MessageAdapter(
         viewOperations.cancelTree(holder.itemView)
         val item = getItem(position)
         when (holder) {
-            is SentMessageViewHolder -> holder.bind(item, groupPositionOf(position))
+            is SentMessageViewHolder -> {
+                holder.bind(item, groupPositionOf(position))
+                holder.revealVoice(item)
+            }
             is ReceivedMessageViewHolder -> holder.bind(item, groupPositionOf(position))
             is DateSeparatorViewHolder -> holder.bind(item)
             is UnreadSeparatorViewHolder -> holder.bind(item)
@@ -850,6 +869,11 @@ class MessageAdapter(
                 }
 
             }
+        }
+
+        fun revealVoice(item: MessageItem) {
+            val start = voiceReveals.start(item, SystemClock.uptimeMillis()) ?: return
+            binding.attachmentsContainer.findViewById<VoiceWaveformView>(R.id.voiceWaveform)?.reveal(start)
         }
 
         fun bindOutgoingProgress(item: MessageItem) {
@@ -1418,7 +1442,7 @@ class MessageAdapter(
         // Audio rows
         var voiceIndex = voiceOffset
         for (audio in audios) {
-            val rowIndex = if (queueVoices && audio.type == Shared.MessageAttachmentType.VOICE) voiceIndex++ else 0
+            val rowIndex = if (audio.type == Shared.MessageAttachmentType.VOICE) voiceIndex++ else 0
             val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId ?: 0L, rowIndex)
             wrapper.addView(audioView)
         }
@@ -1641,8 +1665,19 @@ class MessageAdapter(
         val binding = ItemAttachmentAudioBinding.inflate(LayoutInflater.from(container.context), container, false)
         binding.root.tag = attachment
         binding.fileNameText.text = attachment.fileName.ifBlank { container.context.getString(R.string.attachment_file) }
-        binding.fileNameText.visibility = View.VISIBLE
-        binding.voiceWaveform.visibility = View.GONE
+        val voice = attachment.kind == OutgoingAttachmentKind.VOICE
+        binding.fileNameText.visibility = if (voice) View.GONE else View.VISIBLE
+        binding.voiceWaveform.visibility = if (voice) View.VISIBLE else View.GONE
+        if (voice) {
+            binding.voiceWaveform.setColors(
+                resolveOnPrimaryContainerColor(container.context),
+                resolveOnPrimaryContainerVariantColor(container.context),
+            )
+            binding.voiceWaveform.contentDescription = container.context.getString(R.string.reply_voice)
+            VoiceWaveforms.shared.bind(
+                binding.voiceWaveform, attachment.voiceWaveform, attachment.fileId ?: attachment.stagedPath, viewOperations,
+            )?.invoke(File(attachment.stagedPath))
+        }
         binding.durationText.text = formatFileSize(container.context, attachment.sizeBytes)
         binding.downloadButton.visibility = View.GONE
         binding.downloadProgressBar.visibility = View.GONE
@@ -1713,6 +1748,11 @@ class MessageAdapter(
         val cancelButton = root.findViewById<View>(R.id.outgoingCancelButton)
         val showProgress = item.outgoingState != OutgoingMessageState.FAILED &&
             attachment.uploadState != OutgoingAttachmentUploadState.DONE
+        if (attachment.kind == OutgoingAttachmentKind.VOICE) {
+            root.findViewById<VoiceWaveformView>(R.id.voiceWaveform)?.setLoading(
+                showProgress && attachment.uploadState == OutgoingAttachmentUploadState.UPLOADING,
+            )
+        }
         mediaIndicator?.visibility = if (showProgress) View.VISIBLE else View.GONE
         if (mediaIndicator == null) progress?.visibility = if (showProgress) View.VISIBLE else View.GONE
         progress?.let {
@@ -1972,7 +2012,7 @@ class MessageAdapter(
         val isVoice = attachment.type == Shared.MessageAttachmentType.VOICE
         val queuedVoice = queueVoices && isVoice
         fun matches(track: AudioTrack? = playback.state.value.track) =
-            track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, queuedVoice)
+            track.matchesAudioRow(fileId, playbackChatId, rowId, rowIndex, isVoice)
 
         val fileName = attachment.fileName.ifBlank { if (isVoice) "voice.ogg" else "audio" }
 
@@ -1981,8 +2021,11 @@ class MessageAdapter(
         binding.fileNameText.text = fileName
         binding.fileNameText.visibility = if (isVoice) View.GONE else View.VISIBLE
         binding.voiceWaveform.visibility = if (isVoice) View.VISIBLE else View.GONE
-        binding.voiceWaveform.isEnabled = false
-        binding.voiceWaveform.resetAmplitudes()
+        binding.voiceWaveform.isEnabled = isVoice
+        val loadLegacyVoice = if (isVoice) VoiceWaveforms.shared.bind(
+            binding.voiceWaveform, attachment.voiceWaveform,
+            FileCache.cacheKey(fileId, attachment.originServer), viewOperations,
+        ) else null
         binding.playPauseButton.isEnabled = false
         var cachedDurationMillis = 0L
         binding.durationText.text = formatAudioTime(0L)
@@ -2032,6 +2075,8 @@ class MessageAdapter(
                 binding.fileNameText.visibility = View.GONE
                 binding.voiceWaveform.visibility = View.VISIBLE
                 binding.voiceWaveform.isEnabled = true
+                binding.voiceWaveform.setLoading(false)
+                binding.voiceWaveform.contentDescription = binding.playPauseButton.contentDescription
                 binding.audioSeekBar.visibility = View.GONE
             } else {
                 binding.fileNameText.visibility = View.VISIBLE
@@ -2045,7 +2090,6 @@ class MessageAdapter(
         }
 
         fun updateUiForNotCached() {
-            if (binding.playPauseButton.isEnabled) audioPlaybackController.clearWaveform(fileId)
             resetAudioRow(binding, isVoice)
         }
 
@@ -2061,10 +2105,23 @@ class MessageAdapter(
                 binding.fileNameText.visibility = View.GONE
                 binding.voiceWaveform.visibility = View.VISIBLE
                 binding.voiceWaveform.isEnabled = false
+                binding.voiceWaveform.setLoading(true)
             }
         }
 
-        fun startDownload() {
+        fun playFile(file: File) {
+            if (matches()) {
+                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause()
+                else audioPlaybackController.resume(queuedVoice)
+            } else {
+                val voices = if (queuedVoice) voiceTracks(context) else emptyList()
+                val track = voices.firstOrNull { matches(it) }
+                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId, rowIndex)
+                playAudio(track, file, voices)
+            }
+        }
+
+        fun startDownload(request: AudioRowPlaybackRequest? = null) {
             autoDownloadViews?.setManualDownloading(binding.root, true)
             binding.downloadProgressBar.isIndeterminate = false
             updateUiForDownloading()
@@ -2081,12 +2138,16 @@ class MessageAdapter(
                             }
                         }
                     }
+                    ensureActive()
                     if (binding.root.tag != fileId) return@launch
 
                     if (file != null) {
                         val durationMs = audioRenderer.duration(file)
                         updateUiForCached(durationMs)
-                        loadVoiceWaveform(fileId, file, binding)
+                        loadLegacyVoice?.invoke(file)
+                        if (request?.isCurrent(playback.state.value.track) == true && binding.root.isAttachedToWindow) {
+                            playFile(file)
+                        }
                     } else {
                         updateUiForNotCached()
                     }
@@ -2100,7 +2161,7 @@ class MessageAdapter(
         if (cachedFile != null) {
             val durationMs = audioRenderer.duration(cachedFile)
             updateUiForCached(durationMs)
-            loadVoiceWaveform(fileId, cachedFile, binding)
+            loadLegacyVoice?.invoke(cachedFile)
             if (matches()) {
                 updateAudioPlaybackUI(binding, audioPlaybackController.isPlaying())
                 val duration = audioPlaybackController.duration()
@@ -2131,7 +2192,7 @@ class MessageAdapter(
                     // The initial bind and a manual download already prepared the row.
                     if (!binding.playPauseButton.isEnabled) {
                         updateUiForCached(audioRenderer.duration(state.file))
-                        loadVoiceWaveform(fileId, state.file, binding)
+                        loadLegacyVoice?.invoke(state.file)
                     }
                 }
                 is AttachmentDownloadState.Downloading -> {
@@ -2144,31 +2205,33 @@ class MessageAdapter(
             }
         }
 
-        binding.playPauseButton.setOnClickListener {
-            val file = attachmentLoader.cached(fileId) ?: return@setOnClickListener
-            if (matches()) {
-                if (audioPlaybackController.isPlaying()) audioPlaybackController.pause()
-                else audioPlaybackController.resume(queuedVoice)
-            } else {
-                val voices = if (queuedVoice) voiceTracks(context) else emptyList()
-                val track = voices.firstOrNull { matches(it) }
-                    ?: audioTrack(context, fileId, isVoice, isSentByMe, sourceMessageId, rowId, rowIndex)
-                audioPlaybackController.play(track, file, voices)
+        fun requestPlayback() {
+            val request = AudioRowPlaybackRequest(playback.state.value.track)
+            val file = attachmentLoader.cached(fileId)
+            if (file != null) {
+                if (!binding.playPauseButton.isEnabled) {
+                    updateUiForCached(audioRenderer.duration(file))
+                    loadLegacyVoice?.invoke(file)
+                }
+                playFile(file)
+            } else if (isVoice) {
+                startDownload(request)
             }
         }
+        binding.playPauseButton.setOnClickListener { requestPlayback() }
         viewOperations.launch(binding.playPauseButton) {
             playback.state.collect { state ->
                 val active = matches(state.track)
                 // Загруженный очередью файл доступен во всех копиях, прогресс только у выбранной.
                 if (!binding.playPauseButton.isEnabled && state.track?.fileId == fileId) attachmentLoader.cached(fileId)?.let { file ->
                     updateUiForCached(audioRenderer.duration(file))
-                    loadVoiceWaveform(fileId, file, binding)
+                    loadLegacyVoice?.invoke(file)
                 }
                 if (!binding.playPauseButton.isEnabled) return@collect
                 updateAudioPlaybackUI(binding, active && state.isPlaying)
                 if (active && state.durationMillis > 0L) {
                     val progress = (state.positionMillis.toFloat() / state.durationMillis).coerceIn(0f, 1f)
-                    if (!binding.voiceWaveform.isPressed) binding.voiceWaveform.setProgress(progress)
+                    binding.voiceWaveform.setProgress(progress)
                     if (!binding.audioSeekBar.isPressed) binding.audioSeekBar.progress = (progress * 1000).toInt()
                     binding.durationText.text = context.getString(R.string.audio_position,
                         formatAudioTime(state.positionMillis), formatAudioTime(state.durationMillis))
@@ -2176,7 +2239,7 @@ class MessageAdapter(
                         formatAudioTime(state.positionMillis), formatAudioTime(state.durationMillis))
                 } else if (!active) {
                     binding.voiceWaveform.setProgress(0f)
-                    if (queuedVoice) binding.voiceWaveform.contentDescription = null
+                    if (isVoice) binding.voiceWaveform.contentDescription = binding.playPauseButton.contentDescription
                     binding.audioSeekBar.progress = 0
                     binding.durationText.text = formatAudioTime(cachedDurationMillis)
                 }
@@ -2200,6 +2263,13 @@ class MessageAdapter(
             }
         })
 
+        if (isVoice) binding.voiceWaveform.bindMessage(
+            canSeek = {
+                val state = playback.state.value
+                binding.playPauseButton.isEnabled && state.durationMillis > 0 && matches(state.track)
+            },
+            onTap = { if (binding.voiceWaveform.isEnabled) requestPlayback() },
+        )
         binding.voiceWaveform.onScrubChanged = { started ->
             if (matches()) {
                 if (started) audioPlaybackController.beginScrub() else audioPlaybackController.endScrub()
@@ -2211,9 +2281,6 @@ class MessageAdapter(
                 if (duration > 0) {
                     audioPlaybackController.seekTo((progress * duration).toInt())
                 }
-            } else if (queuedVoice) {
-                // VoiceWaveformView сдвигает индикатор до вызова onSeekRequested.
-                binding.voiceWaveform.setProgress(0f)
             }
         }
 
@@ -2263,30 +2330,6 @@ class MessageAdapter(
             sender, sourceMessageId ?: 0L, isVoice, isGroupChat, playbackOtherUserId, rowId, rowIndex)
     }
 
-    private fun loadVoiceWaveform(
-        fileId: String,
-        file: File,
-        binding: ItemAttachmentAudioBinding
-    ) {
-        if (binding.voiceWaveform.visibility != View.VISIBLE) return
-
-        val cached = audioPlaybackController.waveform(fileId)
-        if (cached != null) {
-            binding.voiceWaveform.setAmplitudes(cached)
-            return
-        }
-
-        binding.voiceWaveform.resetAmplitudes()
-        viewOperations.launch(binding.voiceWaveform) {
-            val waveform = withContext(Dispatchers.IO) {
-                AudioWaveformExtractor.extract(file)
-            }
-            if (binding.root.tag == fileId) {
-                audioPlaybackController.cacheWaveform(fileId, waveform)
-                binding.voiceWaveform.setAmplitudes(waveform)
-            }
-        }
-    }
     private fun updateAudioPlaybackUI(
         binding: ItemAttachmentAudioBinding,
         isPlaying: Boolean
@@ -2567,20 +2610,12 @@ class MessageAdapter(
                 before.mimeType == after.mimeType &&
                 before.previewPath == after.previewPath &&
                 before.stagedPath == after.stagedPath &&
+                before.voiceWaveform == after.voiceWaveform &&
                 before.imageWidth == after.imageWidth &&
                 before.imageHeight == after.imageHeight
         }
     }
 }
-
-internal fun AudioTrack?.matchesAudioRow(
-    fileId: String,
-    chatId: String,
-    rowId: Long,
-    rowIndex: Int,
-    queuedVoice: Boolean,
-): Boolean = this != null && this.fileId == fileId &&
-    (!queuedVoice || (isVoice && this.chatId == chatId && this.rowId == rowId && this.rowIndex == rowIndex))
 
 /** Сначала идут голосовые самой строки, затем голосовые пересылок в порядке показа. */
 internal fun List<Shared.MessageAttachment>.forwardsWithVoiceOffsets(): List<Pair<Shared.ForwardedMessageAttachment, Int>> {

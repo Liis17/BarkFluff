@@ -35,6 +35,7 @@ import com.barkfluff.client.domain.model.MessageSearchQuery
 import com.barkfluff.client.domain.model.SearchAttachmentPresence
 import com.barkfluff.client.domain.model.UserBadgeInfo
 import com.barkfluff.client.notifications.isPushPreview
+import com.google.protobuf.ByteString
 import com.google.protobuf.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -212,6 +213,7 @@ data class ComposerAttachment(
     val mimeType: String?,
     val generation: Long,
     val createdAtMillis: Long,
+    val voiceWaveform: ByteString = ByteString.EMPTY,
 )
 
 @Entity(tableName = "chat_cache_meta")
@@ -394,6 +396,7 @@ data class ComposerAttachmentEntity(
     val mimeType: String?,
     val generation: Long,
     val createdAtMillis: Long,
+    val voiceWaveform: ByteArray? = null,
 )
 
 @Entity(tableName = "cached_chat_folders", primaryKeys = ["scopeId", "folderId"])
@@ -1249,7 +1252,7 @@ interface NotificationDao {
         CachedHistoryChunkEntity::class,
         CachedHistorySlotEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
@@ -2072,6 +2075,21 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         withContext(Dispatchers.IO) {
             database().cacheDao().composerAttachments(scope.id, chatId).map { it.toComposerAttachment() }
         }
+
+    internal suspend fun saveVoiceWaveformIfCurrent(
+        scope: CacheScope,
+        chatId: String,
+        expected: ComposerAttachment,
+        waveform: ByteString,
+    ) = withContext(Dispatchers.IO) {
+        val db = database()
+        db.withTransaction {
+            val dao = db.cacheDao()
+            val current = dao.composerAttachments(scope.id, chatId)
+                .firstOrNull { it.toComposerAttachment() == expected } ?: return@withTransaction
+            dao.upsertComposerAttachments(listOf(current.copy(voiceWaveform = waveform.toByteArray())))
+        }
+    }
 
     suspend fun saveComposerAttachments(
         scope: CacheScope,
@@ -3489,7 +3507,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
                 MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                MIGRATION_16_17,
+                MIGRATION_16_17, MIGRATION_17_18,
             )
             .build()
     }
@@ -3654,6 +3672,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         finalFileId = finalFileId,
         trimStartMs = trimStartMs,
         trimEndMs = trimEndMs,
+        voiceWaveform = voiceWaveform.takeUnless { it.isEmpty }?.toByteArray(),
         compressTo480p = compressTo480p
     )
 
@@ -3698,6 +3717,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 finalFileId = attachment.finalFileId,
                 trimStartMs = attachment.trimStartMs,
                 trimEndMs = attachment.trimEndMs,
+                voiceWaveform = attachment.voiceWaveform?.let { ByteString.copyFrom(it) } ?: ByteString.EMPTY,
                 compressTo480p = attachment.compressTo480p
             )
         }
@@ -3786,6 +3806,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     }
 
     private fun ComposerAttachmentEntity.toComposerAttachment() = ComposerAttachment(
+        voiceWaveform = voiceWaveform?.let { ByteString.copyFrom(it) } ?: ByteString.EMPTY,
         attachmentIndex = attachmentIndex,
         path = path,
         kind = kind,
@@ -3796,6 +3817,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
     )
 
     private fun ComposerAttachment.toEntity(scopeId: String, chatId: String) = ComposerAttachmentEntity(
+        voiceWaveform = voiceWaveform.takeUnless { it.isEmpty }?.toByteArray(),
         scopeId = scopeId,
         chatId = chatId,
         attachmentIndex = attachmentIndex,
@@ -4013,6 +4035,13 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                     db.execSQL("ALTER TABLE $table ADD COLUMN replyQuoteText TEXT")
                     db.execSQL("ALTER TABLE $table ADD COLUMN replyQuoteOffset INTEGER")
                 }
+            }
+        }
+
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE composer_attachments ADD COLUMN voiceWaveform BLOB")
+                db.execSQL("ALTER TABLE outgoing_attachments ADD COLUMN voiceWaveform BLOB")
             }
         }
 

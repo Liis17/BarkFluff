@@ -12,6 +12,7 @@ public class ChatAttachmentDto
     public string FileId { get; set; }
     public string? PreviewUrl { get; set; }
     public long FileSize { get; set; }
+    public byte[]? VoiceWaveform { get; set; }
 
     // Снапшот federated-вложения (этап 3.1). OriginServer != null → метаданные берутся отсюда,
     // а не из Files: файла на этой ноде нет.
