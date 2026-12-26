@@ -7,6 +7,8 @@ import com.barkfluff.client.history.HistoryChatKey
 import com.barkfluff.client.history.HistoryChunk
 import com.barkfluff.client.history.HistoryPageCommit
 import com.barkfluff.client.history.MessageHistoryStore
+import com.barkfluff.client.send.MediaDimensions
+import com.barkfluff.client.send.applyKnownOutgoingMediaDimensions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,7 +30,8 @@ internal class RoomMessageHistoryStore(
 
     override suspend fun chunks(chat: HistoryChatKey, chunkIds: Collection<Long>): List<HistoryChunk> {
         if (chunkIds.isEmpty()) return emptyList()
-        val dao = database().chatHistoryDao()
+        val db = database()
+        val dao = db.chatHistoryDao()
         val ids = chunkIds.distinct()
         val headers = dao.chunks(scopeId, chat.chatId, chat.chatType.number, ids)
         val slotsByChunk = dao.slots(scopeId, chat.chatId, chat.chatType.number, ids).groupBy { it.chunkId }
@@ -36,6 +39,8 @@ internal class RoomMessageHistoryStore(
         return withContext(Dispatchers.Default) {
             headers.sortedBy { it.chunkId }.map { header ->
                 header.toDomain(slotsByChunk[header.chunkId].orEmpty())
+            }.withCachedMediaDimensions { messageIds ->
+                db.cacheDao().messagesByIds(scopeId, chat.chatId, messageIds)
             }
         }
     }
@@ -170,5 +175,35 @@ internal class RoomMessageHistoryStore(
         const val PAYLOAD_REGULAR = 0
         const val PAYLOAD_PRIVATE = 1
         private const val TAIL_CHUNK_ID = 0L
+    }
+}
+
+// В чанках размеры локальных файлов могут отсутствовать. Ответ отправки и ListMessages
+// содержат их в обычном кеше. Дополняем только окно для показа, не меняя сохранённые слоты.
+internal suspend fun List<HistoryChunk>.withCachedMediaDimensions(
+    load: suspend (List<Long>) -> List<CachedMessageEntity>,
+): List<HistoryChunk> {
+    val ids = flatMap { it.messages }.filter { message ->
+        message.content.attachmentsList.any {
+            it.fileId.isNotBlank() && (it.imageWidth <= 0 || it.imageHeight <= 0) &&
+                (it.type == Shared.MessageAttachmentType.IMAGE || it.type == Shared.MessageAttachmentType.GIF ||
+                    it.type == Shared.MessageAttachmentType.VIDEO)
+        }
+    }.map { it.id }
+    if (ids.isEmpty()) return this
+    val cached = load(ids).associateBy { it.messageId }
+    if (cached.isEmpty()) return this
+    return map { chunk ->
+        chunk.copy(messages = chunk.messages.map restore@{ message ->
+            val row = cached[message.id] ?: return@restore message
+            val source = runCatching { Shared.Message.parseFrom(row.payload) }.getOrNull() ?: return@restore message
+            val dimensions = source.content.attachmentsList
+                .filter { it.fileId.isNotBlank() && it.imageWidth > 0 && it.imageHeight > 0 }
+                .associate { it.fileId to MediaDimensions(it.imageWidth, it.imageHeight) }
+            val content = message.content
+            val attachments = applyKnownOutgoingMediaDimensions(content.attachmentsList, dimensions)
+            if (attachments == content.attachmentsList) return@restore message
+            message.toBuilder().setContent(content.toBuilder().clearAttachments().addAllAttachments(attachments)).build()
+        })
     }
 }
