@@ -43,7 +43,7 @@ public class EncryptedMessagePushConsumerTests
         await consumer.Consume(Context(message));
 
         _firebase.Verify(service => service.SendPrivateMessageBatchAsync(
-            It.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "android" })),
+            It.Is<IReadOnlyList<DeviceFirebaseToken>>(tokens => tokens.Select(t => t.FirebaseToken).SequenceEqual(new[] { "android" })),
             chatId.ToString(), 42, 1, It.IsAny<CancellationToken>()), Times.Once);
         _users.VerifyAll();
     }
@@ -65,9 +65,10 @@ public class EncryptedMessagePushConsumerTests
             {
                 Tokens =
                 {
-                    new DeviceFirebaseToken { DeviceId = recipient.ToString(), FirebaseToken = "recipient" },
-                    new DeviceFirebaseToken { DeviceId = Guid.NewGuid().ToString(), FirebaseToken = "other-device" },
-                    new DeviceFirebaseToken { DeviceId = recipient.ToString(), FirebaseToken = "web", PushPlatform = PushPlatform.Web }
+                    new DeviceFirebaseToken { UserId = 2, DeviceId = recipient.ToString(), FirebaseToken = "recipient", RegistrationId = "current" },
+                    new DeviceFirebaseToken { UserId = 2, DeviceId = Guid.NewGuid().ToString(), FirebaseToken = "other-device" },
+                    new DeviceFirebaseToken { UserId = 3, DeviceId = recipient.ToString(), FirebaseToken = "other-account" },
+                    new DeviceFirebaseToken { UserId = 2, DeviceId = recipient.ToString(), FirebaseToken = "web", PushPlatform = PushPlatform.Web }
                 }
             }));
         var consumer = new NewSecretMessagePushConsumer(_users.Object, _firebase.Object,
@@ -76,7 +77,7 @@ public class EncryptedMessagePushConsumerTests
         await consumer.Consume(Context(message));
 
         _firebase.Verify(service => service.SendSecretMessageBatchAsync(
-            It.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "recipient" })),
+            It.Is<IReadOnlyList<DeviceFirebaseToken>>(tokens => tokens.Select(t => t.FirebaseToken).SequenceEqual(new[] { "recipient" })),
             "event", 1, sender.ToString(), It.IsAny<CancellationToken>()), Times.Once);
         _users.VerifyAll();
     }

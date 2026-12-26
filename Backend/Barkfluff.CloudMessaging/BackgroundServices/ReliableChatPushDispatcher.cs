@@ -3,7 +3,6 @@ using System.Text;
 
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.Proto.Messages;
-using BarkFluff.Proto.Shared;
 using BarkFluff.Proto.Users;
 
 using FirebaseAdmin.Messaging;
@@ -20,6 +19,7 @@ public sealed class ReliableChatPushDispatcher(
     MessagesApi.MessagesApiClient messagesApiClient,
     UsersServerApi.UsersServerApiClient usersClient,
     Services.FirebaseService firebaseService,
+    Services.NotificationSnapshots snapshots,
     MetricsCollector metrics,
     ILogger<ReliableChatPushDispatcher> logger) : BackgroundService
 {
@@ -149,7 +149,8 @@ public sealed class ReliableChatPushDispatcher(
                     }
 
                     var sendTargets = BuildTargets(latestDevices, recipientById)
-                        .Where(target => target.PushPlatform == platformTargets.Key)
+                        .Where(target => target.PushPlatform == platformTargets.Key &&
+                            batchUserIds.Contains(target.UserId) && !suppressed.Contains(target.UserId))
                         .Where(target => sendPermits.TryGetValue(target.UserId, out var permit) &&
                             permit.Eligible && HasSendBudget(permit))
                         .Where(target => !IsTerminalOrNotDue(target, recipientById[target.UserId]))
@@ -164,6 +165,20 @@ public sealed class ReliableChatPushDispatcher(
                         continue;
                     }
 
+                    var dueUsers = sendTargets.Select(target => target.UserId).Distinct().ToArray();
+                    var snapshot = await snapshots.GetAsync(job.ChatId, job.MessageId, dueUsers, cancellationToken);
+                    if (snapshot != null)
+                        suppressed.UnionWith(dueUsers.Except(snapshot.EligibleUserIds));
+
+                    // Snapshot RPC time also counts against the lease and delivery deadline.
+                    foreach (var userId in dueUsers)
+                        if (!HasSendBudget(sendPermits[userId]))
+                            deferredUserIds.Add(userId);
+                    sendTargets = sendTargets.Where(target =>
+                        !suppressed.Contains(target.UserId) && !deferredUserIds.Contains(target.UserId)).ToArray();
+                    if (sendTargets.Length == 0)
+                        continue;
+
                     var sendBatch = sendTargets.Take(500).ToArray();
                     foreach (var target in sendBatch)
                         attempted.Add((target.UserId, target.DeviceId, target.TokenFingerprint));
@@ -173,7 +188,10 @@ public sealed class ReliableChatPushDispatcher(
                     var permitsForSend = sendPermits
                         .Where(pair => sendBatch.Any(target => target.UserId == pair.Key))
                         .ToDictionary(pair => pair.Key, pair => pair.Value);
-                    var results = await SendBatchWithDeadlineAsync(sendBatch, payload, cancellationToken);
+                    var currentPayload = snapshot?.Message is { } current
+                        ? payload with { Content = Services.ChatPushContent.From(current, snapshot.AttachmentCount) }
+                        : payload;
+                    var results = await SendBatchWithDeadlineAsync(sendBatch, currentPayload, cancellationToken);
                     var record = new RecordReliableChatPushDevicesRequest { EventId = job.EventId };
                     var unregisteredTargets = new List<Services.ReliableChatPushTarget>();
                     foreach (var result in results)
@@ -321,10 +339,9 @@ public sealed class ReliableChatPushDispatcher(
         IReadOnlyDictionary<long, ReliableChatPushRecipient> recipientById)
     {
         var targets = new List<Services.ReliableChatPushTarget>(response.Tokens.Count);
-        foreach (var token in response.Tokens)
+        foreach (var token in Services.PushDevices.Unambiguous(response.Tokens))
         {
-            if (string.IsNullOrWhiteSpace(token.FirebaseToken) ||
-                !Guid.TryParse(token.DeviceId, out var deviceId) ||
+            if (!Guid.TryParse(token.DeviceId, out var deviceId) ||
                 !recipientById.TryGetValue(token.UserId, out var recipient))
                 continue;
             var fingerprint = Fingerprint(token.FirebaseToken);
@@ -336,7 +353,8 @@ public sealed class ReliableChatPushDispatcher(
                 token.FirebaseToken,
                 fingerprint,
                 token.PushPlatform,
-                previous?.Attempts ?? 0));
+                previous?.Attempts ?? 0,
+                token.RegistrationId));
         }
         return targets;
     }
@@ -350,7 +368,7 @@ public sealed class ReliableChatPushDispatcher(
         foreach (var userId in userIds)
             if (currentDeviceIds.TryGetValue(userId, out var deviceIds))
                 deviceIds.Clear();
-        foreach (var token in response.Tokens)
+        foreach (var token in Services.PushDevices.Unambiguous(response.Tokens))
         {
             if (userIds.Contains(token.UserId) && Guid.TryParse(token.DeviceId, out var deviceId) &&
                 currentDeviceIds.TryGetValue(token.UserId, out var deviceIds))
@@ -443,9 +461,6 @@ public sealed class ReliableChatPushDispatcher(
         string senderAvatarUrl,
         GetChatInfoResponse chat)
     {
-        var image = job.Message.Content?.Attachments.FirstOrDefault(attachment =>
-            attachment.Type == MessageAttachmentType.Image);
-        var firstAttachment = image ?? job.Message.Content?.Attachments.FirstOrDefault();
         return new Services.ReliableChatPushPayload(
             Guid.Parse(job.EventId),
             job.LocalOriginAt.ToDateTimeOffset(),
@@ -457,10 +472,7 @@ public sealed class ReliableChatPushDispatcher(
             chat.Title ?? string.Empty,
             chat.Picture ?? string.Empty,
             chat.IsGroupChat,
-            (int)(firstAttachment?.Type ?? MessageAttachmentType.Unknown),
-            image?.PreviewUrl ?? string.Empty,
-            job.Message.Content?.Text ?? string.Empty,
-            job.AttachmentCount);
+            Services.ChatPushContent.From(job.Message, job.AttachmentCount));
     }
 
     private async Task ClearUnregisteredTokenAsync(

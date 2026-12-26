@@ -69,6 +69,8 @@ import com.barkfluff.client.domain.gateway.UserSettingsGateway
 import com.barkfluff.client.domain.gateway.PresenceGateway
 import com.barkfluff.client.domain.gateway.GrpcPresenceGateway
 import com.barkfluff.client.notifications.RealtimeSideEffectsImpl
+import com.barkfluff.client.notifications.NotificationSync
+import com.barkfluff.client.history.GrpcMessageHistoryRemote
 import com.barkfluff.client.repository.ChatRepository
 import com.barkfluff.client.repository.PrivateChatRepository
 import com.barkfluff.client.repository.SecretChatRepository
@@ -312,6 +314,17 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideNotificationSync(
+        @ApplicationContext context: Context,
+        applicationScope: CoroutineScope,
+        tokens: TokenCoordinator,
+        transport: GrpcApiTransport,
+        chats: ChatRepository,
+        directory: ChatDirectoryGateway,
+    ) = NotificationSync(context, applicationScope, tokens, GrpcMessageHistoryRemote(transport), chats, directory)
+
+    @Provides
+    @Singleton
     fun provideRealtimeSideEffects(
         @ApplicationContext context: Context,
         userProfileGateway: UserProfileGateway,
@@ -319,8 +332,11 @@ object AppModule {
         secretChatRepository: SecretChatRepository,
         chatRepository: com.barkfluff.client.repository.ChatRepository,
         chatCacheRepository: ChatCacheRepository,
+        notificationSync: NotificationSync,
+        transport: GrpcApiTransport,
     ): RealtimeSideEffects = RealtimeSideEffectsImpl(
         context, userProfileGateway, fileMediaGateway, secretChatRepository, chatRepository, chatCacheRepository,
+        notificationSync = notificationSync, otherSessionActive = transport::otherSessionActive,
     )
 
     @Provides

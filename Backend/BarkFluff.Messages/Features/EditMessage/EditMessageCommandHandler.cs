@@ -173,6 +173,7 @@ public class EditMessageCommandHandler : IRequestHandler<EditMessageCommand, Edi
                 FileSize = x.FileSize,
                 FileName = x.FileName,
                 PreviewUrl = x.PreviewUrl,
+                PreviewFileId = x.PreviewFileId,
                 Type = _attachmentMap[x.Type]
             }).ToList();
         }
@@ -218,45 +219,22 @@ public class EditMessageCommandHandler : IRequestHandler<EditMessageCommand, Edi
         }
 
         message.Content.Attachments = existingAttachments;
-        message.Content.Text = request.Text;
+        message.Content.Text = request.Text ?? string.Empty;
         message.IsEdited = true;
         message.EditedAt = DateTime.UtcNow;
         message.LastChangeAt = message.EditedAt.Value;
 
-        await _messagesStorage.SaveChangesAsync();
+        var members = await _chatsStorage.GetChatMembers(message.ChatId, 0, int.MaxValue);
+        await _messageQueueSender.SaveEditedAsync(_messagesStorage, message, members.LocalUserIds(),
+            filesInfoMap, cancellationToken,
+            remoteParticipants: message.FederatedId.HasValue ? members.RemoteParticipants() : null,
+            federatedAttachments: message.FederatedId.HasValue
+                ? Features.Federation.FederatedAttachmentMapper.Build(message.Content.Attachments, filesInfoMap,
+                    _configuration["Federation:ServerName"] ?? string.Empty)
+                : null);
 
         _logger.LogInformation(
-            "Сообщение {MessageId} отредактировано пользователем {UserId}",
-            request.MessageId,
-            senderId
-        );
-
-        var members = await _chatsStorage.GetChatMembers(message.ChatId, 0, int.MaxValue);
-        var memberIds = members.LocalUserIds();
-
-        if (message.FederatedId.HasValue)
-        {
-            // Исходящий fed-путь (этап 2.4): правка в fed-чате → остальные fed-поля для консюмера
-            // Federation (docs/rearch/05, «Правка / удаление»).
-            var remoteParticipants = members.RemoteParticipants();
-
-            await _messageQueueSender.SendEdited(
-                message, message.ChatId, memberIds, filesInfoMap,
-                isFederated: true,
-                federatedId: message.FederatedId,
-                senderUuid: message.SenderUuid,
-                remoteParticipants: remoteParticipants,
-                lastChangeAt: message.LastChangeAt,
-                // Список вложений при правке пересоздаётся целиком (docs/rearch/05).
-                federatedAttachments: Features.Federation.FederatedAttachmentMapper.Build(
-                    message.Content?.Attachments,
-                    filesInfoMap,
-                    _configuration["Federation:ServerName"] ?? string.Empty));
-        }
-        else
-        {
-            await _messageQueueSender.SendEdited(message, message.ChatId, memberIds, filesInfoMap);
-        }
+            "Сообщение {MessageId} отредактировано пользователем {UserId}", request.MessageId, senderId);
 
         _metrics.Increment("messages_edited");
         if (hasText)

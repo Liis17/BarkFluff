@@ -13,7 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.databinding.ActivityOutgoingMessagesBinding
 import com.barkfluff.client.domain.model.AccountStatus
 import com.barkfluff.client.perf.PerfTrace
@@ -103,9 +103,10 @@ class OutgoingMessagesActivity : AppCompatActivity() {
                 ?: item.chatTitle.takeIf(String::isNotBlank)
                 ?: getString(R.string.chat_title_default)
 
-            OpenChatManager.setOpenChat(item.chatId)
             startActivity(Intent(this@OutgoingMessagesActivity, ChatActivity::class.java).apply {
                 putExtra("chat_id", item.chatId)
+                putExtra(NotificationHelper.EXTRA_SCOPE_ID, scope.id)
+                putExtra("first_unread_message_id", chat?.firstUnreadMessageId ?: 0L)
                 putExtra("chat_title", title)
                 putExtra("chat_avatar_file_id", chat?.pictureFileId?.takeIf(String::isNotBlank))
                 putExtra("is_group_chat", chat?.isGroupChat ?: false)

@@ -55,6 +55,7 @@ import com.barkfluff.client.send.MediaDimensions
 import com.barkfluff.client.send.applyKnownOutgoingMediaDimensions
 import com.barkfluff.client.send.AttachmentSpec
 import com.barkfluff.client.send.SendJob
+import com.barkfluff.client.notifications.NotificationCoordinator
 import com.barkfluff.client.notifications.isPushPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -131,6 +132,7 @@ data class TimelineState(
     val scrollToLatest: Boolean = false,
     val hasConfirmedEmptyHistory: Boolean = false,
     val scrollAnchorRevision: Long = 0L,
+    val opening: ChatOpening = ChatOpening.Loading(),
 )
 
 internal fun visibleConfirmedIncomingReadIds(
@@ -150,16 +152,6 @@ internal fun visibleConfirmedIncomingReadIds(
     }
     .map { it.id }
     .toList()
-
-internal fun visibleMessageIdsWithinViewport(
-    isStarted: Boolean,
-    firstVisiblePosition: Int,
-    lastVisiblePosition: Int,
-    messageIdAt: (Int) -> Long?,
-): List<Long> {
-    if (!isStarted || firstVisiblePosition < 0 || lastVisiblePosition < firstVisiblePosition) return emptyList()
-    return (firstVisiblePosition..lastVisiblePosition).mapNotNull(messageIdAt).distinct()
-}
 
 /** Text, reply/edit mode and accepted preview attachments survive Activity recreation. */
 data class ComposerState(
@@ -230,6 +222,7 @@ sealed interface ChatIntent {
         val targetMessageId: Long = 0L,
         val targetFromLocalCache: Boolean = false,
         val firstUnreadMessageId: Long = 0L,
+        val notificationMessageId: Long = 0L,
         val isFederated: Boolean = false,
         val remotePeerUuid: String = "",
         val remotePeerServerName: String = "",
@@ -432,6 +425,7 @@ class ChatViewModel @Inject constructor(
                 targetMessageId = intent.targetMessageId,
                 targetFromLocalCache = intent.targetFromLocalCache,
                 initialFirstUnreadMessageId = intent.firstUnreadMessageId,
+                notificationMessageId = intent.notificationMessageId,
                 isFederated = intent.isFederated,
                 remotePeerUuid = intent.remotePeerUuid,
                 remotePeerServerName = intent.remotePeerServerName,
@@ -442,8 +436,21 @@ class ChatViewModel @Inject constructor(
                 restoreLatestMessageId = intent.latestMessageId
                 if (intent.messageId > 0L) navigateToMessage(intent.messageId, offsetPx = intent.offsetPx) else navigateToLatest()
             }
-            ChatIntent.LatestNavigationHandled -> setScrollToLatest(false)
-            is ChatIntent.MessageNavigationHandled -> acknowledgeMessageNavigation(intent.requestId)
+            ChatIntent.LatestNavigationHandled -> {
+                setScrollToLatest(false)
+                (opening as? ChatOpening.Loading)?.let { setOpening(it.atTail(serverConfirmed = false)) }
+                if (opening.awaitingNotification) onStartCatchUp()
+            }
+            is ChatIntent.MessageNavigationHandled -> {
+                val target = messageNavigator.pending
+                if (target?.requestId == intent.requestId) {
+                    acknowledgeMessageNavigation(intent.requestId)
+                    if (opening.awaitingNotification) {
+                        // Returning from search may have interrupted a reconnect.
+                        if (target.offsetPx != null) onStartCatchUp()
+                    } else if (opening != ChatOpening.Denied) setOpening(ChatOpening.Positioned)
+                }
+            }
             ChatIntent.Load -> loadMessages()
             ChatIntent.LoadUp -> loadMessagesUp()
             ChatIntent.LoadDown -> loadMessagesDown()
@@ -503,6 +510,11 @@ class ChatViewModel @Inject constructor(
     private var isAnchoredTimeline = false
     private var restoreLatestMessageId = 0L
     private var firstUnreadMessageId = 0L
+    private var notificationMessageId = 0L
+    private val opening get() = state.value.timeline.opening
+    private val openingAnchor get() = if (opening is ChatOpening.Loading) {
+        openingAnchors(firstUnreadMessageId, notificationMessageId).firstOrNull() ?: 0L
+    } else firstUnreadMessageId
     private val locallyQueuedReadMessageIds = mutableSetOf<Long>()
 
     // Черновик
@@ -536,6 +548,7 @@ class ChatViewModel @Inject constructor(
         targetMessageId: Long = 0L,
         targetFromLocalCache: Boolean = false,
         initialFirstUnreadMessageId: Long = 0L,
+        notificationMessageId: Long = 0L,
         isFederated: Boolean = false,
         remotePeerUuid: String = "",
         remotePeerServerName: String = "",
@@ -551,10 +564,11 @@ class ChatViewModel @Inject constructor(
         this.chatId = chatId
         this.supportsDrafts = supportsDrafts
         this.targetFromLocalCache = targetFromLocalCache
+        this.notificationMessageId = notificationMessageId
         firstUnreadMessageId = initialFirstUnreadMessageId.takeIf { it > 0L } ?: 0L
         cacheScope = CacheScope.from(globalParam)
         savedStateHandle[KEY_CHAT_ID] = chatId
-        val target = (savedStateHandle.get<Long>(KEY_TARGET_MESSAGE) ?: targetMessageId)
+        val target = (if (notificationMessageId > 0) 0L else savedStateHandle.get<Long>(KEY_TARGET_MESSAGE) ?: targetMessageId)
             .takeIf { it > 0L }?.let { messageNavigator.request(it) }
         savedStateHandle[KEY_TARGET_MESSAGE] = target?.messageId
         isAnchoredTimeline = target != null
@@ -571,7 +585,10 @@ class ChatViewModel @Inject constructor(
                 remotePeerServerName = remotePeerServerName,
                 federatedStatus = federatedStatus,
             ),
-            timeline = TimelineState(target = target),
+            timeline = TimelineState(
+                target = target,
+                opening = ChatOpening.Loading(fromNotification = notificationMessageId > 0L),
+            ),
             composer = ComposerState(isRestoring = supportsDrafts, isRestoringAttachments = true),
         )
 
@@ -935,7 +952,7 @@ class ChatViewModel @Inject constructor(
     private fun onChunkHistoryCommitted() {
         // Превью не сбрасываются здесь: окно перерисуется с прежними цитатами, а refreshChunkExtras
         // заменит их свежими (оригинал удалён → без текста; см. HistoryReplyPreviews по ревизии).
-        if (!chunkHistoryActive() || messageNavigator.pending != null) return
+        if (!chunkHistoryActive() || messageNavigator.pending != null || opening is ChatOpening.Loading) return
         viewModelScope.launch {
             val history = chunkHistory ?: return@launch
             val version = timelineLoadVersion
@@ -971,28 +988,35 @@ class ChatViewModel @Inject constructor(
                 history.jumpTo(target.messageId, requireSync = online && !targetFromLocalCache)
             }
             !online -> history.cached()?.let { Result.success(it) }
-            firstUnreadMessageId > 0L -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.jumpTo(firstUnreadMessageId) }
+            openingAnchor > 0L -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.jumpTo(openingAnchor) }
             else -> withTimeoutOrNull(CHUNK_SYNC_TIMEOUT_MS) { history.open() }
         }
         // Таймаут: показанное окно остаётся, иначе запрос уходит на legacy-путь.
         if (outcome == null) return when (chunkTimeoutAction(target != null, chunkWindow != null)) {
             ChunkTimeoutAction.LOAD_LEGACY -> false
-            ChunkTimeoutAction.KEEP_WINDOW -> true
+            ChunkTimeoutAction.KEEP_WINDOW -> {
+                resolveOpening(version, fromCache = true)
+                true
+            }
             ChunkTimeoutAction.FAIL_NAVIGATION -> {
                 failMessageNavigation(target!!, java.util.concurrent.TimeoutException())
                 true
             }
         }
-        if (version != timelineLoadVersion) return true
+        if (!isCurrentLoad(version)) return true
         return outcome.fold(
             onSuccess = { snapshot ->
                 showChunkWindow(snapshot)
-                if (target != null && !isMessageShown(snapshot.messages, target.messageId)) {
+                if (target == null) {
+                    // Use the source of this request, even if connectivity changed while waiting.
+                    resolveOpening(version, fromCache = !online)
+                } else if (!isMessageShown(snapshot.messages, target.messageId)) {
                     failMessageNavigation(target, MessageTargetMissingException())
                 }
                 true
             },
             onFailure = { error ->
+                if (rejectOpening(error)) return true
                 if (error is HistoryTargetMissingException && target != null) {
                     failMessageNavigation(target, MessageTargetMissingException())
                     true
@@ -1031,8 +1055,11 @@ class ChatViewModel @Inject constructor(
                 Log.w(TAG, "Could not read cached chunk history", error)
                 null
             }
-            if (cached != null && version == timelineLoadVersion) {
-                showChunkWindow(cached)
+            if (cached != null && isCurrentLoad(version)) {
+                // Refreshing extras on a provisional window can start a legacy reload before
+                // GetChatInfo returns its unread anchor.
+                if (hasNetwork && opening is ChatOpening.Loading) applyChunkWindow(cached)
+                else showChunkWindow(cached)
                 setLoading(false)
                 return
             }
@@ -1045,7 +1072,7 @@ class ChatViewModel @Inject constructor(
             Log.w(TAG, "Could not load cached chat history", error)
             return
         }
-        if (messages.isEmpty() || version != timelineLoadVersion) return
+        if (messages.isEmpty() || !isCurrentLoad(version)) return
 
         displayMessages(messages)
         reconcileSelection(messages.map { it.id }.toSet())
@@ -1058,25 +1085,98 @@ class ChatViewModel @Inject constructor(
         setLoading(false)
     }
 
+    private suspend fun isCurrentLoad(version: Long): Boolean =
+        currentCoroutineContext().isActive && version == timelineLoadVersion &&
+            cacheScope == CacheScope.from(globalParam) && opening != ChatOpening.Denied
+
+    private fun setOpening(value: ChatOpening) {
+        _uiState.value = state.value.copy(timeline = state.value.timeline.copy(opening = value))
+    }
+
+    private fun rejectOpening(error: Throwable?): Boolean {
+        if (error is CancellationException) throw error
+        if (opening !is ChatOpening.Loading || error?.isPermanentNotificationChatFailure() != true) return false
+        setOpening(ChatOpening.Denied)
+        emitEffect(ChatEffect.ToastRes(R.string.notification_chat_unavailable))
+        emitEffect(ChatEffect.FinishActivity)
+        return true
+    }
+
+    /** Called only after the current adapter snapshot has been laid out at the requested row. */
+    fun confirmOpening(position: ChatOpening.Position) {
+        if (opening === position && CacheScope.from(globalParam) == cacheScope) setOpening(ChatOpening.Positioned)
+    }
+
+    private fun skipMissingOpeningAnchor(id: Long) {
+        if (id == firstUnreadMessageId) firstUnreadMessageId = 0L
+        if (id == notificationMessageId) notificationMessageId = 0L
+        loadMessages()
+    }
+
+    private suspend fun resolveOpening(version: Long, fromCache: Boolean) {
+        val loading = opening as? ChatOpening.Loading ?: return
+        if (!isCurrentLoad(version) || messageNavigator.pending != null) return
+        val scope = cacheScope ?: return
+        for (id in openingAnchors(firstUnreadMessageId, notificationMessageId)) {
+            if (confirmedTimeline.message(id) != null) {
+                setOpening(ChatOpening.Position(id))
+                return
+            }
+            if (fromCache) {
+                // The first unread can be much older than the cached tail.
+                val window = try {
+                    chatCacheRepository.cachedRegularMessageWindow(scope, chatId, id, 15, PAGE_SIZE)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Could not read cached opening window", error)
+                    null
+                }
+                if (!isCurrentLoad(version)) return
+                if (window != null && isMessageShown(window, id)) {
+                    chunkWindow = null
+                    showLatestPage(window, messageNavigator.liveTailVersion)
+                    isAnchoredTimeline = true
+                    hasMoreMessagesDown = true
+                    setOpening(ChatOpening.Position(id))
+                    return
+                }
+            } else {
+                // A deleted anchor must not turn the surrounding page into the end of the chat.
+                skipMissingOpeningAnchor(id)
+                return
+            }
+        }
+        if (lastVisibleMessageId > 0L || state.value.timeline.hasConfirmedEmptyHistory) {
+            setOpening(loading.atTail(serverConfirmed = !fromCache))
+        }
+    }
+
     private fun loadChatInfoAndMessages() {
         initialLoadJob?.cancel()
         val version = timelineLoadVersion
         setLoading(true)
 
         initialLoadJob = viewModelScope.launch {
+            if (!isCurrentLoad(version)) return@launch
             ensureChunkHistory()
+            if (!isCurrentLoad(version)) return@launch
             if (messageNavigator.pending == null) loadCachedMessages(version)
-            if (version != timelineLoadVersion) return@launch
+            if (!isCurrentLoad(version)) return@launch
             if (targetFromLocalCache && messageNavigator.pending != null) {
                 loadMessages()
                 return@launch
             }
             if (!hasNetwork) {
-                if (messageNavigator.pending != null) loadMessages() else setLoading(false)
+                if (messageNavigator.pending != null) loadMessages() else {
+                    resolveOpening(version, fromCache = true)
+                    setLoading(false)
+                }
                 return@launch
             }
             try {
                 val chatInfoResult = messageGateway.chatInfo(chatId)
+                if (!isCurrentLoad(version) || rejectOpening(chatInfoResult.exceptionOrNull())) return@launch
                 if (chatInfoResult.isSuccess) {
                     val chatInfo = chatInfoResult.getOrNull()!!
                     val state = _uiState.value
@@ -1121,10 +1221,11 @@ class ChatViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                if (!isCurrentLoad(version) || rejectOpening(e)) return@launch
                 Log.e(TAG, "Error loading chat info", e)
             }
 
-            if (version == timelineLoadVersion) loadMessages()
+            if (isCurrentLoad(version)) loadMessages()
         }
     }
 
@@ -1142,20 +1243,29 @@ class ChatViewModel @Inject constructor(
         setLoading(true)
         loadMessagesJob = viewModelScope.launch {
             try {
+                if (!isCurrentLoad(version)) return@launch
                 if (chunkHistoryEnabled() && loadChunkWindow(version, target)) return@launch
+                if (!isCurrentLoad(version)) return@launch
                 if (!hasNetwork && target == null) {
                     if (lastVisibleMessageId == 0L) loadCachedMessages(version)
+                    resolveOpening(version, fromCache = true)
                     return@launch
                 }
                 val targetPage = target?.let { messageNavigator.window(it) ?: return@launch }
                 val result = if (target != null) {
                     targetPage!!.map { it.messages }
-                } else if (firstUnreadMessageId > 0) {
-                    messageGateway.loadMessages(chatId, fromMessageId = firstUnreadMessageId, offsetBefore = 15, offsetAfter = 30)
+                } else if (openingAnchor > 0) {
+                    messageGateway.loadMessages(chatId, fromMessageId = openingAnchor, offsetBefore = 15, offsetAfter = 30)
                 } else {
                     messageGateway.loadMessages(chatId, fromMessageId = 0L, offsetBefore = 0, offsetAfter = 0, count = PAGE_SIZE)
                 }
-                if (version != timelineLoadVersion) return@launch
+                if (!isCurrentLoad(version)) return@launch
+                if (target == null && opening is ChatOpening.Loading && openingAnchor > 0L &&
+                    result.exceptionOrNull()?.isMissingOpeningMessage() == true) {
+                    skipMissingOpeningAnchor(openingAnchor)
+                    return@launch
+                }
+                if (rejectOpening(result.exceptionOrNull())) return@launch
                 if (result.isSuccess) {
                     val loadedMessages = result.getOrThrow()
                     if (target == null) {
@@ -1168,7 +1278,7 @@ class ChatViewModel @Inject constructor(
                             .onFailure { Log.w(TAG, "Не удалось сохранить сообщения в кеш", it) }
                             .getOrNull()
                     } ?: loadedMessages
-                    if (version != timelineLoadVersion) return@launch
+                    if (!isCurrentLoad(version)) return@launch
                     displayMessages(messages)
                     reconcileSelection(messages.map { it.id }.toSet())
                     val sorted = messages.sortedWith(messageChronologicalOrder)
@@ -1180,27 +1290,33 @@ class ChatViewModel @Inject constructor(
                         hasMoreMessagesUp = targetPage!!.getOrThrow().hasMoreBefore
                         hasMoreMessagesDown = targetPage.getOrThrow().hasMoreAfter || messageNavigator.hasUnloadedTailSince(tailVersion)
                     } else {
-                        isAnchoredTimeline = messageNavigator.hasUnloadedTailSince(tailVersion)
-                        hasMoreMessagesUp = messages.size >= if (firstUnreadMessageId > 0L) 15 else PAGE_SIZE
-                        hasMoreMessagesDown = firstUnreadMessageId > 0L || isAnchoredTimeline
+                        isAnchoredTimeline = openingAnchor > 0L || messageNavigator.hasUnloadedTailSince(tailVersion)
+                        hasMoreMessagesUp = messages.size >= if (openingAnchor > 0L) 15 else PAGE_SIZE
+                        hasMoreMessagesDown = isAnchoredTimeline
+                        resolveOpening(version, fromCache = false)
                     }
                 } else if (target != null) {
                     failMessageNavigation(target, result.exceptionOrNull())
                 } else if (!isRetry) {
                     delay(300)
-                    if (version == timelineLoadVersion) loadMessages(isRetry = true)
-                } else if (lastVisibleMessageId == 0L) {
-                    emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+                    if (isCurrentLoad(version)) loadMessages(isRetry = true)
+                } else {
+                    resolveOpening(version, fromCache = true)
+                    if (lastVisibleMessageId == 0L) emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (version != timelineLoadVersion) return@launch
+                if (!isCurrentLoad(version)) return@launch
+                if (rejectOpening(error)) return@launch
                 if (target != null) failMessageNavigation(target, error)
                 else if (!isRetry) {
                     delay(300)
-                    if (version == timelineLoadVersion) loadMessages(isRetry = true)
-                } else if (lastVisibleMessageId == 0L) emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+                    if (isCurrentLoad(version)) loadMessages(isRetry = true)
+                } else {
+                    resolveOpening(version, fromCache = true)
+                    if (lastVisibleMessageId == 0L) emitEffect(ChatEffect.ToastRes(R.string.messages_load_failed))
+                }
             } finally {
                 if (version == timelineLoadVersion) setLoading(false)
             }
@@ -1302,7 +1418,7 @@ class ChatViewModel @Inject constructor(
             return
         }
         emitEffect(ChatEffect.ToastRes(if (missing) R.string.search_message_unavailable else R.string.messages_load_failed))
-        if (_uiState.value.items.isEmpty()) loadMessages()
+        if (_uiState.value.items.isEmpty() || opening is ChatOpening.Loading) loadMessages()
     }
 
     fun loadMessagesUp() {
@@ -1414,7 +1530,8 @@ class ChatViewModel @Inject constructor(
     /** Queues only server-confirmed incoming IDs supplied by the currently visible RecyclerView rows. */
     fun markVisibleMessagesAsRead(visibleMessageIds: Collection<Long>) {
         val scope = cacheScope ?: return
-        if (visibleMessageIds.isEmpty() || CacheScope.from(globalParam) != scope) return
+        if (visibleMessageIds.isEmpty() || CacheScope.from(globalParam) != scope ||
+            !opening.canRead(messageNavigator.pending != null || state.value.timeline.scrollToLatest)) return
         val messageIds = visibleConfirmedIncomingReadIds(
             visibleMessageIds,
             currentUserId,
@@ -1430,7 +1547,10 @@ class ChatViewModel @Inject constructor(
                     locallyQueuedReadMessageIds.removeAll(messageIds.toSet())
                     return@launch
                 }
-                outgoingMessageQueue.enqueueChatReadMessages(chatId, messageIds, scope.id)
+                val queued = outgoingMessageQueue.enqueueChatReadMessages(chatId, messageIds, scope.id)
+                if (isActive && cacheScope == scope && CacheScope.from(globalParam) == scope && queued.messageIds.isNotEmpty()) {
+                    NotificationCoordinator.read(appContext, scope.id, chatId, queued.messageIds.toSet())
+                }
             } catch (cancelled: CancellationException) {
                 locallyQueuedReadMessageIds.removeAll(messageIds.toSet())
                 throw cancelled
@@ -1471,6 +1591,15 @@ class ChatViewModel @Inject constructor(
                             if (hasNetwork) emitEffect(ChatEffect.FinishActivity)
                             return@launch
                         }
+                    }
+
+                    if (opening.awaitingNotification) {
+                        // A cached cursor only describes the old tail. Re-fetch unread and jump
+                        // to the anchor before regular incremental catch-up can take over.
+                        if (messageNavigator.pending == null && cacheScope == CacheScope.from(globalParam)) {
+                            loadChatInfoAndMessages()
+                        }
+                        continue
                     }
 
                     if (cursorBeforeWait <= 0L && recoveryCursor.messageId <= 0L &&

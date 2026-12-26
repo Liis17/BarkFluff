@@ -39,6 +39,47 @@ public class OutboxWriter
         _metrics = metrics;
     }
 
+    public async Task EnqueueMessageChangeAsync(
+        FederationEvent evt, Guid chatId, IReadOnlyCollection<string> destinations, CancellationToken ct)
+    {
+        var id = Guid.Parse(evt.EventId);
+        async Task EnqueueOnce()
+        {
+            // Одинаковые Rabbit delivery могут обрабатываться разными репликами одновременно.
+            if (_context.Database.IsNpgsql())
+            {
+                var lockId = BitConverter.ToInt64(id.ToByteArray());
+                await _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockId})", ct);
+            }
+            var existing = await _context.Outbox
+                .Where(row => row.ChatId == chatId && row.EventId == id && destinations.Contains(row.Destination))
+                .Select(row => row.Destination).ToListAsync(ct);
+            await EnqueueSignedAsync(evt, chatId, destinations.Except(existing).ToArray(), ct);
+        }
+
+        if (!_context.Database.IsRelational() || _context.Database.CurrentTransaction is not null)
+        {
+            await EnqueueOnce();
+            return;
+        }
+        await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            try
+            {
+                await EnqueueOnce();
+                await transaction.CommitAsync(ct);
+            }
+            catch
+            {
+                foreach (var entry in _context.ChangeTracker.Entries<FederationOutbox>()
+                    .Where(e => e.Entity.EventId == id).ToList())
+                    entry.State = EntityState.Detached;
+                throw;
+            }
+        });
+    }
+
     public async Task EnqueueSignedAsync(
         FederationEvent evt,
         Guid? chatId,

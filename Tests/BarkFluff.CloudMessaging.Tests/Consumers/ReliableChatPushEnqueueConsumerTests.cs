@@ -49,13 +49,20 @@ public class ReliableChatPushEnqueueConsumerTests
         {
             Id = 77,
             SenderId = 4,
+            HistoryRevision = 5000000000L,
+            SentAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(createdAt),
+            EditedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(createdAt.AddSeconds(1)),
             Content = new MessageContent
             {
                 Text = new string('x', 10_000),
                 Attachments =
                 {
                     new MessageAttachment { Type = MessageAttachmentType.Document, PreviewUrl = "document-preview" },
-                    new MessageAttachment { Type = MessageAttachmentType.Image, PreviewUrl = "https://cdn.test/image-preview" },
+                    new MessageAttachment
+                    {
+                        Type = MessageAttachmentType.Image, PreviewUrl = "https://cdn.test/image-preview",
+                        FileId = "image", PreviewFileId = "small", OriginServer = "peer.test", AttachmentSize = 9000000000L
+                    },
                 },
             },
         };
@@ -83,8 +90,10 @@ public class ReliableChatPushEnqueueConsumerTests
         persisted.Message.Id.Should().Be(77);
         persisted.Message.SenderId.Should().Be(4);
         persisted.Message.Content.Text.Should().HaveLength(101);
-        persisted.Message.Content.Attachments.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            new MessageAttachment { Type = MessageAttachmentType.Image, PreviewUrl = "https://cdn.test/image-preview" });
+        persisted.Message.HistoryRevision.Should().Be(message.HistoryRevision);
+        persisted.Message.SentAt.Should().Be(message.SentAt);
+        persisted.Message.EditedAt.Should().Be(message.EditedAt);
+        persisted.Message.Content.Attachments.Should().ContainSingle().Which.Should().BeEquivalentTo(message.Content.Attachments[1]);
         persisted.Message.CalculateSize().Should().BeLessThan(4096);
         persisted.LocalOriginAt.ToDateTimeOffset().Should().Be(createdAt);
     }

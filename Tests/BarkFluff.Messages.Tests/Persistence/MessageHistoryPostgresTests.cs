@@ -312,6 +312,8 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
     {
         await using var database = await HistoryDatabase.Create();
         var chat = Chat(type);
+        var cutoff = DateTime.UtcNow.Date.AddDays(-1);
+        chat.Members![0].HiddenAt = cutoff;
         long[] ids;
         await using (var seed = database.Open())
         {
@@ -340,7 +342,16 @@ public class MessageHistoryPostgresTests(Xunit.Abstractions.ITestOutputHelper ou
         result.Result.Should().Be(MessageHistoryResult.Snapshot);
         result.ReadStates.Should().HaveCount(100);
         result.ReadStates.Should().OnlyContain(x => x.ReadBy.SequenceEqual(new[] { 2L }));
-        if (type == ChatType.Regular) result.ReadStates.Should().OnlyContain(x => x.FederatedReadBy.Count == 1);
+        if (type == ChatType.Regular)
+        {
+            result.HiddenAt.ToDateTime().Should().Be(cutoff);
+            result.ReadStates.Should().OnlyContain(x => x.FederatedReadBy.Count == 1 && x.HasHistoryRevision);
+        }
+        else
+        {
+            result.HiddenAt.Should().BeNull();
+            result.ReadStates.Should().OnlyContain(x => !x.HasHistoryRevision && !x.IsEdited);
+        }
         counter.Commands.Should().HaveCount(3); // Access, bounded IDs, one chat's receipt states.
         counter.Commands.Should().OnlyContain(sql => !sql.Contains("Content_Text") && !sql.Contains("Ciphertext"));
     }

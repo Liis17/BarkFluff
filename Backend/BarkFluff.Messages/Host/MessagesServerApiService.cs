@@ -352,6 +352,20 @@ public class MessagesServerApiService : MessagesServerApi.MessagesServerApiBase
         return new EnqueueReliableChatPushResponse();
     }
 
+    public override Task<GetNotificationSnapshotResponse> GetNotificationSnapshot(
+        GetNotificationSnapshotRequest request, ServerCallContext context)
+    {
+        if (!context.GetHttpContext().User.HasClaim(IdentityClaims.ServiceId, nameof(ServiceId.CloudMessaging)))
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "CloudMessaging required"));
+
+        if (!Guid.TryParse(request.ChatId, out var chatId) || chatId == Guid.Empty ||
+            request.MessageId <= 0 || request.UserIds.Count is < 1 or > 500 || request.UserIds.Any(id => id <= 0))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid notification snapshot request"));
+
+        return _mediator.Send(new GetNotificationSnapshotQuery(chatId, request.MessageId, request.UserIds.ToArray()),
+            context.CancellationToken);
+    }
+
     public override Task<ClaimReliableChatPushResponse> ClaimReliableChatPush(
         ClaimReliableChatPushRequest request,
         ServerCallContext context)

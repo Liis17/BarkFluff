@@ -245,7 +245,7 @@ class BarkFluffApplication : Application() {
                 WidgetUpdater.refreshAllWidgets(applicationContext)
             }
         }
-        NotificationHelper.onAppLockStateChanged(this, appLockController.isContentLocked())
+        com.barkfluff.client.notifications.NotificationCoordinator.start(this)
         CallTelecomManager.registerPhoneAccount(this)
         connectivityManager = getSystemService(ConnectivityManager::class.java)
         _networkAvailability.value = connectivityManager.activeNetwork?.let {

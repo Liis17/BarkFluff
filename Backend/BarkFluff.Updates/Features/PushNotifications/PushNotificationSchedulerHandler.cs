@@ -72,37 +72,7 @@ public class PushNotificationSchedulerHandler : INotificationHandler<NewMessageN
                     using var scope = _scopeFactory.CreateScope();
                     var publisher = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
-                    // Извлекаем превью изображения из первого IMAGE вложения
-                    // Используем только PreviewUrl - fileId бесполезен для FCM (Android не может загрузить по fileId)
-                    string? imagePreviewUrl = null;
-                    var imageAttachment = notification.Message.Content?.Attachments
-                        .FirstOrDefault(a => a.Type == MessageAttachmentType.Image);
-                    if (imageAttachment != null)
-                    {
-                        imagePreviewUrl = imageAttachment.PreviewUrl;
-                        if (string.IsNullOrEmpty(imagePreviewUrl))
-                        {
-                            _logger.LogWarning("Image attachment has no PreviewUrl, BigPictureStyle не будет работать для сообщения {MessageId}", notification.Message.Id);
-                        }
-                    }
-
-                    // Тип вложения: берём из первого attachment (MessageAttachmentType),
-                    // а НЕ из Message.Type (MessageContentType: GENERIC=1, SYSTEM=2).
-                    var attachmentType = imageAttachment?.Type
-                        ?? notification.Message.Content?.Attachments.FirstOrDefault()?.Type
-                        ?? MessageAttachmentType.Unknown;
-
-                    await publisher.Publish(new PushNotificationEvent
-                    {
-                        ChatId = notification.ChatId,
-                        SenderId = notification.Message.SenderId,
-                        MessageId = notification.Message.Id,
-                        MessageText = notification.Message.Content?.Text,
-                        RecipientUserIds = [userId],
-                        ContentType = (int)attachmentType,
-                        ImagePreviewUrl = imagePreviewUrl,
-                        AttachmentCount = notification.Message.Content?.Attachments.Count ?? 0
-                    });
+                    await publisher.Publish(CreatePush(notification, userId));
 
                     _metrics.Increment("push_notifications_sent");
                     _logger.LogInformation(
@@ -134,5 +104,32 @@ public class PushNotificationSchedulerHandler : INotificationHandler<NewMessageN
                 }
             }, CancellationToken.None);
         }
+    }
+
+    public static PushNotificationEvent CreatePush(NewMessageNotification notification, long userId)
+    {
+        var message = notification.Message;
+        var attachments = message.Content?.Attachments;
+        var image = attachments?.FirstOrDefault(a => a.Type == MessageAttachmentType.Image);
+        var attachment = image ?? attachments?.FirstOrDefault();
+
+        return new PushNotificationEvent
+        {
+            ChatId = notification.ChatId,
+            SenderId = message.SenderId,
+            MessageId = message.Id,
+            HistoryRevision = message.HistoryRevision,
+            SentAt = message.SentAt?.ToDateTime(),
+            EditedAt = message.EditedAt?.ToDateTime(),
+            MessageText = message.Content?.Text,
+            RecipientUserIds = [userId],
+            ContentType = (int)(attachment?.Type ?? MessageAttachmentType.Unknown),
+            ImagePreviewUrl = image?.PreviewUrl,
+            PreviewFileId = attachment?.PreviewFileId,
+            OriginServer = attachment?.OriginServer,
+            FileId = attachment?.FileId,
+            AttachmentSize = attachment?.AttachmentSize ?? 0,
+            AttachmentCount = attachments?.Count ?? 0
+        };
     }
 }

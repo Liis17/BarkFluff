@@ -8,6 +8,7 @@ using BarkFluff.Shared.Queue.Messages;
 using BarkFluff.Shared.Exceptions.Messages;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 
 using Npgsql;
@@ -943,9 +944,33 @@ public class MessagesStorage
             .FirstOrDefaultAsync(m => m.ChatId == chatId && m.FederatedId == federatedId);
     }
 
-    public async Task SaveChangesAsync()
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        _context.SaveChangesAsync(cancellationToken);
+
+    public async Task SaveWithNotificationAsync<T>(MessageOutboxEventKind kind, long messageId, Guid eventId,
+        Func<T> createEvent, CancellationToken cancellationToken) where T : class
     {
-        await _context.SaveChangesAsync();
+        var ambient = _context.Database.CurrentTransaction is not null;
+        await ExecuteInTransactionAsync(async _ =>
+        {
+            // SaveChanges назначает HistoryRevision и ключи вновь добавленных вложений.
+            await _context.SaveChangesAsync(cancellationToken);
+            var now = DateTime.UtcNow;
+            _context.MessageOutbox.Add(new MessageOutboxEntry
+            {
+                EventKind = kind,
+                EventId = eventId,
+                MessageId = messageId,
+                Payload = JsonSerializer.SerializeToUtf8Bytes(createEvent()),
+                TraceParent = Activity.Current?.Id,
+                TraceState = Activity.Current?.TraceStateString,
+                CorrelationId = TraceContext.CorrelationId,
+                CreatedAt = now,
+                NextAttemptAt = now
+            });
+            return await _context.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+        if (!ambient) _outboxWakeSignal?.Wake();
     }
 
     /// <summary>
@@ -954,7 +979,7 @@ public class MessagesStorage
     /// неудалённым сообщениям чата одним SaveChanges. Возвращает id очищенных сообщений
     /// (для рассылки MessageUnpinnedEvent по тем из них, что были закреплены).
     /// </summary>
-    public async Task<List<long>> SoftDeleteAllInChatAsync(Guid chatId)
+    public async Task<List<long>> SoftDeleteAllInChatAsync(Guid chatId, bool saveChanges = true)
     {
         var messages = await _context.Messages
             .Where(m => m.ChatId == chatId && !m.IsDeleted)
@@ -968,7 +993,7 @@ public class MessagesStorage
             message.LastChangeAt = now;
         }
 
-        if (messages.Count > 0)
+        if (saveChanges && messages.Count > 0)
         {
             await _context.SaveChangesAsync();
         }
@@ -976,33 +1001,32 @@ public class MessagesStorage
         return messages.Select(m => m.Id).ToList();
     }
 
-    public async Task MarkMessagesAsRead(List<long> messageIds, long userId)
+    public Task<Dictionary<long, Guid>> GetReadTargetsAsync(List<long> ids, CancellationToken cancellationToken) =>
+        _context.Messages
+            .Where(m => ids.Contains(m.Id) && !m.IsDeleted)
+            .Select(m => new { m.Id, m.ChatId })
+            .ToDictionaryAsync(m => m.Id, m => m.ChatId, cancellationToken);
+
+    public async Task<List<Message>> MarkMessagesAsRead(
+        List<long> messageIds, long userId, CancellationToken cancellationToken = default)
     {
-        if (_context.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
+        // Один UPDATE ... RETURNING даёт только реально изменённые строки при конкурирующем чтении.
+        if (_context.Database.IsNpgsql())
         {
-            var messages = await _context.Messages
-                .Where(message => messageIds.Contains(message.Id) && !message.IsDeleted)
-                .ToListAsync();
-
-            foreach (var message in messages.Where(message => !message.ReadBy.Contains(userId)))
+            await _context.Database.OpenConnectionAsync(cancellationToken);
+            try
             {
-                message.ReadBy.Add(userId);
+                return await AppendReaderAsync(messageIds, userId, _context.Database.CurrentTransaction, cancellationToken);
             }
-
-            await _context.SaveChangesAsync();
-            return;
+            finally
+            {
+                await _context.Database.CloseConnectionAsync();
+            }
         }
 
-        // Use PostgreSQL-specific array operations for optimal performance
-        await _context.Database.ExecuteSqlRawAsync(@"
-            UPDATE ""Messages""
-            SET ""ReadBy"" = CASE
-                WHEN ""ReadBy"" @> ARRAY[@userId]::bigint[] THEN ""ReadBy""
-                ELSE array_append(""ReadBy"", @userId)
-            END
-            WHERE ""Id"" = ANY(@messageIds) AND ""IsDeleted"" = false",
-            new NpgsqlParameter("@userId", userId),
-            new NpgsqlParameter("@messageIds", messageIds.ToArray()));
+        var changed = await MarkTrackedMessagesAsync(messageIds, userId, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        return changed;
     }
 
     public async Task<int> MarkMessagesAsReadWithOutboxAsync(
@@ -1013,7 +1037,7 @@ public class MessagesStorage
         if (messageIds.Count == 0) return 0;
         var ids = messageIds.Distinct().ToArray();
         var hasAmbientTransaction = _context.Database.CurrentTransaction is not null;
-        var changedCount = await ExecuteReadTransactionAsync(async transaction =>
+        var changedCount = await ExecuteInTransactionAsync(async transaction =>
         {
             var chatIds = await _context.Messages.AsNoTracking()
                 .Where(message => ids.Contains(message.Id) && !message.IsDeleted)
@@ -1072,7 +1096,7 @@ public class MessagesStorage
         CancellationToken cancellationToken = default)
     {
         var hasAmbientTransaction = _context.Database.CurrentTransaction is not null;
-        var result = await ExecuteReadTransactionAsync(async transaction =>
+        var result = await ExecuteInTransactionAsync(async transaction =>
         {
             if (_context.Database.IsNpgsql())
                 await LockChatsAsync([chatId], transaction!, cancellationToken);
@@ -1120,13 +1144,13 @@ public class MessagesStorage
         return result;
     }
 
-    private async Task<T> ExecuteReadTransactionAsync<T>(
+    private async Task<T> ExecuteInTransactionAsync<T>(
         Func<IDbContextTransaction?, Task<T>> operation,
         CancellationToken cancellationToken)
     {
         async Task<T> RunOwnedAttemptAsync()
         {
-            var checkpoint = CaptureReadTransactionCheckpoint();
+            var checkpoint = CaptureTransactionCheckpoint();
             try
             {
                 await using var transaction = _context.Database.IsRelational()
@@ -1138,21 +1162,33 @@ public class MessagesStorage
             }
             catch
             {
-                RestoreReadTransactionCheckpoint(checkpoint);
+                RestoreTransactionCheckpoint(checkpoint);
                 throw;
             }
         }
 
         if (_context.Database.CurrentTransaction is { } existingTransaction)
         {
-            var checkpoint = CaptureReadTransactionCheckpoint();
+            var checkpoint = CaptureTransactionCheckpoint();
+            var savepoint = "MessageOutbox_" + Guid.NewGuid().ToString("N");
+            await existingTransaction.CreateSavepointAsync(savepoint, cancellationToken);
             try
             {
-                return await operation(existingTransaction);
+                var result = await operation(existingTransaction);
+                await existingTransaction.ReleaseSavepointAsync(savepoint, cancellationToken);
+                return result;
             }
             catch
             {
-                RestoreReadTransactionCheckpoint(checkpoint);
+                try
+                {
+                    await existingTransaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                    await existingTransaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                }
+                finally
+                {
+                    RestoreTransactionCheckpoint(checkpoint);
+                }
                 throw;
             }
         }
@@ -1164,34 +1200,33 @@ public class MessagesStorage
         return await strategy.ExecuteAsync(RunOwnedAttemptAsync);
     }
 
-    private ReadTransactionCheckpoint CaptureReadTransactionCheckpoint()
-    {
-        var entries = _context.ChangeTracker.Entries()
+    private Dictionary<object, TrackedEntryCheckpoint> CaptureTransactionCheckpoint() =>
+        _context.ChangeTracker.Entries()
             .ToDictionary(entry => entry.Entity, entry => new TrackedEntryCheckpoint(
-                entry.State,
-                entry.CurrentValues.Clone(),
-                entry.OriginalValues.Clone(),
-                entry.Properties.ToDictionary(property => property.Metadata.Name, property => property.IsModified)),
+                entry, entry.State, entry.CurrentValues.Clone(), entry.OriginalValues.Clone(),
+                entry.Properties.Where(p => p.IsModified).Select(p => p.Metadata.Name).ToHashSet(),
+                entry.Properties.Where(p => p.IsTemporary).Select(p => p.Metadata.Name).ToHashSet()),
                 ReferenceEqualityComparer.Instance);
-        return new ReadTransactionCheckpoint(entries);
-    }
 
-    private void RestoreReadTransactionCheckpoint(ReadTransactionCheckpoint checkpoint)
+    private void RestoreTransactionCheckpoint(Dictionary<object, TrackedEntryCheckpoint> checkpoint)
     {
         foreach (var entry in _context.ChangeTracker.Entries().ToArray())
-        {
-            if (!checkpoint.Entries.TryGetValue(entry.Entity, out var saved))
-            {
-                entry.State = EntityState.Detached;
-                continue;
-            }
+            if (!checkpoint.ContainsKey(entry.Entity)) entry.State = EntityState.Detached;
 
+        // После первого SaveChanges удалённые вложения уже отсоединены, а у новых есть
+        // ключи из отменённой транзакции. Восстанавливаем и удаления, и временные ключи.
+        foreach (var saved in checkpoint.Values)
+        {
+            var entry = saved.Entry;
             entry.State = saved.State;
             entry.CurrentValues.SetValues(saved.CurrentValues);
             entry.OriginalValues.SetValues(saved.OriginalValues);
             foreach (var property in entry.Properties)
-                if (saved.ModifiedProperties.TryGetValue(property.Metadata.Name, out var wasModified))
-                    property.IsModified = wasModified;
+            {
+                property.IsTemporary = saved.Temporary.Contains(property.Metadata.Name);
+                if (saved.State == EntityState.Modified)
+                    property.IsModified = saved.Modified.Contains(property.Metadata.Name);
+            }
         }
     }
 
@@ -1236,7 +1271,7 @@ public class MessagesStorage
     private async Task<List<Message>> AppendReaderAsync(
         IReadOnlyCollection<long> messageIds,
         long userId,
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        IDbContextTransaction? transaction,
         CancellationToken cancellationToken)
     {
         if (messageIds.Count == 0) return [];
@@ -1246,7 +1281,7 @@ public class MessagesStorage
             SET "ReadBy" = array_append("ReadBy", @userId)
             WHERE "Id" = ANY(@ids) AND "IsDeleted" = FALSE AND @userId <> ALL("ReadBy")
             RETURNING "Id", "ChatId", "ReadBy", "FederatedId", "SentAt"
-            """, connection, (NpgsqlTransaction)transaction.GetDbTransaction());
+            """, connection, (NpgsqlTransaction?)transaction?.GetDbTransaction());
         command.Parameters.AddWithValue("@userId", userId);
         command.Parameters.Add(new NpgsqlParameter("@ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint)
         {
@@ -1458,12 +1493,6 @@ public class MessagesStorage
         await _context.SaveChangesAsync();
     }
 
-    private sealed record ReadTransactionCheckpoint(
-        Dictionary<object, TrackedEntryCheckpoint> Entries);
-
-    private sealed record TrackedEntryCheckpoint(
-        EntityState State,
-        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues CurrentValues,
-        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyValues OriginalValues,
-        Dictionary<string, bool> ModifiedProperties);
+    private sealed record TrackedEntryCheckpoint(EntityEntry Entry, EntityState State, PropertyValues CurrentValues,
+        PropertyValues OriginalValues, HashSet<string> Modified, HashSet<string> Temporary);
 }

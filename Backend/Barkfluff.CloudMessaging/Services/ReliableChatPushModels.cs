@@ -8,7 +8,8 @@ public sealed record ReliableChatPushTarget(
     string Token,
     string TokenFingerprint,
     PushPlatform PushPlatform,
-    int Attempts = 0);
+    int Attempts = 0,
+    string RegistrationId = "");
 
 public sealed record ReliableChatPushPayload(
     Guid EventId,
@@ -21,10 +22,7 @@ public sealed record ReliableChatPushPayload(
     string ChatTitle,
     string ChatAvatarUrl,
     bool IsGroupChat,
-    int AttachmentType,
-    string ImagePreviewUrl,
-    string MessageText,
-    int AttachmentCount);
+    ChatPushContent Content);
 
 public enum ReliableChatPushSendStatus
 {

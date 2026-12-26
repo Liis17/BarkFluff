@@ -24,7 +24,7 @@ public class FirebaseService
     private readonly FirebaseMessaging? _messaging;
     private readonly IDismissPushSender? _dismissPushSender;
     private readonly MetricsCollector? _metrics;
-    private readonly Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? _reliableSendAsync;
+    private readonly Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? _sendEachAsync;
 
     public FirebaseService(ILogger<FirebaseService> logger, IConfiguration configuration)
         : this(logger, configuration, null, null)
@@ -41,15 +41,20 @@ public class FirebaseService
         IConfiguration configuration,
         IDismissPushSender? dismissPushSender,
         MetricsCollector? metrics = null,
-        Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? reliableSendAsync = null)
+        Func<IReadOnlyList<FirebaseAdmin.Messaging.Message>, CancellationToken, Task<BatchResponse>>? sendEachAsync = null)
     {
         _logger = logger;
         _dismissPushSender = dismissPushSender;
         _metrics = metrics;
-        _reliableSendAsync = reliableSendAsync;
+        _sendEachAsync = sendEachAsync;
 
         if (_dismissPushSender != null)
             return;
+        if (_sendEachAsync != null)
+        {
+            _dismissPushSender = new FirebaseDismissPushSender(_sendEachAsync);
+            return;
+        }
 
         try
         {
@@ -90,7 +95,7 @@ public class FirebaseService
             }
 
             _messaging = FirebaseMessaging.DefaultInstance;
-            _dismissPushSender = new FirebaseDismissPushSender(_messaging);
+            _dismissPushSender = new FirebaseDismissPushSender(SendEachAsync);
             _logger.LogInformation("Firebase Admin SDK initialized successfully");
         }
         catch (Exception ex)
@@ -99,13 +104,10 @@ public class FirebaseService
         }
     }
 
-    /// <summary>
-    /// Отправляет push-уведомление батчем на список FCM-токенов одним запросом к FCM (до 500 токенов).
-    /// </summary>
-    public virtual async Task SendNotificationBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+    public virtual Task SendNotificationBatchAsync(
+        IReadOnlyList<DeviceFirebaseToken> targets,
         string senderName,
-        string messagePreview,
+        ChatPushContent content,
         string chatId,
         long senderId,
         long messageId,
@@ -113,110 +115,64 @@ public class FirebaseService
         string? chatTitle,
         string? chatAvatarUrl,
         bool isGroupChat,
-        int contentType,
-        string? imagePreviewUrl,
-        int attachmentCount,
         CancellationToken cancellationToken = default)
     {
-        if (_messaging == null)
+        var data = new Dictionary<string, string>
         {
-            _logger.LogWarning("Firebase messaging not initialized, skipping notification");
-            return;
-        }
-
-        if (fcmTokens.Count == 0)
-            return;
-
-        _metrics?.Increment("push_jobs_received");
-        _metrics?.Add("push_target_devices", fcmTokens.Count);
-
-        // Data-only сообщение: без блока Notification, чтобы onMessageReceived
-        // всегда вызывался (и в foreground, и в background).
-        var multicastMessage = new MulticastMessage
-        {
-            Tokens = [.. fcmTokens],
-            Data = new Dictionary<string, string>
-            {
-                ["chat_id"] = chatId,
-                ["sender_id"] = senderId.ToString(),
-                ["type"] = "new_message",
-                ["sender_name"] = senderName,
-                ["avatar_url"] = avatarUrl ?? "",
-                ["chat_title"] = chatTitle ?? "",
-                ["chat_avatar_url"] = chatAvatarUrl ?? "",
-                ["is_group_chat"] = isGroupChat.ToString().ToLowerInvariant(),
-                ["content_type"] = contentType.ToString(),
-                ["image_url"] = imagePreviewUrl ?? "",
-                ["message_id"] = messageId.ToString(),
-                ["message_text"] = TruncateMessage(messagePreview, 100),
-                ["attachment_count"] = attachmentCount.ToString()
-            },
-            Android = new AndroidConfig
-            {
-                Priority = Priority.High
-            }
+            ["type"] = "new_message",
+            ["chat_id"] = chatId,
+            ["sender_id"] = senderId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["message_id"] = messageId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["sender_name"] = senderName,
+            ["avatar_url"] = avatarUrl ?? "",
+            ["chat_title"] = chatTitle ?? "",
+            ["chat_avatar_url"] = chatAvatarUrl ?? "",
+            ["is_group_chat"] = isGroupChat.ToString().ToLowerInvariant(),
         };
+        content.WriteTo(data);
+        return SendAndroidDataBatchAsync(targets, data, cancellationToken);
+    }
 
-        try
+    public virtual async Task SendAndroidDataBatchAsync(IReadOnlyList<DeviceFirebaseToken> targets,
+        Dictionary<string, string> data, CancellationToken cancellationToken)
+    {
+        if ((_messaging == null && _sendEachAsync == null) || targets.Count == 0)
+            return;
+
+        PushDevices.ReserveAddressSpace(data);
+        _metrics?.Increment("push_jobs_received");
+        _metrics?.Add("push_target_devices", targets.Count);
+        foreach (var batch in targets.Chunk(500))
         {
-            var response = await _messaging.SendEachForMulticastAsync(multicastMessage, cancellationToken);
-            _metrics?.Add("fcm_pushes_sent", response.SuccessCount);
-            _metrics?.Add("fcm_pushes_failed", response.FailureCount);
-
-            _logger.LogInformation(
-                "Push-уведомления отправлены батчем. Success: {Success}, Failure: {Failure}, Total: {Total}",
-                response.SuccessCount,
-                response.FailureCount,
-                fcmTokens.Count);
-
-            if (response.FailureCount > 0)
+            var messages = batch.Select(t => PushDevices.Address(t.FirebaseToken, t.UserId, t.RegistrationId, data)).ToArray();
+            try
             {
-                var unregisteredTokens = new List<string>();
-                for (var i = 0; i < response.Responses.Count; i++)
-                {
-                    var resp = response.Responses[i];
-                    if (resp.IsSuccess)
-                        continue;
-
-                    var token = fcmTokens[i];
-                    var ex = resp.Exception;
-
-                    if (ex?.MessagingErrorCode == MessagingErrorCode.Unregistered)
-                    {
-                        unregisteredTokens.Add(token);
-                    }
-                    else
-                    {
-                        _logger.LogError(
-                            ex,
-                            "Ошибка отправки push-уведомления. Token: {TokenPrefix}...",
-                            token[..Math.Min(10, token.Length)]);
-                    }
-                }
-
-                if (unregisteredTokens.Count > 0)
-                {
-                    _logger.LogWarning(
-                        "Невалидные FCM-токены ({Count}): требуется очистка в БД",
-                        unregisteredTokens.Count);
-                    // TODO: отправить событие на удаление токенов из БД
-                }
+                var response = await SendEachAsync(messages, cancellationToken);
+                _metrics?.Add("fcm_pushes_sent", response.SuccessCount);
+                _metrics?.Add("fcm_pushes_failed", response.FailureCount);
+                _logger.LogInformation("Android push {Type}: Success={Success}, Failed={Failed}",
+                    data["type"], response.SuccessCount, response.FailureCount);
             }
-        }
-        catch (Exception ex)
-        {
-            _metrics?.Add("fcm_pushes_failed", fcmTokens.Count);
-            _logger.LogError(ex, "Неожиданная ошибка при батч-отправке push-уведомлений");
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _metrics?.Add("fcm_pushes_failed", batch.Length);
+                _logger.LogWarning("Android push {Type} failed: {ErrorType}", data["type"], ex.GetType().Name);
+            }
         }
     }
 
+    private Task<BatchResponse> SendEachAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken) =>
+        _sendEachAsync is null
+            ? _messaging!.SendEachAsync(messages, cancellationToken)
+            : _sendEachAsync(messages, cancellationToken);
+
     public virtual Task SendPrivateMessageBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+        IReadOnlyList<DeviceFirebaseToken> fcmTokens,
         string privateChatId,
         long messageId,
         long senderUserId,
         CancellationToken cancellationToken = default) =>
-        SendEncryptedDataBatchAsync(fcmTokens, new Dictionary<string, string>
+        SendAndroidDataBatchAsync(fcmTokens, new Dictionary<string, string>
         {
             ["type"] = "new_private_message",
             ["private_chat_id"] = privateChatId,
@@ -225,48 +181,18 @@ public class FirebaseService
         }, cancellationToken);
 
     public virtual Task SendSecretMessageBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+        IReadOnlyList<DeviceFirebaseToken> fcmTokens,
         string messageId,
         long senderUserId,
         string senderDeviceId,
         CancellationToken cancellationToken = default) =>
-        SendEncryptedDataBatchAsync(fcmTokens, new Dictionary<string, string>
+        SendAndroidDataBatchAsync(fcmTokens, new Dictionary<string, string>
         {
             ["type"] = "new_secret_message",
             ["event_id"] = messageId,
             ["sender_user_id"] = senderUserId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["sender_device_id"] = senderDeviceId
         }, cancellationToken);
-
-    protected virtual async Task SendEncryptedDataBatchAsync(
-        IReadOnlyList<string> fcmTokens,
-        Dictionary<string, string> data,
-        CancellationToken cancellationToken)
-    {
-        if (_messaging == null || fcmTokens.Count == 0)
-            return;
-
-        try
-        {
-            foreach (var tokens in fcmTokens.Chunk(500))
-            {
-                var response = await _messaging.SendEachForMulticastAsync(new MulticastMessage
-                {
-                    Tokens = tokens,
-                    Data = data,
-                    Android = new AndroidConfig { Priority = Priority.High }
-                }, cancellationToken);
-                _metrics?.Add("fcm_pushes_sent", response.SuccessCount);
-                _metrics?.Add("fcm_pushes_failed", response.FailureCount);
-                _logger.LogInformation("Encrypted push {Type}: Success={Success}, Failed={Failed}",
-                    data["type"], response.SuccessCount, response.FailureCount);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Ошибка отправки encrypted push {Type}", data["type"]);
-        }
-    }
 
     /// <summary>
     /// Отправляет web-получателям payload без содержимого сообщения и вложений.
@@ -304,7 +230,7 @@ public class FirebaseService
             return [];
         if (targets.Count > 500)
             throw new ArgumentOutOfRangeException(nameof(targets), "FCM send batches are limited to 500 devices.");
-        if (_messaging == null && _reliableSendAsync is null)
+        if (_messaging == null && _sendEachAsync is null)
             return targets.Select(target => ReliableChatPushSendResult.Transient(target, 60, "firebase_unavailable")).ToArray();
 
         var stopwatch = Stopwatch.StartNew();
@@ -326,26 +252,15 @@ public class FirebaseService
             data["chat_title"] = payload.ChatTitle;
             data["chat_avatar_url"] = payload.ChatAvatarUrl;
             data["is_group_chat"] = payload.IsGroupChat.ToString().ToLowerInvariant();
-            data["content_type"] = payload.AttachmentType.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            data["image_url"] = payload.ImagePreviewUrl;
-            data["message_text"] = TruncateMessage(payload.MessageText, 100);
-            data["attachment_count"] = payload.AttachmentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            payload.Content.WriteTo(data);
+            PushDevices.ReserveAddressSpace(data);
         }
 
         try
         {
-            var messages = targets.Select(target => new FirebaseAdmin.Messaging.Message
-            {
-                Token = target.Token,
-                Data = new Dictionary<string, string>(data)
-                {
-                    ["recipient_user_id"] = target.UserId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                },
-                Android = isWeb ? null : new AndroidConfig { Priority = Priority.High }
-            }).ToArray();
-            var response = _reliableSendAsync is null
-                ? await _messaging!.SendEachAsync(messages, cancellationToken)
-                : await _reliableSendAsync(messages, cancellationToken);
+            var messages = targets.Select(target => PushDevices.Address(
+                target.Token, target.UserId, target.RegistrationId, data, isWeb)).ToArray();
+            var response = await SendEachAsync(messages, cancellationToken);
             _metrics?.Add("reliable_chat_push_fcm_accepted", response.SuccessCount);
             _metrics?.Add("reliable_chat_push_fcm_failed", response.FailureCount);
             if (response.SuccessCount > 0)
@@ -430,7 +345,7 @@ public class FirebaseService
     /// Клиент по type="dismiss_chat_notifications" вызывает NotificationManager.cancel.
     /// </summary>
     public virtual async Task SendDismissBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+        IReadOnlyList<DeviceFirebaseToken> fcmTokens,
         string chatId,
         CancellationToken cancellationToken = default,
         long messageId = 0,
@@ -491,15 +406,14 @@ public class FirebaseService
                         else
                         {
                             _logger.LogError(
-                                resp.Exception,
-                                "Ошибка отправки dismiss push. Token index: {TokenIndex}",
-                                offset + i);
+                                "Ошибка отправки dismiss push. Token index: {TokenIndex}, Code={Code}",
+                                offset + i, resp.ErrorCode);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Неожиданная ошибка при батч-отправке dismiss push. ChatId: {ChatId}, Offset: {Offset}", chatId, offset);
+                    _logger.LogError("Dismiss push failed. ChatId={ChatId}, Offset={Offset}, ErrorType={ErrorType}", chatId, offset, ex.GetType().Name);
                 }
             }
         }
@@ -521,8 +435,8 @@ public class FirebaseService
     /// Отправляет data-only high-priority push входящего звонка (type=incoming_call).
     /// Клиент по этому payload показывает экран/нотификацию входящего звонка.
     /// </summary>
-    public virtual async Task SendIncomingCallBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+    public virtual Task SendIncomingCallBatchAsync(
+        IReadOnlyList<DeviceFirebaseToken> targets,
         string callId,
         long callerUserId,
         string chatId,
@@ -531,50 +445,19 @@ public class FirebaseService
         string callerName,
         string? avatarUrl,
         string? chatTitle,
-        CancellationToken cancellationToken = default)
-    {
-        if (_messaging == null)
+        CancellationToken cancellationToken = default) =>
+        SendAndroidDataBatchAsync(targets, new Dictionary<string, string>
         {
-            _logger.LogWarning("Firebase messaging not initialized, skipping incoming_call");
-            return;
-        }
-
-        if (fcmTokens.Count == 0)
-            return;
-
-        var multicastMessage = new MulticastMessage
-        {
-            Tokens = [.. fcmTokens],
-            Data = new Dictionary<string, string>
-            {
-                ["type"] = "incoming_call",
-                ["call_id"] = callId,
-                ["caller_user_id"] = callerUserId.ToString(),
-                ["chat_id"] = chatId,
-                ["media_type"] = mediaType.ToString(),
-                ["started_at"] = startedAtUnix.ToString(),
-                ["caller_name"] = callerName,
-                ["avatar_url"] = avatarUrl ?? "",
-                ["chat_title"] = chatTitle ?? ""
-            },
-            Android = new AndroidConfig
-            {
-                Priority = Priority.High
-            }
-        };
-
-        try
-        {
-            var response = await _messaging.SendEachForMulticastAsync(multicastMessage, cancellationToken);
-            _logger.LogInformation(
-                "incoming_call push отправлен. CallId: {CallId}, Tokens: {Total}, Success: {Success}, Failed: {Failed}",
-                callId, fcmTokens.Count, response.SuccessCount, response.FailureCount);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Неожиданная ошибка при отправке incoming_call push. CallId: {CallId}", callId);
-        }
-    }
+            ["type"] = "incoming_call",
+            ["call_id"] = callId,
+            ["caller_user_id"] = callerUserId.ToString(),
+            ["chat_id"] = chatId,
+            ["media_type"] = mediaType.ToString(),
+            ["started_at"] = startedAtUnix.ToString(),
+            ["caller_name"] = callerName,
+            ["avatar_url"] = avatarUrl ?? "",
+            ["chat_title"] = chatTitle ?? ""
+        }, cancellationToken);
 
     public virtual Task SendWebIncomingCallBatchAsync(
         IReadOnlyList<string> fcmTokens,
@@ -598,52 +481,21 @@ public class FirebaseService
     /// Отправляет data-only уведомление о запросе на приватный чат (type=private_chat_invite).
     /// Текст локализуется на клиенте, сервер строк не шлёт.
     /// </summary>
-    public virtual async Task SendPrivateChatInviteBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+    public virtual Task SendPrivateChatInviteBatchAsync(
+        IReadOnlyList<DeviceFirebaseToken> targets,
         string chatId,
         long inviterUserId,
         string inviterName,
         string? avatarUrl,
-        CancellationToken cancellationToken = default)
-    {
-        if (_messaging == null)
+        CancellationToken cancellationToken = default) =>
+        SendAndroidDataBatchAsync(targets, new Dictionary<string, string>
         {
-            _logger.LogWarning("Firebase messaging not initialized, skipping private_chat_invite");
-            return;
-        }
-
-        if (fcmTokens.Count == 0)
-            return;
-
-        var multicastMessage = new MulticastMessage
-        {
-            Tokens = [.. fcmTokens],
-            Data = new Dictionary<string, string>
-            {
-                ["type"] = "private_chat_invite",
-                ["chat_id"] = chatId,
-                ["inviter_user_id"] = inviterUserId.ToString(),
-                ["inviter_name"] = inviterName,
-                ["avatar_url"] = avatarUrl ?? ""
-            },
-            Android = new AndroidConfig
-            {
-                Priority = Priority.High
-            }
-        };
-
-        try
-        {
-            var response = await _messaging.SendEachForMulticastAsync(multicastMessage, cancellationToken);
-            _logger.LogInformation(
-                "private_chat_invite push отправлен. ChatId: {ChatId}, Tokens: {Total}, Success: {Success}, Failed: {Failed}",
-                chatId, fcmTokens.Count, response.SuccessCount, response.FailureCount);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Неожиданная ошибка при отправке private_chat_invite push. ChatId: {ChatId}", chatId);
-        }
-    }
+            ["type"] = "private_chat_invite",
+            ["chat_id"] = chatId,
+            ["inviter_user_id"] = inviterUserId.ToString(),
+            ["inviter_name"] = inviterName,
+            ["avatar_url"] = avatarUrl ?? ""
+        }, cancellationToken);
 
     public virtual Task SendWebPrivateChatInviteBatchAsync(
         IReadOnlyList<string> fcmTokens,
@@ -664,48 +516,17 @@ public class FirebaseService
     /// <summary>
     /// Отправляет data-only команду погасить нотификацию входящего звонка (type=dismiss_call).
     /// </summary>
-    public virtual async Task SendCallDismissBatchAsync(
-        IReadOnlyList<string> fcmTokens,
+    public virtual Task SendCallDismissBatchAsync(
+        IReadOnlyList<DeviceFirebaseToken> targets,
         string callId,
         string reason,
-        CancellationToken cancellationToken = default)
-    {
-        if (_messaging == null)
+        CancellationToken cancellationToken = default) =>
+        SendAndroidDataBatchAsync(targets, new Dictionary<string, string>
         {
-            _logger.LogWarning("Firebase messaging not initialized, skipping dismiss_call");
-            return;
-        }
-
-        if (fcmTokens.Count == 0)
-            return;
-
-        var multicastMessage = new MulticastMessage
-        {
-            Tokens = [.. fcmTokens],
-            Data = new Dictionary<string, string>
-            {
-                ["type"] = "dismiss_call",
-                ["call_id"] = callId,
-                ["reason"] = reason
-            },
-            Android = new AndroidConfig
-            {
-                Priority = Priority.High
-            }
-        };
-
-        try
-        {
-            var response = await _messaging.SendEachForMulticastAsync(multicastMessage, cancellationToken);
-            _logger.LogInformation(
-                "dismiss_call push отправлен. CallId: {CallId}, Reason: {Reason}, Tokens: {Total}, Success: {Success}, Failed: {Failed}",
-                callId, reason, fcmTokens.Count, response.SuccessCount, response.FailureCount);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Неожиданная ошибка при отправке dismiss_call push. CallId: {CallId}", callId);
-        }
-    }
+            ["type"] = "dismiss_call",
+            ["call_id"] = callId,
+            ["reason"] = reason
+        }, cancellationToken);
 
     public virtual Task SendWebCallDismissBatchAsync(
         IReadOnlyList<string> fcmTokens,
@@ -904,16 +725,8 @@ public class FirebaseService
             catch (Exception ex)
             {
                 _metrics?.Add("web_pushes_failed", tokens.Length);
-                _logger.LogError(ex, "Ошибка при отправке web push {Type}. Token batch offset: {Offset}", data["type"], offset);
+                _logger.LogError("Web push {Type} failed. Offset={Offset}, ErrorType={ErrorType}", data["type"], offset, ex.GetType().Name);
             }
         }
-    }
-
-    private static string TruncateMessage(string? text, int maxLength)
-    {
-        if (string.IsNullOrEmpty(text))
-            return string.Empty;
-
-        return text.Length <= maxLength ? text : text[..maxLength] + "...";
     }
 }

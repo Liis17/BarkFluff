@@ -1,5 +1,6 @@
 using BarkFluff.GrpcServer.Metrics;
 using BarkFluff.GrpcServer.XAuth;
+using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence.Services;
@@ -25,6 +26,7 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
     private const int MaxAttachmentsPerMessage = 10;
     private const int MaxForwardedMessages = 20;
 
+    private readonly ISessionActivity? _activity;
     private readonly UserContext _userContext;
     private readonly MessagesStorage _messagesStorage;
     private readonly MessageQueueSender _messageQueueSender;
@@ -39,10 +41,12 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
         UserContext userContext, FilesServerApi.FilesServerApiClient filesServerApiClient, ChatCache chatCache, MessagesStorage messagesStorage,
         MessageQueueSender messageQueueSender, IConfiguration configuration, MetricsCollector metrics,
         ReplyPreviewResolver replyPreviewResolver, UserAccountStatusCache userAccountStatusCache,
-        ILogger<SendMessageCommandHandler> logger)
+        ILogger<SendMessageCommandHandler> logger,
+        ISessionActivity? activity = null)
     {
         _replyPreviewResolver = replyPreviewResolver;
         _userContext = userContext;
+        _activity = activity;
         _messagesStorage = messagesStorage;
         _messageQueueSender = messageQueueSender;
         _configuration = configuration;
@@ -292,6 +296,7 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Sen
             };
         }
 
+        if (request.SenderId is null) _activity?.Record(_userContext);
         if (forwardedMessageCount > 0)
             _metrics.Add("messages_forwarded", forwardedMessageCount);
         _metrics.Increment("messages_sent");

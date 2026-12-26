@@ -57,17 +57,7 @@ public class PrivateChatInvitePushConsumer : IConsumer<PrivateChatInviteEvent>
                 new GetDevicesWithFirebaseTokensRequest { UserIds = { message.InviteeUserId } },
                 cancellationToken: context.CancellationToken);
 
-            var androidTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform != PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList();
-
-            var webTokens = tokensResponse.Tokens
-                .Where(t => t.PushPlatform == PushPlatform.Web)
-                .Select(t => t.FirebaseToken)
-                .Where(t => !string.IsNullOrEmpty(t))
-                .ToList();
+            var (androidTokens, webTokens) = PushDevices.ForRecipients(tokensResponse.Tokens, [message.InviteeUserId]);
 
             if (androidTokens.Count == 0 && webTokens.Count == 0)
             {
@@ -92,7 +82,7 @@ public class PrivateChatInvitePushConsumer : IConsumer<PrivateChatInviteEvent>
         catch (Exception ex)
         {
             // best-effort: не пробрасываем, иначе MassTransit ретраит бесполезно.
-            _logger.LogError(ex, "Ошибка при обработке private_chat_invite push. ChatId: {ChatId}", message.ChatId);
+            _logger.LogError("Ошибка при обработке private_chat_invite push. ChatId: {ChatId}, ErrorType={ErrorType}", message.ChatId, ex.GetType().Name);
         }
     }
 }

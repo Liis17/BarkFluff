@@ -566,6 +566,12 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+        <provider
+            android:name=".notifications.NotificationMediaProvider"
+            android:authorities="${applicationId}.notification-media"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- FileProvider for sharing camera images -->
         <provider
             android:name="androidx.core.content.FileProvider"

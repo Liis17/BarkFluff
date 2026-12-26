@@ -13,6 +13,8 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
 
         builder.HasIndex(x => new { x.ChatId, x.ServerSequence }).IsUnique();
 
+        // Конкурирующие edit/delete не должны записать устаревший снимок поверх нового.
+        builder.Property(m => m.HistoryRevision).IsConcurrencyToken();
         builder.Property(m => m.IsDeleted).HasDefaultValue(false);
         builder.Property(m => m.IsEdited).HasDefaultValue(false);
 

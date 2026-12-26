@@ -25,6 +25,8 @@ public class UserDevice
 
     public string? FirebaseDeviceToken { get; set; }
 
+    public string? FirebaseRegistrationId { get; set; }
+
     public DevicePushPlatform PushPlatform { get; set; } = DevicePushPlatform.Android;
 
     public bool NotificationsEnabled { get; set; } = true;

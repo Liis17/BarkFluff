@@ -75,30 +75,28 @@ public class DeleteChatCommandHandler : IRequestHandler<DeleteChatCommand, Delet
 
         var hiddenAt = DateTime.UtcNow;
 
-        await _chatsStorage.HideChatForUsers(request.ChatId, hideUserIds, hiddenAt);
-
+        await _chatsStorage.HideChatForUsers(request.ChatId, hideUserIds, hiddenAt, saveChanges: false);
+        var unpinnedCount = 0;
         if (effectiveWipe)
         {
             if (chat.Type == ChatType.Private)
             {
-                await _encryptedMessagesStorage.SoftDeleteAllInChatAsync(request.ChatId);
+                await _encryptedMessagesStorage.SoftDeleteAllInChatAsync(request.ChatId, saveChanges: false);
             }
             else
             {
-                await _messagesStorage.SoftDeleteAllInChatAsync(request.ChatId);
-
-                var unpinnedCount = await _pinnedMessagesStorage.RemoveAllByChatAsync(request.ChatId);
-                if (unpinnedCount > 0)
-                {
-                    await _pinnedMessagesStorage.SaveChangesAsync();
-                    await _messageQueueSender.SendAllUnpinned(request.ChatId, hideUserIds);
-                }
+                await _messagesStorage.SoftDeleteAllInChatAsync(request.ChatId, saveChanges: false);
+                unpinnedCount = await _pinnedMessagesStorage.RemoveAllByChatAsync(request.ChatId);
             }
-
-            _metrics.Increment("chats_deleted_for_everyone");
         }
 
-        await _messageQueueSender.SendChatHidden(request.ChatId, hideUserIds, effectiveWipe);
+        await _messageQueueSender.SaveChatHiddenAsync(_messagesStorage, request.ChatId, hideUserIds,
+            effectiveWipe, hiddenAt, cancellationToken);
+
+        if (unpinnedCount > 0)
+            await _messageQueueSender.SendAllUnpinned(request.ChatId, hideUserIds);
+        if (effectiveWipe)
+            _metrics.Increment("chats_deleted_for_everyone");
 
         _metrics.Increment("chats_deleted");
 

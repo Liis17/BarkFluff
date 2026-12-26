@@ -10,6 +10,7 @@ import com.barkfluff.client.LoginActivity
 import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.cache.ChatCacheRepository
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.PushRegistration
 import com.barkfluff.client.domain.gateway.AuthGateway
 import com.barkfluff.client.grpc.RealtimeService
 import com.barkfluff.client.calls.CallEventsService
@@ -117,7 +118,12 @@ object LogoutHelper {
                 }
             },
             finalizeCredentials = {
-                withContext(Dispatchers.IO) { GlobalParam(context).deviceId = UUID.randomUUID().toString() }
+                scopeId?.let { NotificationHelper.dismissAllForScope(context, it) }
+                withContext(Dispatchers.IO) {
+                    val params = GlobalParam(context)
+                    params.firebaseToken = ""
+                    params.deviceId = UUID.randomUUID().toString()
+                }
             },
         )
     }
@@ -135,6 +141,7 @@ object LogoutHelper {
             Log.e(TAG, "Crypto cleanup failed; retry is required", e)
             showCleanupError(context, e)
         }
+        withContext(Dispatchers.IO) { PushRegistration.revoke(GlobalParam(context)) }
         return true
     }
 

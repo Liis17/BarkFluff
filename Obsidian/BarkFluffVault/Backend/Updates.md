@@ -8,7 +8,7 @@ Updates преобразует RabbitMQ domain events в gRPC-потоки дл�
 
 `Shared/BarkFluff.Proto/updates_api.proto` объявляет 19 подписок:
 
-- Обычные чаты: новое сообщение, read, edit/delete, pin/unpin, unpin-all и hide.
+- Обычные чаты: новое сообщение, read, edit/delete, pin/unpin, unpin-all и hide. `ChatHiddenConsumer` передаёт опциональный `HiddenAt` через `ChatHiddenNotification` в `ChatHiddenEvent.hidden_at` на все устройства перечисленных пользователей. Для старых событий поле остаётся пустым.
 - Состояние чата в списке: `SubscribeChatListStateChanged` рассылает архив, закрепление, pinned_at и отметку «непрочитанный» одного чата всем устройствам пользователя, включая инициатора. Событие несёт полное состояние; клиентский контракт — [[Backend/Messages-ChatListState-ClientGuide]].
 - Папки чатов: пустой сигнал `ChatFoldersChangedEvent` по событию Users `ChatFoldersChanged`; клиент перечитывает папки через Users.
 - Личные чаты: encrypted message/edit/delete/read и invite/resolution.
@@ -22,7 +22,7 @@ Updates преобразует RabbitMQ domain events в gRPC-потоки дл�
 
 Все user- и device-scope подписки хранят `StreamSubscription<TEvent>` из `Features/Shared/`: один writer сериализует события, начальный пустой `NewMessages` event и heartbeat. Каждая попытка записи, включая ожидание writer, ограничена 30 секундами. Отмена RPC, таймаут или ошибка закрывают только эту подписку; RPC дожидается завершения текущей записи и отменённых ожидающих записей перед выходом. `StreamBroadcast` рассылает события параллельно между разными подписками, обрабатывая сбой каждой отдельно.
 
-Push notifications используют отдельный от stream delivery pipeline в `Features/PushNotifications/`; прочтение сообщения может отменить отложенный legacy push. При `NewMessageEvent.PushDeliveryVersion>0` handler подавляет legacy отправку и считает `reliable_chat_push_legacy_push_suppressed`; durable маршрут выполняет CloudMessaging. Включение gate описано в [ReliableChatPushRollout](../../../Docs/ReliableChatPushRollout.md).
+Push notifications используют отдельный от stream delivery pipeline в `Features/PushNotifications/`; прочтение сообщения может отменить отложенный legacy push. `PushNotificationSchedulerHandler` передаёт ревизию, время отправки и правки, число вложений и метаданные первого фото либо первого вложения. При `NewMessageEvent.PushDeliveryVersion>0` handler подавляет legacy отправку и считает `reliable_chat_push_legacy_push_suppressed`; durable маршрут выполняет CloudMessaging. Включение gate описано в [ReliableChatPushRollout](../../../Docs/ReliableChatPushRollout.md).
 
 Основные файлы: `Program.cs`, `Host/UpdatesApiService.cs`, `DependencyInjection.cs`, `Consumers/`, `Features/Subscribe*/`, `Features/PushNotifications/`.
 

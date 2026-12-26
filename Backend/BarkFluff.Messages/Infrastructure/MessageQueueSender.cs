@@ -8,6 +8,7 @@ using Mapping;
 
 using MassTransit;
 
+using Persistence.Services;
 using Proto.Files;
 
 using Shared.Queue.Federation;
@@ -17,12 +18,14 @@ public class MessageQueueSender
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly bool _reliablePushEnabled;
+    private readonly bool _notificationOutboxEnabled;
 
     public MessageQueueSender(
         IPublishEndpoint publishEndpoint,
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         _publishEndpoint = publishEndpoint;
+        _notificationOutboxEnabled = configuration?.GetValue<bool>("Messages:NotificationOutboxEnabled") == true;
         _reliablePushEnabled = bool.TryParse(configuration?["Messages:ReliablePushEnabled"], out var enabled) && enabled;
     }
 
@@ -148,76 +151,68 @@ public class MessageQueueSender
         };
     }
 
-    public Task PublishOutbox(NewMessageEvent message, CancellationToken cancellationToken)
-    {
-        return _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = message.EventId,
-            cancellationToken);
-    }
-
-    public Task PublishReadOutbox(MessageReadEvent message, Guid eventId, CancellationToken cancellationToken)
-    {
-        return _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = eventId,
-            cancellationToken);
-    }
-
-    /// <summary>
-    /// Публикация правки (этап 2.4). Федеративные поля заполняются как для исходящего пути (локальная
-    /// правка в fed-чате → remoteParticipants непустой, консюмер Federation положит в outbox), так и для
-    /// входящего apply-пути (правка пришла с другой ноды → remoteParticipants=[] осознанно пусто,
-    /// консюмер Federation её пропустит — переотправлять её обратно не нужно).
-    /// </summary>
-    public async Task SendEdited(
-        Message message,
-        Guid chatId,
-        List<long> chatMembers,
-        Dictionary<string, UploadFileInfo>? filesInfoMap = null,
-        bool isFederated = false,
-        Guid? federatedId = null,
-        Guid? senderUuid = null,
+    public Task SaveEditedAsync(MessagesStorage storage, Message message, List<long> chatMembers,
+        Dictionary<string, UploadFileInfo>? filesInfoMap, CancellationToken cancellationToken,
         List<FederatedParticipant>? remoteParticipants = null,
-        DateTimeOffset? lastChangeAt = null,
-        List<FederatedFileRefInfo>? federatedAttachments = null)
-    {
-        var editedEvent = new MessageEditedEvent()
-        {
-            ChatId = chatId,
-            ChatMembers = chatMembers,
-            Message = message.ToGrpc(filesInfoMap).ToByteArray(),
-            IsFederated = isFederated,
-            FederatedId = federatedId,
-            SenderUuid = senderUuid,
-            RemoteParticipants = remoteParticipants ?? new List<FederatedParticipant>(),
-            LastChangeAt = lastChangeAt,
-            // При правке список пересоздаётся целиком (docs/rearch/05-chat-replication.md).
-            FederatedAttachments = federatedAttachments,
-        };
+        List<FederatedFileRefInfo>? federatedAttachments = null, Guid eventId = default) =>
+        SaveChangeAsync(storage, MessageOutboxEventKind.MessageEdited, message.Id, eventId,
+            id => new MessageEditedEvent
+            {
+                EventId = id,
+                ChatId = message.ChatId,
+                ChatMembers = chatMembers,
+                Message = (filesInfoMap is null ? message.ToGrpc() : message.ToGrpc(filesInfoMap)).ToByteArray(),
+                IsFederated = message.FederatedId.HasValue,
+                FederatedId = message.FederatedId,
+                SenderUuid = message.SenderUuid,
+                RemoteParticipants = remoteParticipants ?? [],
+                LastChangeAt = message.FederatedId.HasValue ? message.LastChangeAt : null,
+                FederatedAttachments = federatedAttachments
+            }, cancellationToken);
 
-        await _publishEndpoint.Publish(editedEvent);
+    public Task SaveDeletedAsync(MessagesStorage storage, Message message, List<long> chatMembers,
+        CancellationToken cancellationToken, List<FederatedParticipant>? remoteParticipants = null,
+        Guid eventId = default) =>
+        SaveChangeAsync(storage, MessageOutboxEventKind.MessageDeleted, message.Id, eventId,
+            id => new MessageDeletedEvent
+            {
+                EventId = id,
+                HistoryRevision = message.HistoryRevision,
+                ChatId = message.ChatId,
+                ChatMembers = chatMembers,
+                MessageId = message.Id,
+                IsFederated = message.FederatedId.HasValue,
+                FederatedId = message.FederatedId,
+                RemoteParticipants = remoteParticipants ?? [],
+                LastChangeAt = message.FederatedId.HasValue ? message.LastChangeAt : null
+            }, cancellationToken);
+
+    public Task SaveChatHiddenAsync(MessagesStorage storage, Guid chatId, List<long> chatMembers,
+        bool contentWiped, DateTime hiddenAt, CancellationToken cancellationToken) =>
+        SaveChangeAsync(storage, MessageOutboxEventKind.ChatHidden, 0, Guid.Empty,
+            _ => new ChatHiddenEvent
+            {
+                ChatId = chatId, ChatMembers = chatMembers, ContentWiped = contentWiped, HiddenAt = hiddenAt
+            }, cancellationToken);
+
+    private async Task SaveChangeAsync<T>(MessagesStorage storage, MessageOutboxEventKind kind, long messageId,
+        Guid eventId, Func<Guid, T> create, CancellationToken cancellationToken) where T : class
+    {
+        if (eventId == Guid.Empty) eventId = Guid.NewGuid();
+        if (_notificationOutboxEnabled)
+        {
+            await storage.SaveWithNotificationAsync(kind, messageId, eventId, () => create(eventId), cancellationToken);
+            return;
+        }
+
+        await storage.SaveChangesAsync(cancellationToken);
+        // The write is committed. A cancelled client RPC must not interrupt publication.
+        using var publishTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await _publishEndpoint.Publish(create(eventId), publishTimeout.Token);
     }
 
-    /// <summary>Публикация удаления (этап 2.4) — см. SendEdited про исходящий/входящий путь.</summary>
-    public async Task SendDeleted(
-        Guid chatId,
-        long messageId,
-        List<long> chatMembers,
-        bool isFederated = false,
-        Guid? federatedId = null,
-        List<FederatedParticipant>? remoteParticipants = null,
-        DateTimeOffset? lastChangeAt = null)
-    {
-        var deletedEvent = new MessageDeletedEvent()
-        {
-            ChatId = chatId,
-            ChatMembers = chatMembers,
-            MessageId = messageId,
-            IsFederated = isFederated,
-            FederatedId = federatedId,
-            RemoteParticipants = remoteParticipants ?? new List<FederatedParticipant>(),
-            LastChangeAt = lastChangeAt,
-        };
-
-        await _publishEndpoint.Publish(deletedEvent);
-    }
+    public Task PublishOutbox<T>(T message, Guid eventId, CancellationToken cancellationToken) where T : class =>
+        _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = eventId, cancellationToken);
 
     public async Task SendPinned(Guid chatId, long messageId, long pinnerUserId, DateTime pinnedAt, List<long> chatMembers)
     {
@@ -254,28 +249,5 @@ public class MessageQueueSender
         };
 
         await _publishEndpoint.Publish(allUnpinnedEvent);
-    }
-
-    /// <summary>DeleteChat: скрытие чата у одного или обоих участников (см. ChatHiddenEvent).</summary>
-    public async Task SendChatHidden(Guid chatId, List<long> chatMembers, bool contentWiped)
-    {
-        var hiddenEvent = new ChatHiddenEvent
-        {
-            ChatId = chatId,
-            ChatMembers = chatMembers,
-            ContentWiped = contentWiped
-        };
-
-        await _publishEndpoint.Publish(hiddenEvent);
-    }
-
-    /// <summary>
-    /// Публикация состояния списка чата из outbox (см. ChatListStateChangedEvent). Запись создаётся
-    /// вместе с изменением участника в ChatsStorage, поэтому публиковать её напрямую нельзя.
-    /// </summary>
-    public Task PublishChatListStateOutbox(ChatListStateChangedEvent message, Guid eventId, CancellationToken cancellationToken)
-    {
-        return _publishEndpoint.Publish(message, publishContext => publishContext.MessageId = eventId,
-            cancellationToken);
     }
 }

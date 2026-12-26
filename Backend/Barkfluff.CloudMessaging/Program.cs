@@ -41,8 +41,12 @@ builder.Services.AddGrpcClient<MessagesServerApi.MessagesServerApiClient>(o =>
     {
         o.Address = new Uri(builder.Configuration["MessagesService:Host"] ?? throw new InvalidOperationException("MessagesService:Host not configured"));
     })
-    .AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")));
+    .AddBarkFluffServiceInterceptors(() => new JwtClientInterceptor(
+        !string.IsNullOrWhiteSpace(builder.Configuration["MessagesService:NotificationToken"])
+            ? builder.Configuration["MessagesService:NotificationToken"]!
+            : builder.Configuration["MessagesService:Token"] ?? throw new InvalidOperationException("MessagesService:Token not configured")));
 
+builder.Services.AddTransient<NotificationSnapshots>();
 builder.Services.AddHostedService<ReliableChatPushDispatcher>();
 
 // MassTransit RabbitMQ
@@ -50,6 +54,7 @@ builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<PushNotificationConsumer>();
     x.AddConsumer<DismissPushConsumer>();
+    x.AddConsumer<NotificationUpdateConsumer>();
     x.AddConsumer<AdminBroadcastConsumer>();
     x.AddConsumer<IncomingCallPushConsumer>();
     x.AddConsumer<CallDismissPushConsumer>();
@@ -69,6 +74,12 @@ builder.Services.AddMassTransit(x =>
         cfg.ReceiveEndpoint("push-notifications-handler", e =>
         {
             e.ConfigureConsumer<PushNotificationConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("chat-notification-updates-handler", e =>
+        {
+            e.UseMessageRetry(r => r.Intervals(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)));
+            e.ConfigureConsumer<NotificationUpdateConsumer>(context);
         });
 
         cfg.ReceiveEndpoint("dismiss-push-handler", e =>

@@ -3,8 +3,11 @@ using System.Text.Json;
 using BarkFluff.Messages.BackgroundServices;
 using BarkFluff.Messages.Domain;
 using BarkFluff.Messages.Features.Federation;
+using BarkFluff.Messages.Features.ReliableChatPush;
 using BarkFluff.Messages.Infrastructure;
+using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Persistence;
+using Google.Protobuf;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Shared.Identity;
 using BarkFluff.Shared.Queue.Messages;
@@ -21,6 +24,62 @@ namespace BarkFluff.Messages.Tests.Persistence;
 
 public class MessagesStorageReadPostgresTests
 {
+    [SearchPostgresFact]
+    public async Task TransientOutboxFailure_ReplaysEditWithReplacementAttachmentAndStableRevision()
+    {
+        await using var database = await PostgresDatabase.Create();
+        await SeedUnreadMessages(database.Context, 1);
+        var message = await database.Context.Messages.SingleAsync();
+        message.Content!.Attachments = [new MessageAttachment { FileId = "old" }];
+        await database.Context.SaveChangesAsync();
+        var originalRevision = message.HistoryRevision;
+        message.Content.Attachments.Clear();
+        message.Content.Attachments.Add(new MessageAttachment { FileId = "new" });
+        message.IsEdited = true;
+        var storage = new MessagesStorage(database.Context, new ChatsStorage(database.Context));
+        var id = Guid.NewGuid();
+        var attempts = 0;
+        await storage.SaveWithNotificationAsync(MessageOutboxEventKind.MessageEdited, message.Id, id, () =>
+        {
+            if (++attempts == 1) throw new TimeoutException("retry after saving the edit");
+            return new MessageEditedEvent { EventId = id, Message = message.ToGrpc().ToByteArray() };
+        }, default);
+
+        await using var verify = database.CreateContext();
+        var saved = await verify.Messages.SingleAsync();
+        saved.Content!.Attachments.Should().ContainSingle().Which.FileId.Should().Be("new");
+        saved.HistoryRevision.Should().Be(originalRevision + 1);
+        var row = await verify.MessageOutbox.SingleAsync();
+        row.EventId.Should().Be(id);
+        var payload = Proto.Shared.Message.Parser.ParseFrom(JsonSerializer.Deserialize<MessageEditedEvent>(row.Payload)!.Message);
+        payload.HistoryRevision.Should().Be(saved.HistoryRevision);
+        payload.Content.Attachments.Should().ContainSingle().Which.Id.Should().BePositive().And.Be(saved.Content.Attachments!.Single().Id);
+    }
+
+    [SearchPostgresFact]
+    public async Task ConcurrentLegacyAndOutboxReads_OnlyOneTransitionAndSnapshotSuppressed()
+    {
+        await using var database = await PostgresDatabase.Create();
+        var (chat, message) = await SeedUnreadMessages(database.Context, 1);
+        var query = new GetNotificationSnapshotQuery(chat, message, [1, 2, 3]);
+        var snapshot = new GetNotificationSnapshotHandler(database.Context);
+        (await snapshot.Handle(query, default)).EligibleUserIds.Should().Equal(1);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<int> Read(bool legacy)
+        {
+            await using var db = database.CreateContext();
+            var storage = new MessagesStorage(db, new ChatsStorage(db));
+            await start.Task;
+            return legacy ? (await storage.MarkMessagesAsRead([message], 1)).Count
+                : await storage.MarkMessagesAsReadWithOutboxAsync([message], 1);
+        }
+
+        var tasks = new[] { Read(true), Read(true), Read(false) };
+        start.SetResult();
+        (await Task.WhenAll(tasks)).Sum().Should().Be(1);
+        (await snapshot.Handle(query, default)).Message.Should().BeNull();
+    }
+
     [SearchPostgresFact]
     public async Task ConcurrentRangeReadsSerializeAndEmitOneOutboxRowPerActualChange()
     {

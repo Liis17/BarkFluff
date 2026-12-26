@@ -27,7 +27,8 @@ internal data class MessageNotificationTarget(
     val kind: String,
     val chatId: String,
     val eventId: String,
-    val threadId: String = chatId
+    val threadId: String = chatId,
+    val generation: Long = 0,
 )
 
 data class RegularNotificationInput(
@@ -45,6 +46,12 @@ data class RegularNotificationInput(
     val senderNameIsFallback: Boolean = false,
     val chatTitleIsFallback: Boolean = false,
     val contentIsComplete: Boolean = true,
+    val historyRevision: Long = 0,
+    val editedAtMillis: Long = 0,
+    val fileId: String = "",
+    val previewFileId: String = "",
+    val originServer: String = "",
+    val attachmentSize: Long = 0,
 )
 
 /** Only accepts text into the durable outbox; all network work belongs to the worker. */
@@ -54,13 +61,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             NotificationHelper.ACTION_HIDE -> NotificationHelper.hideEncryptedNotification(context, target)
             NotificationHelper.ACTION_DISMISSED -> {
-                if (target.kind == NotificationHelper.KIND_REGULAR) {
-                    NotificationHelper.dismissRegularNotificationHistory(
-                        context,
-                        target,
-                        intent.getLongExtra(NotificationHelper.EXTRA_CARD_GENERATION, 0),
-                    )
-                }
+                if (target.kind !in setOf(NotificationHelper.KIND_REGULAR, NotificationHelper.KIND_SUMMARY)) return
+                val result = goAsync()
+                NotificationCoordinator.dismiss(context, target) { result?.finish() }
             }
             NotificationHelper.ACTION_REPLY -> {
                 if (target.kind != NotificationHelper.KIND_REGULAR ||
@@ -120,6 +123,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             enqueue(SendJob(target.chatId, target.chatId, text, emptyList(),
                 replyId = 0, draftGeneration = null,
                 notificationReply = NotificationReplyMetadata(target.scopeId, messageId, operationId)))
+            withContext(Dispatchers.IO) { NotificationCoordinator.flush(context, target.scopeId) }
             return true
         } catch (e: CancellationException) {
             throw e

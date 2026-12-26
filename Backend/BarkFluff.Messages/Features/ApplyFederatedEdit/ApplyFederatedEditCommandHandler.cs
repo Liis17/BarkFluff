@@ -6,7 +6,6 @@ using BarkFluff.Messages.Persistence;
 using BarkFluff.Messages.Persistence.Services;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Exceptions.Messages;
-using BarkFluff.Shared.Queue.Federation;
 
 using MediatR;
 
@@ -138,64 +137,23 @@ public class ApplyFederatedEditCommandHandler : IRequestHandler<ApplyFederatedEd
         message.IsEdited = true;
         message.EditedAt = originTs;
         message.LastChangeAt = originTs;
-        await _messagesStorage.SaveChangesAsync();
 
-        if (existingEvent is not null)
+        // Сохраняем победителя LWW, сообщение и его локальную рассылку атомарно.
+        // Без RemoteParticipants импорт не возвращается на исходную ноду.
+        if (existingEvent is null)
         {
-            existingEvent.OriginServer = r.OriginServer;
-            existingEvent.EventId = incomingEventId;
-            existingEvent.ReceivedAt = DateTime.UtcNow;
-            if (r.RawEvent is { Length: > 0 })
-                existingEvent.EventBytes = r.RawEvent.ToByteArray();
-            await _context.SaveChangesAsync(cancellationToken);
+            existingEvent = new FederatedMessageEvent { ChatId = chatId, FederatedId = federatedId };
+            _context.FederatedMessageEvents.Add(existingEvent);
         }
-        else
-        {
-            var newEvent = new Domain.FederatedMessageEvent
-            {
-                ChatId = chatId,
-                FederatedId = federatedId,
-                EventBytes = r.RawEvent is { Length: > 0 } ? r.RawEvent.ToByteArray() : [],
-                ReceivedAt = DateTime.UtcNow,
-                OriginServer = r.OriginServer,
-                EventId = incomingEventId,
-            };
-            _context.FederatedMessageEvents.Add(newEvent);
-            try
-            {
-                await _context.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException)
-            {
-                // PK (ChatId, FederatedId) — гонка первого события для этого сообщения (edit/delete
-                // почти одновременно); мутация message уже закоммичена выше, откатывать нельзя —
-                // переигрываем как update найденной чужой строки.
-                _context.Entry(newEvent).State = EntityState.Detached;
-                var raced = await _context.FederatedMessageEvents
-                    .FirstOrDefaultAsync(e => e.ChatId == chatId && e.FederatedId == federatedId, cancellationToken);
-                if (raced is null)
-                    throw;
+        existingEvent.OriginServer = r.OriginServer;
+        existingEvent.EventId = incomingEventId;
+        existingEvent.ReceivedAt = DateTime.UtcNow;
+        if (r.RawEvent is { Length: > 0 })
+            existingEvent.EventBytes = r.RawEvent.ToByteArray();
 
-                raced.OriginServer = r.OriginServer;
-                raced.EventId = incomingEventId;
-                raced.ReceivedAt = DateTime.UtcNow;
-                if (r.RawEvent is { Length: > 0 })
-                    raced.EventBytes = r.RawEvent.ToByteArray();
-                await _context.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        var localMemberIds = chat.Members?.LocalUserIds() ?? new List<long>();
-        await _messageQueueSender.SendEdited(
-            message,
-            chatId,
-            localMemberIds,
-            filesInfoMap: null,
-            isFederated: true,
-            federatedId: federatedId,
-            senderUuid: message.SenderUuid,
-            remoteParticipants: new List<FederatedParticipant>(),
-            lastChangeAt: originTs);
+        var localMemberIds = chat.Members?.LocalUserIds() ?? [];
+        await _messageQueueSender.SaveEditedAsync(_messagesStorage, message, localMemberIds,
+            filesInfoMap: null, cancellationToken, eventId: incomingEventId);
 
         _metrics.Increment("federation_apply_edit_applied");
         _logger.LogInformation("ApplyFederatedEdit: применена правка {FederatedId} в чате {ChatId}", federatedId, chatId);

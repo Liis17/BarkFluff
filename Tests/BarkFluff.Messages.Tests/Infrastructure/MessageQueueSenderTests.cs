@@ -99,7 +99,7 @@ public class MessageQueueSenderTests
     }
 
     [Fact]
-    public async Task SendEdited_PublishesMessageEditedEvent()
+    public async Task SaveEdited_PublishesMessageEditedEvent()
     {
         var message = new Domain.Message
         {
@@ -112,9 +112,8 @@ public class MessageQueueSenderTests
             Content = new Domain.MessageContent { Text = "edited" }
         };
 
-        var chatId = Guid.NewGuid();
-
-        await _sender.SendEdited(message, chatId, [1, 2]);
+        var chatId = message.ChatId;
+        await _sender.SaveEditedAsync(new TestHelper().MessagesStorage, message, [1, 2], null, default);
 
         _publishEndpoint.Verify(p => p.Publish(
             It.Is<Shared.Queue.Messages.MessageEditedEvent>(e =>
@@ -123,11 +122,12 @@ public class MessageQueueSenderTests
     }
 
     [Fact]
-    public async Task SendDeleted_PublishesMessageDeletedEvent()
+    public async Task SaveDeleted_PublishesMessageDeletedEvent()
     {
         var chatId = Guid.NewGuid();
 
-        await _sender.SendDeleted(chatId, 7, [1, 2]);
+        await _sender.SaveDeletedAsync(new TestHelper().MessagesStorage,
+            new Domain.Message { ChatId = chatId, Id = 7 }, [1, 2], default);
 
         _publishEndpoint.Verify(p => p.Publish(
             It.Is<Shared.Queue.Messages.MessageDeletedEvent>(e =>

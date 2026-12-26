@@ -224,7 +224,7 @@ public class FirebaseServiceTests : IDisposable
             var service = CreateServiceWithConfig(NoFirebaseConfig());
 
             var act = async () => await service.SendNotificationBatchAsync(
-                ["token1"], "Sender", "Hello", "chat1", 1, 1, null, null, null, false, 0, null, 0);
+                [new() { FirebaseToken = "token1" }], "Sender", new ChatPushContent("Hello"), "chat1", 1, 1, null, null, null, false);
 
             await act.Should().NotThrowAsync();
         }
@@ -235,7 +235,7 @@ public class FirebaseServiceTests : IDisposable
             var service = CreateServiceWithConfig(FullFirebaseConfig());
 
             var act = async () => await service.SendNotificationBatchAsync(
-                [], "Sender", "Hello", "chat1", 1, 1, null, null, null, false, 0, null, 0);
+                [], "Sender", new ChatPushContent("Hello"), "chat1", 1, 1, null, null, null, false);
 
             await act.Should().NotThrowAsync();
         }
@@ -247,11 +247,11 @@ public class FirebaseServiceTests : IDisposable
         public async Task ReadBoundary_IsPassedToSender()
         {
             var sender = new Mock<IDismissPushSender>();
-            sender.Setup(value => value.SendAsync(It.IsAny<IReadOnlyList<string>>(), "chat1",
+            sender.Setup(value => value.SendAsync(It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(), "chat1",
                 It.IsAny<CancellationToken>(), 123)).ReturnsAsync([]);
             var service = new FirebaseService(_loggerMock.Object, Mock.Of<IConfiguration>(), sender.Object);
 
-            await service.SendDismissBatchAsync(["token"], "chat1", messageId: 123);
+            await service.SendDismissBatchAsync([new() { FirebaseToken = "token" }], "chat1", messageId: 123);
 
             sender.VerifyAll();
         }
@@ -262,19 +262,19 @@ public class FirebaseServiceTests : IDisposable
             var calls = new List<(int TokenCount, long LegacyMessageId, IReadOnlyList<long>? ExactIds, long UserId)>();
             var sender = new Mock<IDismissPushSender>();
             sender.Setup(value => value.SendAsync(
-                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                     "chat1",
                     It.IsAny<CancellationToken>(),
                     It.IsAny<long>(),
                     It.IsAny<IReadOnlyList<long>?>(),
                     It.IsAny<long>()))
-                .Callback<IReadOnlyList<string>, string, CancellationToken, long, IReadOnlyList<long>?, long>(
+                .Callback<IReadOnlyList<DeviceFirebaseToken>, string, CancellationToken, long, IReadOnlyList<long>?, long>(
                     (tokens, _, _, legacyMessageId, exactIds, userId) =>
                         calls.Add((tokens.Count, legacyMessageId, exactIds, userId)))
                 .ReturnsAsync([]);
             var service = new FirebaseService(_loggerMock.Object, Mock.Of<IConfiguration>(), sender.Object);
             var exactIds = Enumerable.Range(1, 201).Select(value => (long)value).ToArray();
-            var tokens = Enumerable.Range(0, 501).Select(value => $"token-{value}").ToArray();
+            var tokens = Enumerable.Range(0, 501).Select(value => new DeviceFirebaseToken { FirebaseToken = $"token-{value}" }).ToArray();
 
             await service.SendDismissBatchAsync(
                 tokens,
@@ -300,18 +300,18 @@ public class FirebaseServiceTests : IDisposable
             IReadOnlyList<long>? receivedIds = null;
             var sender = new Mock<IDismissPushSender>();
             sender.Setup(value => value.SendAsync(
-                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                     "chat1",
                     It.IsAny<CancellationToken>(),
                     It.IsAny<long>(),
                     It.IsAny<IReadOnlyList<long>?>(),
                     It.IsAny<long>()))
-                .Callback<IReadOnlyList<string>, string, CancellationToken, long, IReadOnlyList<long>?, long>(
+                .Callback<IReadOnlyList<DeviceFirebaseToken>, string, CancellationToken, long, IReadOnlyList<long>?, long>(
                     (_, _, _, _, exactIds, _) => receivedIds = exactIds)
                 .ReturnsAsync([]);
             var service = new FirebaseService(_loggerMock.Object, Mock.Of<IConfiguration>(), sender.Object);
 
-            await service.SendDismissBatchAsync(["token"], "chat1", messageId: 123, exactMessageIds: []);
+            await service.SendDismissBatchAsync([new() { FirebaseToken = "token" }], "chat1", messageId: 123, exactMessageIds: []);
 
             receivedIds.Should().NotBeNull().And.BeEmpty();
         }
@@ -321,7 +321,7 @@ public class FirebaseServiceTests : IDisposable
         {
             var service = CreateServiceWithConfig(NoFirebaseConfig());
 
-            var act = async () => await service.SendDismissBatchAsync(["token1"], "chat1");
+            var act = async () => await service.SendDismissBatchAsync([new() { FirebaseToken = "token1" }], "chat1");
 
             await act.Should().NotThrowAsync();
         }
@@ -342,7 +342,7 @@ public class FirebaseServiceTests : IDisposable
             var sender = new Mock<IDismissPushSender>();
             sender
                 .Setup(value => value.SendAsync(
-                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<IReadOnlyList<DeviceFirebaseToken>>(),
                     "chat1",
                     It.IsAny<CancellationToken>(), It.IsAny<long>()))
                 .ReturnsAsync([
@@ -354,7 +354,7 @@ public class FirebaseServiceTests : IDisposable
                 Mock.Of<IConfiguration>(),
                 sender.Object);
 
-            await service.SendDismissBatchAsync(["token1", "token2"], "chat1");
+            await service.SendDismissBatchAsync([new() { FirebaseToken = "token1" }, new() { FirebaseToken = "token2" }], "chat1");
 
             _loggerMock.Verify(
                 logger => logger.Log(
@@ -420,7 +420,7 @@ public class FirebaseServiceTests : IDisposable
 
             var results = await service.SendReliableChatPushBatchAsync(
                 [target],
-                new ReliableChatPushPayload(Guid.NewGuid(), DateTimeOffset.UtcNow, "chat", 9, 7, "Sender", "", "Chat", "", false, 0, "", "", 0),
+                new ReliableChatPushPayload(Guid.NewGuid(), DateTimeOffset.UtcNow, "chat", 9, 7, "Sender", "", "Chat", "", false, new ChatPushContent("")),
                 CancellationToken.None);
 
             var result = results.Should().ContainSingle().Which;
@@ -453,12 +453,86 @@ public class FirebaseServiceTests : IDisposable
             await service.SendReliableChatPushBatchAsync(
                 targets,
                 new ReliableChatPushPayload(Guid.NewGuid(), DateTimeOffset.UtcNow, "chat", 9, 7,
-                    "Sender", "", "Chat", "", false, 0, "", "", 0),
+                    "Sender", "", "Chat", "", false, new ChatPushContent("")),
                 CancellationToken.None);
 
             sent.Should().HaveCount(2);
             sent.Select(message => message.Data["recipient_user_id"]).Should().BeEquivalentTo(new[] { "41", "42" });
             sent.Select(message => message.Token).Should().BeEquivalentTo(new[] { "web-token-1", "web-token-2" });
+        }
+
+        [Fact]
+        public async Task Android_MultibytePayloadDropsOptionalUrlsAndLabelsBeforeIdentifiers()
+        {
+            var sent = new List<Message>();
+            var service = TestHelper.CaptureAndroid(sent);
+            var name = new string('猫', 320);
+            var url = "https://cdn.test/" + new string('x', 2000);
+            var content = new ChatPushContent(new string('я', 100), 2, url, 1, 5000000000L,
+                FileId: new string('f', 256), PreviewFileId: new string('p', 256), OriginServer: new string('n', 255),
+                AttachmentSize: 9000000000L);
+            var target = new DeviceFirebaseToken { UserId = 42, FirebaseToken = "token", RegistrationId = "registration" };
+            await service.SendNotificationBatchAsync([target], name, content, "chat", 7, 9, url, name, url, true);
+            await service.SendReliableChatPushBatchAsync(
+                [new(42, Guid.NewGuid(), "token", "fingerprint", PushPlatform.Android, RegistrationId: "registration")],
+                new ReliableChatPushPayload(Guid.NewGuid(), DateTimeOffset.UtcNow, "chat", 9, 7, name, url, name, url, true, content),
+                default);
+
+            sent.Should().HaveCount(2);
+            foreach (var message in sent)
+            {
+                var data = message.Data;
+                data.Sum(pair => System.Text.Encoding.UTF8.GetByteCount(pair.Key) +
+                    System.Text.Encoding.UTF8.GetByteCount(pair.Value)).Should().BeLessThanOrEqualTo(4096);
+                data["chat_id"].Should().Be("chat");
+                data["message_id"].Should().Be("9");
+                data["recipient_user_id"].Should().Be("42");
+                data["registration_id"].Should().Be("registration");
+                data["history_revision"].Should().Be("5000000000");
+                data["message_text"].Should().Be(content.Text);
+                data["file_id"].Should().Be(content.FileId);
+                data["preview_file_id"].Should().Be(content.PreviewFileId);
+                data["origin_server"].Should().Be(content.OriginServer);
+            }
+        }
+
+        [Fact]
+        public async Task Android_DismissAndReliableUseIndependentDeviceBindingsWithoutLoggingTokens()
+        {
+            var sent = new List<Message>();
+            var service = TestHelper.CaptureAndroid(sent, _loggerMock.Object);
+            var targets = new[]
+            {
+                new DeviceFirebaseToken { UserId = 42, FirebaseToken = "token-A", RegistrationId = "reg-A" },
+                new DeviceFirebaseToken { UserId = 42, FirebaseToken = "token-B", RegistrationId = "reg-B" }
+            };
+            var exact = Enumerable.Range(1, 101).Select(i => i * 3L).ToArray();
+            await service.SendDismissBatchAsync(targets, "chat", messageId: 303, exactMessageIds: exact, recipientUserId: 42);
+            await service.SendDismissBatchAsync(targets, "chat", messageId: 302, recipientUserId: 42);
+            await service.SendReliableChatPushBatchAsync(
+                targets.Select(t => new ReliableChatPushTarget(t.UserId, Guid.NewGuid(), t.FirebaseToken,
+                    "fingerprint", PushPlatform.Android, RegistrationId: t.RegistrationId)).ToArray(),
+                new ReliableChatPushPayload(Guid.NewGuid(), DateTimeOffset.UtcNow, "chat", 9, 7, "Sender", "", "Chat", "",
+                    false, new ChatPushContent("text", HistoryRevision: 5000000000)), default);
+
+            sent.Should().HaveCount(8);
+            foreach (var target in targets)
+            {
+                var deliveries = sent.Where(m => m.Token == target.FirebaseToken).ToArray();
+                deliveries.Should().HaveCount(4);
+                foreach (var item in deliveries)
+                {
+                    item.Data["registration_id"].Should().Be(target.RegistrationId);
+                    item.Data["recipient_user_id"].Should().Be("42");
+                    item.Notification.Should().BeNull();
+                }
+                deliveries.Take(2).Should().OnlyContain(m => m.Data["message_id"] == "303");
+                deliveries.Take(2).SelectMany(m => m.Data["message_ids"].Split(',')).Should().Equal(exact.Select(i => i.ToString()));
+                deliveries[2].Data.Should().NotContainKey("message_ids");
+                deliveries[2].Data["message_id"].Should().Be("302");
+                deliveries[3].Data["history_revision"].Should().Be("5000000000");
+            }
+            _loggerMock.Invocations.Should().NotContain(i => i.ToString()!.Contains("token-A") || i.ToString()!.Contains("reg-A"));
         }
     }
 }
