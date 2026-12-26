@@ -17,7 +17,7 @@ import kotlin.math.abs
 /** Own the horizontal drag through UP so CANCEL can never dispatch an action. */
 internal class ReplySwipeCallback(
     private val recycler: RecyclerView,
-    private val actionsFor: (MessageItem) -> List<MessageGesture>,
+    private val actionsFor: (MessageItem) -> List<MessageGesture?>,
     private val execute: (MessageItem, MessageGesture) -> Unit,
 ) : RecyclerView.SimpleOnItemTouchListener() {
     private val density = recycler.resources.displayMetrics.density
@@ -33,7 +33,7 @@ internal class ReplySwipeCallback(
     private var downX = 0f
     private var downY = 0f
     private var anchorY: Float? = null
-    private var actions = emptyList<MessageGesture>()
+    private var actions = emptyList<MessageGesture?>()
     private var choice: MessageGesture? = null
     internal var isReplySwipeBlocked = false
         private set
@@ -61,7 +61,7 @@ internal class ReplySwipeCallback(
                 if (dx > dy && event.pointerCount == 1 && view.parent === rv) {
                     val item = message(view)
                     if (item?.messageId == messageId) actions = actionsFor(item)
-                    if (actions.isNotEmpty()) {
+                    if (actions.any { it != null }) {
                         rv.parent?.requestDisallowInterceptTouchEvent(true)
                         hint.text = null
                         rv.overlay.add(hint)

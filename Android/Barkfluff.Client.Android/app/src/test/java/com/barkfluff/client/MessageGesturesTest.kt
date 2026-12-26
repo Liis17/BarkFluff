@@ -25,14 +25,40 @@ class MessageGesturesTest {
     }
 
     @Test fun doubleTapRespectsOwnershipAndContent() {
-        assertNull(MessageGestures().doubleTap(own, 1))
+        assertNull(MessageGestures().doubleTap(own, 1, canEdit = true))
         val gestures = MessageGestures(incoming = MessageGesture.COPY, own = MessageGesture.EDIT)
-        assertEquals(MessageGesture.EDIT, gestures.doubleTap(own, 1))
-        assertEquals(MessageGesture.COPY, gestures.doubleTap(incoming, 1))
-        assertNull(gestures.doubleTap(incoming.copy(text = " "), 1))
-        assertNull(gestures.copy(incoming = MessageGesture.EDIT).doubleTap(incoming, 1))
-        assertNull(gestures.doubleTap(own.copy(outgoingState = OutgoingMessageState.FAILED), 1))
-        assertNull(gestures.doubleTap(MessageItem.createFooter(), 1))
+        assertEquals(MessageGesture.EDIT, gestures.doubleTap(own, 1, canEdit = true))
+        assertEquals(MessageGesture.COPY, gestures.doubleTap(incoming, 1, canEdit = true))
+        assertNull(gestures.doubleTap(incoming.copy(text = " "), 1, canEdit = true))
+        assertNull(gestures.copy(incoming = MessageGesture.EDIT).doubleTap(incoming, 1, canEdit = true))
+        assertNull(gestures.doubleTap(own.copy(outgoingState = OutgoingMessageState.FAILED), 1, canEdit = true))
+        assertNull(gestures.doubleTap(MessageItem.createFooter(), 1, canEdit = true))
+    }
+
+    @Test fun busyComposerBlocksBothEditGesturesWithoutSubstitutingAnotherAction() {
+        val gestures = MessageGestures(
+            swipe = listOf(MessageGesture.EDIT, MessageGesture.FORWARD),
+            own = MessageGesture.EDIT,
+        )
+        val idle = ComposerState()
+        assertTrue(idle.allowsGestureEdit())
+        val initial = gestures.swipeActions(own, 1, idle.allowsGestureEdit())
+        assertEquals(MessageGesture.EDIT, swipeChoice(initial, 70f, 0f))
+        for (busy in listOf(
+            idle.copy(text = "draft"), idle.copy(text = " "),
+            idle.copy(attachmentPaths = listOf("photo")),
+            idle.copy(pendingReply = PendingReply(21, 2, null, "reply", emptyList())),
+            idle.copy(pendingEdit = PendingEdit(21, "edit", emptyList())),
+            idle.copy(isRestoring = true), idle.copy(isRestoringAttachments = true),
+            idle.copy(voiceSourcePath = "voice"), idle.copy(isVoiceStaging = true),
+            idle.copy(isSending = true),
+        )) {
+            val actions = gestures.swipeActions(own, 1, busy.allowsGestureEdit())
+            assertNull(swipeChoice(actions, 70f, 0f))
+            assertEquals(MessageGesture.FORWARD, swipeChoice(actions, 70f, 44f))
+            assertFalse(MessageGesture.EDIT in actions)
+            assertNull(gestures.doubleTap(own, 1, busy.allowsGestureEdit()))
+        }
     }
 
     @Test fun tapsMustBeNearEachOtherOnTheSameMessageWithinTimeout() {

@@ -2044,7 +2044,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 this,
                 actionsFor = { item ->
                     if (gesturesBlocked()) emptyList()
-                    else gestures.swipe.filter { it.available(item, currentUserId) }
+                    else gestures.swipeActions(item, currentUserId, canEditByGesture())
                 },
                 execute = ::performMessageGesture,
             ).also { addOnItemTouchListener(it) }
@@ -3654,12 +3654,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private fun gesturesBlocked() = textSelection.isActive || viewModel.state.value.selection.isActive ||
         messageActionsOverlay.isShowing || supportFragmentManager.isStateSaved
 
+    private fun canEditByGesture(): Boolean =
+        isRegularChat && regularChatInitialized && !replacingChat && !isFinishing &&
+            (isGroupChat || peerAccountStatus == AccountStatus.ACTIVE) &&
+            !messageActionRequiresNetwork((application as BarkFluffApplication).networkAvailability.value) &&
+            binding.messageEditText.isEnabled && binding.messageEditText.text.isNullOrEmpty() &&
+            !hasPendingAttachments() && !pendingAttachmentsAwaitingOutbox &&
+            !voiceRecording.state.value.isActive && viewModel.state.value.composer.allowsGestureEdit()
+
     private fun performMessageGesture(item: MessageItem, action: MessageGesture) {
         if (gesturesBlocked() || !action.available(item, currentUserId)) return
         when (action) {
             MessageGesture.REPLY -> setPendingReply(item)
             MessageGesture.COPY -> copyMessageText(item)
-            MessageGesture.EDIT -> setPendingEdit(item)
+            MessageGesture.EDIT -> if (canEditByGesture()) setPendingEdit(item)
             MessageGesture.FORWARD -> forwardMessage(item)
         }
     }
@@ -3688,7 +3696,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         cancelPendingMenu()
         val previous = previousTap
         previousTap = null
-        val action = gestures.doubleTap(item, currentUserId)
+        val action = gestures.doubleTap(item, currentUserId, canEditByGesture())
         val point = messageTouchPoint(bubble)
         if (action == null || point == null || gesturesBlocked() ||
             getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true

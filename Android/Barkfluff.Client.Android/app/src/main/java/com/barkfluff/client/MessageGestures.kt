@@ -21,13 +21,26 @@ internal enum class MessageGesture(val label: Int) {
             }
 }
 
+internal fun ComposerState.allowsGestureEdit(): Boolean =
+    text.isEmpty() && pendingReply == null && pendingEdit == null &&
+        attachmentPaths.isEmpty() && voiceSourcePath == null && !isVoiceStaging &&
+        !isRestoring && !isRestoringAttachments && !isSending
+
 internal data class MessageGestures(
     val swipe: List<MessageGesture> = MessageGesture.entries,
     val incoming: MessageGesture? = null,
     val own: MessageGesture? = null,
 ) {
-    fun doubleTap(item: MessageItem, userId: Long): MessageGesture? =
-        (if (item.isOwnMessage(userId)) own else incoming)?.takeIf { it.available(item, userId) }
+    fun swipeActions(item: MessageItem, userId: Long, canEdit: Boolean): List<MessageGesture?> =
+        swipe.filter { it.available(item, userId) }.map { action ->
+            // Keep a busy editor's slot empty so release never triggers its neighbour.
+            action.takeUnless { it == MessageGesture.EDIT && !canEdit }
+        }
+
+    fun doubleTap(item: MessageItem, userId: Long, canEdit: Boolean): MessageGesture? =
+        (if (item.isOwnMessage(userId)) own else incoming)?.takeIf {
+            it.available(item, userId) && (it != MessageGesture.EDIT || canEdit)
+        }
 
     fun save(context: Context) {
         context.getSharedPreferences("message_gestures", Context.MODE_PRIVATE).edit()
@@ -51,7 +64,7 @@ internal data class MessageGestures(
     }
 }
 
-internal fun swipeChoice(actions: List<MessageGesture>, leftDp: Float, verticalDp: Float): MessageGesture? {
+internal fun swipeChoice(actions: List<MessageGesture?>, leftDp: Float, verticalDp: Float): MessageGesture? {
     if (leftDp < 64f || actions.isEmpty()) return null
     return actions[(abs(verticalDp) / 44f).toInt().coerceAtMost(actions.lastIndex)]
 }
