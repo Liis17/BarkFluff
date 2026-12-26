@@ -11,8 +11,9 @@ import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.data.OpenChatManager
+import com.barkfluff.client.notifications.NotificationHelper
 import com.barkfluff.client.deeplink.DeepLinkCommand
 import com.barkfluff.client.deeplink.DeepLinkHandler
 import com.barkfluff.client.domain.gateway.UserDirectoryGateway
@@ -124,8 +125,10 @@ class DeepLinkActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun resolveAndOpenChat(username: String) {
+        val scope = CacheScope.from(GlobalParam(this)) ?: return finish()
         lifecycleScope.launch {
             val searchResult = userDirectoryGateway.search(username, size = 20)
+            if (CacheScope.from(GlobalParam(this@DeepLinkActivity)) != scope) return@launch finish()
             if (searchResult.isFailure) {
                 Toast.makeText(this@DeepLinkActivity, R.string.deep_link_user_search_error, Toast.LENGTH_SHORT).show()
                 finish()
@@ -146,6 +149,7 @@ class DeepLinkActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
 
             val chatResult = userDirectoryGateway.personChatId(user.userId)
+            if (CacheScope.from(GlobalParam(this@DeepLinkActivity)) != scope) return@launch finish()
             if (chatResult.isFailure) {
                 Toast.makeText(this@DeepLinkActivity, R.string.deep_link_chat_open_failed, Toast.LENGTH_SHORT).show()
                 finish()
@@ -156,10 +160,9 @@ class DeepLinkActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             val displayName = "${user.firstName} ${user.lastName}".trim().ifBlank { user.username }
             val avatarFileId = user.profilePicturePreviewFileId.ifBlank { user.profilePictureFileId }.ifBlank { null }
 
-            OpenChatManager.setOpenChat(chatId)
-
             val chatIntent = Intent(this@DeepLinkActivity, ChatActivity::class.java).apply {
                 putExtra("chat_id", chatId)
+                putExtra(NotificationHelper.EXTRA_SCOPE_ID, scope.id)
                 putExtra("chat_title", displayName)
                 putExtra("chat_avatar_file_id", avatarFileId)
                 putExtra("is_group_chat", false)

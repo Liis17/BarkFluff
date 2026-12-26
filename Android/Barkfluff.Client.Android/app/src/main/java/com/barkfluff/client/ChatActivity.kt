@@ -50,7 +50,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.doOnLayout
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -124,6 +124,7 @@ import com.barkfluff.client.stickers.StickerPackSheet
 import com.barkfluff.client.stickers.StickerPanelController
 import com.barkfluff.client.stickers.StickerPanelTabs
 import com.barkfluff.client.notifications.NotificationHelper
+import com.barkfluff.client.notifications.NotificationCoordinator
 import com.barkfluff.client.utils.MarkdownRenderer
 import com.barkfluff.client.utils.MessageItemAnimator
 import com.barkfluff.client.utils.MessageTimeSpacingDecoration
@@ -204,6 +205,12 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     private val messageSearch: com.barkfluff.client.search.MessageSearchViewModel by viewModels()
     private var submittedItemsVersion = 0L
     private var committedItemsVersion = 0L
+    private var committedRows: List<MessageItem> = emptyList()
+    private val visibilityOwner = Any()
+    private var registeredVisible = false
+    private var replacingChat = false
+    private var visibilityCheckPending = false
+    private var pendingPosition: ChatOpening.Position? = null
     private var committedScrollAnchorRevision = 0L
     private var chatOpenTracePending = false
     private var chatOpenTraceEnded = false
@@ -374,6 +381,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         private const val TAG = "ChatActivity"
         private const val IMAGE_PICKER_TAG = "ImagePickerBottomSheet"
         private const val EXTRA_CHAT_ID = "chat_id"
+        private const val EXTRA_OPENING_HANDLED = "chat_opening_handled"
+        private const val EXTRA_REPLACEMENT_ENTRY = "chat_replacement_entry"
+        private const val KEY_OPENING = "chat_opening"
         private const val EXTRA_CHAT_TITLE = "chat_title"
         private const val EXTRA_CHAT_AVATAR_FILE_ID = "chat_avatar_file_id"
         private const val EXTRA_IS_GROUP_CHAT = "is_group_chat"
@@ -526,14 +536,39 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
+    private fun captureOpening(intent: Intent) {
+        if (intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) != KIND_REGULAR ||
+            intent.getBooleanExtra(EXTRA_FEDERATED_FIRST_MESSAGE, false)) return
+        val id = intent.getStringExtra(EXTRA_CHAT_ID)?.takeIf(String::isNotBlank) ?: return
+        val scope = CacheScope.from(GlobalParam(this))?.id ?: return
+        if (!intent.hasExtra(NotificationHelper.EXTRA_SCOPE_ID)) intent.putExtra(NotificationHelper.EXTRA_SCOPE_ID, scope)
+        if (intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID) != scope ||
+            intent.hasExtra(NotificationHelper.EXTRA_CARD_GENERATION)) return
+        intent.putExtra(NotificationHelper.EXTRA_CARD_GENERATION, NotificationCoordinator.generation(applicationContext, scope, id))
+        intent.putExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, Long.MAX_VALUE)
+    }
+
     override fun onNewIntent(intent: Intent) {
-        if (AppLockGate.deferNewIntent(this, intent)) return
+        val expectedScope = intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID)
+        if (expectedScope != null && expectedScope != CacheScope.from(GlobalParam(this))?.id) return
+        captureOpening(intent)
+        if (AppLockGate.deferNewIntent(this, intent)) {
+            intent.putExtra(EXTRA_REPLACEMENT_ENTRY, true)
+            replacingChat = true
+            hideChat()
+            return
+        }
         super.onNewIntent(intent)
+        intent.removeExtra(EXTRA_REPLACEMENT_ENTRY)
+        replacingChat = false
         val newChatId = intent.getStringExtra(EXTRA_CHAT_ID)
-        if (newChatId != null && newChatId != chatId) {
-            // Другой чат — пересоздаём activity с новым intent. ViewModelStore переживает
-            // recreate(), поэтому очищаем его явно: иначе новый чат получит VM со состоянием
-            // и подписками старого (realtime-коллекторы, оптимистика, пагинация).
+        val regular = intent.getIntExtra(EXTRA_CHAT_KIND, KIND_REGULAR) == KIND_REGULAR
+        if (!newChatId.isNullOrBlank() && (newChatId != chatId || regular != isRegularChat ||
+                (regular && intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L) <= 0L))) {
+            // A new entry, even into the same chat, needs its own load, adapter and receipt gate.
+            replacingChat = true
+            hideChat()
+            intent.putExtra(EXTRA_REPLACEMENT_ENTRY, true)
             setIntent(intent)
             viewModelStore.clear()
             recreate()
@@ -550,11 +585,20 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppLockGate.shouldDeferCreate(this)) {
+            captureOpening(intent)
             super.onCreate(AppLockGate.safeDeferredSavedState(this, savedInstanceState))
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        val restoredState = AppLockGate.restoreDeferredSavedState(this, savedInstanceState)
+        val opening = restoredState?.getBundle(KEY_OPENING)
+        if (opening != null && opening.getString(EXTRA_CHAT_ID) == intent.getStringExtra(EXTRA_CHAT_ID) &&
+            !intent.getBooleanExtra(EXTRA_REPLACEMENT_ENTRY, false)) {
+            intent.putExtras(opening)
+        }
+        intent.removeExtra(EXTRA_REPLACEMENT_ENTRY)
+        captureOpening(intent)
+        super.onCreate(restoredState)
         supportFragmentManager.setFragmentResultListener(
             ImagePickerBottomSheet.RESULT_REQUEST_KEY,
             this,
@@ -571,6 +615,11 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         isFederatedChat = intent.getBooleanExtra(EXTRA_IS_FEDERATED, false)
         federatedPeerUuid = intent.getStringExtra(EXTRA_FEDERATED_PEER_UUID).orEmpty()
         federatedPeerServerName = intent.getStringExtra(EXTRA_FEDERATED_PEER_SERVER).orEmpty()
+        val notificationScope = intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID)
+        if (notificationScope != null && notificationScope != CacheScope.from(globalParam)?.id) {
+            finish()
+            return
+        }
         val expectedScopeId = intent.getStringExtra(EXTRA_FEDERATED_SCOPE_ID)
         federatedScope = expectedScopeId?.takeIf { it.isNotBlank() }?.let(::CacheScope)
             ?: CacheScope.from(globalParam)
@@ -649,20 +698,13 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             targetMessageId = intent.getLongExtra(EXTRA_TARGET_MESSAGE_ID, 0L),
             targetFromLocalCache = intent.getBooleanExtra(EXTRA_TARGET_FROM_LOCAL_CACHE, false),
             firstUnreadMessageId = intent.getLongExtra("first_unread_message_id", 0L),
+            notificationMessageId = intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)?.toLongOrNull() ?: 0L,
             isFederated = isFederatedChat,
             remotePeerUuid = federatedPeerUuid,
             remotePeerServerName = federatedPeerServerName,
         ))
         regularChatInitialized = true
         observeViewModel()
-
-        // Устанавливаем этот чат как открытый
-        OpenChatManager.setOpenChat(chatId)
-
-        // Убираем уведомление этого чата из шторки если оно висит
-        NotificationHelper.dismissForChat(applicationContext, chatId)
-
-        // ViewModel владеет подпиской на typing; Activity только рендерит immutable state.
     }
 
     private fun setupFederatedFirstMessage() {
@@ -992,6 +1034,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             chatOpenTraceEnded = true
                         }
                         committedItemsVersion = version
+                        committedRows = state.items
                         audioPlayback.updateQueue(chatId) { messageAdapter.voiceTracks(this@ChatActivity) }
                         pendingIncoming = decision.pendingIncoming(
                             messageAdapter.currentList, oldTail, currentUserId, pendingIncoming.keys,
@@ -1002,6 +1045,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             // A target has priority while its window is loading or committing.
                         } else if (applyLatestNavigation(listIsCommitted = true)) {
                             // The restored tail is already scrolled to the end.
+                        } else if (applyOpeningPosition()) {
+                            // An opening owns the viewport until its final layout.
                         } else if (decision.unreadAppeared) {
                             val idx = messageAdapter.currentList.indexOfFirst { it.type == MessageType.UNREAD_SEPARATOR }
                             if (idx >= 0) {
@@ -1013,14 +1058,16 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                             if (lastIdx >= 0) binding.messagesRecyclerView.scrollToPosition(lastIdx)
                         }
                         updateScrollToBottomButton()
-                        binding.messagesRecyclerView.doOnLayout {
-                            if (version == submittedItemsVersion) markVisibleMessagesAsRead()
-                        }
+                        scheduleVisibilityCheck()
                     }
                     previousItems = state.items
                 } else {
                     val listIsCommitted = committedItemsVersion == submittedItemsVersion
-                    if (!applyMessageNavigation(listIsCommitted)) applyLatestNavigation(listIsCommitted)
+                    if (!applyMessageNavigation(listIsCommitted) && !applyLatestNavigation(listIsCommitted) &&
+                        listIsCommitted && previousState?.timeline?.opening != state.timeline.opening) {
+                        applyOpeningPosition()
+                        scheduleVisibilityCheck()
+                    }
                     updateScrollToBottomButton()
                 }
 
@@ -1285,7 +1332,6 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         if (peerAccountStatus != AccountStatus.ACTIVE) applyRestrictedPeer()
 
-        OpenChatManager.setOpenChat(chatId)
         NotificationHelper.dismissForChat(applicationContext, chatId)
     }
 
@@ -1939,6 +1985,8 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     super.onScrolled(recyclerView, dx, dy)
 
+                    if (!regularChatInitialized || replacingChat ||
+                        viewModel.state.value.timeline.opening != ChatOpening.Positioned) return
                     val layoutManager = layoutManager as LinearLayoutManager
                     val firstVisibleItem = layoutManager.findFirstVisibleItemPosition()
                     val lastVisibleItem = layoutManager.findLastVisibleItemPosition()
@@ -1959,7 +2007,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
                     // Шапка сжимается при уходе в историю сообщений
                     updateHeaderCompact(dy)
-                    markVisibleMessagesAsRead()
+                    scheduleVisibilityCheck()
                 }
             })
         }
@@ -1971,17 +2019,96 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
-    /** Queues reads for confirmed message rows that occupy the visible RecyclerView positions. */
-    private fun markVisibleMessagesAsRead() {
-        if (AppLockGate.isContentLocked(this)) return
+    private fun applyOpeningPosition(): Boolean {
+        val opening = viewModel.state.value.timeline.opening
+        if (opening !is ChatOpening.Position) return opening != ChatOpening.Positioned
         val recycler = binding.messagesRecyclerView
-        if (committedItemsVersion != submittedItemsVersion || recycler.hasPendingAdapterUpdates()) return
+        val rows = messageAdapter.currentList
+        recycler.stopScroll()
+        pendingPosition = opening
+        if (opening.messageId == 0L) {
+            if (rows.isNotEmpty()) recycler.scrollToPosition(rows.lastIndex)
+        } else {
+            val index = rows.indexOfFirst { it.messageId == opening.messageId }
+            if (index >= 0) {
+                val separator = rows.getOrNull(index - 1)?.type == MessageType.UNREAD_SEPARATOR
+                (recycler.layoutManager as LinearLayoutManager)
+                    .scrollToPositionWithOffset(if (separator) index - 1 else index, 0)
+            }
+        }
+        return true
+    }
+
+    private fun hideChat() {
+        registeredVisible = false
+        OpenChatManager.closeChat(visibilityOwner)
+    }
+
+    private fun scheduleVisibilityCheck() {
+        if (!::binding.isInitialized || !::messageAdapter.isInitialized || isFederatedFirstMessage ||
+            replacingChat || visibilityCheckPending || isFinishing || isDestroyed) return
+        val recycler = binding.messagesRecyclerView
+        visibilityCheckPending = true
+        recycler.doOnPreDraw {
+            visibilityCheckPending = false
+            updateVisibleChat()
+        }
+        recycler.invalidate()
+    }
+
+    /** Both adapter commits and scrolls use the same post-layout visibility check. */
+    private fun updateVisibleChat() {
+        val scope = federatedScope ?: return
+        val recycler = binding.messagesRecyclerView
+        if (replacingChat || isFinishing || isDestroyed || !hasWindowFocus() ||
+            lifecycle.currentState != Lifecycle.State.RESUMED || !recycler.isShown ||
+            !chatScreenAvailable(applicationContext, scope)) {
+            hideChat()
+            return
+        }
+        if (isRegularChat) {
+            if (!regularChatInitialized) return
+            val timeline = viewModel.state.value.timeline
+            val listCommitted = committedItemsVersion == submittedItemsVersion &&
+                !recycler.hasPendingAdapterUpdates() && timeline.rows == committedRows
+            if (timeline.target != null || timeline.scrollToLatest) return
+            val position = timeline.opening as? ChatOpening.Position
+            if (position != null && pendingPosition === position) {
+                val manager = recycler.layoutManager as LinearLayoutManager
+                val visible = if (position.messageId == 0L) {
+                    manager.findLastVisibleItemPosition() >= 0 && !recycler.canScrollVertically(1)
+                } else {
+                    val index = messageAdapter.currentList.indexOfFirst { it.messageId == position.messageId }
+                    index >= 0 && index in manager.findFirstVisibleItemPosition()..manager.findLastVisibleItemPosition()
+                }
+                if (position.afterLayout(visible, timeline.hasConfirmedEmptyHistory, listCommitted) == ChatOpening.Positioned) {
+                    viewModel.confirmOpening(position)
+                    pendingPosition = null
+                }
+            }
+            if (!listCommitted || viewModel.state.value.timeline.opening != ChatOpening.Positioned) return
+        }
+        if (!registeredVisible) {
+            val app = applicationContext
+            OpenChatManager.setOpenChat(visibilityOwner, chatId) { chatScreenAvailable(app, scope) }
+            registeredVisible = true
+            if (isRegularChat && !intent.getBooleanExtra(EXTRA_OPENING_HANDLED, false)) {
+                val generation = intent.getLongExtra(NotificationHelper.EXTRA_CARD_GENERATION, 0L)
+                val cutoff = intent.getLongExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, 0L)
+                NotificationCoordinator.opened(app, scope.id, chatId, generation, cutoff)
+                intent.putExtra(EXTRA_OPENING_HANDLED, true)
+            }
+        }
+        if (!isRegularChat) return
         val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
         val messageIds = visibleMessageIdsWithinViewport(
-            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+            viewModel.state.value.timeline.opening.canRead(navigationPending = false),
             layoutManager.findFirstVisibleItemPosition(),
             layoutManager.findLastVisibleItemPosition(),
         ) { position ->
+            val child = layoutManager.findViewByPosition(position) ?: return@visibleMessageIdsWithinViewport null
+            if (!child.isShown || child.bottom <= recycler.paddingTop ||
+                child.top >= recycler.height - recycler.paddingBottom) return@visibleMessageIdsWithinViewport null
             messageAdapter.currentList.getOrNull(position)
                 ?.takeIf { it.type == MessageType.MESSAGE || it.type == MessageType.SYSTEM }
                 ?.messageId
@@ -4444,6 +4571,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             if (position >= 0) {
                 if (target.offsetPx == null) highlightMessageAt(position)
                 viewModel.dispatch(ChatIntent.MessageNavigationHandled(target.requestId))
+                scheduleVisibilityCheck()
                 intent.removeExtra(EXTRA_TARGET_MESSAGE_ID)
             }
         }
@@ -4664,8 +4792,34 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (isRegularChat && !replacingChat && !AppLockGate.isDeferredCreate(this)) {
+            // The app-lock saved-state callback must see the opening before it snapshots the bundle.
+            outState.putBundle(KEY_OPENING, Bundle().apply {
+                putString(EXTRA_CHAT_ID, chatId)
+                putBoolean(EXTRA_OPENING_HANDLED, intent.getBooleanExtra(EXTRA_OPENING_HANDLED, false))
+                putString(NotificationHelper.EXTRA_SCOPE_ID, intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID))
+                putLong(NotificationHelper.EXTRA_CARD_GENERATION, intent.getLongExtra(NotificationHelper.EXTRA_CARD_GENERATION, 0L))
+                putLong(NotificationHelper.EXTRA_RECEIVED_CUTOFF, intent.getLongExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, 0L))
+                putString(NotificationHelper.EXTRA_EVENT_ID, intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID))
+            })
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) scheduleVisibilityCheck() else hideChat()
+    }
+
+    override fun onPause() {
+        hideChat()
+        super.onPause()
+    }
+
     override fun onPostResume() {
         super.onPostResume()
+        scheduleVisibilityCheck()
         if (AppLockGate.isDeferredCreate(this) || !::binding.isInitialized || !isRegularChat) return
         if (AppLockGate.hasPendingPickerResult(this) && !supportFragmentManager.isStateSaved &&
             supportFragmentManager.findFragmentByTag(IMAGE_PICKER_TAG) == null) {
@@ -4704,6 +4858,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     override fun onDestroy() {
+        hideChat()
         messageSounds?.release()
         messageSounds = null
         if (AppLockGate.isDeferredCreate(this)) {
@@ -4721,9 +4876,7 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         selectionGestureController = null
         binding.messagesRecyclerView.adapter = null
         super.onDestroy()
-        // Сбрасываем открытый чат
         if (!isFederatedFirstMessage) {
-            OpenChatManager.closeChat()
             stopTypingHeartbeat(sendCancel = true)
         }
         sendButtonMorphAnimator?.cancel()
@@ -4732,3 +4885,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         voicePreview?.release()
     }
 }
+
+
+private fun chatScreenAvailable(context: Context, scope: CacheScope): Boolean =
+    context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false &&
+        CacheScope.from(GlobalParam(context)) == scope && !AppLockGate.isContentLocked(context)

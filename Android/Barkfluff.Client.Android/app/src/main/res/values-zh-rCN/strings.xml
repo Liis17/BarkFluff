@@ -982,6 +982,8 @@
     <string name="notification_channel_other_description">应用的其他通知</string>
     <string name="notification_channel_media_send_name">媒体发送</string>
     <string name="notification_channel_media_send_description">向聊天发送照片和视频时的进度</string>
+    <string name="notification_summary">%2$d 个聊天中有 %1$d 条消息</string>
+    <string name="notification_remaining">新消息：%1$d</string>
     <string name="notification_me">我</string>
     <string name="notification_mark_read">标记为已读</string>
     <string name="notification_reply">回复</string>

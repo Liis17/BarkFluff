@@ -24,7 +24,10 @@ interface RealtimeSideEffects {
     /** Чат изменился (новое/изменённое/удалённое сообщение) — обновить превью виджетов. */
     fun onChatChanged(chatId: String)
 
-    /** Сообщения чата прочитаны — убрать уведомления чата из шторки. */
+    /** Coalesced reconciliation on startup and on each independent stream reconnect. */
+    fun reconcileNotifications() {}
+
+    /** One exact regular message read by this user. */
     fun dismissChatNotifications(chatId: String, messageId: Long = 0)
 
     /**

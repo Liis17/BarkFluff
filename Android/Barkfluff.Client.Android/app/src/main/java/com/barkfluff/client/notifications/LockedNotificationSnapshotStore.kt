@@ -1,5 +1,6 @@
 package com.barkfluff.client.notifications
 
+import android.app.Notification
 import android.content.Context
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
@@ -56,6 +57,42 @@ internal object LockedNotificationSnapshotStore {
             }
             LockedNotificationSnapshot(scopeId, chatId, generation, messages)
         }.getOrNull()
+    }
+
+    /** Import only a system card still on screen. A detached locked snapshot is never a delivery. */
+    fun importCard(
+        context: Context, scope: String, chat: String, notification: Notification, fallbackGeneration: Long,
+    ): NotificationCard? {
+        val extras = notification.extras
+        val generation = extras.getLong(NotificationHelper.EXTRA_CARD_GENERATION).takeIf { it > 0 } ?: fallbackGeneration
+        val snapshot = read(context, scope, chat)?.takeIf { it.generation == generation }
+        val messages = snapshot?.messages ?: NotificationHelper.messagingHistoryFromNotification(notification)
+        val title = extras.getString(NotificationHelper.EXTRA_CHAT_TITLE).orEmpty()
+        var card = NotificationCard(scope, chat)
+        for (message in messages) {
+            val fields = message.extras
+            val id = fields.getLong(NotificationHelper.EXTRA_SERVER_MESSAGE_ID)
+            val stamp = fields.getLong(NotificationHelper.EXTRA_MESSAGE_GENERATION).takeIf { it > 0 } ?: generation
+            if (id > 0) {
+                val sender = message.person?.name?.toString().orEmpty()
+                val input = RegularNotificationInput(
+                    scope, chat, id, fields.getLong(NotificationHelper.EXTRA_SENDER_ID), sender,
+                    title.ifBlank { sender }, extras.getBoolean(NotificationHelper.EXTRA_GROUP_CHAT),
+                    message.timestamp, message.text?.toString().orEmpty().take(512),
+                    senderNameIsFallback = fields.getBoolean(NotificationHelper.EXTRA_SENDER_NAME_FALLBACK),
+                    chatTitleIsFallback = extras.getBoolean(NotificationHelper.EXTRA_CHAT_TITLE_FALLBACK),
+                    contentIsComplete = fields.getBoolean(NotificationHelper.EXTRA_CONTENT_COMPLETE, true),
+                )
+                card = card.append(input, stamp, 0, false)
+            } else {
+                val operation = fields.getString(NotificationHelper.EXTRA_OPERATION_ID).orEmpty()
+                if (operation.isBlank()) continue
+                card = card.copy(generation = stamp).reply(operation, fields.getString(NotificationHelper.EXTRA_REPLY_BODY).orEmpty(),
+                    fields.getString(NotificationHelper.EXTRA_REPLY_STATUS).orEmpty(), false, message.timestamp)
+            }
+        }
+        if (!card.visible) return null
+        return card.copy(generation = generation, cutoff = maxOf(card.cutoff, extras.getLong(NotificationHelper.EXTRA_RECEIVED_CUTOFF)))
     }
 
     fun remove(context: Context, scopeId: String, chatId: String) {

@@ -1,40 +1,28 @@
 package com.barkfluff.client.data
 
-/**
- * Менеджер для отслеживания текущего открытого чата.
- * Хранится только в оперативной памяти (не сохраняется при перезапуске приложения).
- * Используется для определения необходимости показа уведомлений.
- */
+import java.util.concurrent.atomic.AtomicReference
+
+/** Only a focused, resumed screen owns visibility. The predicate must be safe on push threads. */
 object OpenChatManager {
+    private class VisibleChat(val owner: Any, val chatId: String, val stillVisible: () -> Boolean)
 
-    @Volatile
-    private var currentOpenChatId: String? = null
+    private val current = AtomicReference<VisibleChat?>()
 
-    /**
-     * Устанавливает ID открытого чата.
-     */
-    fun setOpenChat(chatId: String?) {
-        currentOpenChatId = chatId
+    fun setOpenChat(owner: Any, chatId: String, stillVisible: () -> Boolean) {
+        current.set(VisibleChat(owner, chatId, stillVisible))
     }
 
-    /**
-     * Проверяет, является ли указанный чат текущим открытым.
-     */
+    fun closeChat(owner: Any) {
+        val visible = current.get() ?: return
+        if (visible.owner === owner) current.compareAndSet(visible, null)
+    }
+
+    fun closeChat() = current.set(null)
+
     fun isOpen(chatId: String): Boolean {
-        return currentOpenChatId == chatId
+        val visible = current.get() ?: return false
+        return visible.chatId == chatId && visible.stillVisible() && current.get() === visible
     }
 
-    /**
-     * Закрывает текущий открытый чат.
-     */
-    fun closeChat() {
-        currentOpenChatId = null
-    }
-
-    /**
-     * Получает текущий открытый чат.
-     */
-    fun getCurrentChatId(): String? {
-        return currentOpenChatId
-    }
+    fun getCurrentChatId(): String? = current.get()?.chatId?.takeIf(::isOpen)
 }

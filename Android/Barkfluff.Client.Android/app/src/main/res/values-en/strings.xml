@@ -990,6 +990,8 @@
     <string name="notification_channel_other_description">Other app notifications</string>
     <string name="notification_channel_media_send_name">Media upload</string>
     <string name="notification_channel_media_send_description">Progress while sending photos and videos to a chat</string>
+    <string name="notification_summary">%1$d messages in %2$d chats</string>
+    <string name="notification_remaining">New messages: %1$d</string>
     <string name="notification_me">Me</string>
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply">Reply</string>

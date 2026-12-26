@@ -27,8 +27,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import com.barkfluff.client.data.GlobalParam
-import com.barkfluff.client.data.OpenChatManager
 import com.barkfluff.client.databinding.ActivityMainBinding
 import com.barkfluff.client.deeplink.DeepLinkCommand
 import com.barkfluff.client.deeplink.DeepLinkHandler
@@ -45,12 +45,13 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
-import io.grpc.Metadata
-import io.grpc.Status
-import io.grpc.StatusException
-import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+internal const val OPEN_NOTIFICATION_SUMMARY = "com.barkfluff.client.OPEN_NOTIFICATION_SUMMARY"
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
@@ -101,6 +102,8 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         val dataUri: String?,
         val isNotification: Boolean,
         val isPrivateInvite: Boolean,
+        val generation: Long = 0L,
+        val cutoff: Long = 0L,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,7 +113,8 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             AppLockGate.deferCreate(this)
             return
         }
-        super.onCreate(AppLockGate.restoreDeferredSavedState(this, savedInstanceState))
+        val restoredState = AppLockGate.restoreDeferredSavedState(this, savedInstanceState)
+        super.onCreate(restoredState)
 
         // Контент рисуется под системными полосами и на Android 14 и ниже: иначе там виден фон окна,
         // который отличается от фона списка чатов. Отступы задаёт fitsSystemWindows у mainRoot.
@@ -120,8 +124,8 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         requestNotificationPermission()
 
-        if (savedInstanceState != null) {
-            currentTabIndex = savedInstanceState.getInt(KEY_CURRENT_TAB, TAB_CHATS)
+        if (restoredState != null && restoredState.containsKey(KEY_CURRENT_TAB)) {
+            currentTabIndex = restoredState.getInt(KEY_CURRENT_TAB, TAB_CHATS)
             // Восстанавливаем ссылки на существующие фрагменты
             supportFragmentManager.findFragmentByTag("tab_$TAB_CHATS")?.let { fragments[TAB_CHATS] = it }
             supportFragmentManager.findFragmentByTag("tab_$TAB_CALLS")?.let { fragments[TAB_CALLS] = it }
@@ -134,28 +138,27 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         setupBottomNavigation()
         setupCreateChatFab()
         setupChatUnreadBadge()
-        val restoredRoute = savedInstanceState?.getString(KEY_ROUTE_CHAT)?.let { chatId ->
+        val restoredRoute = restoredState?.getString(KEY_ROUTE_CHAT)?.let { chatId ->
             NotificationRoute(
-                scopeId = savedInstanceState.getString(KEY_ROUTE_SCOPE),
-                kind = savedInstanceState.getString(KEY_ROUTE_KIND) ?: NotificationHelper.KIND_REGULAR,
+                scopeId = restoredState.getString(KEY_ROUTE_SCOPE),
+                kind = restoredState.getString(KEY_ROUTE_KIND) ?: NotificationHelper.KIND_REGULAR,
                 chatId = chatId,
-                eventId = savedInstanceState.getString(KEY_ROUTE_EVENT).orEmpty(),
-                threadId = savedInstanceState.getString(KEY_ROUTE_THREAD) ?: chatId,
-                dataUri = savedInstanceState.getString(KEY_ROUTE_DATA),
-                isNotification = savedInstanceState.getBoolean(KEY_ROUTE_NOTIFICATION),
-                isPrivateInvite = savedInstanceState.getBoolean(KEY_ROUTE_PRIVATE_INVITE),
+                eventId = restoredState.getString(KEY_ROUTE_EVENT).orEmpty(),
+                threadId = restoredState.getString(KEY_ROUTE_THREAD) ?: chatId,
+                dataUri = restoredState.getString(KEY_ROUTE_DATA),
+                isNotification = restoredState.getBoolean(KEY_ROUTE_NOTIFICATION),
+                isPrivateInvite = restoredState.getBoolean(KEY_ROUTE_PRIVATE_INVITE),
+                generation = restoredState.getLong(NotificationHelper.EXTRA_CARD_GENERATION),
+                cutoff = restoredState.getLong(NotificationHelper.EXTRA_RECEIVED_CUTOFF),
             )
         }
         val deferredLockEntry = intent.getBooleanExtra(AppLockGate.EXTRA_DEFERRED_ENTRY, false)
-        if (deferredLockEntry) {
-            notificationRouteJob?.cancel()
-            pendingNotificationRoute = null
+        if (deferredLockEntry && intent.hasChatRoute()) {
             handleChatIntent(intent)
         } else if (restoredRoute != null) {
             clearConsumedRouteIntent()
-            pendingNotificationRoute = restoredRoute
-            notificationRouteJob = lifecycleScope.launch { navigateNotificationRoute(restoredRoute) }
-        } else if (savedInstanceState == null) {
+            scheduleChatRoute(restoredRoute)
+        } else if (restoredState?.containsKey(KEY_CURRENT_TAB) != true) {
             handleChatIntent(intent)
         } else {
             clearConsumedRouteIntent()
@@ -188,7 +191,11 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     override fun onNewIntent(intent: Intent) {
-        if (AppLockGate.deferNewIntent(this, intent)) return
+        if (intent.hasNotificationMarker() && !intent.isValidNotification()) return
+        if (AppLockGate.deferNewIntent(this, intent)) {
+            if (intent.hasChatRoute()) cancelPendingChatRoute()
+            return
+        }
         super.onNewIntent(intent)
         setIntent(intent)
         handleChatIntent(intent)
@@ -201,7 +208,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         if (AppLockGate.isDeferredCreate(this)) return
         // Покрывает холодный старт и живую activity: DeepLinkActivity кладёт ссылку в pendingDeepLink
         // и запускает SplashActivity, который возвращает пользователя в уже открытый MainActivity.
-        handlePendingDeepLink()
+        val route = pendingNotificationRoute
+        if (route != null && notificationRouteJob?.isActive != true) scheduleChatRoute(route)
+        if (route == null) handlePendingDeepLink()
         if (::binding.isInitialized) {
             applyBottomNavigationVisibility()
             if (!isPhoneFloatingNavigation()) {
@@ -211,23 +220,39 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
     }
 
+    private fun Intent.hasNotificationMarker() = action == OPEN_NOTIFICATION_SUMMARY ||
+        hasExtra(NotificationHelper.EXTRA_KIND) || hasExtra(NotificationHelper.EXTRA_OPEN_CHAT_LIST) ||
+        data?.let { it.scheme == "barkfluff" && it.authority == "message-notification" } == true ||
+        (action == Intent.ACTION_VIEW && hasExtra("chat_id"))
+
+    private fun Intent.hasChatRoute() = hasNotificationMarker() || hasExtra(NotificationHelper.EXTRA_CHAT_ID)
+
+    private fun Intent.isValidNotification(): Boolean = if (action == OPEN_NOTIFICATION_SUMMARY) {
+        val scope = getStringExtra(NotificationHelper.EXTRA_SCOPE_ID)
+        !scope.isNullOrBlank() && scope == CacheScope.from(GlobalParam(this@MainActivity))?.id
+    } else action == Intent.ACTION_VIEW && NotificationHelper.currentTarget(this@MainActivity, this) != null
+
     internal fun handleChatIntent(intent: Intent?) {
         if (intent == null) return
-        val notificationMarker = intent.hasExtra(NotificationHelper.EXTRA_KIND) ||
-            intent.hasExtra(NotificationHelper.EXTRA_OPEN_CHAT_LIST) ||
-            intent.data?.let { it.scheme == "barkfluff" && it.authority == "message-notification" } == true ||
-            (intent.action == Intent.ACTION_VIEW && intent.hasExtra("chat_id"))
-        val target = if (notificationMarker) NotificationHelper.currentTarget(this, intent) else null
+        if (intent.action == OPEN_NOTIFICATION_SUMMARY) {
+            clearConsumedRouteIntent()
+            if (intent.isValidNotification()) {
+                scheduleChatRoute(NotificationRoute(
+                    scopeId = intent.getStringExtra(NotificationHelper.EXTRA_SCOPE_ID),
+                    kind = OPEN_NOTIFICATION_SUMMARY, chatId = "", eventId = "", threadId = "",
+                    dataUri = null, isNotification = true, isPrivateInvite = false,
+                ))
+            }
+            return
+        }
+        val notificationMarker = intent.hasNotificationMarker()
+        val target = if (notificationMarker && intent.action == Intent.ACTION_VIEW) NotificationHelper.currentTarget(this, intent) else null
         if (notificationMarker && target == null) {
             Log.w("MainActivity", "Rejected an unscoped or invalid notification route")
             clearConsumedRouteIntent()
-            notificationRouteJob?.cancel()
-            pendingNotificationRoute = null
-            showNotificationRouteError()
+            if (pendingNotificationRoute == null) showNotificationRouteError()
             return
         }
-
-        if (target != null) NotificationHelper.onNotificationOpened(this, target)
 
         val route = if (target != null) {
             NotificationRoute(
@@ -238,7 +263,10 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 threadId = target.threadId,
                 dataUri = intent.data?.toString(),
                 isNotification = true,
-                isPrivateInvite = intent.getBooleanExtra(NotificationHelper.EXTRA_IS_PRIVATE_CHAT, false),
+                isPrivateInvite = target.kind == NotificationHelper.KIND_PRIVATE &&
+                    intent.getBooleanExtra(NotificationHelper.EXTRA_IS_PRIVATE_CHAT, false),
+                generation = intent.getLongExtra(NotificationHelper.EXTRA_CARD_GENERATION, 0L),
+                cutoff = intent.getLongExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, target.eventId.toLongOrNull() ?: 0L),
             )
         } else {
             val chatId = intent.getStringExtra(NotificationHelper.EXTRA_CHAT_ID)?.takeIf(String::isNotBlank) ?: return
@@ -255,18 +283,35 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         }
 
         clearConsumedRouteIntent()
-        pendingNotificationRoute = route
+        scheduleChatRoute(route)
+    }
+
+    internal fun cancelPendingChatRoute() {
         notificationRouteJob?.cancel()
+        pendingNotificationRoute = null
+    }
+
+    private fun scheduleChatRoute(route: NotificationRoute) {
+        cancelPendingChatRoute()
+        pendingNotificationRoute = route
         notificationRouteJob = lifecycleScope.launch { navigateNotificationRoute(route) }
     }
 
-    private suspend fun navigateNotificationRoute(route: NotificationRoute) {
-        val scopeNow = CacheScope.from(GlobalParam(this))?.id
-        if (route.isNotification && route.scopeId != scopeNow) {
+    private suspend fun canNavigate(route: NotificationRoute): Boolean {
+        lifecycle.withResumed { }
+        currentCoroutineContext().ensureActive()
+        if (pendingNotificationRoute !== route || isFinishing || isDestroyed) return false
+        if (AppLockGate.isContentLocked(this)) return false
+        if (route.scopeId == null || CacheScope.from(GlobalParam(this))?.id != route.scopeId) {
             pendingNotificationRoute = null
             showNotificationRouteError()
-            return
+            return false
         }
+        return true
+    }
+
+    private suspend fun navigateNotificationRoute(route: NotificationRoute) {
+        if (!canNavigate(route)) return
         if (route.isNotification && route.kind != NotificationHelper.KIND_REGULAR && !route.isPrivateInvite) {
             showChatsAfterNotification()
             pendingNotificationRoute = null
@@ -283,14 +328,11 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
             clientRegistry.initAllClients(globalParam, this)
         }
-        if (route.isNotification && CacheScope.from(GlobalParam(this))?.id != route.scopeId) {
-            pendingNotificationRoute = null
-            showNotificationRouteError()
-            return
-        }
+        if (!canNavigate(route)) return
 
         if (route.isPrivateInvite) {
             startActivity(ChatActivity.privateChatIntent(this, route.chatId, "").apply {
+                putExtra(NotificationHelper.EXTRA_SCOPE_ID, route.scopeId)
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             })
             pendingNotificationRoute = null
@@ -306,6 +348,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 Log.w("MainActivity", "Could not read cached notification chat", error)
                 null
             }
+            if (!canNavigate(route)) return
             val freshResult = try {
                 if (hasNetwork) chatDirectoryGateway.chat(route.chatId) else null
             } catch (cancelled: CancellationException) {
@@ -313,17 +356,14 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             } catch (error: Exception) {
                 Result.failure(error)
             }
-            if (CacheScope.from(GlobalParam(this))?.id != route.scopeId || pendingNotificationRoute != route) {
-                pendingNotificationRoute = null
-                showNotificationRouteError()
-                return
-            }
+            if (!canNavigate(route)) return
+            (freshResult?.exceptionOrNull() as? CancellationException)?.let { throw it }
             val freshChat = freshResult?.getOrNull()
             val permanentFailure = freshResult?.exceptionOrNull()?.isPermanentNotificationChatFailure() == true
             val cachedRegular = cached?.takeIf {
                 it.chatType == barkfluff.shared.Shared.ChatType.CHAT_TYPE_REGULAR
             }
-            if (permanentFailure ||
+            if (permanentFailure || (freshChat != null && freshChat.id != route.chatId) ||
                 freshChat?.chatType?.let { it != barkfluff.shared.Shared.ChatType.CHAT_TYPE_REGULAR } == true ||
                 (freshChat == null && cachedRegular == null)) {
                 pendingNotificationRoute = null
@@ -345,6 +385,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 putExtra("other_user_id", otherUserId)
                 putExtra("first_unread_message_id", chat.firstUnreadMessageId)
                 putExtra(NotificationHelper.EXTRA_SCOPE_ID, route.scopeId)
+                putExtra(NotificationHelper.EXTRA_EVENT_ID, route.eventId)
+                putExtra(NotificationHelper.EXTRA_CARD_GENERATION, route.generation)
+                putExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, route.cutoff)
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(chatIntent)
@@ -354,6 +397,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
 
         startActivity(Intent(this, ChatActivity::class.java).apply {
             putExtra("chat_id", route.chatId)
+            putExtra(NotificationHelper.EXTRA_SCOPE_ID, route.scopeId)
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         })
         pendingNotificationRoute = null
@@ -363,39 +407,14 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
         setIntent(Intent(this, MainActivity::class.java))
     }
 
-    private fun Throwable.isPermanentNotificationChatFailure(): Boolean {
-        val errorCodeKey = Metadata.Key.of("x-error-code", Metadata.ASCII_STRING_MARSHALLER)
-        val chain = generateSequence(this) { it.cause }.toList()
-        val errorCode = chain.firstNotNullOfOrNull { error ->
-            when (error) {
-                is StatusException -> error.trailers?.get(errorCodeKey)
-                is StatusRuntimeException -> error.trailers?.get(errorCodeKey)
-                else -> null
-            }
-        }
-        val permanentCodes = setOf(
-            "604DD334-0484-4C6B-8113-354B9D2FDF2A", // NoAccessToChat
-            "7506386A-8940-4F3B-87B8-315DD0A7AB08", // ChatNotFound
-            "D0AC27C0-3381-401D-8EF4-E35610C372AB", // ChatTypeMismatch
-            "6BC0E7A1-5117-4910-9717-1784E6921F6F", // UserUnavailable
-        )
-        return errorCode in permanentCodes || chain.any { error ->
-            when (error) {
-                is StatusException -> error.status.code in setOf(Status.Code.NOT_FOUND, Status.Code.PERMISSION_DENIED,
-                    Status.Code.INVALID_ARGUMENT)
-                is StatusRuntimeException -> error.status.code in setOf(Status.Code.NOT_FOUND, Status.Code.PERMISSION_DENIED,
-                    Status.Code.INVALID_ARGUMENT)
-                else -> false
-            }
-        }
-    }
-
     private fun splashIntent(route: NotificationRoute) = Intent(this, SplashActivity::class.java).apply {
         if (route.isNotification) {
             action = Intent.ACTION_VIEW
             data = route.dataUri?.let(android.net.Uri::parse)
             putExtra(NotificationHelper.EXTRA_SCOPE_ID, route.scopeId)
             putExtra(NotificationHelper.EXTRA_KIND, route.kind)
+            putExtra(NotificationHelper.EXTRA_CARD_GENERATION, route.generation)
+            putExtra(NotificationHelper.EXTRA_RECEIVED_CUTOFF, route.cutoff)
             putExtra(NotificationHelper.EXTRA_CHAT_ID, route.chatId)
             putExtra(NotificationHelper.EXTRA_EVENT_ID, route.eventId)
             putExtra(NotificationHelper.EXTRA_THREAD_ID, route.threadId)
@@ -436,8 +455,11 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     private fun resolveDeepLinkUser(username: String) {
-        lifecycleScope.launch {
+        val scope = CacheScope.from(GlobalParam(this)) ?: return
+        cancelPendingChatRoute()
+        notificationRouteJob = lifecycleScope.launch {
             val searchResult = userDirectoryGateway.search(username, size = 20)
+            if (!isActive || CacheScope.from(GlobalParam(this@MainActivity)) != scope) return@launch
             if (searchResult.isFailure) {
                 Toast.makeText(this@MainActivity, R.string.main_user_search_failed, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -452,6 +474,7 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
             }
 
             val chatResult = userDirectoryGateway.personChatId(user.userId)
+            if (!isActive || CacheScope.from(GlobalParam(this@MainActivity)) != scope) return@launch
             if (chatResult.isFailure) {
                 Toast.makeText(this@MainActivity, R.string.deep_link_chat_open_failed, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -462,10 +485,9 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
                 .trim().ifBlank { user.username }
             val avatarFileId = user.profilePicturePreviewFileId.ifBlank { user.profilePictureFileId }.ifBlank { null }
 
-            OpenChatManager.setOpenChat(chatId)
-
             val chatIntent = Intent(this@MainActivity, ChatActivity::class.java).apply {
                 putExtra("chat_id", chatId)
+                putExtra(NotificationHelper.EXTRA_SCOPE_ID, scope.id)
                 putExtra("chat_title", displayName)
                 putExtra("chat_avatar_file_id", avatarFileId)
                 putExtra("is_group_chat", false)
@@ -477,19 +499,22 @@ class MainActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        if (AppLockGate.isDeferredCreate(this)) return
-        outState.putInt(KEY_CURRENT_TAB, currentTabIndex)
-        pendingNotificationRoute?.let { route ->
-            outState.putString(KEY_ROUTE_SCOPE, route.scopeId)
-            outState.putString(KEY_ROUTE_KIND, route.kind)
-            outState.putString(KEY_ROUTE_CHAT, route.chatId)
-            outState.putString(KEY_ROUTE_EVENT, route.eventId)
-            outState.putString(KEY_ROUTE_THREAD, route.threadId)
-            outState.putString(KEY_ROUTE_DATA, route.dataUri)
-            outState.putBoolean(KEY_ROUTE_NOTIFICATION, route.isNotification)
-            outState.putBoolean(KEY_ROUTE_PRIVATE_INVITE, route.isPrivateInvite)
+        if (!AppLockGate.isDeferredCreate(this)) {
+            outState.putInt(KEY_CURRENT_TAB, currentTabIndex)
+            pendingNotificationRoute?.let { route ->
+                outState.putString(KEY_ROUTE_SCOPE, route.scopeId)
+                outState.putString(KEY_ROUTE_KIND, route.kind)
+                outState.putString(KEY_ROUTE_CHAT, route.chatId)
+                outState.putString(KEY_ROUTE_EVENT, route.eventId)
+                outState.putString(KEY_ROUTE_THREAD, route.threadId)
+                outState.putString(KEY_ROUTE_DATA, route.dataUri)
+                outState.putBoolean(KEY_ROUTE_NOTIFICATION, route.isNotification)
+                outState.putBoolean(KEY_ROUTE_PRIVATE_INVITE, route.isPrivateInvite)
+                outState.putLong(NotificationHelper.EXTRA_CARD_GENERATION, route.generation)
+                outState.putLong(NotificationHelper.EXTRA_RECEIVED_CUTOFF, route.cutoff)
+            }
         }
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupBottomNavigation() {

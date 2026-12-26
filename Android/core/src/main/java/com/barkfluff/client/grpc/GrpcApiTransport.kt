@@ -23,6 +23,7 @@ import barkfluff.onliner.OnlinerApiGrpcKt
 import barkfluff.shared.Shared
 import com.barkfluff.client.data.ClientColors
 import com.barkfluff.client.data.GlobalParam
+import com.barkfluff.client.data.PushRegistration
 import com.barkfluff.client.data.ServerDataElement
 import com.barkfluff.client.domain.model.MessageSearchAuthor
 import com.barkfluff.client.domain.model.MessageSearchCursor
@@ -418,13 +419,20 @@ open class GrpcApiTransport(context: Context) {
     /**
      * Отправляет Firebase токен на сервер
      */
-    suspend fun setFirebaseToken(token: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun setFirebaseToken(token: String, registrationId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             if (usersClient == null) {
                 return@withContext Result.failure(IllegalStateException("Users клиент не создан"))
             }
 
+            val params = GlobalParam(appContext)
+            if (registrationId.isBlank() || PushRegistration.current(params)?.id != registrationId ||
+                token.isBlank() || params.firebaseToken != token) {
+                return@withContext Result.failure(IllegalStateException("Stale push registration"))
+            }
             val request = UsersApiOuterClass.SetFirebaseTokenRequest.newBuilder()
+                .setPushPlatform(UsersApiOuterClass.PushPlatform.PUSH_PLATFORM_ANDROID)
+                .setRegistrationId(registrationId)
                 .setFirebaseToken(token)
                 .build()
 
@@ -432,8 +440,8 @@ open class GrpcApiTransport(context: Context) {
             Log.d(TAG, "Firebase токен успешно отправлен на сервер")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Ошибка отправки Firebase токена", e)
-            Result.failure(Exception("Ошибка отправки Firebase токена: ${e.message}"))
+            if (e is CancellationException) throw e
+            Result.failure(e)
         }
     }
 
@@ -1359,8 +1367,6 @@ open class GrpcApiTransport(context: Context) {
                 return@withContext Result.failure(IllegalStateException("Files клиент не создан"))
             }
 
-            Log.d(TAG, "getFileDownloadUrl: Запрос URL для fileId=$fileId")
-
             val request = FilesApiOuterClass.GetTempDownloadUrlRequest.newBuilder()
                 .apply {
                     if (originServer.isBlank()) {
@@ -1377,26 +1383,25 @@ open class GrpcApiTransport(context: Context) {
 
             val response = filesClient!!.getTempDownloadUrl(request)
 
-            Log.d(TAG, "getFileDownloadUrl: Получен ответ, fileUrlsList.size=${response.fileUrlsList.size}")
-
             val fileUrl = response.fileUrlsList.firstOrNull { it.fileId.equals(fileId, ignoreCase = true) }
             if (fileUrl == null) {
-                Log.e(TAG, "getFileDownloadUrl: В ответе нет ссылки для fileId=$fileId")
+                Log.e(TAG, "getFileDownloadUrl: В ответе нет ссылки")
                 return@withContext Result.failure(Exception("URL не получен: пустой ответ"))
             }
 
             val url = fileUrl.url
 
             if (url.isNullOrBlank()) {
-                Log.e(TAG, "getFileDownloadUrl: Пустой URL для fileId=$fileId")
+                Log.e(TAG, "getFileDownloadUrl: Пустой URL")
                 return@withContext Result.failure(Exception("URL не получен"))
             }
 
-            Log.d(TAG, "getFileDownloadUrl: Успешно получен URL для fileId=$fileId")
             Result.success(toMediaUrl(url))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Log.e(TAG, "getFileDownloadUrl: Исключение", e)
-            Result.failure(Exception("Ошибка получения URL: ${e.message}"))
+            Log.e(TAG, "getFileDownloadUrl: ${e.javaClass.simpleName}")
+            Result.failure(e)
         }
     }
 
@@ -1932,6 +1937,18 @@ open class GrpcApiTransport(context: Context) {
     fun validateMessageChunk(
         request: MessagesApiOuterClass.ValidateMessageChunkRequest,
     ): Flow<MessagesApiOuterClass.MessageHistoryFrame> = historyStream { client -> client.validateMessageChunk(request) }
+
+    suspend fun otherSessionActive(): Boolean {
+        val client = messagesClient ?: return false
+        return try {
+            client.getOtherSessionActivity(MessagesApiOuterClass.GetOtherSessionActivityRequest.getDefaultInstance()).active
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Older nodes do not expose presence. Network failure must not suppress a notification.
+            false
+        }
+    }
 
     suspend fun getMessageReadStates(
         request: MessagesApiOuterClass.GetMessageReadStatesRequest,
@@ -2598,6 +2615,8 @@ open class GrpcApiTransport(context: Context) {
                 if (response.chatsCount == 0 || offset >= response.totalCount) break
             }
             Result.failure(NoSuchElementException("Чат $chatId не найден"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Ошибка получения чата $chatId", e)
             Result.failure(e)

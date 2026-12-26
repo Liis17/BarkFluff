@@ -1009,6 +1009,8 @@
     <string name="notification_channel_other_description">Остальные уведомления</string>
     <string name="notification_channel_media_send_name">Отправка медиа</string>
     <string name="notification_channel_media_send_description">Прогресс отправки фото и видео в чат</string>
+    <string name="notification_summary">Сообщений: %1$d · Чатов: %2$d</string>
+    <string name="notification_remaining">Новых сообщений: %1$d</string>
     <string name="notification_me">Я</string>
     <string name="notification_mark_read">Прочитано</string>
     <string name="notification_reply">Ответить</string>

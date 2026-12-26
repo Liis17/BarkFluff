@@ -132,7 +132,7 @@ interface AuthenticationChallengeGateway {
 interface UserProfileGateway {
     suspend fun currentUser(): Result<UserProfile>
     suspend fun user(userId: Long): Result<UserProfile>
-    suspend fun setFirebaseToken(token: String): Result<Unit>
+    suspend fun setFirebaseToken(token: String, registrationId: String): Result<Unit>
     suspend fun changeName(firstName: String, lastName: String): Result<Unit>
     suspend fun changeBio(bio: String): Result<Unit>
     suspend fun changeUsername(username: String): Result<Unit>

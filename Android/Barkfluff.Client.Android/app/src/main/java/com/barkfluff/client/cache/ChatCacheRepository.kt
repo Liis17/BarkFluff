@@ -1141,8 +1141,65 @@ interface ChatCacheDao {
     suspend fun messageCount(): Int
 }
 
+@Entity(tableName = "notification_cards", primaryKeys = ["scopeId", "chatId"])
+data class NotificationCardEntity(
+    val scopeId: String,
+    val chatId: String,
+    val generation: Long,
+    val cutoff: Long,
+    val lastAlert: Long,
+    val hiddenAt: Long,
+    val readThrough: Long,
+    val expiresAt: Long,
+    val history: String,
+)
+
+// Generation zero denotes a temporary read/delete/dismiss marker or an edit waiting for delivery.
+@Entity(tableName = "notification_ids", primaryKeys = ["scopeId", "chatId", "messageId"])
+data class NotificationIdEntity(
+    val scopeId: String,
+    val chatId: String,
+    val messageId: Long,
+    val sentAt: Long,
+    val generation: Long,
+    val expiresAt: Long = 0,
+    val edit: String? = null,
+)
+
+@Dao
+interface NotificationDao {
+    @Query("SELECT * FROM notification_cards WHERE scopeId = :scopeId")
+    suspend fun cards(scopeId: String): List<NotificationCardEntity>
+
+    @Query("SELECT * FROM notification_ids WHERE scopeId = :scopeId AND generation > 0")
+    suspend fun active(scopeId: String): List<NotificationIdEntity>
+
+    @Query("SELECT * FROM notification_ids WHERE scopeId = :scopeId AND chatId = :chatId AND messageId = :id AND expiresAt > :now")
+    suspend fun marker(scopeId: String, chatId: String, id: Long, now: Long): NotificationIdEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(card: NotificationCardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveIds(entries: List<NotificationIdEntity>)
+
+    @Query("DELETE FROM notification_ids WHERE expiresAt > 0 AND expiresAt <= :now")
+    suspend fun pruneIds(now: Long)
+
+    @Query("DELETE FROM notification_cards WHERE expiresAt > 0 AND expiresAt <= :now AND generation = 0")
+    suspend fun pruneCards(now: Long)
+
+    @Query("DELETE FROM notification_ids WHERE scopeId = :scopeId")
+    suspend fun clearIds(scopeId: String)
+
+    @Query("DELETE FROM notification_cards WHERE scopeId = :scopeId")
+    suspend fun clearCards(scopeId: String)
+}
+
 @Database(
     entities = [
+        NotificationCardEntity::class,
+        NotificationIdEntity::class,
         CachedChatMetaEntity::class,
         CachedMessageSearchProgressEntity::class,
         CachedChatSearchVisibilityEntity::class,
@@ -1168,10 +1225,11 @@ interface ChatCacheDao {
         CachedHistoryChunkEntity::class,
         CachedHistorySlotEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class ChatCacheDatabase : RoomDatabase() {
+    abstract fun notificationDao(): NotificationDao
     abstract fun cacheDao(): ChatCacheDao
     abstract fun outgoingDao(): OutgoingMessageDao
     abstract fun pendingReadDao(): PendingMessageReadDao
@@ -3359,6 +3417,20 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
         }
     }
 
+    internal suspend fun <T> notificationTransaction(block: suspend NotificationDao.() -> T): T {
+        val db = database()
+        return db.withTransaction { db.notificationDao().block() }
+    }
+
+    internal suspend fun clearNotificationScope(scopeId: String) {
+        if (appContext.getDatabasePath(DATABASE_NAME).exists()) {
+            notificationTransaction {
+                clearIds(scopeId)
+                clearCards(scopeId)
+            }
+        }
+    }
+
     private suspend fun database(): ChatCacheDatabase = databaseMutex.withLock {
         database ?: withContext(Dispatchers.IO) { buildDatabase() }.also { database = it }
     }
@@ -3370,7 +3442,7 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
             .addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
+                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
             )
             .build()
     }
@@ -3871,6 +3943,24 @@ class ChatCacheRepository(context: Context, private val secretChats: com.barkflu
                 db.execSQL("ALTER TABLE cached_chats ADD COLUMN pinnedAt INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE cached_chats ADD COLUMN markedUnread INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE cached_chat_folders ADD COLUMN folderIconKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS notification_cards (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, generation INTEGER NOT NULL, " +
+                        "cutoff INTEGER NOT NULL, lastAlert INTEGER NOT NULL, hiddenAt INTEGER NOT NULL, " +
+                        "readThrough INTEGER NOT NULL, expiresAt INTEGER NOT NULL, history TEXT NOT NULL, " +
+                        "PRIMARY KEY(scopeId, chatId))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS notification_ids (" +
+                        "scopeId TEXT NOT NULL, chatId TEXT NOT NULL, messageId INTEGER NOT NULL, " +
+                        "sentAt INTEGER NOT NULL, generation INTEGER NOT NULL, expiresAt INTEGER NOT NULL, edit TEXT, " +
+                        "PRIMARY KEY(scopeId, chatId, messageId))"
+                )
             }
         }
 

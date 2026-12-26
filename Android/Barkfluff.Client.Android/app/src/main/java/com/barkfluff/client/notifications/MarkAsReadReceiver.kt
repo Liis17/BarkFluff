@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MarkAsReadReceiver : BroadcastReceiver() {
 
@@ -87,6 +88,7 @@ class MarkAsReadReceiver : BroadcastReceiver() {
             if (NotificationHelper.currentTarget(context, intent) == target) {
                 // A durable row now owns this cutoff; remove only incoming entries at or below it.
                 NotificationHelper.dismissReadMessages(context, target)
+                withContext(Dispatchers.IO) { NotificationCoordinator.flush(context, target.scopeId) }
             }
             return true
         } catch (e: CancellationException) {
