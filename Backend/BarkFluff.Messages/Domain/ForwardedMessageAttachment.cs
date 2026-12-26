@@ -12,6 +12,8 @@ public class ForwardedMessageAttachment
 
     public long FileSize { get; set; }
 
+    public byte[]? VoiceWaveform { get; set; }
+
     /// <summary>
     /// Нода-владелец байтов, если форварднули federated-вложение (этап 3.3).
     /// NULL = локальный файл. Нужен проверке доступа: без него ссылку на форварднутое

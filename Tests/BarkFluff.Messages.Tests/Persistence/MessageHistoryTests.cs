@@ -40,6 +40,39 @@ public class MessageHistoryTests
     }
 
     [Fact]
+    public async Task FormedChunkIncludesVoiceAndForwardSnapshotAndHashesTheirWaveforms()
+    {
+        await using var context = Context();
+        var chat = Chat();
+        context.Chats.Add(chat);
+        var messages = Enumerable.Range(0, 70).Select(_ => Message(chat.Id)).ToArray();
+        var wave = new byte[63];
+        wave[62] = 15;
+        var voice = new MessageAttachment { Type = MessageAttachmentType.Voice, FileId = "voice", VoiceWaveform = wave };
+        messages[0].Content!.Attachments =
+        [
+            voice,
+            new()
+            {
+                Type = MessageAttachmentType.ForwardedMessage,
+                ForwardedAttachments = [new() { FileId = "nested", Type = MessageAttachmentType.Voice, VoiceWaveform = wave }]
+            }
+        ];
+        context.Messages.AddRange(messages);
+        await context.SaveChangesAsync();
+        var storage = new MessageHistoryStorage(context);
+        var before = (await storage.ValidateChunkAsync(1, Validation(chat.Id, 1), default))[0].Chunk;
+        var files = before.Messages[0].Content.Attachments;
+        files.Single(a => a.FileId == "voice").VoiceWaveform.ToByteArray().Should().Equal(wave);
+        files.Single(a => a.ForwardedMessage != null).ForwardedMessage.Attachments.Single()
+            .VoiceWaveform.ToByteArray().Should().Equal(wave);
+        voice.VoiceWaveform = new byte[63];
+        await context.SaveChangesAsync();
+        var after = await storage.ValidateChunkAsync(1, Validation(chat.Id, 1, before.Hash), default);
+        after[0].Chunk.Hash.Should().NotBe(before.Hash);
+    }
+
+    [Fact]
     public async Task OfflineTailBecomingFormed_IsRereadWithEditsAndTombstones()
     {
         await using var context = Context();

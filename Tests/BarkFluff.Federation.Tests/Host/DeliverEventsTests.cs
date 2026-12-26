@@ -1,5 +1,6 @@
 using BarkFluff.Federation.Domain.Entities;
 using BarkFluff.Federation.Features.FederationS2SApi;
+using BarkFluff.Federation.Infrastructure;
 using BarkFluff.Federation.Persistence.Contexts;
 using BarkFluff.Federation.Services;
 using BarkFluff.Federation.Tests.Infrastructure;
@@ -8,6 +9,7 @@ using BarkFluff.Proto.Federation;
 using BarkFluff.Proto.Messages;
 using BarkFluff.Shared.Exceptions.Messages;
 
+using Google.Protobuf;
 using Grpc.Core;
 
 using Microsoft.EntityFrameworkCore;
@@ -350,6 +352,52 @@ public class DeliverEventsTests
         mock.Setup(c => c.ApplyFederatedReadAsync(It.IsAny<ApplyFederatedReadRequest>(), null, null, It.IsAny<CancellationToken>()))
             .Returns(new AsyncUnaryCall<ApplyFederatedReadResponse>(
                 Task.FromResult(resp), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { }));
+    }
+
+    [Fact]
+    public async Task DeliverEvents_SignedVoiceReferencesSurviveNewMessageForwardAndEdit()
+    {
+        var (context, service, messages) = CreateWithMessagesMock();
+        SetupMessagesImport(messages, new ImportFederatedMessageResponse());
+        SetupApplyEdit(messages, new ApplyFederatedEditResponse { Applied = true });
+        var key = await SeedOriginKeyAsync(context);
+        var direct = ByteString.CopyFrom(new byte[63]);
+        var nested = ByteString.CopyFrom(Enumerable.Repeat((byte)1, 63).ToArray());
+        var wire = new Proto.Shared.Message { Content = new Proto.Shared.MessageContent() };
+        wire.Content.Attachments.Add(new Proto.Shared.MessageAttachment
+        {
+            Type = Proto.Shared.MessageAttachmentType.ForwardedMessage,
+            ForwardedMessage = new Proto.Shared.ForwardedMessageAttachment
+            {
+                Attachments = { new Proto.Shared.MessageAttachment
+                {
+                    FileId = Guid.NewGuid().ToString(), Type = Proto.Shared.MessageAttachmentType.Voice,
+                    VoiceWaveform = nested, OriginServer = "third.test"
+                } }
+            }
+        });
+        var files = FederatedFileRefMapper.ToProto([new Shared.Queue.Federation.FederatedFileRefInfo
+        {
+            FileId = Guid.NewGuid().ToString(), OriginServer = Origin,
+            AttachmentType = (int)Proto.Shared.MessageAttachmentType.Voice, VoiceWaveform = direct.ToByteArray()
+        }]).ToList();
+        var evt = SignedNewMessage(key);
+        evt.NewMessage.Attachments.Add(files);
+        evt.NewMessage.Forwards.Add(FederatedForwardMapper.FromWireMessage(wire, Origin));
+        EventSigner.Sign(evt, key);
+        var edit = SignedMessageEdited(key);
+        edit.MessageEdited.Attachments.Add(files);
+        EventSigner.Sign(edit, key);
+
+        (await DeliverOneAsync(service, FederationEvent.Parser.ParseFrom(evt.ToByteArray()))).Status.Should().Be(EventStatus.Ok);
+        (await DeliverOneAsync(service, FederationEvent.Parser.ParseFrom(edit.ToByteArray()))).Status.Should().Be(EventStatus.Ok);
+        messages.Verify(c => c.ImportFederatedMessageAsync(It.Is<ImportFederatedMessageRequest>(r =>
+            r.Attachments.Single().VoiceWaveform.Equals(direct)
+            && r.Forwards.Single().Attachments.Single().VoiceWaveform.Equals(nested)
+            && r.Forwards.Single().Attachments.Single().OriginServer == "third.test"),
+            null, null, It.IsAny<CancellationToken>()), Times.Once);
+        messages.Verify(c => c.ApplyFederatedEditAsync(It.Is<ApplyFederatedEditRequest>(r =>
+            r.Attachments.Single().VoiceWaveform.Equals(direct)), null, null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

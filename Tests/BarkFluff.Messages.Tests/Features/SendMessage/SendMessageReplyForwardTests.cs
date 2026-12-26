@@ -155,7 +155,8 @@ public class SendMessageReplyForwardTests
         });
         second.Content!.Attachments!.Add(new MessageAttachment
         {
-            Type = MessageAttachmentType.Document,
+            Type = MessageAttachmentType.Voice,
+            VoiceWaveform = new byte[63],
             FileId = remoteFileId,
             OriginServer = "remote.test"
         });
@@ -202,6 +203,7 @@ public class SendMessageReplyForwardTests
         remote.OriginalSentAt.Should().NotBeNull();
         var remoteFile = remote.Attachments.Should().ContainSingle().Subject;
         remoteFile.FileId.Should().Be(remoteFileId);
+        remoteFile.VoiceWaveform.ToByteArray().Should().Equal(new byte[63]);
         remoteFile.OriginServer.Should().Be("remote.test");
 
         var local = forwards[1].ForwardedMessage;

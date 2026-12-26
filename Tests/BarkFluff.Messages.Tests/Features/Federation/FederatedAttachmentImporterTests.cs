@@ -28,6 +28,33 @@ public class FederatedAttachmentImporterTests
         return attachment;
     }
 
+    [Theory]
+    [InlineData(0, 0, true, false)]
+    [InlineData(62, 0, true, false)]
+    [InlineData(64, 0, true, false)]
+    [InlineData(63, 16, true, false)]
+    [InlineData(63, 0, false, false)]
+    [InlineData(63, 0, true, true)]
+    [InlineData(63, 15, true, true)]
+    public void Import_OptionalWaveformCheckedForFilesAndForwards(int size, int last, bool voice, bool accepted)
+    {
+        var bytes = new byte[size];
+        if (size > 0) bytes[^1] = (byte)last;
+        var source = Valid(a =>
+        {
+            if (voice) a.AttachmentType = (int)Domain.MessageAttachmentType.Voice;
+            a.VoiceWaveform = Google.Protobuf.ByteString.CopyFrom(bytes);
+        });
+        var forward = new FederatedForwardFlat { Attachments = { source } };
+        var direct = FederatedAttachmentImporter.Import([source]).Single();
+        var nested = FederatedForwardImporter.Import([forward]).Single().ForwardedAttachments!.Single();
+        foreach (var wave in new[] { direct.VoiceWaveform, nested.VoiceWaveform })
+        {
+            if (accepted) wave.Should().Equal(bytes);
+            else wave.Should().BeNull();
+        }
+    }
+
     [Fact]
     public void Import_ValidSnapshot_MapsEveryField()
     {

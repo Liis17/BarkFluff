@@ -37,6 +37,39 @@ public class EditMessageCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_OnlyRetainedVoiceFileKeepsWaveform()
+    {
+        var chat = await _h.SeedChat(memberUserIds: [1, 2]);
+        var message = await _h.SeedMessage(chat.Id, 1, "original");
+        var original = Guid.NewGuid();
+        var added = Guid.NewGuid();
+        var wave = new byte[63];
+        message.Content!.Attachments =
+        [
+            new() { FileId = original.ToString(), Type = Domain.MessageAttachmentType.Voice, VoiceWaveform = wave }
+        ];
+        await _h.DbContext.SaveChangesAsync();
+        _filesClient.Setup(c => c.GetFilesDataAsync(It.IsAny<GetFilesDataRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetFilesDataResponse
+            {
+                FilesInfos =
+                {
+                    new UploadFileInfo { Id = original.ToString(), Type = UploadFileType.MessageAttachmentVoice },
+                    new UploadFileInfo { Id = added.ToString(), Type = UploadFileType.MessageAttachmentVoice }
+                }
+            }));
+
+        var result = await CreateHandler(1).Handle(new EditMessageCommand
+        {
+            MessageId = message.Id, Text = "edited", FileIds = [original, added]
+        }, default);
+
+        var files = result.Message.Content.Attachments;
+        files.Single(a => a.FileId == original.ToString()).VoiceWaveform.ToByteArray().Should().Equal(wave);
+        files.Single(a => a.FileId == added.ToString()).VoiceWaveform.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Handle_ValidTextEdit_EditsMessage()
     {
         var userId = 1L;

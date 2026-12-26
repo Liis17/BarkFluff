@@ -2,7 +2,9 @@ using System.Text.Json;
 
 using BarkFluff.GrpcServer.XAuth;
 using BarkFluff.Messages.Domain;
+using BarkFluff.Messages.Features.ListChatAttachments;
 using BarkFluff.Messages.Features.SendMessage;
+using BarkFluff.Messages.Mapping;
 using BarkFluff.Messages.Features.SessionActivity;
 using BarkFluff.Messages.Features.Shared;
 using BarkFluff.Messages.Infrastructure;
@@ -14,6 +16,7 @@ using BarkFluff.Proto.Users;
 using BarkFluff.Shared.Exceptions.Messages;
 using BarkFluff.Shared.Queue.Messages;
 
+using Google.Protobuf;
 using Grpc.Core;
 
 using Microsoft.Data.Sqlite;
@@ -99,6 +102,64 @@ public class SendMessageCommandHandlerTests
             ChatId = chat.Id, SenderId = 1, Message = new OutgoingMsg { Text = "bot" }
         }, default);
         _activity.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Handle_OnlyRequestedVoiceKeepsWaveformInResponseOutboxAndProfile()
+    {
+        var chat = await _h.SeedFederatedChat(1, Guid.NewGuid(), Guid.NewGuid(), "remote.test");
+        SetupUsersClient(1, username: "alice");
+        var voice = Guid.NewGuid().ToString();
+        var audio = Guid.NewGuid().ToString();
+        var invalid = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        var bytes = new byte[63];
+        bytes[0] = 255;
+        bytes[62] = 15;
+        var wave = ByteString.CopyFrom(bytes);
+        bytes[62] = 16;
+        var outgoing = new Proto.Messages.OutgoingMessage
+        {
+            FilesIds = { voice, audio, invalid },
+            VoiceWaveforms =
+            {
+                [voice.ToUpperInvariant()] = wave, [audio] = wave, [invalid] = ByteString.CopyFrom(bytes),
+                [other] = wave, ["bad-key"] = wave
+            }
+        };
+        var command = Proto.Messages.OutgoingMessage.Parser.ParseFrom(outgoing.ToByteArray()).ToCommandMessage();
+        command.VoiceWaveforms!.Keys.Should().BeEquivalentTo(new[] { Guid.Parse(voice), Guid.Parse(audio) });
+        _filesClient.Setup(c => c.GetFilesDataAsync(It.IsAny<GetFilesDataRequest>(), null, null, It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetFilesDataResponse
+            {
+                FilesInfos =
+                {
+                    new UploadFileInfo { Id = voice, Type = UploadFileType.MessageAttachmentVoice },
+                    new UploadFileInfo { Id = audio, Type = UploadFileType.MessageAttachmentAudio },
+                    new UploadFileInfo { Id = invalid, Type = UploadFileType.MessageAttachmentVoice }
+                }
+            }));
+
+        var result = await CreateHandler(1).Handle(new SendMessageCommand { ChatId = chat.Id, Message = command }, default);
+        var queued = GetQueuedEvent();
+        foreach (var message in new[] { result.Message, Proto.Shared.Message.Parser.ParseFrom(queued.Message) })
+        {
+            message.Content.Attachments.Should().HaveCount(3);
+            var file = message.Content.Attachments.Single(a => !a.VoiceWaveform.IsEmpty);
+            file.FileId.Should().Be(voice);
+            file.VoiceWaveform.ToByteArray().Should().Equal(wave.ToByteArray());
+        }
+        queued.FederatedAttachments!.Single(a => a.VoiceWaveform != null).VoiceWaveform.Should().Equal(wave.ToByteArray());
+
+        _h.DbContext.ChangeTracker.Clear();
+        var profile = new ListChatAttachmentsCommandHandler(_h.CreateUserContext(1), _h.ChatsStorage, _h.MessagesStorage,
+            _filesClient.Object, TestHelper.CreateLogger<ListChatAttachmentsCommandHandler>());
+        var page = await profile.Handle(new ListChatAttachmentsCommand
+        {
+            ChatId = chat.Id, AttachmentType = MessageAttachmentType.Voice, Size = 10
+        }, default);
+        page.Attachments.Single(a => a.Attachment.FileId == voice).Attachment.VoiceWaveform.ToByteArray()
+            .Should().Equal(wave.ToByteArray());
     }
 
     [Fact]

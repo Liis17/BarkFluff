@@ -180,6 +180,7 @@ public class EditMessageCommandHandler : IRequestHandler<EditMessageCommand, Edi
 
         message.Content ??= new Domain.MessageContent();
         var existingAttachments = message.Content.Attachments ?? new List<MessageAttachment>();
+        VoiceWaveform.PreserveOnEdit(existingAttachments, newAttachments);
 
         // Сохраняем forwarded-вложения (forward-снапшот не редактируется)
         var forwardedAttachments = existingAttachments

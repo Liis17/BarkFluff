@@ -106,7 +106,10 @@ internal sealed class SendMessageContentPreparer(
                 FileName = x.FileName,
                 PreviewUrl = x.PreviewUrl,
                 PreviewFileId = x.PreviewFileId,
-                Type = AttachmentMap[x.Type]
+                Type = AttachmentMap[x.Type],
+                VoiceWaveform = x.Type == UploadFileType.MessageAttachmentVoice && Guid.TryParse(x.Id, out var id)
+                    ? outgoingMessage.VoiceWaveforms?.GetValueOrDefault(id)
+                    : null
             }).ToList();
 
             logger.LogDebug(
@@ -177,6 +180,7 @@ internal sealed class SendMessageContentPreparer(
                         FileId = a.FileId ?? string.Empty,
                         PreviewUrl = a.PreviewUrl,
                         FileSize = a.FileSize,
+                        VoiceWaveform = a.VoiceWaveform,
                         // Форвард fed-вложения сохраняет origin: иначе проверка доступа (3.3)
                         // не сможет точно сопоставить файл с нодой-владельцем.
                         OriginServer = a.OriginServer

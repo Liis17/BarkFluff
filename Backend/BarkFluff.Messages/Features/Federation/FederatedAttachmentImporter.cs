@@ -29,6 +29,8 @@ public static class FederatedAttachmentImporter
             imported.Add(new Domain.MessageAttachment
             {
                 Type = (Domain.MessageAttachmentType)attachment.AttachmentType,
+                VoiceWaveform = Domain.VoiceWaveform.FromSnapshot(
+                    (Domain.MessageAttachmentType)attachment.AttachmentType, attachment.VoiceWaveform.Span),
                 FileId = attachment.FileId,
                 OriginServer = attachment.OriginServer,
                 FileName = string.IsNullOrEmpty(attachment.Filename) ? null : attachment.Filename,

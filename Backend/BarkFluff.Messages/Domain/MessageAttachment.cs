@@ -15,6 +15,8 @@ public class MessageAttachment
 
     public long FileSize { get; set; }
 
+    public byte[]? VoiceWaveform { get; set; }
+
     // ---- Снапшот метаданных federated-вложения (этап 3.1, docs/rearch/06-files.md) ----
     // Файлы не реплицируются: байты живут только на origin-ноде. Реплицируется снапшот
     // метаданных, чтобы сообщение рендерилось без единого сетевого похода на чужую ноду.

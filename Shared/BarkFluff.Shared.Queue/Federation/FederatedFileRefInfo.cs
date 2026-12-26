@@ -31,4 +31,6 @@ public class FederatedFileRefInfo
     public int? ImageWidth { get; set; }
 
     public int? ImageHeight { get; set; }
+
+    public byte[]? VoiceWaveform { get; set; }
 }

@@ -1,6 +1,8 @@
 using BarkFluff.Proto.Federation;
 using BarkFluff.Shared.Queue.Federation;
 
+using Google.Protobuf;
+
 namespace BarkFluff.Federation.Infrastructure;
 
 /// <summary>
@@ -25,6 +27,7 @@ public static class FederatedFileRefMapper
                 Filename = attachment.FileName ?? string.Empty,
                 SizeBytes = attachment.SizeBytes,
                 AttachmentType = attachment.AttachmentType,
+                VoiceWaveform = attachment.VoiceWaveform is { } waveform ? ByteString.CopyFrom(waveform) : ByteString.Empty,
                 PreviewFileId = attachment.PreviewFileId ?? string.Empty,
                 // 0 в proto = «не изображение», ровно как в снапшоте null.
                 ImageWidth = attachment.ImageWidth ?? 0,

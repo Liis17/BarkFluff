@@ -6,6 +6,8 @@ public class OutgoingMessage
 
     public List<Guid>? FileIds { get; set; }
 
+    public Dictionary<Guid, byte[]>? VoiceWaveforms { get; set; }
+
     /// <summary>
     /// Сообщение этого же чата, на которое отвечаем. Хранится ссылкой — снапшот не делается.
     /// </summary>

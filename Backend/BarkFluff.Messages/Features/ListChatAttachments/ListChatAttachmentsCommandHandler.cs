@@ -5,6 +5,7 @@ using BarkFluff.Proto.Messages;
 using BarkFluff.Proto.Shared;
 using BarkFluff.Shared.Exceptions.Messages;
 
+using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 
 using MediatR;
@@ -137,6 +138,7 @@ public class ListChatAttachmentsCommandHandler : IRequestHandler<ListChatAttachm
                         : attachment.FileName ?? string.Empty,
                     ImageWidth = attachment.ImageWidth ?? 0,
                     ImageHeight = attachment.ImageHeight ?? 0,
+                    VoiceWaveform = attachment.VoiceWaveform is { } waveform ? ByteString.CopyFrom(waveform) : ByteString.Empty,
                 }
             });
         }
