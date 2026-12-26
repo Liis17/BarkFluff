@@ -3,6 +3,8 @@ package com.barkfluff.client.audio
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
@@ -222,13 +224,28 @@ class AudioPlayback @Inject constructor(
 
     private suspend fun loadQueued(loader: AttachmentLoader, fileId: String): File? = withContext(Dispatchers.IO) {
         try {
-            loader.cached(fileId) ?: loader.download(fileId)
+            (loader.cached(fileId) ?: loader.download(fileId))?.takeIf(::hasAudioSample)
         } catch (_: CancellationException) {
             // Кеш прерывает загрузку и сам, например при удалении файла. Это отказ, а не отмена очереди.
             ensureActive()
             null
         }
     }
+
+    // Нечитаемый следующий файл может задержать плеер в BUFFERING ещё до перехода к нему.
+    private fun hasAudioSample(file: File): Boolean = runCatching {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val audio = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return@runCatching false
+            extractor.selectTrack(audio)
+            extractor.sampleTrackIndex == audio
+        } finally {
+            extractor.release()
+        }
+    }.getOrDefault(false)
 
     /**
      * Держит в плейлисте текущее голосовое и загруженные следующие. Они должны попасть туда до конца текущего:
@@ -250,7 +267,7 @@ class AudioPlayback @Inject constructor(
     private fun continueQueue(player: MediaController) {
         val ended = player.playbackState == Player.STATE_ENDED
         // Ошибку голосового, которое выбрал сам пользователь, показываем, а не пропускаем.
-        val failed = player.playerError != null && (queue.hasAdvanced || player.currentPosition > 0L)
+        val failed = player.playerError != null && queue.hasAdvanced
         if (!ended && !failed) return
         if (!queue.hasPending) {
             // Очередь закончилась: голосовое, пришедшее позже, само не включится.

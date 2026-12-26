@@ -115,6 +115,7 @@ class AudioPlaybackTest {
         var controller: MediaController? = null
         val scenario = ActivityScenario.launch(LoginActivity::class.java)
         try {
+            scenario.onActivity { it.setShowWhenLocked(true) }
             instrumentation.runOnMainSync {
                 preferences.edit().putFloat("speed", 1f).commit()
                 playback.play(AudioTrack("test-voice", senderName = "Sender"), file)
@@ -144,7 +145,15 @@ class AudioPlaybackTest {
             await { playback.state.value.speed == 2f }
             awaitMain { system.playbackParameters.speed == 2f }
             instrumentation.runOnMainSync { assertEquals(2f, system.playbackParameters.speed, 0f); system.play() }
-            await { playback.state.value.isPlaying }
+            await {
+                if (!playback.state.value.isPlaying) return@await false
+                var laidOut = false
+                scenario.onActivity { activity ->
+                    val button = activity.findViewById<View>(R.id.miniPlay)
+                    laidOut = button.isLaidOut && !button.isLayoutRequested
+                }
+                laidOut
+            }
             scenario.onActivity { activity ->
                 val button = activity.findViewById<View>(R.id.miniPlay)
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.miniSender).visibility)
