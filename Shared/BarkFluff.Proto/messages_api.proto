@@ -561,6 +561,8 @@ message OutgoingMessage {
   int64 reply_to_message_id = 4; // ID сообщения, на которое отвечаем (0 = не ответ). Только из этого же чата
 
   repeated int64 forwarded_message_ids = 5; // Пересылаемые сообщения (до 20), порядок сохраняется
+
+  barkfluff.shared.ReplyQuote reply_quote = 6; // Цитируемый фрагмент; только вместе с reply_to_message_id. Не найден в оригинале => обычный ответ
 }
 
 message GetPersonChatIdRequest {
@@ -619,6 +621,7 @@ message ChatDraftInfo {
   int64 reply_to_message_id = 2; // 0 = reply не выбран
   string revision = 3; // UUID, используется для условного удаления после отправки
   google.protobuf.Timestamp updated_at = 4;
+  barkfluff.shared.ReplyQuote reply_quote = 5; // пусто = ответ без цитаты
 }
 
 message GetChatDraftRequest {
@@ -633,6 +636,7 @@ message UpsertChatDraftRequest {
   string chat_id = 1;
   string text = 2;
   int64 reply_to_message_id = 3; // 0 = reply не выбран
+  barkfluff.shared.ReplyQuote reply_quote = 4; // только вместе с reply_to_message_id
 }
 
 message UpsertChatDraftResponse {
@@ -1195,6 +1199,9 @@ message ImportFederatedMessageRequest {
 
   // Пересланные сообщения снапшотом: оригинал может лежать в чате, которого у нас нет.
   repeated FederatedForwardFlat forwards = 12;
+
+  // Процитированный фрагмент оригинала. Недостоверная цитата отбрасывается, сообщение сохраняется.
+  barkfluff.shared.ReplyQuote reply_quote = 13;
 }
 
 message FederatedForwardFlat {
