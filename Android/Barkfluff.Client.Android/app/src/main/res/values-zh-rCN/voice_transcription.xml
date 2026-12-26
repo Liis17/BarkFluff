@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_transcribe">转为文字</string>
+    <string name="voice_hide">收起</string>
+    <string name="voice_prompt">从 Hugging Face 下载 Whisper Tiny（104 MB）？语音识别在本机运行，音频和文字都保留在本机。</string>
+    <string name="voice_download">下载模型</string>
+    <string name="voice_downloading">正在下载模型…</string>
+    <string name="voice_working">正在识别…</string>
+    <string name="voice_missing">请先下载语音消息。</string>
+    <string name="voice_failed">操作失败，请重试。</string>
+    <string name="voice_empty">未识别到语音。</string>
+    <string name="voice_delete">删除模型</string>
+    <string name="voice_confirm">从设备删除 Whisper Tiny？下次转为文字时需重新下载。</string>
+    <string name="voice_deleting">正在删除模型…</string>
+    <string name="voice_removed">模型已删除。</string>
+</resources>

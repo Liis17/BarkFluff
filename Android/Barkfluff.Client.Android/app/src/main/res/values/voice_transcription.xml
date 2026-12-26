@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_transcribe">Расшифровать</string>
+    <string name="voice_hide">Свернуть</string>
+    <string name="voice_prompt">Скачать Whisper Tiny с Hugging Face (104 МБ)? Распознавание выполняется на устройстве. Аудио и текст остаются здесь.</string>
+    <string name="voice_download">Скачать модель</string>
+    <string name="voice_downloading">Загрузка модели…</string>
+    <string name="voice_working">Распознавание…</string>
+    <string name="voice_missing">Сначала скачайте голосовое сообщение.</string>
+    <string name="voice_failed">Не удалось завершить операцию. Попробуйте ещё раз.</string>
+    <string name="voice_empty">Не удалось разобрать речь.</string>
+    <string name="voice_delete">Удалить модель</string>
+    <string name="voice_confirm">Удалить Whisper Tiny с устройства? Для расшифровки нужно будет скачать модель заново.</string>
+    <string name="voice_deleting">Удаление модели…</string>
+    <string name="voice_removed">Модель удалена.</string>
+</resources>

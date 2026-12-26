@@ -1444,7 +1444,12 @@ class MessageAdapter(
         for (audio in audios) {
             val rowIndex = if (audio.type == Shared.MessageAttachmentType.VOICE) voiceIndex++ else 0
             val audioView = inflateAudioRow(container, audio, isSentByMe, sourceMessageId, rowId ?: 0L, rowIndex)
-            wrapper.addView(audioView)
+            if (allowOfflineActions && audio.type == Shared.MessageAttachmentType.VOICE) {
+                audioRenderer.bindTranscription(audioView, viewOperations) {
+                    attachmentLoader.cached(audio.fileId)
+                }
+            }
+            wrapper.addView(audioView.root)
         }
 
         // Document rows
@@ -2003,7 +2008,7 @@ class MessageAdapter(
         sourceMessageId: Long?,
         rowId: Long,
         rowIndex: Int,
-    ): View {
+    ): ItemAttachmentAudioBinding {
         val binding = ItemAttachmentAudioBinding.inflate(
             LayoutInflater.from(container.context), container, false
         )
@@ -2284,7 +2289,7 @@ class MessageAdapter(
             }
         }
 
-        return binding.root
+        return binding
     }
 
     /** Все голосовые списка в порядке показа: внутри строки сначала её вложения, затем пересланные сообщения. */

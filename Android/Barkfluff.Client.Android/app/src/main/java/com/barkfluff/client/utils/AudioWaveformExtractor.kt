@@ -10,6 +10,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -24,6 +25,13 @@ object AudioWaveformExtractor {
     /** Only for final, normalized Ogg/Opus recordings. Never infer voice levels from compressed bytes. */
     fun extractVoice(file: File): ByteString = try {
         val peaks = VoicePcmPeaks(voiceFrameCount(file))
+        decodeVoice(file, peaks::append)
+        peaks.finish()
+    } catch (_: Exception) {
+        ByteString.EMPTY
+    }
+
+    internal fun decodeVoice(file: File, append: (ShortBuffer, Int) -> Unit) {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(file.absolutePath)
@@ -35,16 +43,13 @@ object AudioWaveformExtractor {
             try {
                 decoder.configure(extractor.getTrackFormat(track), null, null, 0)
                 decoder.start()
-                decodeVoice(extractor, decoder, peaks)
-                peaks.finish()
+                decodeVoice(extractor, decoder, append)
             } finally {
                 decoder.release()
             }
         } finally {
             extractor.release()
         }
-    } catch (_: Exception) {
-        ByteString.EMPTY
     }
 
     // RFC 7845 sections 4.3-4.4. The repaired granule includes end trimming, even when
@@ -73,7 +78,7 @@ object AudioWaveformExtractor {
         error("Missing final Ogg page")
     }
 
-    private fun decodeVoice(extractor: MediaExtractor, decoder: MediaCodec, peaks: VoicePcmPeaks) {
+    private fun decodeVoice(extractor: MediaExtractor, decoder: MediaCodec, append: (ShortBuffer, Int) -> Unit) {
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         var lastProgress = System.nanoTime()
@@ -108,7 +113,7 @@ object AudioWaveformExtractor {
                     val pcm = checkNotNull(decoder.getOutputBuffer(index))
                     pcm.position(info.offset)
                     pcm.limit(info.offset + info.size)
-                    peaks.append(pcm.order(ByteOrder.nativeOrder()).asShortBuffer(), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
+                    append(pcm.order(ByteOrder.nativeOrder()).asShortBuffer(), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
                     lastProgress = System.nanoTime()
                 }
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
