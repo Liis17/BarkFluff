@@ -20,7 +20,7 @@ Private-chat события (`NewEncryptedMessageEvent`, edit/delete, invite/res
 
 Для `NewMessageEvent`, `MessageEditedEvent`, `MessageDeletedEvent` и `MessageReadEvent` доступны федеративные поля: `IsFederated`, `RemoteParticipants`, `FederatedId`, `LastChangeAt`; набор дополнительных полей зависит от типа события. `NewMessageEvent` также несёт `ReplyToFederatedMessageId`. Поля с default-значениями совместимы со старыми сообщениями.
 
-`FederatedParticipant` — UUID удалённого участника и `ServerName`. `FederatedFileRefInfo` — снимок имени/размера/типа/preview и размеров изображения; байты файла через это событие не реплицируются. `FederatedChatRejectedEvent` возвращает постоянный отказ создания чата в origin-ноду. `SigningKeyRotatedEvent` сигнализирует всем инстансам перечитать текущий signing key.
+`FederatedParticipant` — UUID удалённого участника и `ServerName`. `FederatedFileRefInfo` содержит имя, размер, тип, превью и размеры изображения. Для голосового сообщения поле `VoiceWaveform` может содержать 63 байта звуковой волны в формате [[Shared/Proto]]. У старых событий поле отсутствует. Байты файла через это событие не реплицируются. `FederatedChatRejectedEvent` возвращает постоянный отказ создания чата в origin-ноду. `SigningKeyRotatedEvent` сигнализирует всем инстансам перечитать текущий signing key.
 
 `OnlineStatusChangedEvent` расположен в этом проекте, но намеренно сохраняет namespace `BarkFluff.Onliner.Messages`: namespace входит в MassTransit URN, его смена нарушит совместимость сообщений между версиями. В событии: UserId, Status, LastSeen, опциональный UserUuid для remote-пользователя.
 
