@@ -1,8 +1,7 @@
 package com.barkfluff.client.chat
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.widget.ImageView
@@ -16,7 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import barkfluff.shared.Shared
 import barkfluff.shared.Shared.MessageAttachmentType
-import coil.imageLoader
+import coil.ImageLoader
 import coil.memory.MemoryCache
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.R
@@ -24,12 +23,10 @@ import com.barkfluff.client.adapter.AttachmentAutoDownloadViews
 import com.barkfluff.client.adapter.CallbackAttachmentLoader
 import com.barkfluff.client.adapter.MessageAdapter
 import com.barkfluff.client.audio.AudioTrack
-import com.barkfluff.client.cache.CacheScope
 import com.barkfluff.client.data.AutoDownloadSettingsStore
 import com.barkfluff.client.data.GlobalParam
 import com.barkfluff.client.domain.media.AutoDownloadNetworkState
-import com.barkfluff.client.utils.FileCache
-import com.barkfluff.client.utils.MediaSessionGate
+import com.barkfluff.client.utils.ImageLoadHelper
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -76,6 +73,16 @@ class AttachmentRecheckInstrumentedTest {
         activity.hostContent.addView(recycler)
     }
 
+    private fun withRecycler(test: (ActivityScenario<MessageScrollHostActivity>) -> Unit) {
+        launch().use { scenario ->
+            try {
+                test(scenario)
+            } finally {
+                scenario.onActivity { recycler.adapter = null }
+            }
+        }
+    }
+
     private fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
         while (System.nanoTime() < deadline) {
@@ -97,7 +104,7 @@ class AttachmentRecheckInstrumentedTest {
             .setForwardedMessage(nested).build()
         val first = row(1, target, attachment("other"))
         val second = row(2, forward)
-        launch().use { scenario ->
+        withRecycler { scenario ->
             scenario.onActivity { adapter.submitList(listOf(first, second)) }
             await { reads.count { it == "target" } >= 4 && reads.count { it == "other" } >= 2 }
             lateinit var original: View
@@ -123,6 +130,14 @@ class AttachmentRecheckInstrumentedTest {
                 manual.complete(File("other"))
             }
             await { opened(other) }
+            // The ordinary-cache action hides Open locally, but the offline file is unchanged.
+            scenario.onActivity {
+                original.findViewById<View>(R.id.docOpenButton).visibility = View.GONE
+                original.findViewById<View>(R.id.docDownloadButton).visibility = View.VISIBLE
+            }
+            scenario.moveToState(Lifecycle.State.STARTED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            await { opened(original) && !original.findViewById<View>(R.id.docDownloadButton).isShown }
             scenario.onActivity { adapter.submitList(listOf(second, first)) }
             await { recycler.findViewHolderForAdapterPosition(1)?.itemView?.findViewWithTag<View>("other") != null }
             scenario.onActivity {
@@ -136,51 +151,65 @@ class AttachmentRecheckInstrumentedTest {
             await { reads.count { it == "replacement" } >= 2 }
             scenario.onActivity {
                 reads.clear()
+                files["replacement"] = File("replacement")
                 adapter.recheckAttachments(setOf("target", "replacement"))
             }
-            await { reads.contains("replacement") }
+            await { opened(doc(0, "replacement")) }
             assertEquals(listOf("replacement"), reads.toList())
         }
     }
 
     @Test fun resumePicksUpViewerBitmapWithoutRecreatingThumbnail() {
-        val scope = "attachment-recheck"
-        val id = "photo-${System.nanoTime()}"
-        val key = MemoryCache.Key(MediaSessionGate.attachmentCacheKey(scope, id))
-        val memory = requireNotNull(app.imageLoader.memoryCache)
-        val testContext = object : ContextWrapper(app) {
-            override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String, mode: Int) =
-                app.getSharedPreferences("attachment-recheck-$name", mode)
-            override fun getCacheDir() = File(app.cacheDir, "attachment-recheck")
-        }
+        val id = "photo"
+        val key = MemoryCache.Key(id)
+        val loader = ImageLoader.Builder(app).diskCache(null).build()
+        val offline = File.createTempFile("offline-photo", ".png", app.cacheDir)
         try {
-            FileCache.init(testContext) { scope }
-            checkNotNull(MediaSessionGate.activateAfterAuthentication(scope, MediaSessionGate.captureActivationAttempt()))
-            launch().use { scenario ->
-                scenario.onActivity { adapter.submitList(listOf(row(1, attachment(id, MessageAttachmentType.IMAGE)))) }
-                await { reads.contains(id) && recycler.findViewById<View>(R.id.mediaDownloadIcon)?.isShown == true }
+            val replacement = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+            offline.outputStream().use { check(replacement.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            withRecycler { scenario ->
+                lateinit var cell: View
                 lateinit var thumbnail: ImageView
-                scenario.onActivity { thumbnail = recycler.findViewById(R.id.thumbnailImage) }
+                var cacheLookups = 0
+                var decodeRequests = 0
+                scenario.onActivity { activity ->
+                    cell = activity.layoutInflater.inflate(R.layout.item_attachment_media_cell, activity.hostContent, false)
+                    activity.hostContent.addView(cell)
+                    thumbnail = cell.findViewById(R.id.thumbnailImage)
+                    adapter.bindMediaPreview(
+                        cell, attachment(id, MessageAttachmentType.IMAGE), seeded = null,
+                        loadLocal = { _, _ -> decodeRequests++ },
+                        loadCached = {
+                            cacheLookups++
+                            val bitmap = ImageLoadHelper.peekMemory(loader, id)
+                            if (bitmap != null) thumbnail.setImageBitmap(bitmap)
+                            bitmap != null
+                        },
+                    )
+                }
+                await { cacheLookups > 0 && cell.findViewById<View>(R.id.mediaDownloadIcon).isShown }
                 scenario.moveToState(Lifecycle.State.STARTED)
-                val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-                memory[key] = MemoryCache.Value(bitmap)
-                reads.clear()
+                val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+                requireNotNull(loader.memoryCache)[key] = MemoryCache.Value(bitmap)
                 scenario.moveToState(Lifecycle.State.RESUMED)
-                await { reads.contains(id) && (thumbnail.drawable as? BitmapDrawable)?.bitmap === bitmap }
+                await { (thumbnail.drawable as? BitmapDrawable)?.bitmap === bitmap }
                 scenario.onActivity {
-                    assertFalse(recycler.findViewById<View>(R.id.mediaDownloadIcon).isShown)
-                    assertSame(thumbnail, recycler.findViewById<ImageView>(R.id.thumbnailImage))
-                    files[id] = File("offline")
-                    reads.clear()
+                    assertFalse(cell.findViewById<View>(R.id.mediaDownloadIcon).isShown)
+                    files[id] = offline
+                    cell.stateDescription = "pending"
                     adapter.recheckAttachments(setOf(id))
                 }
-                await { reads.contains(id) }
-                scenario.onActivity { assertSame(bitmap, (thumbnail.drawable as BitmapDrawable).bitmap) }
+                // The renderer clears stateDescription on main before deciding whether to request a decode.
+                await { cell.stateDescription == null }
+                scenario.onActivity {
+                    assertEquals(0, decodeRequests)
+                    assertSame(thumbnail, cell.findViewById<ImageView>(R.id.thumbnailImage))
+                    assertSame(bitmap, (thumbnail.drawable as BitmapDrawable).bitmap)
+                }
             }
         } finally {
-            memory.remove(key)
-            FileCache.init(app) { CacheScope.from(GlobalParam(app))?.id }
+            loader.shutdown()
+            offline.delete()
         }
     }
 
@@ -191,19 +220,28 @@ class AttachmentRecheckInstrumentedTest {
         try {
             instrumentation.context.assets.open("voice_playback.ogg").use { input -> file.outputStream().use(input::copyTo) }
             files[id] = file
-            launch().use { scenario ->
+            withRecycler { scenario ->
                 scenario.onActivity { playback.play(AudioTrack(id, isVoice = false), file) }
                 await { playback.state.value.isPlaying && playback.state.value.durationMillis > 4000L }
                 scenario.onActivity { playback.pause(); playback.seekTo(4000L) }
                 await { !playback.state.value.isPlaying && playback.state.value.positionMillis >= 4000L }
+                scenario.moveToState(Lifecycle.State.STARTED)
                 scenario.onActivity { adapter.submitList(listOf(row(1, attachment(id, MessageAttachmentType.AUDIO)))) }
-                await { reads.size >= 2 }
+                await { recycler.findViewWithTag<View>(id) != null }
+                lateinit var audio: View
                 scenario.onActivity {
-                    reads.clear()
+                    audio = recycler.findViewWithTag(id)
+                    audio.stateDescription = "pending"
+                }
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                await { audio.stateDescription == null }
+                scenario.onActivity {
+                    audio.stateDescription = "pending"
                     adapter.recheckAttachments(setOf(id))
                 }
-                await { reads.contains(id) }
+                await { audio.stateDescription == null }
                 scenario.onActivity {
+                    assertSame(audio, recycler.findViewWithTag<View>(id))
                     val state = playback.state.value
                     fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
                     val position = time(state.positionMillis)
@@ -211,6 +249,9 @@ class AttachmentRecheckInstrumentedTest {
                     assertEquals(app.getString(R.string.audio_position, position, duration),
                         recycler.findViewById<TextView>(R.id.durationText).text.toString())
                     assertTrue(recycler.findViewById<SeekBar>(R.id.audioSeekBar).progress > 0)
+                    adapter.removeCachedAudio(id, false, audio)
+                    assertEquals(0, audio.findViewById<SeekBar>(R.id.audioSeekBar).progress)
+                    assertEquals("0:00", audio.findViewById<TextView>(R.id.durationText).text.toString())
                 }
             }
         } finally {

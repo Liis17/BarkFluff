@@ -126,13 +126,21 @@ class MessageAdapter(
         audioPlaybackController.remove(fileId)
         attachmentLoader.deleteCached(fileId)
         val binding = row?.let(ItemAttachmentAudioBinding::bind) ?: return
-        viewOperations.cancel(binding.voiceWaveform)
+        resetAudioRow(binding, isVoice)
+    }
+
+    private fun resetAudioRow(binding: ItemAttachmentAudioBinding, isVoice: Boolean) {
+        if (binding.playPauseButton.isEnabled) {
+            viewOperations.cancel(binding.voiceWaveform)
+            binding.voiceWaveform.resetAmplitudes()
+            binding.voiceWaveform.contentDescription = null
+        }
         binding.downloadButton.visibility = View.VISIBLE
         binding.downloadButton.isEnabled = true
         binding.downloadButton.alpha = 1f
         binding.downloadProgressBar.visibility = View.GONE
         binding.audioSeekBar.visibility = View.GONE
-        binding.voiceWaveform.resetAmplitudes()
+        binding.audioSeekBar.progress = 0
         binding.voiceWaveform.visibility = if (isVoice) View.VISIBLE else View.GONE
         binding.voiceWaveform.isEnabled = false
         binding.fileNameText.visibility = if (isVoice) View.GONE else View.VISIBLE
@@ -1714,79 +1722,15 @@ class MessageAdapter(
         sourceMessageId: Long?,
         cellCorners: FloatArray = ZERO_CORNERS
     ) {
-        val thumbnail = cellView.findViewById<ImageView>(R.id.thumbnailImage)
-        val videoOverlay = cellView.findViewById<View>(R.id.videoOverlay)
-        val playIcon = cellView.findViewById<ImageView>(R.id.playIcon)
-
         applyMediaCellCorners(cellView, cellCorners)
-        thumbnail.setRenderEffect(null)
-        thumbnail.setImageDrawable(null)
-
         val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
         val federatedVideo = attachment.isFederatedVideo()
-        videoOverlay.visibility = if (isVideo) View.VISIBLE else View.GONE
-        playIcon.visibility = View.GONE
-
-        val downloadIcon = cellView.findViewById<View>(R.id.mediaDownloadIcon)
-        val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
-        progress.setOnClickListener { autoDownloadViews?.cancelDownload(cellView) }
-        // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
-        val seeded = if (federatedVideo) null else ImageLoadHelper.peekMemory(thumbnail.context, attachment.fileId)
-        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.bg_media_placeholder)
-        var originalShown = seeded != null
-        var downloadState: AttachmentDownloadState? = null
-
-        fun updateControls() {
-            val action = mediaCellAction(downloadState ?: AttachmentDownloadState.Waiting, originalShown, isVideo)
-            downloadIcon.visibility = if (action == MediaCellAction.DOWNLOAD) View.VISIBLE else View.GONE
-            playIcon.visibility = if (action == MediaCellAction.PLAY) View.VISIBLE else View.GONE
-            progress.visibility = if (action == MediaCellAction.PROGRESS) View.VISIBLE else View.GONE
-            val context = thumbnail.context
-            cellView.contentDescription = context.getString(when (action) {
-                MediaCellAction.DOWNLOAD, MediaCellAction.PROGRESS -> R.string.cd_download_file
-                MediaCellAction.PLAY -> R.string.cd_play_video
-                MediaCellAction.OPEN -> R.string.cd_open_file
-            })
-            cellView.stateDescription = when (val state = downloadState) {
-                is AttachmentDownloadState.Downloading -> {
-                    progress.isIndeterminate = state.progress == 0
-                    progress.progress = state.progress
-                    context.getString(R.string.cd_auto_download_progress, state.progress)
-                }
-                AttachmentDownloadState.Failed -> if (originalShown) null else context.getString(R.string.auto_download_failed)
-                else -> null
-            }
-        }
-
-        fun render(state: AttachmentDownloadState) {
-            val previous = downloadState
-            downloadState = state
-            updateControls()
-            if (originalShown) return
-            if (state is AttachmentDownloadState.Cached) {
-                viewOperations.cancel(thumbnail)
-                ImageLoadHelper.loadLocal(thumbnail, attachment, state.file, onSuccess = {
-                    originalShown = true
-                    updateControls()
-                })
-            } else if (state !is AttachmentDownloadState.Downloading || previous == null) {
-                // The viewer can populate Coil without writing the original to FileCache.
-                viewOperations.launch(thumbnail) {
-                    if (ImageLoadHelper.loadCached(thumbnail, attachment, checkOriginalFile = autoDownloadViews == null)) {
-                        originalShown = true
-                        updateControls()
-                    }
-                }
-            }
-        }
-
-        if (autoDownloadViews != null) {
-            updateControls()
-            autoDownloadViews.bind(cellView, attachment, replayOnLookup = true, onState = ::render)
-        } else {
-            val file = if (federatedVideo) null else attachmentLoader.cached(attachment.fileId)
-            render(file?.let(AttachmentDownloadState::Cached) ?: AttachmentDownloadState.Waiting)
-        }
+        bindMediaPreview(
+            cellView, attachment,
+            seeded = if (federatedVideo) null else ImageLoadHelper.peekMemory(cellView.context, attachment.fileId),
+            loadLocal = { file, onSuccess -> ImageLoadHelper.loadLocal(this, attachment, file, onSuccess = onSuccess) },
+            loadCached = { ImageLoadHelper.loadCached(this, attachment, checkOriginalFile = autoDownloadViews == null) },
+        )
 
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
         if (isVideo) {
@@ -1820,6 +1764,85 @@ class MessageAdapter(
                 )
             }
 
+        }
+    }
+
+    internal fun bindMediaPreview(
+        cellView: View,
+        attachment: Shared.MessageAttachment,
+        seeded: android.graphics.Bitmap?,
+        loadLocal: ImageView.(File, () -> Unit) -> Unit,
+        loadCached: suspend ImageView.() -> Boolean,
+    ) {
+        val thumbnail = cellView.findViewById<ImageView>(R.id.thumbnailImage)
+        val videoOverlay = cellView.findViewById<View>(R.id.videoOverlay)
+        val playIcon = cellView.findViewById<ImageView>(R.id.playIcon)
+
+        thumbnail.setRenderEffect(null)
+        thumbnail.setImageDrawable(null)
+
+        val isVideo = attachment.type == Shared.MessageAttachmentType.VIDEO
+        videoOverlay.visibility = if (isVideo) View.VISIBLE else View.GONE
+        playIcon.visibility = View.GONE
+
+        val downloadIcon = cellView.findViewById<View>(R.id.mediaDownloadIcon)
+        val progress = cellView.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.mediaDownloadProgress)
+        progress.setOnClickListener { autoDownloadViews?.cancelDownload(cellView) }
+        // Только что отправленное вложение уже лежит в памяти — показываем его без кадра-заглушки.
+        if (seeded != null) thumbnail.setImageBitmap(seeded) else thumbnail.setImageResource(R.drawable.bg_media_placeholder)
+        var originalShown = seeded != null
+        var downloadState: AttachmentDownloadState? = null
+
+        fun updateControls() {
+            val action = mediaCellAction(downloadState ?: AttachmentDownloadState.Waiting, originalShown, isVideo)
+            downloadIcon.visibility = if (action == MediaCellAction.DOWNLOAD) View.VISIBLE else View.GONE
+            playIcon.visibility = if (action == MediaCellAction.PLAY) View.VISIBLE else View.GONE
+            progress.visibility = if (action == MediaCellAction.PROGRESS) View.VISIBLE else View.GONE
+            val context = thumbnail.context
+            cellView.contentDescription = context.getString(when (action) {
+                MediaCellAction.DOWNLOAD, MediaCellAction.PROGRESS -> R.string.cd_download_file
+                MediaCellAction.PLAY -> R.string.cd_play_video
+                MediaCellAction.OPEN -> R.string.cd_open_file
+            })
+            cellView.stateDescription = when (val state = downloadState) {
+                is AttachmentDownloadState.Downloading -> {
+                    progress.isIndeterminate = state.progress == 0
+                    progress.progress = state.progress
+                    context.getString(R.string.cd_auto_download_progress, state.progress)
+                }
+                AttachmentDownloadState.Failed -> if (originalShown) null else context.getString(R.string.auto_download_failed)
+                else -> null
+            }
+        }
+
+        fun render(state: AttachmentDownloadState) {
+            val previous = downloadState
+            downloadState = state
+            updateControls()
+            if (originalShown) return
+            if (state is AttachmentDownloadState.Cached) {
+                viewOperations.cancel(thumbnail)
+                thumbnail.loadLocal(state.file) {
+                    originalShown = true
+                    updateControls()
+                }
+            } else if (state !is AttachmentDownloadState.Downloading || previous == null) {
+                // The viewer can populate Coil without writing the original to FileCache.
+                viewOperations.launch(thumbnail) {
+                    if (thumbnail.loadCached()) {
+                        originalShown = true
+                        updateControls()
+                    }
+                }
+            }
+        }
+
+        if (autoDownloadViews != null) {
+            updateControls()
+            autoDownloadViews.bind(cellView, attachment, replayOnLookup = true, onState = ::render)
+        } else {
+            val file = if (attachment.isFederatedVideo()) null else attachmentLoader.cached(attachment.fileId)
+            render(file?.let(AttachmentDownloadState::Cached) ?: AttachmentDownloadState.Waiting)
         }
     }
 
@@ -2015,38 +2038,13 @@ class MessageAdapter(
                 binding.audioSeekBar.isEnabled = true
             }
 
-            if (durationMs > 0) {
-                cachedDurationMillis = durationMs.toLong()
-                binding.durationText.text = formatAudioTime(cachedDurationMillis)
-            }
+            cachedDurationMillis = durationMs.toLong()
+            binding.durationText.text = formatAudioTime(cachedDurationMillis)
         }
 
         fun updateUiForNotCached() {
-            if (binding.playPauseButton.isEnabled) {
-                viewOperations.cancel(binding.voiceWaveform)
-                audioPlaybackController.clearWaveform(fileId)
-                binding.voiceWaveform.resetAmplitudes()
-                binding.audioSeekBar.progress = 0
-                cachedDurationMillis = 0L
-                binding.durationText.text = formatAudioTime(0L)
-            }
-            binding.downloadButton.visibility = View.VISIBLE
-            binding.downloadButton.isEnabled = true
-            binding.downloadButton.alpha = 1f
-            binding.downloadProgressBar.visibility = View.GONE
-            binding.playPauseButton.isEnabled = false
-            binding.playPauseButton.alpha = 0.4f
-
-            if (isVoice) {
-                binding.fileNameText.visibility = View.GONE
-                binding.voiceWaveform.visibility = View.VISIBLE
-                binding.voiceWaveform.isEnabled = false
-                binding.audioSeekBar.visibility = View.GONE
-            } else {
-                binding.fileNameText.visibility = View.VISIBLE
-                binding.voiceWaveform.visibility = View.GONE
-                binding.audioSeekBar.visibility = View.GONE
-            }
+            if (binding.playPauseButton.isEnabled) audioPlaybackController.clearWaveform(fileId)
+            resetAudioRow(binding, isVoice)
         }
 
         fun updateUiForDownloading() {
