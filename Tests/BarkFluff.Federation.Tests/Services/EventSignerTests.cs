@@ -4,6 +4,8 @@ using BarkFluff.Proto.Federation;
 
 using FluentAssertions;
 
+using Google.Protobuf;
+
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 
@@ -56,6 +58,40 @@ public class EventSignerTests
         evt.OriginSignature.Should().NotBeEmpty();
 
         EventSigner.Verify(evt, key.PublicKey).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Verify_SucceedsOnNodeThatDoesNotKnowPayloadField()
+    {
+        // Старая нода видит reply_quote как неизвестное поле. Здесь ту же роль играет поле 100 (string),
+        // которого нет ни в одной версии контракта: подписываем событие с ним и проверяем после разбора.
+        var (key, _) = GenerateKey("ed25519:1");
+        var sample = BuildSampleEvent();
+        var payload = sample.NewMessage.ToByteArray().Concat(new byte[] { 0xA2, 0x06, 0x03, (byte)'n', (byte)'e', (byte)'w' }).ToArray();
+        sample.NewMessage = NewMessagePayload.Parser.ParseFrom(payload);
+        EventSigner.Sign(sample, key);
+
+        var received = FederationEvent.Parser.ParseFrom(sample.ToByteArray());
+
+        received.NewMessage.ToByteArray().Should().Equal(payload);
+        EventSigner.Verify(received, key.PublicKey).Should().BeTrue();
+        // Поле действительно подписано: без него проверка не проходит.
+        received.NewMessage = NewMessagePayload.Parser.WithDiscardUnknownFields(true).ParseFrom(payload);
+        EventSigner.Verify(received, key.PublicKey).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ReplyQuote_IsCoveredBySignature()
+    {
+        var (key, _) = GenerateKey("ed25519:1");
+        var evt = BuildSampleEvent();
+        evt.NewMessage.ReplyQuote = new BarkFluff.Proto.Shared.ReplyQuote { Text = "quoted", Offset = 3 };
+        EventSigner.Sign(evt, key);
+        var received = FederationEvent.Parser.ParseFrom(evt.ToByteArray());
+        EventSigner.Verify(received, key.PublicKey).Should().BeTrue();
+
+        received.NewMessage.ReplyQuote.Text = "forged";
+        EventSigner.Verify(received, key.PublicKey).Should().BeFalse();
     }
 
     [Fact]

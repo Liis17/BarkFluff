@@ -202,6 +202,77 @@ public class ImportFederatedMessageCommandHandlerTests
         stored.Content!.Text.Should().Be("answer");
     }
 
+    [Theory]
+    [InlineData("rig", 5, false, "rig", 1)] // Совпало с локальной копией — позиция берётся из неё.
+    [InlineData("forged", 0, false, null, null)]
+    [InlineData("before edit", 4, true, "before edit", 4)] // Правка оригинала пришла раньше ответа.
+    [InlineData("before edit", -7, true, "before edit", 0)]
+    [InlineData("", 0, true, null, null)]
+    [InlineData("a\0b", 0, true, null, null)]
+    public async Task Handle_ReplyQuote_IsVerifiedAgainstLocalOriginal(
+        string quote, int offset, bool originalEdited, string? expectedText, int? expectedOffset)
+    {
+        var stored = await ImportReplyWithQuote(quote, offset, original => original.IsEdited = originalEdited);
+
+        stored.ReplyToMessageId.Should().NotBeNull();
+        stored.Content!.Text.Should().Be("answer");
+        stored.ReplyQuoteText.Should().Be(expectedText);
+        stored.ReplyQuoteOffset.Should().Be(expectedOffset);
+    }
+
+    [Fact]
+    public async Task Handle_TooLongReplyQuote_IsDroppedWithoutBlockingDelivery()
+    {
+        var stored = await ImportReplyWithQuote(new string('a', 1025), 0, original => original.IsEdited = true);
+
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.ReplyToMessageId.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ReplyQuoteToDeletedOriginal_IsDropped()
+    {
+        var stored = await ImportReplyWithQuote("original", 0, original =>
+        {
+            original.IsEdited = true;
+            original.IsDeleted = true;
+        });
+
+        stored.ReplyQuoteText.Should().BeNull();
+        stored.ReplyToMessageId.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ReplyQuoteToMissingOriginal_IsDropped()
+    {
+        var remoteUuid = Guid.NewGuid();
+        var chat = await _h.SeedFederatedChat(1, Guid.NewGuid(), remoteUuid, "remote.test");
+        var request = BuildRequest(chat.Id, Guid.NewGuid(), remoteUuid, "answer");
+        request.ReplyToFederatedMessageId = Guid.NewGuid().ToString();
+        request.ReplyQuote = new Proto.Shared.ReplyQuote { Text = "original" };
+
+        var result = await CreateHandler().Handle(new ImportFederatedMessageCommand(request), CancellationToken.None);
+
+        var stored = await _h.DbContext.Messages.FirstAsync(m => m.Id == result.MessageId);
+        stored.ReplyToMessageId.Should().BeNull();
+        stored.ReplyQuoteText.Should().BeNull();
+    }
+
+    private async Task<Message> ImportReplyWithQuote(string quote, int offset, Action<Message> arrangeOriginal)
+    {
+        var remoteUuid = Guid.NewGuid();
+        var chat = await _h.SeedFederatedChat(1, Guid.NewGuid(), remoteUuid, "remote.test");
+        var original = await _h.SeedFederatedMessage(chat.Id, Guid.NewGuid(), remoteUuid, text: "original");
+        arrangeOriginal(original);
+        await _h.DbContext.SaveChangesAsync();
+        var request = BuildRequest(chat.Id, Guid.NewGuid(), remoteUuid, "answer");
+        request.ReplyToFederatedMessageId = original.FederatedId.ToString();
+        request.ReplyQuote = new Proto.Shared.ReplyQuote { Text = quote, Offset = offset };
+
+        var result = await CreateHandler().Handle(new ImportFederatedMessageCommand(request), CancellationToken.None);
+        return await _h.DbContext.Messages.AsNoTracking().FirstAsync(m => m.Id == result.MessageId);
+    }
+
     [Fact]
     public async Task Handle_ForwardSnapshot_IsStoredAsForwardedAttachment()
     {

@@ -186,6 +186,7 @@ public sealed class DeliverEventsHandler(
                             // Снапшот вложений (этап 3.1) — Messages сохранит его в MessageAttachments.
                             Attachments = { ToFlat(p.Attachments) },
                             ReplyToFederatedMessageId = p.ReplyToFederatedMessageId,
+                            ReplyQuote = p.ReplyQuote,
                             Forwards = { ToFlat(p.Forwards) },
                         }, cancellationToken: ct);
                         return (EventStatus.Ok, null);

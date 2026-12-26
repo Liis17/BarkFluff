@@ -7,6 +7,8 @@ using BarkFluff.Proto.Federation;
 using BarkFluff.Shared.Queue.Federation;
 using BarkFluff.Shared.Queue.Messages;
 
+using Google.Protobuf;
+
 using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +59,24 @@ public class NewMessageFederationConsumerTests
         await consumer.Consume(ConsumeContextOf(FederatedMessage("peer.test")));
 
         (await context.Outbox.CountAsync()).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Consume_ReplyQuote_IsSentOnlyWithFederatedReply(bool originalIsFederated)
+    {
+        var (context, consumer) = Create();
+        await TestHelpers.EnsureActiveKeyAsync(context);
+        var quote = new BarkFluff.Proto.Shared.ReplyQuote { Text = "quoted", Offset = 3 };
+        var message = FederatedMessage("peer.test");
+        message.ReplyToFederatedMessageId = originalIsFederated ? Guid.NewGuid() : null;
+        message.Message = new BarkFluff.Proto.Shared.Message { ReplyToMessageId = 7, ReplyQuote = quote }.ToByteArray();
+
+        await consumer.Consume(ConsumeContextOf(message));
+
+        var row = await context.Outbox.SingleAsync();
+        FederationEvent.Parser.ParseFrom(row.PayloadBytes).NewMessage.ReplyQuote.Should().Be(originalIsFederated ? quote : null);
     }
 
     [Fact]
