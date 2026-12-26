@@ -71,6 +71,42 @@ public class PushNotificationConsumerTests
     }
 
     [Fact]
+    public async Task FederatedMessage_UsesRemoteSenderFallbackForAllEligibleRecipients()
+    {
+        var sent = new List<FirebaseAdmin.Messaging.Message>();
+        var consumer = new PushNotificationConsumer(_usersClient.Object, _messagesClient.Object,
+            new NotificationSnapshots(_server.Object, Mock.Of<IConfiguration>()), TestHelper.CaptureAndroid(sent), _logger);
+        var push = new PushNotificationEvent
+        {
+            ChatId = Guid.NewGuid(), SenderId = 0, MessageId = 99, RecipientUserIds = [2, 3, 4]
+        };
+        SetupGetChatInfo(new GetChatInfoResponse());
+        SetupGetDevicesWithTokens(
+            new DeviceFirebaseToken { UserId = 2, FirebaseToken = "first", RegistrationId = "a" },
+            new DeviceFirebaseToken { UserId = 3, FirebaseToken = "second", RegistrationId = "b" },
+            new DeviceFirebaseToken { UserId = 4, FirebaseToken = "read", RegistrationId = "c" });
+        _server.Setup(c => c.GetNotificationSnapshotAsync(It.IsAny<GetNotificationSnapshotRequest>(),
+                null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns(TestHelper.CreateAsyncCall(new GetNotificationSnapshotResponse
+            {
+                Message = new BarkFluff.Proto.Shared.Message
+                {
+                    Id = 99, SenderId = 0, Content = new BarkFluff.Proto.Shared.MessageContent { Text = "imported" }
+                },
+                EligibleUserIds = { 2, 3 }
+            }));
+
+        await consumer.Consume(CreateContext(push).Object);
+
+        _usersClient.Verify(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null,
+            It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+        sent.Select(m => (m.Token, m.Data["recipient_user_id"], m.Data["registration_id"]))
+            .Should().Equal(("first", "2", "a"), ("second", "3", "b"));
+        sent.Should().OnlyContain(m => m.Data["sender_id"] == "0" && m.Data["sender_name"] == "Unknown" &&
+            m.Data["avatar_url"] == "" && m.Data["message_text"] == "imported");
+    }
+
+    [Fact]
     public async Task Consume_NoRecipients_DoesNotCallGrpcOrFirebase()
     {
         var consumer = CreateConsumer();

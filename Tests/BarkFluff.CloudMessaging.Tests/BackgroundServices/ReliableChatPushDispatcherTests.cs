@@ -14,8 +14,10 @@ namespace BarkFluff.CloudMessaging.Tests.BackgroundServices;
 
 public class ReliableChatPushDispatcherTests
 {
-    [Fact]
-    public async Task DispatchJob_Batches501DevicesPersistsMixedResultsAndSendsAfterTokenRotation()
+    [Theory]
+    [InlineData(7)]
+    [InlineData(0)]
+    public async Task DispatchJob_Batches501DevicesPersistsMixedResultsAndSendsAfterTokenRotation(long senderId)
     {
         var messages = new Mock<MessagesServerApi.MessagesServerApiClient>();
         var userClient = new Mock<UsersServerApi.UsersServerApiClient>();
@@ -53,7 +55,7 @@ public class ReliableChatPushDispatcherTests
             Message = new Message
             {
                 Id = 99,
-                SenderId = 7,
+                SenderId = senderId,
                 Content = new MessageContent { Text = "hello" },
             },
         };
@@ -81,7 +83,7 @@ public class ReliableChatPushDispatcherTests
                 null, It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .Returns(() => TestHelper.CreateAsyncCall(new GetNotificationSnapshotResponse
             {
-                Message = new Message { Id = job.MessageId, HistoryRevision = ++snapshotRevision, Content = new MessageContent { Text = "edited" } },
+                Message = new Message { Id = job.MessageId, SenderId = senderId, HistoryRevision = ++snapshotRevision, Content = new MessageContent { Text = "edited" } },
                 EligibleUserIds = { userId }
             }));
         var deviceLookupCount = 0;
@@ -192,6 +194,14 @@ public class ReliableChatPushDispatcherTests
         await completionSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await dispatcher.StopAsync(CancellationToken.None);
 
+        if (senderId == 0)
+        {
+            userClient.Verify(c => c.GetByIdAsync(It.IsAny<GetByIdRequest>(), null,
+                It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+            firebase.Verify(c => c.SendReliableChatPushBatchAsync(It.IsAny<IReadOnlyList<ReliableChatPushTarget>>(),
+                It.Is<ReliableChatPushPayload>(p => p.SenderId == 0 && p.SenderName == "Unknown" && p.SenderAvatarUrl == ""),
+                It.IsAny<CancellationToken>()), Times.Exactly(2));
+        }
         batches.Select(batch => batch.Count).Should().Equal(500, 1);
         revisions.Should().Equal(5000000001L, 5000000002L);
         batches.First().First().RegistrationId.Should().Be("rotated-registration");

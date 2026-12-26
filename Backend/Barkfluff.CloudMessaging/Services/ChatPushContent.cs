@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 using BarkFluff.Proto.Shared;
 using BarkFluff.Shared.Queue.Messages;
@@ -11,11 +10,6 @@ public sealed record ChatPushContent(
     long HistoryRevision = 0, DateTime? EditedAt = null, DateTime? SentAt = null,
     string? FileId = null, string? PreviewFileId = null, string? OriginServer = null, long AttachmentSize = 0)
 {
-    // FCM counts UTF-8 keys and values. Reserve the largest address Users can issue
-    // (Int64 recipient and up to 128 UTF-16 code units), so this is computed once per batch.
-    private static readonly int ContentBudget = 4096 - ("recipient_user_id".Length + 20 + "registration_id".Length + 128 * 3);
-    private static readonly string[] OptionalFields = ["image_url", "chat_avatar_url", "avatar_url", "chat_title", "sender_name"];
-
     public static ChatPushContent From(PushNotificationEvent push) =>
         new(push.MessageText ?? "", push.ContentType, push.ImagePreviewUrl ?? "", push.AttachmentCount,
             push.HistoryRevision, push.EditedAt, push.SentAt, push.FileId, push.PreviewFileId,
@@ -49,15 +43,6 @@ public sealed record ChatPushContent(
             data["origin_server"] = OriginServer;
         if (AttachmentCount > 0)
             data["attachment_size"] = AttachmentSize.ToString(CultureInfo.InvariantCulture);
-
-        var bytes = data.Sum(pair => Encoding.UTF8.GetByteCount(pair.Key) + Encoding.UTF8.GetByteCount(pair.Value));
-        foreach (var key in OptionalFields)
-        {
-            if (bytes <= ContentBudget)
-                break;
-            if (data.Remove(key, out var value))
-                bytes -= Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(value);
-        }
     }
 
     internal static string UnixMillis(DateTime utc) =>

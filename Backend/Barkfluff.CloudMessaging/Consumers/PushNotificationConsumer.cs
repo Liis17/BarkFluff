@@ -51,19 +51,20 @@ public class PushNotificationConsumer : IConsumer<PushNotificationEvent>
 
         try
         {
-            // Параллельно получаем данные отправителя и чата
-            var senderCall = _usersClient.GetByIdAsync(
-                new GetByIdRequest { UserId = message.SenderId },
-                deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken);
+            // У импортированного сообщения нет локального пользователя-отправителя.
+            var senderTask = message.SenderId > 0
+                ? _usersClient.GetByIdAsync(new GetByIdRequest { UserId = message.SenderId },
+                    deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken).ResponseAsync
+                : Task.FromResult(new GetByIdResponse());
 
             var chatInfoCall = _messagesClient.GetChatInfoAsync(
                 new GetChatInfoRequest { ChatId = message.ChatId.ToString() },
                 deadline: DateTime.UtcNow.AddSeconds(10), cancellationToken: context.CancellationToken);
 
-            await System.Threading.Tasks.Task.WhenAll(senderCall.ResponseAsync, chatInfoCall.ResponseAsync);
+            await Task.WhenAll(senderTask, chatInfoCall.ResponseAsync);
 
-            var senderResponse = senderCall.ResponseAsync.Result;
-            var chatInfoResponse = chatInfoCall.ResponseAsync.Result;
+            var senderResponse = await senderTask;
+            var chatInfoResponse = await chatInfoCall.ResponseAsync;
 
             var senderName = senderResponse.User != null
                 ? $"{senderResponse.User.FirstName} {senderResponse.User.LastName}".Trim()
