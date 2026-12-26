@@ -36,7 +36,7 @@ class MessageAudioRenderer(private val playback: AudioPlaybackController) {
         val context = row.root.context
         val ui = VoiceTranscriptionBinding.inflate(LayoutInflater.from(context), row.root, true)
         val model by lazy { WhisperModel(context.noBackupFilesDir) }
-        ui.transcript.textClassifier = TextClassifier.NO_OP
+        ui.transcript.setTextClassifier(TextClassifier.NO_OP)
         ui.transcript.setTextColor(row.fileNameText.textColors)
         ui.transcribe.setTextColor(row.fileNameText.textColors)
         ui.modelAction.setTextColor(row.fileNameText.textColors)
