@@ -115,6 +115,7 @@ class AudioPlaybackTest {
         var controller: MediaController? = null
         val scenario = ActivityScenario.launch(LoginActivity::class.java)
         try {
+            scenario.onActivity { it.setShowWhenLocked(true) }
             instrumentation.runOnMainSync {
                 preferences.edit().putFloat("speed", 1f).commit()
                 playback.play(AudioTrack("test-voice", senderName = "Sender"), file)
@@ -144,7 +145,15 @@ class AudioPlaybackTest {
             await { playback.state.value.speed == 2f }
             awaitMain { system.playbackParameters.speed == 2f }
             instrumentation.runOnMainSync { assertEquals(2f, system.playbackParameters.speed, 0f); system.play() }
-            await { playback.state.value.isPlaying }
+            await {
+                if (!playback.state.value.isPlaying) return@await false
+                var laidOut = false
+                scenario.onActivity { activity ->
+                    val button = activity.findViewById<View>(R.id.miniPlay)
+                    laidOut = button.isLaidOut && !button.isLayoutRequested
+                }
+                laidOut
+            }
             scenario.onActivity { activity ->
                 val button = activity.findViewById<View>(R.id.miniPlay)
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.miniSender).visibility)
@@ -178,6 +187,139 @@ class AudioPlaybackTest {
             instrumentation.runOnMainSync { playback.setRecordingActive(false); playback.stop(); controller?.release(); preferences.edit().putFloat("speed", previousSpeed).commit() }
             scenario.close()
             file.delete()
+        }
+    }
+
+    @Test
+    fun queuePlaysNextVoicesWithTheScreenLocked() = withQueue { playback, app, voices, file, instrumentation ->
+        val power = app.getSystemService(android.os.PowerManager::class.java)
+        fun shell(command: String) {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        }
+        try {
+            instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+            await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+            shell("input keyevent KEYCODE_SLEEP")
+            await { !power.isInteractive }
+            instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+            await { playback.state.value.track?.rowId == 2L && playback.state.value.isPlaying }
+            instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+            await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+        } finally {
+            shell("input keyevent KEYCODE_WAKEUP")
+            shell("wm dismiss-keyguard")
+        }
+    }
+
+    @Test
+    fun pausedQueueDoesNotAdvanceUntilScrubToTheEndResumesIt() = withQueue { playback, _, voices, file, instrumentation ->
+        instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+        await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+        instrumentation.runOnMainSync { playback.pause(); playback.seekTo(playback.state.value.durationMillis) }
+        Thread.sleep(700L)
+        assertEquals(1L, playback.state.value.track?.rowId)
+        assertFalse(playback.state.value.isPlaying)
+
+        instrumentation.runOnMainSync { playback.resume() }
+        await { playback.state.value.track?.rowId == 2L && playback.state.value.isPlaying }
+        instrumentation.runOnMainSync {
+            playback.beginScrub()
+            playback.seekTo(playback.state.value.durationMillis)
+            playback.endScrub()
+        }
+        await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+    }
+
+    @Test
+    fun resumeSingleKeepsPositionAndDropsChatQueue() = withQueue { playback, app, voices, file, instrumentation ->
+        lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
+        instrumentation.runOnMainSync {
+            playback.play(voices[0], file, voices)
+            future = MediaController.Builder(app, SessionToken(app, ComponentName(app, VoicePlaybackService::class.java))).buildAsync()
+        }
+        val system = future.get(10L, TimeUnit.SECONDS)
+        try {
+            awaitMain { system.isPlaying && system.mediaItemCount == voices.size && playback.state.value.durationMillis > 0L }
+            instrumentation.runOnMainSync { playback.pause(); playback.seekTo(4_000L) }
+            awaitMain { !system.isPlaying && system.currentPosition >= 4_000L }
+
+            instrumentation.runOnMainSync { playback.resumeSingle() }
+            awaitMain { system.isPlaying && system.mediaItemCount == 1 }
+            instrumentation.runOnMainSync {
+                assertEquals(voices[0].fileId, system.currentMediaItem?.mediaId)
+                assertTrue(system.currentPosition >= 4_000L)
+                playback.updateQueue(voices[0].chatId) { error("Single playback must ignore chat updates") }
+            }
+        } finally {
+            instrumentation.runOnMainSync { system.release() }
+        }
+    }
+
+    @Test
+    fun deletedVoiceLeavesTheQueueAndDeletedCurrentStopsPlayback() = withQueue { playback, _, voices, file, instrumentation ->
+        fun remove(id: Long) = instrumentation.runOnMainSync { playback.onMessagesRemoved("queue-chat", setOf(id)) }
+        instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+        await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+        remove(2L)
+        instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+        await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+        remove(3L)
+        await { playback.state.value.track == null }
+    }
+
+    @Test
+    fun lateFileContinuesAfterTheEndAndUnavailableOneIsSkipped() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        withQueue(beforeLoad = { gate.await() }, unavailable = setOf("queue-2")) { playback, _, voices, file, instrumentation ->
+            instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+            await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+            instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+            // Сразу после перемотки isPlaying тоже false, поэтому ждём именно конец трека.
+            await { playback.state.value.let { !it.isPlaying && it.positionMillis >= it.durationMillis } }
+            assertEquals(1L, playback.state.value.track?.rowId)
+            gate.complete(Unit)
+            await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+        }
+    }
+
+    @Test
+    fun brokenQueuedFileIsSkipped() = withQueue(broken = setOf("queue-2")) { playback, _, voices, file, instrumentation ->
+        instrumentation.runOnMainSync { playback.play(voices[0], file, voices) }
+        await { playback.state.value.isPlaying && playback.state.value.durationMillis > 0L }
+        instrumentation.runOnMainSync { playback.seekTo(playback.state.value.durationMillis - 300L) }
+        await { playback.state.value.track?.rowId == 3L && playback.state.value.isPlaying }
+    }
+
+    /** Очередь из трёх голосовых с одним и тем же звуком; загрузка подменена, сеть и вход не нужны. */
+    private fun withQueue(
+        beforeLoad: suspend () -> Unit = {},
+        unavailable: Set<String> = emptySet(),
+        broken: Set<String> = emptySet(),
+        block: (AudioPlayback, BarkFluffApplication, List<AudioTrack>, File, android.app.Instrumentation) -> Unit,
+    ) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as BarkFluffApplication
+        val playback = app.audioPlayback
+        val file = File.createTempFile("playback-queue", ".ogg", app.cacheDir)
+        instrumentation.context.assets.open("voice_playback.ogg").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val brokenFile = File.createTempFile("playback-broken", ".ogg", app.cacheDir).apply { writeText("not audio") }
+        val voices = (1L..3L).map { AudioTrack("queue-$it", "queue-chat", messageId = it, rowId = it) }
+        val previousLoader = playback.queueLoader
+        val scenario = ActivityScenario.launch(LoginActivity::class.java)
+        try {
+            playback.queueLoader = {
+                com.barkfluff.client.adapter.CallbackAttachmentLoader(
+                    urlProvider = { null },
+                    downloadProvider = { id, _ -> beforeLoad(); if (id in broken) brokenFile else file.takeIf { id !in unavailable } },
+                )
+            }
+            block(playback, app, voices, file, instrumentation)
+        } finally {
+            instrumentation.runOnMainSync { playback.stop() }
+            playback.queueLoader = previousLoader
+            scenario.close()
+            file.delete()
+            brokenFile.delete()
         }
     }
 
