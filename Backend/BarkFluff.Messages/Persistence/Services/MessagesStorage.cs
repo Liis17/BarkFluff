@@ -590,6 +590,24 @@ public class MessagesStorage
         MessageSearchFilter filter,
         CancellationToken cancellationToken = default)
     {
+        var query = FilterSearchMessages(userId, filter);
+        if (filter.CursorSentAt is { } cursorSentAt)
+            query = query.Where(message => message.SentAt < cursorSentAt
+                || (message.SentAt == cursorSentAt && message.Id < filter.CursorMessageId));
+        return await query.OrderByDescending(message => message.SentAt).ThenByDescending(message => message.Id)
+            .Take(Math.Clamp(filter.PageSize, 1, 50) + 1)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Все совпадения фильтра без учёта курсора.</summary>
+    public Task<int> CountSearchMessages(
+        long userId,
+        MessageSearchFilter filter,
+        CancellationToken cancellationToken = default) =>
+        FilterSearchMessages(userId, filter).CountAsync(cancellationToken);
+
+    private IQueryable<Message> FilterSearchMessages(long userId, MessageSearchFilter filter)
+    {
         var visibleChatIds = _context.ChatMembers
             .Where(member => member.UserId == userId && member.Chat.Type == ChatType.Regular)
             .Where(member => member.HiddenAt == null || _context.Messages.Any(message =>
@@ -598,6 +616,8 @@ public class MessagesStorage
         var query = _context.Messages.AsNoTracking()
             .Where(message => !message.IsDeleted && message.Type != MessageContentType.System
                 && message.Content != null && visibleChatIds.Contains(message.ChatId));
+        if (filter.ChatId is { } chatId)
+            query = query.Where(message => message.ChatId == chatId);
         if (!string.IsNullOrEmpty(filter.Text))
         {
             var escaped = filter.Text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
@@ -622,12 +642,7 @@ public class MessagesStorage
             query = query.Where(message => message.Content!.Attachments != null
                 && message.Content.Attachments.Any(attachment => types.Contains(attachment.Type)));
         }
-        if (filter.CursorSentAt is { } cursorSentAt)
-            query = query.Where(message => message.SentAt < cursorSentAt
-                || (message.SentAt == cursorSentAt && message.Id < filter.CursorMessageId));
-        return await query.OrderByDescending(message => message.SentAt).ThenByDescending(message => message.Id)
-            .Take(Math.Clamp(filter.PageSize, 1, 50) + 1)
-            .ToListAsync(cancellationToken);
+        return query;
     }
 
     public Task<List<MessageSearchChat>> GetSearchChats(

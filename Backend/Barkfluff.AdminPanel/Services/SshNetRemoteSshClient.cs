@@ -13,6 +13,26 @@ public class SshNetRemoteSshClient : IRemoteSshClient
         await stream.FlushAsync(cancellationToken);
     }
 
+    public static async Task<string> ReadHostKeyAsync(RemoteServer server, CancellationToken cancellationToken)
+    {
+        using var client = new SshClient(CreateConnectionInfo(server));
+        string? fingerprint = null;
+        client.HostKeyReceived += (_, key) =>
+        {
+            key.CanTrust = false;
+            fingerprint = $"SHA256:{key.FingerPrintSHA256}";
+        };
+        try
+        {
+            await client.ConnectAsync(cancellationToken);
+        }
+        catch (Renci.SshNet.Common.SshConnectionException) when (fingerprint != null)
+        {
+            return fingerprint;
+        }
+        throw new InvalidOperationException("Не удалось получить ключ сервера");
+    }
+
     public async Task TestConnectionAsync(RemoteServer server, CancellationToken cancellationToken = default)
     {
         using var client = CreateClient(server);

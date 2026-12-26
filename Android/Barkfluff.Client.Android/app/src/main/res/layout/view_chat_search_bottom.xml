@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Фильтры, счётчик и переходы поиска по чату: занимают место композера. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/colorSurfaceContainer"
+    android:clickable="true"
+    android:focusable="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="4dp">
+
+    <ImageButton
+        android:id="@+id/chatSearchDate"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/search_filter_date"
+        android:padding="12dp"
+        android:src="@drawable/icon_calendar" />
+
+    <ImageButton
+        android:id="@+id/chatSearchAuthor"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/search_filter_author"
+        android:padding="12dp"
+        android:src="@drawable/icon_personal"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/chatSearchCounter"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:accessibilityLiveRegion="polite"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingHorizontal="8dp"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="14sp" />
+
+    <ImageButton
+        android:id="@+id/chatSearchOlder"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_chat_search_older"
+        android:padding="12dp"
+        android:src="@drawable/icon_chevron_up"
+        app:tint="?attr/colorOnSurface" />
+
+    <ImageButton
+        android:id="@+id/chatSearchNewer"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_chat_search_newer"
+        android:padding="12dp"
+        android:src="@drawable/icon_chevron_down"
+        app:tint="?attr/colorOnSurface" />
+
+</LinearLayout>

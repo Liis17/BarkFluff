@@ -121,6 +121,20 @@ public class AuthPropertiesStorage
         await _context.SaveChangesAsync();
     }
 
+    public async Task DisableTelegramOtp(long userId)
+    {
+        var props = await _context.AuthUserProperties.FirstOrDefaultAsync(x => x.UserId == userId);
+
+        if (props is null)
+        {
+            throw new OtpNotCreatedException();
+        }
+
+        props.TelegramOtpEnabled = false;
+
+        await _context.SaveChangesAsync();
+    }
+
     public async Task UpdateLastEmailAuthCode(long userId, string code)
     {
         var props = await _context.AuthUserProperties.FirstOrDefaultAsync(x => x.UserId == userId);

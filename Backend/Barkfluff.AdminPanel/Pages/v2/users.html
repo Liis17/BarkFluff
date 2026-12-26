@@ -909,6 +909,13 @@
                             </div>
                             <button class="md-btn md-btn-text tfa-disable-btn" style="color:var(--md-error);" onclick="disableOtp(${p.id}, 2)" ${!data.twoFactor.emailEnabled ? 'disabled' : ''}>Отключить</button>
                         </div>
+                        <div class="tfa-row">
+                            <div>
+                                <div style="font-weight:500;">Telegram</div>
+                                <div style="font-size:12px;color:${data.twoFactor.telegramEnabled ? 'var(--md-success)' : 'var(--md-on-surface-variant)'};">${data.twoFactor.telegramEnabled ? 'Включён' : 'Выключен'}</div>
+                            </div>
+                            <button class="md-btn md-btn-text tfa-disable-btn" style="color:var(--md-error);" onclick="disableOtp(${p.id}, 3)" ${!data.twoFactor.telegramEnabled ? 'disabled' : ''}>Отключить</button>
+                        </div>
                         <label class="field-label" for="twoFactorReason">Причина отключения</label>
                         <textarea id="twoFactorReason" maxlength="500" class="md-input-outlined admin-reason" placeholder="Обязательная причина для аудита"></textarea>
                     ` : '<div style="color:var(--md-on-surface-variant);font-size:13px;">Данные недоступны</div>'}
@@ -1499,7 +1506,7 @@
     window.closeDeviceModal = function () { document.getElementById('deviceScrim').classList.remove('open'); };
     window.disableOtp = async function (uid, otpType) {
         if (window.BF && !BF.can('users.2fa.disable')) return;
-        const name = otpType === 1 ? 'Authenticator' : 'Email';
+        const name = {1: 'Authenticator', 2: 'Email', 3: 'Telegram'}[otpType];
         const reason = document.getElementById('twoFactorReason')?.value.trim();
         if (!reason) { BF.toast('Укажите причину отключения 2FA', 'warning'); return; }
         if (!confirm(`Отключить ${name} 2FA?`)) return;
