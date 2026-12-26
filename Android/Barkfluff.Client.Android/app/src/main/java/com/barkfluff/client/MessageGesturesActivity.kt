@@ -78,7 +78,7 @@ class MessageGesturesActivity : AppCompatActivity() {
         val options = listOf(null) + MessageGesture.entries.filter { own || it != MessageGesture.EDIT }
         val labels = options.map { getString(it?.label ?: R.string.message_gestures_off) }.toTypedArray()
         val index = options.indexOf(selected).coerceAtLeast(0)
-        button.text = "$title · ${labels[index]}"
+        button.text = getString(R.string.message_gestures_assignment, title, labels[index])
         button.setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle(title)

@@ -8,4 +8,6 @@
     <string name="message_gestures_off">Off</string>
     <string name="message_gestures_up">Move %1$s up</string>
     <string name="message_gestures_down">Move %1$s down</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
 </resources>

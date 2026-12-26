@@ -8,4 +8,6 @@
     <string name="message_gestures_off">Отключено</string>
     <string name="message_gestures_up">Поднять «%1$s»</string>
     <string name="message_gestures_down">Опустить «%1$s»</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
 </resources>

@@ -8,4 +8,6 @@
     <string name="message_gestures_off">Desactivado</string>
     <string name="message_gestures_up">Subir %1$s</string>
     <string name="message_gestures_down">Bajar %1$s</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
 </resources>

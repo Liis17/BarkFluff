@@ -8,4 +8,6 @@
     <string name="message_gestures_off">Aus</string>
     <string name="message_gestures_up">%1$s nach oben</string>
     <string name="message_gestures_down">%1$s nach unten</string>
+    <string name="message_gestures_hint">↕  %1$s</string>
+    <string name="message_gestures_assignment">%1$s · %2$s</string>
 </resources>

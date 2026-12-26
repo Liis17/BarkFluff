@@ -106,7 +106,7 @@ internal class ReplySwipeCallback(
         }
         choice = selected
         val label = recycler.context.getString(selected?.label ?: R.string.btn_cancel)
-        hint.text = if (selected != null && actions.size > 1) "↕  $label" else label
+        hint.text = if (selected != null && actions.size > 1) recycler.context.getString(R.string.message_gestures_hint, label) else label
         hint.measure(View.MeasureSpec.makeMeasureSpec(recycler.width, View.MeasureSpec.AT_MOST), 0)
         val right = recycler.width - recycler.paddingRight
         val top = (downY - 64 * density - hint.measuredHeight).toInt().coerceAtLeast(recycler.paddingTop)
