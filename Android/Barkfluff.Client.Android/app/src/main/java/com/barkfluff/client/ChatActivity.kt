@@ -2156,11 +2156,9 @@ class ChatActivity : AppCompatActivity(), AppLockDeferredIntentHost {
     /** Executes system-facing attachment actions outside the stateless message adapter. */
     private fun handleAttachmentAction(action: MessageAttachmentAction) {
         when (action) {
-            is MessageAttachmentAction.OpenMedia -> mediaViewerLauncher.launch(
-                MediaViewerActivity.createIntent(
-                    this,
-                    MediaGallery.fromRows(messageAdapter.currentList, action.anchor, action.clicked),
-                )
+            is MessageAttachmentAction.OpenMedia -> MediaViewerActivity.openFromCell(
+                this, mediaViewerLauncher, MediaGallery.fromRows(messageAdapter.currentList, action.anchor, action.clicked),
+                action.thumbnail,
             )
             is MessageAttachmentAction.OpenDocument -> openDocumentAttachment(action)
             is MessageAttachmentAction.Save -> {

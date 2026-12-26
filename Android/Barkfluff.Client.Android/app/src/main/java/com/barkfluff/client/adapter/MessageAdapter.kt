@@ -1747,7 +1747,9 @@ class MessageAdapter(
         // Navigation is owned by the Activity/controller; recycled rows only emit a typed event.
         cellView.setOnClickListener {
             attachment.toGalleryItem(anchor.messageId.coerceAtLeast(0L), sourceMessageId ?: 0L)?.let { clicked ->
-                eventSink?.onAttachmentAction(MessageAttachmentAction.OpenMedia(clicked, anchor))
+                eventSink?.onAttachmentAction(
+                    MessageAttachmentAction.OpenMedia(clicked, anchor, cellView.findViewById(R.id.thumbnailImage))
+                )
             }
         }
     }
