@@ -155,6 +155,9 @@ object MarkdownRenderer {
             .trim()
     }
 
+    /** Видимый текст цитаты: без разметки, стилей и ссылок, с переносами строк. */
+    fun quoteText(source: String): String = buildSpanned(source, 0).toString().ifBlank { source }
+
     private fun buildSpanned(source: String, baseColor: Int): SpannableStringBuilder {
         val out = SpannableStringBuilder()
         val lines = source.split("\n")

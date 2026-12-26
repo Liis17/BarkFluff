@@ -354,6 +354,7 @@ class RegularChatSessionTest {
             replyToMessageId: Long,
             forwardedMessageIds: List<Long>,
             clientOperationId: String?,
+            replyQuote: Shared.ReplyQuote?,
         ): Result<Shared.Message> = unused()
 
         override suspend fun sendFirstFederatedMessage(

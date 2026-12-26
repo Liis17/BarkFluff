@@ -23,6 +23,7 @@ import com.barkfluff.client.chat.isMessageShown
 import com.barkfluff.client.chat.MessageTarget
 import com.barkfluff.client.chat.MessageTargetMissingException
 import com.barkfluff.client.chat.isLocalSender
+import com.barkfluff.client.chat.withDeletedOriginals
 import com.barkfluff.client.chat.isOwnMessage
 import com.barkfluff.client.chat.RegularChatSession
 import com.barkfluff.client.chat.messageChronologicalOrder
@@ -45,6 +46,7 @@ import com.barkfluff.client.domain.gateway.RealtimeGateway
 import com.barkfluff.client.domain.model.PinErrorException
 import com.barkfluff.client.domain.model.FederatedChatStatus
 import com.barkfluff.client.history.HistoryChatKey
+import com.barkfluff.client.history.HistoryReplyPreviews
 import com.barkfluff.client.history.HistoryTargetMissingException
 import com.barkfluff.client.history.HistoryWindowSnapshot
 import com.barkfluff.client.history.MessageHistoryHub
@@ -92,6 +94,8 @@ data class PendingReply(
     val senderName: String?,
     val text: String,
     val attachments: List<Shared.MessageAttachment>,
+    /** Процитированный фрагмент; null — ответ на сообщение целиком. */
+    val quote: Shared.ReplyQuote? = null,
 )
 
 /**
@@ -228,7 +232,11 @@ sealed interface ChatIntent {
         val remotePeerServerName: String = "",
         val federatedStatus: FederatedChatStatus = FederatedChatStatus.UNSPECIFIED,
     ) : ChatIntent
-    data class NavigateToMessage(val messageId: Long, val fromLocalCache: Boolean = false) : ChatIntent
+    data class NavigateToMessage(
+        val messageId: Long,
+        val fromLocalCache: Boolean = false,
+        val quote: Shared.ReplyQuote? = null,
+    ) : ChatIntent
     /** Возврат к запомненной позиции; [messageId] 0 — к хвосту. [latestMessageId] нужен для хвоста из кеша. */
     data class RestorePosition(val messageId: Long, val offsetPx: Int, val latestMessageId: Long) : ChatIntent
     data object LatestNavigationHandled : ChatIntent
@@ -251,7 +259,7 @@ sealed interface ChatIntent {
         val mimeType: String? = null,
     ) : ChatIntent
     data class RemoveAttachment(val attachmentIndex: Int) : ChatIntent
-    data class SetReply(val item: MessageItem) : ChatIntent
+    data class SetReply(val item: MessageItem, val quote: Shared.ReplyQuote? = null) : ChatIntent
     data object ClearReply : ChatIntent
     data class SetEdit(val item: MessageItem) : ChatIntent
     data object ClearEdit : ChatIntent
@@ -366,6 +374,8 @@ class ChatViewModel @Inject constructor(
         private const val TAG = "ChatViewModel"
         private const val PAGE_SIZE = 30
         private const val KEY_PENDING_REPLY = "pending_reply_message_id"
+        private const val KEY_PENDING_REPLY_QUOTE_TEXT = "pending_reply_quote_text"
+        private const val KEY_PENDING_REPLY_QUOTE_OFFSET = "pending_reply_quote_offset"
         private const val KEY_PENDING_EDIT = "pending_edit_message_id"
         private const val KEY_SELECTED_MESSAGE_IDS = "selected_message_ids"
         private const val KEY_CHAT_ID = "chat_id"
@@ -407,6 +417,8 @@ class ChatViewModel @Inject constructor(
     private var chunkHistoryUnsupported = false
     private var chunkWindow: HistoryWindowSnapshot<Shared.Message>? = null
     private val chunkReplyPreviews = mutableMapOf<Long, Shared.ReplyInfo>()
+    /** Удаления, известные экрану: позднее событие или прежнее окно чанков не вернёт их цитаты. */
+    private val deletedOriginalIds = mutableSetOf<Long>()
 
     private fun emitEffect(effect: ChatEffect) {
         effectChannel.trySend(effect)
@@ -431,7 +443,7 @@ class ChatViewModel @Inject constructor(
                 remotePeerServerName = intent.remotePeerServerName,
                 federatedStatus = intent.federatedStatus,
             )
-            is ChatIntent.NavigateToMessage -> navigateToMessage(intent.messageId, intent.fromLocalCache)
+            is ChatIntent.NavigateToMessage -> navigateToMessage(intent.messageId, intent.fromLocalCache, quote = intent.quote)
             is ChatIntent.RestorePosition -> {
                 restoreLatestMessageId = intent.latestMessageId
                 if (intent.messageId > 0L) navigateToMessage(intent.messageId, offsetPx = intent.offsetPx) else navigateToLatest()
@@ -464,7 +476,7 @@ class ChatViewModel @Inject constructor(
             ChatIntent.DiscardVoice -> discardVoice()
             is ChatIntent.StageAttachment -> stageAttachment(intent)
             is ChatIntent.RemoveAttachment -> removeComposerAttachment(intent.attachmentIndex)
-            is ChatIntent.SetReply -> setPendingReply(intent.item)
+            is ChatIntent.SetReply -> setPendingReply(intent.item, intent.quote)
             ChatIntent.ClearReply -> clearPendingReply()
             is ChatIntent.SetEdit -> setPendingEdit(intent.item)
             ChatIntent.ClearEdit -> clearPendingEdit()
@@ -598,6 +610,13 @@ class ChatViewModel @Inject constructor(
         subscribeToRealtimeEvents()
         subscribeToOutgoingMessages()
         viewModelScope.launch {
+            chatCacheRepository.removedMessages.collect { removed ->
+                if (removed.scope == cacheScope && removed.chatId.equals(chatId, ignoreCase = true)) {
+                    removed.messageIds?.let(::onOriginalsDeleted)
+                }
+            }
+        }
+        viewModelScope.launch {
             chatCacheRepository.chatReadOverlayEvents.collect { event ->
                 if (event is ChatReadRejected &&
                     event.scopeId == cacheScope?.id && event.chatId == chatId &&
@@ -650,7 +669,9 @@ class ChatViewModel @Inject constructor(
             try {
                 // Persist the reply before publishing the accepted voice preview.
                 val (draft, attachment) = withContext(NonCancellable) {
-                    val savedDraft = chatDraftRepository.edit(chatId, current.text, current.pendingReply?.messageId ?: 0L)
+                    val savedDraft = chatDraftRepository.edit(
+                        chatId, current.text, current.pendingReply?.messageId ?: 0L, current.pendingReply?.quote,
+                    )
                     // MediaRecorder's OGG granules can retain paused wall time. Repair only
                     // the new local recording, on IO, before publishing a playable preview.
                     withContext(Dispatchers.IO) { com.barkfluff.client.voice.OggOpusTimeline.normalize(intent.file) }
@@ -1323,10 +1344,15 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun navigateToMessage(messageId: Long, fromLocalCache: Boolean = false, offsetPx: Int? = null) {
+    private fun navigateToMessage(
+        messageId: Long,
+        fromLocalCache: Boolean = false,
+        offsetPx: Int? = null,
+        quote: Shared.ReplyQuote? = null,
+    ) {
         if (messageId <= 0L) return
         targetFromLocalCache = fromLocalCache
-        val target = messageNavigator.request(messageId, offsetPx)
+        val target = messageNavigator.request(messageId, offsetPx, quote)
         isAnchoredTimeline = true
         savedStateHandle[KEY_TARGET_MESSAGE] = messageId
         ++timelineLoadVersion
@@ -1720,7 +1746,8 @@ class ChatViewModel @Inject constructor(
             val serverEdited = server.isEdited
             val serverAttachmentIds = server.content?.attachmentsList?.map { it.id }.orEmpty()
             val localAttachmentIds = item.attachments.map { it.id }
-            if (item.text != serverText || item.isEdited != serverEdited || localAttachmentIds != serverAttachmentIds) {
+            if (item.text != serverText || item.isEdited != serverEdited || localAttachmentIds != serverAttachmentIds ||
+                item.replyQuote != visibleQuote(server)) {
                 Log.d(TAG, "syncRecentMessages: applying server-side update to messageId=${item.messageId}")
                 applyEditedMessage(server)
             }
@@ -1752,6 +1779,7 @@ class ChatViewModel @Inject constructor(
         }
 
         val replyId = _uiState.value.pendingReply?.messageId ?: 0L
+        val replyQuote = _uiState.value.pendingReply?.quote
         val hasStagedComposerAttachments = _uiState.value.composer.attachmentPaths.isNotEmpty()
         if (messageText.isBlank() && fileIds.isEmpty() && !hasStagedComposerAttachments && replyId == 0L) return
 
@@ -1759,7 +1787,7 @@ class ChatViewModel @Inject constructor(
         _uiState.value = state.value.copy(composer = state.value.composer.copy(isSending = true))
         viewModelScope.launch {
             try {
-                val sentDraft = chatDraftRepository.edit(chatId, messageText, replyId)
+                val sentDraft = chatDraftRepository.edit(chatId, messageText, replyId, replyQuote)
                 val draftGeneration = sentDraft?.generation
                 val stagedRecords = cacheScope?.let { scope ->
                     if (draftGeneration != null) {
@@ -1780,7 +1808,8 @@ class ChatViewModel @Inject constructor(
                     attachments = stagedAttachments,
                     replyId = replyId,
                     existingFileIds = fileIds,
-                    draftGeneration = handoffGeneration
+                    draftGeneration = handoffGeneration,
+                    replyQuote = replyQuote,
                 ))
                 val remaining = runCatching {
                     cacheScope?.let { scope -> composerAttachmentStore.restore(scope, chatId) }.orEmpty()
@@ -1846,7 +1875,7 @@ class ChatViewModel @Inject constructor(
         _uiState.value = state.value.copy(composer = state.value.composer.copy(isSending = true))
         viewModelScope.launch {
             try {
-                val draft = chatDraftRepository.edit(job.chatId, job.text, job.replyId)
+                val draft = chatDraftRepository.edit(job.chatId, job.text, job.replyId, job.replyQuote)
                 outgoingMessageQueue.enqueue(job.copy(draftGeneration = draft?.generation))
                 _uiState.value = _uiState.value.copy(
                     composer = composerReducer.clearAfterDurableEnqueue(
@@ -2007,18 +2036,21 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    fun setPendingReply(item: MessageItem) {
+    fun setPendingReply(item: MessageItem, quote: Shared.ReplyQuote? = null) {
         val reply = PendingReply(
                     messageId = item.messageId,
                     senderId = item.senderId,
                     senderName = item.senderName,
                     text = item.text,
                     attachments = item.attachments,
+                    quote = quote,
                 )
         _uiState.value = _uiState.value.copy(
             composer = composerReducer.beginReply(_uiState.value.composer, reply)
         )
         savedStateHandle[KEY_PENDING_REPLY] = item.messageId
+        savedStateHandle[KEY_PENDING_REPLY_QUOTE_TEXT] = quote?.text
+        savedStateHandle[KEY_PENDING_REPLY_QUOTE_OFFSET] = quote?.offset
     }
 
     fun clearPendingReply() {
@@ -2026,6 +2058,22 @@ class ChatViewModel @Inject constructor(
             composer = composerReducer.clearReply(_uiState.value.composer)
         )
         savedStateHandle[KEY_PENDING_REPLY] = 0L
+        savedStateHandle[KEY_PENDING_REPLY_QUOTE_TEXT] = null
+        savedStateHandle[KEY_PENDING_REPLY_QUOTE_OFFSET] = null
+    }
+
+    /** Вместе с оригиналом исчезают цитаты в ленте и начатый ответ: отправить его уже нельзя. */
+    private fun onOriginalsDeleted(messageIds: Set<Long>) {
+        if (!deletedOriginalIds.addAll(messageIds)) return
+        val state = _uiState.value
+        val items = state.items.map { it.withDeletedOriginals(messageIds) }
+        if (items != state.items) submitItems(items)
+
+        val composer = state.composer
+        if (composer.pendingReply?.messageId in messageIds && !composer.isSending && !composer.isVoiceStaging) {
+            clearPendingReply()
+            saveDraft(composer.text)
+        }
     }
 
     fun setPendingEdit(item: MessageItem) {
@@ -2114,8 +2162,8 @@ class ChatViewModel @Inject constructor(
         updateComposerText(text)
         draftSaveJob?.cancel()
         draftSaveJob = viewModelScope.launch {
-            val replyId = _uiState.value.pendingReply?.messageId ?: 0L
-            chatDraftRepository.edit(chatId, text, replyId)
+            val reply = _uiState.value.pendingReply
+            chatDraftRepository.edit(chatId, text, reply?.messageId ?: 0L, reply?.quote)
             if (immediate) chatDraftRepository.flush(chatId) else {
                 delay(2_000)
                 chatDraftRepository.flush(chatId)
@@ -2131,7 +2179,9 @@ class ChatViewModel @Inject constructor(
             try {
                 val draft = chatDraftRepository.restore(chatId) ?: return@launch
                 // The journal keeps a sent draft until SENT; an outbox bubble already shows its text.
-                if (outgoingMessageQueue.hasDraftHandoff(chatId, draft.generation, draft.text, draft.replyToMessageId)) {
+                if (outgoingMessageQueue.hasDraftHandoff(
+                        chatId, draft.generation, draft.text, draft.replyToMessageId, draft.replyQuote,
+                    )) {
                     return@launch
                 }
                 _uiState.value = _uiState.value.copy(
@@ -2154,14 +2204,17 @@ class ChatViewModel @Inject constructor(
                         offsetAfter = 1
                     ).getOrNull()?.firstOrNull { it.id == draft.replyToMessageId }?.let(::toMessageItem)
                 if (item != null) {
-                    setPendingReply(item)
+                    setPendingReply(item, draft.replyQuote)
                 } else if (cacheScope?.let { scope ->
                         composerAttachmentStore.restore(scope, chatId).any { it.kind == OutgoingAttachmentKind.VOICE.name }
                     } == true) {
                     // A local voice reply must retain its target while the source message is offline.
-                    setPendingReply(MessageItem(draft.replyToMessageId, 0L, text = "", timestamp = 0L, attachments = emptyList()))
+                    setPendingReply(
+                        MessageItem(draft.replyToMessageId, 0L, text = "", timestamp = 0L, attachments = emptyList()),
+                        draft.replyQuote,
+                    )
                 } else {
-                    chatDraftRepository.edit(chatId, draft.text, 0L)
+                    chatDraftRepository.edit(chatId, draft.text, 0L, null)
                     chatDraftRepository.flush(chatId)
                 }
             } finally {
@@ -2176,12 +2229,16 @@ class ChatViewModel @Inject constructor(
     /** Восстанавливает режимы reply/edit после process death по SavedStateHandle. */
     private fun restoreFromSavedState() {
         val savedReplyId = savedStateHandle.get<Long>(KEY_PENDING_REPLY) ?: 0L
+        val savedQuote = savedStateHandle.get<String>(KEY_PENDING_REPLY_QUOTE_TEXT)?.let { text ->
+            Shared.ReplyQuote.newBuilder().setText(text)
+                .setOffset(savedStateHandle.get<Int>(KEY_PENDING_REPLY_QUOTE_OFFSET) ?: 0).build()
+        }
         val savedEditId = savedStateHandle.get<Long>(KEY_PENDING_EDIT) ?: 0L
         if (savedReplyId <= 0L && savedEditId <= 0L) return
 
         viewModelScope.launch {
             if (savedReplyId > 0L) {
-                fetchMessageItem(savedReplyId)?.let { setPendingReply(it) }
+                fetchMessageItem(savedReplyId)?.let { setPendingReply(it, savedQuote) }
             }
             if (savedEditId > 0L) {
                 fetchMessageItem(savedEditId)?.let { setPendingEdit(it) }
@@ -2210,8 +2267,7 @@ class ChatViewModel @Inject constructor(
                 if (event.chatId == chatId) {
                     // В режиме чанков контент приходит только от пересверки: событие лишь инвалидирует кеш в MessageHistoryHub.
                     if (chunkHistoryActive()) return@collect
-                    val msg = event.message
-                    addNewMessage(msg)
+                    addNewMessage(withoutDeletedQuote(event.message))
                 }
             }
         }
@@ -2232,7 +2288,7 @@ class ChatViewModel @Inject constructor(
             realtimeGateway.messageEdited.collect { event ->
                 if (event.chatId.equals(chatId, ignoreCase = true)) {
                     if (chunkHistoryActive()) return@collect
-                    applyEditedMessage(event.message)
+                    applyEditedMessage(withoutDeletedQuote(event.message))
                 }
             }
         }
@@ -2500,10 +2556,23 @@ class ChatViewModel @Inject constructor(
             },
             type = if (isSystem) MessageType.SYSTEM else MessageType.MESSAGE,
             isEdited = msg.isEdited,
-            replyTo = if (msg.hasReplyTo()) msg.replyTo else null,
+            replyTo = when {
+                msg.replyToMessageId in deletedOriginalIds -> HistoryReplyPreviews.unavailableReply(msg.replyToMessageId)
+                msg.hasReplyTo() -> msg.replyTo
+                else -> null
+            },
+            replyQuote = visibleQuote(msg),
             clientOperationId = msg.clientOperationId.takeIf { it.isNotBlank() }
         )
     }
+
+    private suspend fun withoutDeletedQuote(msg: Shared.Message): Shared.Message {
+        val scope = cacheScope ?: return msg
+        return chatCacheRepository.withoutDeletedQuote(scope, chatId, msg)
+    }
+
+    private fun visibleQuote(msg: Shared.Message): Shared.ReplyQuote? =
+        msg.replyQuote.takeIf { msg.hasReplyQuote() && msg.replyToMessageId !in deletedOriginalIds }
 
     private fun insertConfirmedMessage(
         target: MutableList<MessageItem>,
@@ -2668,7 +2737,8 @@ class ChatViewModel @Inject constructor(
                 msg.content?.attachmentsList ?: emptyList(),
                 rememberedOutgoingMediaDimensions,
             ),
-            isEdited = msg.isEdited
+            isEdited = msg.isEdited,
+            replyQuote = visibleQuote(msg),
         )
         currentList[index] = updated
         submitItems(currentList)

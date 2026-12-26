@@ -32,6 +32,14 @@ class MessageNavigatorTest {
         assertEquals(-40, navigator.request(9, offsetPx = -40).offsetPx)
     }
 
+    @Test fun targetCarriesTheQuoteOnlyWhenItWasRequested() {
+        val navigator = MessageNavigator { _, _, _ -> Result.success(emptyList()) }
+        val quote = Shared.ReplyQuote.newBuilder().setText("цитата").setOffset(3).build()
+        assertEquals(quote, navigator.request(9, quote = quote).quote)
+        assertEquals(quote, navigator.pending?.quote)
+        assertNull(navigator.request(9).quote)
+    }
+
     @Test fun deletedTargetInsideTheWindowIsNotShown() {
         val deleted = message(9).toBuilder().setIsDeleted(true).build()
         assertFalse(isMessageShown(listOf(message(8), deleted), 9))

@@ -1,5 +1,7 @@
 package com.barkfluff.client.drafts
 
+import barkfluff.shared.Shared
+
 enum class ChatDraftSyncState { DIRTY, SYNCED, DELETE_PENDING }
 
 data class LocalChatDraft(
@@ -7,7 +9,8 @@ data class LocalChatDraft(
     val replyToMessageId: Long,
     val revision: String = "",
     val generation: Long = 0L,
-    val syncState: ChatDraftSyncState = ChatDraftSyncState.DIRTY
+    val syncState: ChatDraftSyncState = ChatDraftSyncState.DIRTY,
+    val replyQuote: Shared.ReplyQuote? = null,
 ) {
     val isActive: Boolean
         get() = syncState != ChatDraftSyncState.DELETE_PENDING
@@ -16,7 +19,12 @@ data class LocalChatDraft(
 /** Pure state transitions for the persisted chat-draft journal. */
 object ChatDraftJournal {
 
-    fun edit(current: LocalChatDraft?, text: String, replyToMessageId: Long): LocalChatDraft {
+    fun edit(
+        current: LocalChatDraft?,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote? = null,
+    ): LocalChatDraft {
         val nextGeneration = (current?.generation ?: 0L) + 1L
         return if (text.isEmpty() && replyToMessageId == 0L) {
             LocalChatDraft(
@@ -32,7 +40,8 @@ object ChatDraftJournal {
                 replyToMessageId = replyToMessageId,
                 revision = current?.revision.orEmpty(),
                 generation = nextGeneration,
-                syncState = ChatDraftSyncState.DIRTY
+                syncState = ChatDraftSyncState.DIRTY,
+                replyQuote = replyQuote,
             )
         }
     }

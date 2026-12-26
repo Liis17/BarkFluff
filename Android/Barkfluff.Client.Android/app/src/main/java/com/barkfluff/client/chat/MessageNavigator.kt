@@ -2,8 +2,16 @@ package com.barkfluff.client.chat
 
 import barkfluff.shared.Shared
 
-/** [offsetPx] задан, когда экран возвращается к запомненной позиции: точный отступ и без вспышки. */
-data class MessageTarget(val messageId: Long, val requestId: Long, val offsetPx: Int? = null)
+/**
+ * [offsetPx] задан, когда экран возвращается к запомненной позиции: точный отступ и без вспышки.
+ * [quote] — фрагмент сообщения, который нужно подсветить вместо всего пузыря.
+ */
+data class MessageTarget(
+    val messageId: Long,
+    val requestId: Long,
+    val offsetPx: Int? = null,
+    val quote: Shared.ReplyQuote? = null,
+)
 class MessageTargetMissingException : Exception()
 internal val messageChronologicalOrder = compareBy<Shared.Message> { it.sentAt.seconds }.thenBy { it.sentAt.nanos }.thenBy { it.id }
 
@@ -31,8 +39,8 @@ class MessageNavigator(private val load: suspend (Long, Int, Int) -> Result<List
     fun deferLiveMessage() { liveTailVersion++ }
     fun hasUnloadedTailSince(version: Long): Boolean = liveTailVersion != version
 
-    fun request(messageId: Long, offsetPx: Int? = null): MessageTarget {
-        return MessageTarget(messageId, ++nextRequestId, offsetPx).also { pending = it }
+    fun request(messageId: Long, offsetPx: Int? = null, quote: Shared.ReplyQuote? = null): MessageTarget {
+        return MessageTarget(messageId, ++nextRequestId, offsetPx, quote).also { pending = it }
     }
 
     suspend fun window(target: MessageTarget): Result<RegularChatSession.Page>? {

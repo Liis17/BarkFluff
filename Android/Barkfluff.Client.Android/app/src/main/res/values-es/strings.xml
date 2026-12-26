@@ -699,6 +699,7 @@
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Responder</string>
+    <string name="msg_action_quote">Citar</string>
     <string name="msg_action_copy_text">Copiar texto</string>
     <string name="msg_action_copy_image">Copiar imagen</string>
     <string name="msg_action_save_image">Guardar imagen</string>

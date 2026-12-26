@@ -840,6 +840,7 @@
 
     <!-- Message actions popup -->
     <string name="msg_action_reply">Ответить</string>
+    <string name="msg_action_quote">Цитировать</string>
     <string name="msg_action_copy_text">Копировать текст</string>
     <string name="msg_action_copy_image">Скопировать изображение</string>
     <string name="msg_action_save_image">Сохранить изображение</string>

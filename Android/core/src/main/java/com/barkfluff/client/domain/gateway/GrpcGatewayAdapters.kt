@@ -34,12 +34,17 @@ class GrpcServerDiscoveryGateway(private val grpc: GrpcApiTransport) : ServerDis
 class GrpcChatDraftGateway(private val repository: ChatRepository) : ChatDraftGateway {
     override suspend fun get(chatId: String): Result<ChatDraftData?> =
         repository.getChatDraft(chatId).map { it?.let { draft ->
-            ChatDraftData(draft.text, draft.replyToMessageId, draft.revision, draft.updatedAtMillis)
+            ChatDraftData(draft.text, draft.replyToMessageId, draft.revision, draft.updatedAtMillis, draft.replyQuote)
         } }
 
-    override suspend fun upsert(chatId: String, text: String, replyToMessageId: Long): Result<ChatDraftData> =
-        repository.upsertChatDraft(chatId, text, replyToMessageId).map { draft ->
-            ChatDraftData(draft.text, draft.replyToMessageId, draft.revision, draft.updatedAtMillis)
+    override suspend fun upsert(
+        chatId: String,
+        text: String,
+        replyToMessageId: Long,
+        replyQuote: Shared.ReplyQuote?,
+    ): Result<ChatDraftData> =
+        repository.upsertChatDraft(chatId, text, replyToMessageId, replyQuote).map { draft ->
+            ChatDraftData(draft.text, draft.replyToMessageId, draft.revision, draft.updatedAtMillis, draft.replyQuote)
         }
 
     override suspend fun delete(chatId: String, expectedRevision: String): Result<Boolean> =
@@ -503,6 +508,7 @@ class GrpcMessageGateway(
         replyToMessageId: Long,
         forwardedMessageIds: List<Long>,
         clientOperationId: String?,
+        replyQuote: Shared.ReplyQuote?,
     ): Result<Shared.Message> = repository.sendMessage(
         chatId,
         text,
@@ -510,6 +516,7 @@ class GrpcMessageGateway(
         replyToMessageId,
         forwardedMessageIds,
         clientOperationId,
+        replyQuote,
     )
 
     override suspend fun sendFirstFederatedMessage(

@@ -1,6 +1,9 @@
 package com.barkfluff.client.chat
 
 import android.app.Dialog
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Point
 import android.os.SystemClock
 import android.text.Selection
@@ -12,13 +15,16 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.core.view.descendants
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import barkfluff.shared.Shared
 import com.barkfluff.client.BarkFluffApplication
 import com.barkfluff.client.R
 import com.barkfluff.client.adapter.MessageAdapter
@@ -37,7 +43,7 @@ class MessageTextSelectionInstrumentedTest {
     private lateinit var recycler: RecyclerView
     private lateinit var adapter: MessageAdapter
     private lateinit var host: ActivityScenario<MessageScrollHostActivity>
-    private val controller = MessageTextSelectionController()
+    private var controller = MessageTextSelectionController()
     private var clicks = 0
     private var links = 0
     private var touchPoint: Point? = null
@@ -145,6 +151,78 @@ class MessageTextSelectionInstrumentedTest {
         }
         select(2)
         await { activeMode?.menu?.findItem(android.R.id.copy)?.isVisible == true }
+    }
+
+    @Test
+    fun quoteItemReturnsTheSourceFragmentAndClosesSelection() {
+        var allowed = true
+        val quotes = mutableListOf<Pair<Long, Shared.ReplyQuote>>()
+        controller = MessageTextSelectionController({ allowed }) { id, quote -> quotes += id to quote }
+        withMessages("до **жирный** после") {
+            select(4)
+            main {
+                val view = textView()
+                val callback = checkNotNull(view.customSelectionActionModeCallback)
+                val mode = MenuOnlyActionMode(PopupMenu(view.context, view).menu)
+                assertTrue(callback.onCreateActionMode(mode, mode.menu))
+                val item = mode.menu.findItem(R.id.quote_selected_text)
+                callback.onPrepareActionMode(mode, mode.menu)
+                assertTrue(item.isVisible)
+                allowed = false
+                callback.onPrepareActionMode(mode, mode.menu)
+                assertFalse(item.isVisible)
+                allowed = true
+                assertTrue(callback.onActionItemClicked(mode, item))
+                assertFalse(controller.isActive)
+                assertEquals(null, view.customSelectionActionModeCallback)
+            }
+            assertEquals(1L, quotes.single().first)
+            assertEquals("жирный", quotes.single().second.text)
+            assertEquals(5, quotes.single().second.offset)
+        }
+    }
+
+    @Test
+    fun highlightDisappearsWithTheTextAndWithTheRow() = withMessages("Привет, мир") {
+        fun highlighted(view: View): Boolean {
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            return Color.MAGENTA in pixels
+        }
+        main {
+            val view = textView()
+            assertFalse(highlighted(view))
+            view.highlight(0 until 6, Color.MAGENTA)
+            assertTrue(highlighted(view))
+            view.text = "Другой текст"
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY),
+            )
+            assertFalse(highlighted(view))
+            view.highlight(0 until 6, Color.MAGENTA)
+            assertTrue(highlighted(view))
+            (recycler.parent as ViewGroup).removeView(recycler)
+            assertFalse(highlighted(view))
+        }
+    }
+
+    /** Панель без окна: проверяются только пункты и обработка нажатия. */
+    private class MenuOnlyActionMode(private val items: Menu) : ActionMode() {
+        override fun getMenu() = items
+        override fun setTitle(title: CharSequence?) = Unit
+        override fun setTitle(resId: Int) = Unit
+        override fun setSubtitle(subtitle: CharSequence?) = Unit
+        override fun setSubtitle(resId: Int) = Unit
+        override fun setCustomView(view: View?) = Unit
+        override fun invalidate() = Unit
+        override fun finish() = Unit
+        override fun getTitle(): CharSequence? = null
+        override fun getSubtitle(): CharSequence? = null
+        override fun getCustomView(): View? = null
+        override fun getMenuInflater(): android.view.MenuInflater = error("Не используется")
     }
 
     @Test

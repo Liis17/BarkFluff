@@ -695,7 +695,15 @@ class MessageAdapter(
             bindRowClick(binding.root, binding.messageCard, binding.stickerContainer, bubbleClickListener)
 
             // Цитата reply (выше текста) и forward (ниже текста) — выбираем какую показать
-            bindQuoteSplit(binding.replyQuote, binding.forwardQuotesContainer, item.attachments, item.replyTo, binding.root, item.messageId)
+            bindQuoteSplit(
+                binding.replyQuote,
+                binding.forwardQuotesContainer,
+                item.attachments,
+                item.replyTo,
+                item.replyQuote,
+                binding.root,
+                item.messageId,
+            )
 
             // Вложения для основного отображения (без FORWARDED_MESSAGE — он рендерится через quote)
             val displayedAttachments = item.attachments.filter {
@@ -951,6 +959,7 @@ class MessageAdapter(
                 binding.forwardQuotesContainer,
                 item.attachments,
                 item.replyTo,
+                item.replyQuote,
                 binding.root,
                 item.messageId,
             )
@@ -1088,11 +1097,12 @@ class MessageAdapter(
         forwardContainer: LinearLayout,
         attachments: List<Shared.MessageAttachment>,
         replyTo: Shared.ReplyInfo?,
+        replyQuote: Shared.ReplyQuote?,
         messageRow: View,
         rowId: Long,
     ) {
         if (replyTo != null) {
-            renderReply(replyBinding, replyTo)
+            renderReply(replyBinding, replyTo, replyQuote)
         } else {
             hideQuote(replyBinding)
         }
@@ -1124,7 +1134,7 @@ class MessageAdapter(
         quote.forwardView.visibility = View.GONE
     }
 
-    private fun renderReply(quote: ViewMessageQuoteBinding, data: Shared.ReplyInfo) {
+    private fun renderReply(quote: ViewMessageQuoteBinding, data: Shared.ReplyInfo, fragment: Shared.ReplyQuote?) {
         quote.quoteContainer.visibility = View.VISIBLE
         quote.replyView.visibility = View.VISIBLE
         quote.forwardView.visibility = View.GONE
@@ -1142,13 +1152,18 @@ class MessageAdapter(
         quote.replyAuthorTextView.text = data.senderName.ifBlank {
             quote.replyView.context.getString(R.string.message_placeholder)
         }
-        quote.replyPreviewTextView.text = buildReplyPreviewLine(data, quote.replyView.context)
+        quote.replyPreviewTextView.maxLines = if (fragment == null) 1 else REPLY_QUOTE_MAX_LINES
+        quote.replyPreviewTextView.text = if (fragment == null) {
+            buildReplyPreviewLine(data, quote.replyView.context)
+        } else {
+            contentRenderer.quoteText(fragment.text)
+        }
 
         // Click по reply-блоку — переход к оригиналу
         val origId = data.messageId
         quote.replyView.isClickable = true
         quote.replyView.setOnClickListener {
-            eventSink?.onReplyQuoteClick(origId)
+            eventSink?.onReplyQuoteClick(origId, fragment)
         }
     }
 
