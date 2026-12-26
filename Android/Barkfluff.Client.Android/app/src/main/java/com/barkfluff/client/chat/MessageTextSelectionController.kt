@@ -62,7 +62,7 @@ internal class MessageTextSelectionController(
 
     // Меню может закрыться после перепривязки строки, поэтому сохраняем блок и смещение сразу.
     fun target(bubble: View, item: MessageItem, point: Point?): MessageTextSelectionState? {
-        val blocks = blocks(bubble).toList()
+        val blocks = messageTextBlocks(bubble).toList()
         val index = blocks.indexOfFirst { point != null && it.contains(point) }.coerceAtLeast(0)
         val view = blocks.getOrNull(index) ?: return null
         val text = view.content().ifEmpty { return null }
@@ -96,7 +96,7 @@ internal class MessageTextSelectionController(
     }
 
     private fun attach(row: View, selected: MessageTextSelectionState) {
-        val view = blocks(row).elementAtOrNull(selected.blockIndex)
+        val view = messageTextBlocks(row).elementAtOrNull(selected.blockIndex)
         if (view == null || !view.isAttachedToWindow || view.content() != selected.block) {
             clear()
             return
@@ -115,8 +115,6 @@ internal class MessageTextSelectionController(
         backCallback.isEnabled = false
         activeView?.stopSelection(detached = true)
     }
-
-    private fun blocks(row: View) = messageTextBlocks(row)
 
     private fun MessageTextView.contains(point: Point): Boolean {
         val origin = IntArray(2).also(::getLocationOnScreen)

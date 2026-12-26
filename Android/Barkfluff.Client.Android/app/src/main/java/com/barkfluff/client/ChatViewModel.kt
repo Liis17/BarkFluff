@@ -2556,11 +2556,7 @@ class ChatViewModel @Inject constructor(
             },
             type = if (isSystem) MessageType.SYSTEM else MessageType.MESSAGE,
             isEdited = msg.isEdited,
-            replyTo = when {
-                msg.replyToMessageId in deletedOriginalIds -> HistoryReplyPreviews.unavailableReply(msg.replyToMessageId)
-                msg.hasReplyTo() -> msg.replyTo
-                else -> null
-            },
+            replyTo = visibleReply(msg),
             replyQuote = visibleQuote(msg),
             clientOperationId = msg.clientOperationId.takeIf { it.isNotBlank() }
         )
@@ -2569,6 +2565,12 @@ class ChatViewModel @Inject constructor(
     private suspend fun withoutDeletedQuote(msg: Shared.Message): Shared.Message {
         val scope = cacheScope ?: return msg
         return chatCacheRepository.withoutDeletedQuote(scope, chatId, msg)
+    }
+
+    private fun visibleReply(msg: Shared.Message): Shared.ReplyInfo? = when {
+        msg.replyToMessageId in deletedOriginalIds -> HistoryReplyPreviews.unavailableReply(msg.replyToMessageId)
+        msg.hasReplyTo() -> msg.replyTo
+        else -> null
     }
 
     private fun visibleQuote(msg: Shared.Message): Shared.ReplyQuote? =
@@ -2738,6 +2740,8 @@ class ChatViewModel @Inject constructor(
                 rememberedOutgoingMediaDimensions,
             ),
             isEdited = msg.isEdited,
+            // Оригинал могли удалить, пока экран был без сети: превью меняется вместе с цитатой.
+            replyTo = visibleReply(msg) ?: old.replyTo,
             replyQuote = visibleQuote(msg),
         )
         currentList[index] = updated
