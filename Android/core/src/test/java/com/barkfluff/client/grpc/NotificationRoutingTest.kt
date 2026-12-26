@@ -59,4 +59,27 @@ class NotificationRoutingTest {
         assertEquals(PushTrust.VERIFY, registration.trust(emptyMap()))
         assertEquals(PushTrust.ACCEPT, registration.copy(verifyLegacy = false).trust(emptyMap()))
     }
+
+    @Test fun directActionsAcceptUnsignedLegacyOnlyBeforeOwnerChange() {
+        val owner = NotificationOwner("node|7", 7, "phone")
+        val initial = PushRegistration.bind(owner, null, null, false)
+        val next = PushRegistration.bind(owner.copy(scopeId = "next|7"), owner.registrationKey, initial.id, false)
+        for (type in listOf("incoming_call", "dismiss_call", "private_chat_invite", "new_private_message", "new_secret_message")) {
+            val data = mapOf("type" to type, "recipient_user_id" to "7")
+            assertEquals(PushTrust.ACCEPT, initial.trust(data))
+            assertEquals(PushTrust.REJECT, next.trust(data))
+            assertEquals(PushTrust.REJECT, next.trust(data + ("registration_id" to initial.id)))
+            assertEquals(PushTrust.ACCEPT, next.trust(data + ("registration_id" to next.id)))
+        }
+        assertEquals(PushTrust.VERIFY, next.trust(mapOf("type" to "new_message")))
+    }
+
+    @Test fun avatarCompletionRequiresBothOriginalScopeAndRegistration() {
+        val owner = NotificationOwner("node|7", 7, "phone")
+        val request = PushRegistration.bind(owner, null, null, false)
+        assertTrue(request.isCurrent(owner, request.id))
+        assertFalse(request.isCurrent(owner.copy(scopeId = "next|7"), request.id))
+        assertFalse(request.isCurrent(owner, "after-relogin"))
+        assertFalse(request.isCurrent(owner, null))
+    }
 }

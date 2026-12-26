@@ -28,11 +28,20 @@ data class PushRegistration(
         if (recipient != null && recipient.toLongOrNull() != owner.userId) return PushTrust.REJECT
         val registration = data["registration_id"]
         if (registration != null && registration != id) return PushTrust.REJECT
-        return if (registration == null && verifyLegacy) PushTrust.VERIFY else PushTrust.ACCEPT
+        if (registration != null || !verifyLegacy) return PushTrust.ACCEPT
+        // Only regular messages have a server-side verification path for unsigned deliveries.
+        return when (data["type"]) {
+            "incoming_call", "dismiss_call", "private_chat_invite", "new_private_message", "new_secret_message" ->
+                PushTrust.REJECT
+            else -> PushTrust.VERIFY
+        }
     }
 
     fun isCurrent(params: GlobalParam): Boolean =
-        NotificationOwner.from(params) == owner && params.sharedPreferences.getString(ID, null) == id
+        isCurrent(NotificationOwner.from(params), params.sharedPreferences.getString(ID, null))
+
+    internal fun isCurrent(currentOwner: NotificationOwner?, registrationId: String?): Boolean =
+        currentOwner == owner && registrationId == id
 
     companion object {
         private const val ID = "push_registration"
